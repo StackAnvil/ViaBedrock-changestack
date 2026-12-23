@@ -20,12 +20,15 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
+import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Level;
 
 public class ParticleDefinitions {
 
@@ -44,16 +47,15 @@ public class ParticleDefinitions {
 
     private void handle(final ResourcePack pack, final String particlePath) {
         try {
-            final JsonObject particleEffect = pack.content().getJson(particlePath).getAsJsonObject("particle_effect");
-            final String identifier = Key.namespaced(particleEffect.getAsJsonObject("description").get("identifier").getAsString());
+            final JsonObject document = pack.content().getJson(particlePath);
+            final String identifier = Key.namespaced(ResourceLibrary.identifier(document, "particle_effect"));
             final ParticleDefinition particleDefinition = new ParticleDefinition(identifier);
             this.particles.put(identifier, particleDefinition);
-            if (particleEffect.get("components") instanceof JsonObject components) {
+            if (document.getAsJsonObject("particle_effect").get("components") instanceof JsonObject components) {
                 particleDefinition.burst = Burst.read(components);
             }
         } catch (final Throwable e) {
-            System.err.println("Failed to load particle " + particlePath + ": " + e.getMessage());
-            //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse particle definition " + particlePath + " in pack " + pack.key(), e);
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse particle definition " + particlePath + " in pack " + pack.key(), e);
         }
     }
 

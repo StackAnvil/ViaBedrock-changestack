@@ -53,8 +53,8 @@ class BedrockResourcePackPayloadsTest {
         source.putString("blocks.json", "{\"example:block\":{\"textures\":\"source_only\"}}");
         final byte[] original = source.toZip();
         final ZipContent received = new ZipContent(original);
-        final Content selected = Content.of(received.select("high/nested"));
-        final ResourcePack pack = new ResourcePack(selected);
+        final ResourcePack pack = new ResourcePack(received).selectSubpack("high/nested");
+        final Content selected = pack.content();
         final Content exported = export(List.of(pack), pack);
         assertFalse(exported.contains("assets/viabedrock/actor_library.bin"));
         assertEquals(2, exported.getFilesDeep("", "").size());
@@ -83,7 +83,7 @@ class BedrockResourcePackPayloadsTest {
         assertFalse(layer.resources().containsKey("blocks.json"));
         final byte[] receivedBytes = original.clone();
         original[0] ^= 1;
-        assertArrayEquals(receivedBytes, received.sourceZip());
+        assertArrayEquals(receivedBytes, pack.sourceZip());
         received.get("future/data.custom")[0] = 4;
         selected.put("future/data.custom", new byte[]{5});
         final var changed = decode(export(List.of(pack), pack)).getFirst();

@@ -18,17 +18,21 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
 import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockEntityParser;
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
+import net.pistonmaster.cubeconverter.resource.ResourceLibrary;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -39,26 +43,42 @@ public class EntityDefinitions {
     private final Map<String, JsonObject> descriptions = new HashMap<>();
 
     public EntityDefinitions(final ResourcePackStorage resourcePackStorage) {
+        final int[] target = EntityLayers.engineVersion(new JsonPrimitive(ProtocolConstants.BEDROCK_VERSION_NAME));
+        final Map<String, EntityLayers> layers = new HashMap<>();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String entityPath : pack.content().getFilesDeep("entity/", ".json")) {
+            final Map<String, List<JsonObject>> candidates = new HashMap<>();
+            for (String path : pack.content().getFilesDeep("entity/", ".json")) {
                 try {
-                    final JsonObject document = JsonParser.parseString(pack.content().getString(entityPath)).getAsJsonObject();
-                    final JsonObject entity = document.getAsJsonObject("minecraft:client_entity");
-                    if (entity == null) {
-                        continue;
+                    final JsonObject document = pack.content().getJson(path);
+                    if (document.has("minecraft:client_entity")) {
+                        final String identifier = Key.namespaced(ResourceLibrary.identifier(document, "minecraft:client_entity"));
+                        candidates.computeIfAbsent(identifier, key -> new ArrayList<>()).add(document.getAsJsonObject("minecraft:client_entity"));
                     }
-                    final JsonObject description = entity.getAsJsonObject("description");
-                    final String identifier = Key.namespaced(description.get("identifier").getAsString());
-                    final JsonObject merged = mergeDescriptions(this.descriptions.get(identifier), description);
-                    entity.add("description", merged);
-                    final BedrockEntityData entityData = BedrockEntityParser.parse(document);
-                    this.entities.put(identifier, new EntityDefinition(identifier, entityData));
-                    this.descriptions.put(identifier, merged);
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse entity definition " + entityPath + " in pack " + pack.key(), e);
+                } catch (final RuntimeException e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to read " + path + " in pack " + pack.key(), e);
                 }
             }
+            candidates.forEach((identifier, versions) -> {
+                try {
+                    layers.computeIfAbsent(identifier, key -> new EntityLayers(target)).add(versions);
+                } catch (final RuntimeException e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to select " + identifier + " in pack " + pack.key(), e);
+                }
+            });
         }
+        layers.forEach((identifier, layer) -> {
+            final JsonObject entity = layer.result();
+            if (entity != null) {
+                try {
+                    final JsonObject document = new JsonObject();
+                    document.add("minecraft:client_entity", entity);
+                    this.entities.put(identifier, new EntityDefinition(identifier, BedrockEntityParser.parse(document)));
+                    this.descriptions.put(identifier, entity.getAsJsonObject("description"));
+                } catch (final RuntimeException e) {
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse entity " + identifier, e);
+                }
+            }
+        });
     }
 
     public EntityDefinition get(final String identifier) {

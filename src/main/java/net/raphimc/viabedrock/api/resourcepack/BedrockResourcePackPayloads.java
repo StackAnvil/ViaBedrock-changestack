@@ -22,7 +22,6 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.io.IOException;
@@ -60,7 +59,7 @@ public final class BedrockResourcePackPayloads {
         final MessageDigest digest = digest();
         for (final ResourcePack pack : packs) {
             final Content source = pack.content().source();
-            byte[] zip = source instanceof ZipContent received ? received.sourceZip() : source.toZip();
+            byte[] zip = pack.sourceZip();
             try {
                 NativeResourceArchive.validateSourceDirectory(zip);
             } catch (final IOException nonstandard) {

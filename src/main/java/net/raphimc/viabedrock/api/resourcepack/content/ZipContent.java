@@ -84,12 +84,13 @@ public class ZipContent extends InMemoryContent {
     }
 
     /** Reuses the received archive only while its expanded contents are unchanged. */
-    public byte[] sourceZip() throws IOException {
-        if (this.sourceHashes.size() == this.content.size()) {
+    public byte[] sourceZip(final Content source) throws IOException {
+        final var paths = source.files();
+        if (this.sourceHashes.size() == paths.size()) {
             boolean unchanged = true;
             final MessageDigest digest = digest();
-            for (final var entry : this.content.entrySet()) {
-                if (!Arrays.equals(this.sourceHashes.get(entry.getKey()), digest.digest(entry.getValue()))) {
+            for (final String path : paths) {
+                if (!Arrays.equals(this.sourceHashes.get(path), digest.digest(source.get(path)))) {
                     unchanged = false;
                     break;
                 }
@@ -98,7 +99,7 @@ public class ZipContent extends InMemoryContent {
                 return this.sourceZip.clone();
             }
         }
-        return this.toZip();
+        return source.toZip();
     }
 
     private static MessageDigest digest() {

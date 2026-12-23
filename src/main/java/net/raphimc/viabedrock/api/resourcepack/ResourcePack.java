@@ -17,10 +17,11 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import net.pistonmaster.cubeconverter.resource.BedrockResourcePack;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.resource.BedrockResourcePack;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
@@ -28,8 +29,10 @@ import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -46,12 +49,12 @@ public class ResourcePack {
     private final Key key;
     private final String name;
     private final Content content;
-    private final List<Key> dependencies;
+    private final ZipContent archive;
     private final BedrockResourcePack<byte[]> pack;
 
     public ResourcePack(Content content) {
         try {
-            if (!content.contains("manifest.json") && !content.contains("pack_manifest.json")) {
+            if (!hasRootManifest(content)) {
                 // CDN packs are allowed to contain a single .zip file at the root
                 final List<String> files = content.getFilesDeep("", "");
                 if (files.size() == 1 && files.get(0).endsWith(".zip")) {
@@ -65,8 +68,9 @@ public class ResourcePack {
             }
             this.key = new Key(this.pack.id().uuid(), this.pack.id().version());
             this.name = this.pack.manifest().name();
-            this.dependencies = this.pack.dependencies().stream().map(id -> new Key(id.uuid(), id.version())).toList();
-            this.content = Content.of(this.pack.files());
+            // Preserve a caller's existing selection and storage behavior when no directory needs stripping.
+            this.content = hasRootManifest(content) ? content : Content.of(this.pack.files());
+            this.archive = this.content instanceof ZipContent zip ? zip : null;
         } catch (final Throwable e) {
             throw new RuntimeException("Failed to parse resource pack", e);
         }
@@ -75,9 +79,13 @@ public class ResourcePack {
     private ResourcePack(final ResourcePack source, final Content content) {
         this.key = source.key;
         this.name = source.name;
-        this.dependencies = source.dependencies;
         this.pack = source.pack;
+        this.archive = source.archive;
         this.content = content;
+    }
+
+    private static boolean hasRootManifest(final Content content) {
+        return content.contains("manifest.json") || content.contains("pack_manifest.json");
     }
 
     /** The empty name selects the root pack. Other names must match a manifest subpack's folder_name. */
@@ -185,8 +193,13 @@ public class ResourcePack {
         return this.content;
     }
 
-    public List<Key> dependencies() {
-        return this.dependencies;
+    public byte[] sourceZip() throws IOException {
+        final Content source = this.content.source();
+        return this.archive != null ? this.archive.sourceZip(source) : source.toZip();
+    }
+
+    public PackManifest manifest() {
+        return this.pack.graph();
     }
 
     public record Key(UUID id, String version) {

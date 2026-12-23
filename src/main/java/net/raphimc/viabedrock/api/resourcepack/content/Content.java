@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
+import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
 import com.viaversion.viaversion.libs.gson.Gson;
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -24,7 +25,6 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.raphimc.viabedrock.api.util.JsonUtil;
-import net.pistonmaster.cubeconverter.resource.LanguageFile;
 
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
@@ -111,7 +111,6 @@ public class Content implements PackFiles<byte[]> {
     @Override
     public final boolean put(final String path, final byte[] data) {
         final boolean replaced = this.putBytes(path, data);
-        this.langCache.remove(path);
         this.storedZipEntries.remove(path);
         return replaced;
     }
@@ -119,7 +118,6 @@ public class Content implements PackFiles<byte[]> {
     /** Stores an already compressed payload without another deflation pass when exporting the ZIP. */
     public final boolean putStored(final String path, final byte[] data) {
         final boolean replaced = this.putBytes(path, data);
-        this.langCache.remove(path);
         this.storedZipEntries.add(path);
         return replaced;
     }
@@ -129,6 +127,7 @@ public class Content implements PackFiles<byte[]> {
     }
 
     protected boolean putBytes(final String path, final byte[] data) {
+        this.langCache.remove(path);
         return this.files.put(path, data);
     }
 

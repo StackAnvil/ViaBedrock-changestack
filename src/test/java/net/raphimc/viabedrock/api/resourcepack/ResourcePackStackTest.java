@@ -17,9 +17,11 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,8 +42,8 @@ class ResourcePackStackTest {
         final ResourcePack dependent = pack(UUID.randomUUID(), base.key());
         final ResourcePack independent = pack(UUID.randomUUID(), null);
 
-        assertEquals(List.of(dependent, base, independent), ResourcePackStack.orderTopToBottom(List.of(base, dependent, independent)));
-        assertEquals(List.of(independent, dependent, base), ResourcePackStack.orderTopToBottom(List.of(independent, dependent, base)));
+        assertEquals(List.of(dependent, base, independent), PackManifest.orderTopToBottom(List.of(base, dependent, independent), ResourcePack::manifest));
+        assertEquals(List.of(independent, dependent, base), PackManifest.orderTopToBottom(List.of(independent, dependent, base), ResourcePack::manifest));
     }
 
     @Test
@@ -49,7 +51,7 @@ class ResourcePackStackTest {
         final ResourcePack dependent = pack(UUID.randomUUID(), new ResourcePack.Key(UUID.randomUUID(), "1.0.0"));
         final ResourcePack independent = pack(UUID.randomUUID(), null);
 
-        assertEquals(List.of(dependent, independent), ResourcePackStack.orderTopToBottom(List.of(dependent, independent)));
+        assertEquals(List.of(dependent, independent), PackManifest.orderTopToBottom(List.of(dependent, independent), ResourcePack::manifest));
     }
 
     @Test
@@ -59,7 +61,7 @@ class ResourcePackStackTest {
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"},\"dependencies\":[{\"module_name\":\"@minecraft/server\",\"version\":\"1.0.0\"},{\"uuid\":\"" + base.id() + "\",\"version\":{\"major\":1,\"minor\":0,\"patch\":0}}]}");
         final ResourcePack dependent = new ResourcePack(content);
 
-        assertEquals(List.of(dependent, base), ResourcePackStack.orderTopToBottom(List.of(base, dependent)));
+        assertEquals(List.of(dependent, base), PackManifest.orderTopToBottom(List.of(base, dependent), ResourcePack::manifest));
     }
 
     @Test
@@ -69,7 +71,7 @@ class ResourcePackStackTest {
         final ResourcePack first = pack(firstId, new ResourcePack.Key(secondId, "1.0.0"));
         final ResourcePack second = pack(secondId, new ResourcePack.Key(firstId, "1.0.0"));
 
-        assertThrows(IllegalStateException.class, () -> ResourcePackStack.orderTopToBottom(List.of(first, second)));
+        assertThrows(IllegalStateException.class, () -> PackManifest.orderTopToBottom(List.of(first, second), ResourcePack::manifest));
     }
 
     @Test
@@ -144,6 +146,29 @@ class ResourcePackStackTest {
         assertNull(upper.getShortnameImage("textures/missing.png"));
         assertEquals(2, lower.getShortnameImage("textures/shared").getImage().getWidth());
         assertEquals(3, lower.getShortnameImage("textures/shared").getImage().getHeight());
+    }
+
+    @Test
+    void dependentPackInheritsTheBestCompatibleEntityFromItsDependency() {
+        final ResourcePack base = pack(UUID.randomUUID(), null);
+        final ResourcePack dependent = pack(UUID.randomUUID(), base.key());
+        final String actor = """
+                {"minecraft:client_entity":{"description":{"identifier":"test:actor","min_engine_version":"%s",
+                "animations":{"idle":"%s"}}}}
+                """;
+        base.content().putString("entity/old.json", actor.formatted("1.8.0", "animation.old"));
+        base.content().putString("entity/current.json", actor.formatted("1.20.0", "animation.current"));
+        base.content().putString("entity/future.json", actor.formatted("9.0.0", "animation.future"));
+        dependent.content().putString("entity/override.json", """
+                {"minecraft:client_entity":{"description":{"identifier":"test:actor","animations":{"run":"animation.run"}}}}
+                """);
+
+        final var storage = new ResourcePackStorage(List.of(base, dependent));
+        final var animations = storage.getEntities().get("test:actor").entityData().resources().animations();
+        assertEquals("animation.current", animations.get("idle"));
+        assertEquals("animation.run", animations.get("run"));
+        assertEquals(List.of(dependent, base), List.copyOf(storage.getPackStackTopToBottom()));
+        assertEquals(List.of(base, dependent), List.copyOf(storage.getPackStackBottomToTop()));
     }
 
     private static ResourcePack pack(final UUID id, final ResourcePack.Key dependency) {

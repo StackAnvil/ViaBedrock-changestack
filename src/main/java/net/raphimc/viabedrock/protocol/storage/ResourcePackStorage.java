@@ -31,7 +31,7 @@ import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import java.io.IOException;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackStack;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -125,7 +125,7 @@ public class ResourcePackStorage implements StorableObject {
             }
             this.packStackBottomToTop.add(builtinImages);
         }
-        final List<ResourcePack> orderedPacks = sourceServers == null ? ResourcePackStack.orderTopToBottom(resourcePacksTopToBottom) : resourcePacksTopToBottom;
+        final List<ResourcePack> orderedPacks = sourceServers == null ? PackManifest.orderTopToBottom(resourcePacksTopToBottom, ResourcePack::manifest) : resourcePacksTopToBottom;
         this.serverPacks.addAll(sourceServers == null ? orderedPacks : sourceServers);
         final List<ResourcePack> vanilla = sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null
                 ? BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().stream().filter(baseGameVersion::includes).toList() : List.of();

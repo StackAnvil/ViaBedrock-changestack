@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.resourcepack.content;
 
 import net.pistonmaster.cubeconverter.resource.PackFiles;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
