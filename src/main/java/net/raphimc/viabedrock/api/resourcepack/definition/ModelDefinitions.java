@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
+import net.pistonmaster.cubeconverter.resource.BedrockCodecs;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -65,8 +66,7 @@ public class ModelDefinitions {
                             if (!key.startsWith("geometry.")) {
                                 continue;
                             }
-                            final int separator = key.indexOf(":geometry.");
-                            final String name = separator < 0 ? key : key.substring(0, separator);
+                            final String name = BedrockCodecs.GeometryKey.parse(key).name();
                             legacyParents.add(name);
                             parents.put(name, document);
                         }
