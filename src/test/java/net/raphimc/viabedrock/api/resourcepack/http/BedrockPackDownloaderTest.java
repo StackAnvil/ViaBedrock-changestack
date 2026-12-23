@@ -18,64 +18,79 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BedrockPackDownloaderTest {
 
-    @Test
-    void stopsReadingResponsesThatGrowPastTheExpectedLength() throws Exception {
-        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    @ParameterizedTest
+    @ValueSource(strings = {"", "identity", "GZip", "deflate"})
+    void chargesDecodedBytesFromOneGetEvenWithoutContentLength(final String encoding) throws Exception {
+        final byte[] archive = new byte[50000];
+        archive[0] = 'P';
+        archive[1] = 'K';
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try (var output = switch (encoding) {
+                case "GZip" -> new GZIPOutputStream(body);
+                case "deflate" -> new DeflaterOutputStream(body);
+                default -> body;
+            }) {
+            output.write(archive);
+        }
+        final AtomicInteger requests = new AtomicInteger();
+        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/pack.zip", exchange -> {
-            // A chunked response has no length that the client could check before reading.
-            exchange.sendResponseHeaders(200, 0);
-            try (var body = exchange.getResponseBody()) {
-                body.write(new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
+            requests.incrementAndGet();
+            try (exchange) {
+                final String accepted = exchange.getRequestHeaders().getFirst("Accept-Encoding");
+                if (!exchange.getRequestMethod().equals("GET") || accepted == null || !accepted.contains("gzip") || !accepted.contains("deflate")) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+                if (!encoding.isEmpty()) {
+                    exchange.getResponseHeaders().set("Content-Encoding", encoding);
+                }
+                exchange.sendResponseHeaders(200, encoding.equals("GZip") ? body.size() : 0);
+                body.writeTo(exchange.getResponseBody());
             }
         });
         server.start();
         try {
             final var downloader = new BedrockPackDownloader(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/pack.zip").toURL());
-            assertThrows(IOException.class, () -> downloader.download(7));
-            assertArrayEquals(new byte[]{1, 2, 3, 4, 5, 6, 7, 8}, downloader.download(8));
+            final AtomicInteger charged = new AtomicInteger();
+            assertArrayEquals(archive, downloader.download(charged::addAndGet));
+            assertEquals(archive.length, charged.get());
+            assertEquals(1, requests.get());
         } finally {
             server.stop(0);
         }
     }
 
-    @Test
-    void downloadsTheUnencodedArchiveFromServersThatCompressAcceptedResponses() throws Exception {
-        final byte[] archive = {'P', 'K', 3, 4, 5, 6, 7, 8};
-        final HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    @ParameterizedTest
+    @ValueSource(strings = {"br", "gzip", "deflate"})
+    void rejectsUnsupportedOrMalformedResponsesBeforeParsingThePack(final String encoding) throws Exception {
+        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/pack.zip", exchange -> {
-            // Like a CDN, compress only when the client accepts gzip.
-            final String accepted = exchange.getRequestHeaders().getFirst("Accept-Encoding");
-            byte[] body = archive;
-            if (accepted != null && accepted.contains("gzip")) {
-                final ByteArrayOutputStream compressed = new ByteArrayOutputStream();
-                try (var gzip = new GZIPOutputStream(compressed)) {
-                    gzip.write(archive);
-                }
-                body = compressed.toByteArray();
-                exchange.getResponseHeaders().set("Content-Encoding", "gzip");
-            }
-            exchange.sendResponseHeaders(200, body.length);
-            try (var output = exchange.getResponseBody()) {
-                output.write(body);
+            try (exchange) {
+                exchange.getResponseHeaders().set("Content-Encoding", encoding);
+                exchange.sendResponseHeaders(200, 3);
+                exchange.getResponseBody().write(new byte[]{1, 2, 3});
             }
         });
         server.start();
         try {
             final var downloader = new BedrockPackDownloader(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/pack.zip").toURL());
-            assertArrayEquals(archive, downloader.download(archive.length));
+            assertThrows(IOException.class, () -> downloader.download(bytes -> fail("Invalid body was retained")));
         } finally {
             server.stop(0);
         }

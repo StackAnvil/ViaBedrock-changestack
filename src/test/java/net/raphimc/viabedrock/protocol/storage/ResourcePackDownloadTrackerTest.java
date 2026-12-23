@@ -34,6 +34,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class ResourcePackDownloadTrackerTest {
 
     @Test
+    void failedHttpDownloadReleasesOnlyItsOwnBytesForTheProtocolRetry() {
+        final var tracker = new ResourcePackDownloadTracker(10);
+        try (var first = tracker.new HttpReservation()) {
+            first.reserve(4);
+            first.commit();
+        }
+        try (var second = tracker.new HttpReservation()) {
+            second.reserve(5);
+            assertThrows(IllegalStateException.class, () -> second.reserve(2));
+        }
+        tracker.add("retry", 6, 2, new byte[32], false, PackType.Resources);
+        assertThrows(IllegalStateException.class, () -> tracker.reserve(1));
+    }
+
+    @Test
     void largeDownloadsRefillOneRequestPerAcceptedChunkEvenWhenRepliesArriveOutOfOrder() {
         final var tracker = new ResourcePackDownloadTracker();
         final var large = tracker.add("large", 203, 2, new byte[32], false, PackType.Resources);

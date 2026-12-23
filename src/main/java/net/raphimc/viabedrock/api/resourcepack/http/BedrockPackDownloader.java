@@ -17,9 +17,15 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Locale;
+import java.util.function.IntConsumer;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
 
 public class BedrockPackDownloader {
 
@@ -31,30 +37,37 @@ public class BedrockPackDownloader {
         this.url = url;
     }
 
-    public int getContentLength() throws IOException {
+    /** Charge decoded archive bytes before retaining them. HTTP Content-Length describes the encoded body. */
+    public byte[] download(final IntConsumer reserve) throws IOException {
         final HttpURLConnection connection = this.createConnection();
-        connection.setRequestMethod("HEAD");
-        connection.connect();
-        this.checkResponseCode(connection);
-        if (connection.getContentLength() < 0) {
-            throw new IOException("Content-Length is not set");
+        try {
+            this.checkResponseCode(connection);
+            try (InputStream body = connection.getInputStream();
+                 InputStream archive = decode(body, connection.getContentEncoding())) {
+                final ByteArrayOutputStream data = new ByteArrayOutputStream();
+                final byte[] buffer = new byte[16384];
+                int count;
+                while ((count = archive.read(buffer)) != -1) {
+                    reserve.accept(count);
+                    data.write(buffer, 0, count);
+                }
+                return data.toByteArray();
+            }
+        } finally {
+            connection.disconnect();
         }
-        return connection.getContentLength();
     }
 
-    /** Reads at most the expected length, so a response cannot grow past the size checked before the download. */
-    public byte[] download(final int maxBytes) throws IOException {
-        final HttpURLConnection connection = this.createConnection();
-        connection.setRequestMethod("GET");
-        connection.connect();
-        this.checkResponseCode(connection);
-        try (var input = connection.getInputStream()) {
-            final byte[] data = input.readNBytes(maxBytes + 1);
-            if (data.length > maxBytes) {
-                throw new IOException("Resource pack response exceeds " + maxBytes + " bytes");
-            }
-            return data;
+    private static InputStream decode(final InputStream body, final String encoding) throws IOException {
+        if (encoding == null) {
+            return body;
         }
+        return switch (encoding.trim().toLowerCase(Locale.ROOT)) {
+            case "identity" -> body;
+            case "gzip" -> new GZIPInputStream(body);
+            case "deflate" -> new InflaterInputStream(body);
+            default -> throw new IOException("Unsupported resource pack Content-Encoding: " + encoding);
+        };
     }
 
     private HttpURLConnection createConnection() throws IOException {
@@ -64,8 +77,7 @@ public class BedrockPackDownloader {
         connection.setDoInput(true);
         connection.setDoOutput(false);
         connection.setInstanceFollowRedirects(true);
-        // HttpURLConnection does not decode gzip, and a ZIP archive gains little from it.
-        connection.setRequestProperty("Accept-Encoding", "identity");
+        connection.setRequestProperty("Accept-Encoding", "gzip, deflate");
         connection.setRequestProperty("Accept", "*/*");
         connection.setRequestProperty("User-Agent", "libhttpclient/1.0.0.0");
         connection.setRequestProperty("Cache-Control", "no-cache");
