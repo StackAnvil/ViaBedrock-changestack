@@ -19,7 +19,6 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
-import net.pistonmaster.cubeconverter.data.bedrock.controller.ModelBindings;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.util.StringUtil;
@@ -55,11 +54,11 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
                                           final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(entityDefinition.identifier());
         final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.resources().textures().values(), javaContent);
-        for (final var binding : ModelBindings.collect(entityDefinition, resourcePackStorage.resources().renderControllers()::get)) {
-            final String geometryName = entityDefinition.resources().geometries().get(binding.geometry());
-            final String textureName = entityDefinition.resources().textures().get(binding.texture());
-            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModel(geometryName);
-            final String modelKey = binding.geometry() + "_" + binding.texture();
+        for (final var reference : resourcePackStorage.resources().modelReferences(entityDefinition)) {
+            final String geometryName = reference.geometry();
+            final String textureName = reference.texture();
+            final BedrockGeometryModel bedrockGeometry = reference.model();
+            final String modelKey = reference.key();
             final boolean hasTexture = textures.contains(textureName);
             this.recordMissingAssets(resourcePackStorage, entityDefinition.identifier(), modelKey, geometryName, textureName, bedrockGeometry != null, hasTexture);
             if (bedrockGeometry == null || !hasTexture) {

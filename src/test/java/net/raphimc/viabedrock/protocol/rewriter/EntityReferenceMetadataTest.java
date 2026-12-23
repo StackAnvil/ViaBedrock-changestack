@@ -62,7 +62,11 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -401,6 +405,27 @@ class EntityReferenceMetadataTest {
         this.tracker.prepareForRespawn();
         this.tracker.entitySpawned(this.target(pending, 81));
         assertTrue(this.sent.isEmpty());
+    }
+
+    @Test
+    void mappedJavaEntityTakesPriorityOverAnAvailablePackDefinition() throws Exception {
+        final var type = EntityTypes26_4.END_CRYSTAL;
+        final var files = new InMemoryContent();
+        files.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"%s","version":[1,0,0]}}
+                """.formatted(UUID.randomUUID()));
+        files.putString("entity/crystal.json", """
+                {"format_version":"1.10.0","minecraft:client_entity":{"description":{"identifier":"%s"}}}
+                """.formatted(type.identifier()));
+        final var packs = ResourcePackFixtures.storage(List.of(new ResourcePack(files)));
+        when(packs.isLoadedOnJavaClient()).thenReturn(true);
+        assertTrue(packs.resources().entities().containsKey(type.identifier()));
+        this.user.put(packs);
+        this.user.get(GameSessionStorage.class).getAvailableEntityIdentifiers().add(type.identifier());
+
+        this.spawnActor(101, type, new EntityData[0]);
+
+        assertSame(type, this.tracker.getEntityByUid(101).javaType());
     }
 
     @Test

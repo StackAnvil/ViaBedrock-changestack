@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.resource.WaveSound;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

@@ -213,7 +213,7 @@ final class UiBitmapFonts {
                         final int page = BitmapFont.glyphPage(path).orElseThrow();
                         final String resource = path;
                         // Private-use pages retain source-pixel size; ordinary Unicode cells cover eight UI units.
-                        final int height = page >= 0xE0 && page <= 0xF8 ? image.getHeight() / COLUMNS : 8;
+                        final int height = page >= 0xE0 && page <= 0xF8 ? BitmapFont.glyphHeight(image.getHeight()) : 8;
                         final int ascent = height / 2 + 3;
                         final int renderHeight = Math.max(height, ascent);
                         if (renderHeight > height) {
@@ -234,13 +234,8 @@ final class UiBitmapFonts {
                         provider.addProperty("height", renderHeight);
                         provider.addProperty("ascent", ascent);
                         final JsonArray chars = new JsonArray();
-                        for (int row = 0; row < COLUMNS; row++) {
-                            final StringBuilder characters = new StringBuilder(COLUMNS);
-                            for (int column = 0; column < COLUMNS; column++) {
-                                final int character = page * 256 + row * COLUMNS + column;
-                                characters.append(character == ' ' ? '\0' : (char) character);
-                            }
-                            chars.add(characters.toString());
+                        for (final String row : BitmapFont.rows(page)) {
+                            chars.add(row.replace(' ', '\0'));
                         }
                         provider.add("chars", chars);
                         // Keep named Unicode labels and private-use icons available in Java mode.
@@ -280,15 +275,7 @@ final class UiBitmapFonts {
                 if (glyph == 0 || advances[glyph] != 0) {
                     continue;
                 }
-                int width = cellWidth;
-                search:
-                for (; width > 0; width--) {
-                    for (int y = 0; y < cellHeight; y++) {
-                        if (image.getRGB(column * cellWidth + width - 1, row * cellHeight + y) >>> 24 != 0) {
-                            break search;
-                        }
-                    }
-                }
+                final int width = BitmapFont.inkWidth(image::getRGB, column * cellWidth, row * cellHeight, cellWidth, cellHeight);
                 advances[glyph] = (short) (Math.round((float) width * height / cellHeight) + 1);
             }
         }

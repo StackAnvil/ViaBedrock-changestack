@@ -24,6 +24,7 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.pistonmaster.cubeconverter.ui.UiDefinitions;
+import net.pistonmaster.cubeconverter.ui.UiTextureMetadata;
 import net.pistonmaster.cubeconverter.ui.UiDefinitions.Definition;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
@@ -1715,15 +1716,7 @@ public final class JsonUiProgram {
                     node.addProperty("texture", JsonUiProgram.this.resolvedTextureId(texture));
                     final JsonObject properties = JsonUiProgram.this.textureMetadata(texture);
                     if (properties != null) {
-                        if (properties.has("meta") && !properties.get("meta").isJsonNull()) {
-                            node.add("aseprite", UiAsepriteMetadata.resolve(properties));
-                        } else {
-                            for (final String property : List.of("nineslice_size", "base_size")) {
-                                if (properties.has(property)) {
-                                    node.add(property, properties.get(property));
-                                }
-                            }
-                        }
+                        UiTextureMetadata.apply(node, properties);
                     }
                 } else if (!texture.isEmpty()) {
                     throw new IllegalArgumentException("Unsupported UI texture path");

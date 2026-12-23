@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.cubeconverter.ui.UiTextureMetadata;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,7 @@ final class UiAsepriteMetadataTest {
         final var scene = new ServerFormUi(program).resolve(form);
         assertNotNull(scene);
         final var root = scene.getAsJsonObject("root").getAsJsonArray("children").get(0).getAsJsonObject();
-        assertEquals(UiAsepriteMetadata.resolve(metadata), root.getAsJsonObject("aseprite"));
+        assertEquals(UiTextureMetadata.animation(metadata), root.getAsJsonObject("aseprite"));
         assertFalse(root.has("base_size"));
         assertFalse(root.has("nineslice_size"));
         final var parsed = root.getAsJsonObject("aseprite");
@@ -65,33 +66,33 @@ final class UiAsepriteMetadataTest {
             } else {
                 frame.getAsJsonObject("frame").addProperty(field == 1 ? "x" : "y", -1);
             }
-            final var parsed = UiAsepriteMetadata.resolve(input);
+            final var parsed = UiTextureMetadata.animation(input);
             assertEquals(0, parsed.getAsJsonArray("size").get(0).getAsFloat());
             assertTrue(parsed.getAsJsonArray("frames").isEmpty());
         }
         for (final var malformed : List.of(JsonParser.parseString("{}"), JsonParser.parseString("1"), JsonParser.parseString("null"))) {
             final var input = metadata();
             input.add("meta", malformed);
-            assertTrue(UiAsepriteMetadata.resolve(input).getAsJsonArray("frames").isEmpty());
+            assertTrue(UiTextureMetadata.animation(input).getAsJsonArray("frames").isEmpty());
         }
         final var input = metadata();
         input.getAsJsonObject("meta").remove("image");
-        assertTrue(UiAsepriteMetadata.resolve(input).getAsJsonArray("frames").isEmpty());
+        assertTrue(UiTextureMetadata.animation(input).getAsJsonArray("frames").isEmpty());
     }
 
     @Test
     void emptySequencesRetainDimensionsAndFlagsDoNotChangeNativeOrigins() {
         final var input = metadata();
         final var frame = input.getAsJsonArray("frames").get(0).getAsJsonObject();
-        final var expected = UiAsepriteMetadata.resolve(input);
+        final var expected = UiTextureMetadata.animation(input);
         frame.addProperty("rotated", true);
         frame.addProperty("trimmed", true);
         frame.add("spriteSourceSize", JsonParser.parseString("{\"x\":123,\"y\":456}"));
         frame.getAsJsonObject("frame").addProperty("w", 17);
         frame.getAsJsonObject("frame").addProperty("h", 19);
-        assertEquals(expected, UiAsepriteMetadata.resolve(input));
+        assertEquals(expected, UiTextureMetadata.animation(input));
         input.remove("frames");
-        final var parsed = UiAsepriteMetadata.resolve(input);
+        final var parsed = UiTextureMetadata.animation(input);
         assertEquals(222, parsed.getAsJsonArray("size").get(0).getAsFloat());
         assertTrue(parsed.getAsJsonArray("frames").isEmpty());
     }
