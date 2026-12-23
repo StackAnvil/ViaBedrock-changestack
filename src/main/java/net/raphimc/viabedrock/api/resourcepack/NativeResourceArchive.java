@@ -88,7 +88,7 @@ final class NativeResourceArchive {
                 }
             }
             for (final String extension : extensions) {
-                for (final String path : pack.getFilesDeep("", extension)) {
+                for (final String path : pack.files("", extension)) {
                     if (permitted.test(path)) {
                         ordered.add(path);
                     }

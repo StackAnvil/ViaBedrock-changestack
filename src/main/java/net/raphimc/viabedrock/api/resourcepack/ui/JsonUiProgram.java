@@ -22,8 +22,15 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParseException;
-import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
+import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -34,32 +41,26 @@ import java.security.NoSuchAlgorithmException;
 import java.util.AbstractMap;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.UnaryOperator;
-import java.util.function.Predicate;
-import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.IntStream;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.zip.ZipInputStream;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
-import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
-import net.raphimc.viabedrock.api.util.TextUtil;
-import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 /** Immutable loaded JSON UI declarations, resolved with a domain controller for each session. */
 public final class JsonUiProgram {
@@ -163,9 +164,9 @@ public final class JsonUiProgram {
                         files.put(path, bytes);
                     }
                 }
-                final Map<String, byte[]> textures = UiTextures.layer(pack.content().getFilesDeep("textures/", ""), pack.content()::get);
+                final Map<String, byte[]> textures = UiTextures.layer(pack.content().files("textures/", ""), pack.content()::get);
                 final Map<String, byte[]> fontFiles = new LinkedHashMap<>();
-                for (final String path : pack.content().getFilesDeep("font/", "")) {
+                for (final String path : pack.content().files("font/", "")) {
                     final byte[] bytes = pack.content().get(path);
                     if (safePath(path) && bytes != null && bytes.length <= 16 * MAX_FILE_BYTES && fontFiles.size() < 1024) {
                         fontFiles.put(path, bytes);

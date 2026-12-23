@@ -34,8 +34,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.zip.Deflater;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -50,7 +50,7 @@ public final class ResourcePackZipWriter {
     static void write(final Content content, final OutputStream output) throws IOException {
         try (output) {
             final List<Entry> entries = new ArrayList<>();
-            for (final String path : content.getFilesDeep("", "").stream().sorted().toList()) {
+            for (final String path : content.files().stream().sorted().toList()) {
                 entries.add(new Entry(path, content.get(path), content.isStored(path) || compressedMedia(path)));
             }
             write(entries, output);

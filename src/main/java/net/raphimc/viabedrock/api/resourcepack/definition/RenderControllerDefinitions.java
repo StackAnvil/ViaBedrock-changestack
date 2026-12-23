@@ -21,13 +21,10 @@ import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.pistonmaster.cubeconverter.data.bedrock.controller.BedrockRenderController;
-import net.pistonmaster.cubeconverter.parser.bedrock.controller.BedrockControllerParser;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -36,13 +33,14 @@ import java.util.logging.Level;
 // https://wiki.bedrock.dev/entities/render-controllers
 public class RenderControllerDefinitions {
 
-    private final Map<String, BedrockRenderController> renderControllers = new HashMap<>();
+    private final Map<String, BedrockRenderController> renderControllers;
 
     private final Set<String> additiveMaterials = new HashSet<>();
 
     public RenderControllerDefinitions(final ResourcePackStorage resourcePackStorage) {
+        this.renderControllers = resourcePackStorage.resources().renderControllers();
         for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String path : pack.content().getFilesDeep("materials/", ".material")) {
+            for (String path : pack.content().files("materials/", ".material")) {
                 try {
                     if (pack.content().getJson(path).get("materials") instanceof JsonObject materials) {
                         materials.asMap().forEach((key, value) -> {
@@ -58,15 +56,6 @@ public class RenderControllerDefinitions {
                     }
                 } catch (final RuntimeException e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse materials " + path + " in pack " + pack.key(), e);
-                }
-            }
-            for (String controllerPath : pack.content().getFilesDeep("render_controllers/", ".json")) {
-                try {
-                    for (BedrockRenderController bedrockRenderController : BedrockControllerParser.DECODER.decode(pack.content().getJson(controllerPath), controllerPath)) {
-                        this.renderControllers.put(bedrockRenderController.identifier(), bedrockRenderController);
-                    }
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse render controller " + controllerPath + " in pack " + pack.key(), e);
                 }
             }
         }
@@ -90,7 +79,7 @@ public class RenderControllerDefinitions {
     }
 
     public Map<String, BedrockRenderController> renderControllers() {
-        return Collections.unmodifiableMap(this.renderControllers);
+        return this.renderControllers;
     }
 
 }

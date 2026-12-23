@@ -21,28 +21,27 @@ import com.viaversion.viaversion.api.minecraft.item.data.CustomModelData1_21_4;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.GsonUtil;
-import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.raphimc.viabedrock.api.util.StringUtil;
-import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
-
 import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.pistonmaster.cubeconverter.model.impl.java.JavaItemModel;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.util.StringUtil;
+import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
-import java.util.List;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Collection;
-import java.util.Set;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.Rewriter {
 
@@ -105,7 +104,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     }
 
     protected static String texturePath(final ResourcePack pack, final String path) {
-        return pack.content().getFullPath(path, "png", "jpg", "tga");
+        return pack.content().resolvePath(path, "png", "jpg", "tga");
     }
 
     protected Set<String> copyTextures(final ResourcePackStorage storage, final Collection<String> paths, final ItemModelContent content) {

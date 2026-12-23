@@ -28,8 +28,8 @@ import net.raphimc.viabedrock.api.util.BlockStateHasher;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.api.resourcepack.definition.BlockDefinitions;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -138,9 +138,8 @@ class NativeBlockGeometryRegistrationTest {
             when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
             via.when(ViaBedrock::getPlatform).thenReturn(platform);
             for (final boolean accepted : new boolean[]{false, true}) {
-                final var storage = mock(ResourcePackStorage.class);
+                final var storage = ResourcePackFixtures.storage(List.of());
                 when(storage.isOfferedToJavaClient()).thenReturn(accepted);
-                when(storage.getBlocks()).thenReturn(mock(BlockDefinitions.class));
                 final var rewriter = new BlockStateRewriter(new BlockProperties[]{definition("probe:shape", "probe:no_match"),
                         definition("probe:slab", "slab_block")}, true, storage);
                 final var physical = rewriter.blockGeometry(rewriter.bedrockId(BlockState.fromString("probe:shape")));

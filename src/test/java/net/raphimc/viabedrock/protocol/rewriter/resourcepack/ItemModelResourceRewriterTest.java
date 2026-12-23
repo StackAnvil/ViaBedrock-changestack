@@ -18,16 +18,17 @@
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.pistonmaster.cubeconverter.util.element.Vec2;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
-import net.pistonmaster.cubeconverter.util.element.Direction;
-import net.pistonmaster.cubeconverter.util.element.Vec2;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
@@ -51,7 +52,7 @@ class ItemModelResourceRewriterTest {
         final JsonObject model = content.getJson("assets/viabedrock/items/entities/example/actor.json").getAsJsonObject("model");
         assertEquals("minecraft:empty", model.get("type").getAsString());
         assertFalse(model.has("cases"));
-        assertTrue(content.getFilesDeep("assets/viabedrock/models/", ".json").isEmpty());
+        assertTrue(content.files("assets/viabedrock/models/", ".json").isEmpty());
     }
 
     @Test

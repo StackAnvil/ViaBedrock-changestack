@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
@@ -31,6 +32,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class BiomeDefinitionsTest {
+
+    @Test
+    void malformedOpacityKeepsTheWaterColorAndUsesDefaultOpacity() {
+        final var pack = pack("the_end", "test:fog", 0x112233, 0x445566);
+        final String path = "biomes/the_end.client_biome.json";
+        final var document = pack.content().getJson(path);
+        document.getAsJsonObject("minecraft:client_biome").getAsJsonObject("components")
+                .getAsJsonObject("minecraft:water_appearance").addProperty("surface_opacity", "invalid");
+        pack.content().putJson(path, document);
+        final var biome = definitions(pack).get("the_end");
+        assertEquals(0x445566, biome.waterSurfaceColor());
+        assertNull(biome.waterSurfaceOpacity());
+    }
 
     @Test
     void qualifiedLayersReplaceLegacyMetadataAndResolveThroughEitherSpelling() {
@@ -131,8 +145,7 @@ class BiomeDefinitionsTest {
     }
 
     private static ResourcePackStorage storage(final ResourcePack... layers) {
-        final var storage = mock(ResourcePackStorage.class);
-        when(storage.getPackStackBottomToTop()).thenReturn(List.of(layers));
+        final var storage = ResourcePackFixtures.storage(List.of(layers));
         when(storage.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
         for (ResourcePack layer : layers) {
             when(storage.isServerPack(layer)).thenReturn(true);

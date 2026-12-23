@@ -17,10 +17,11 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import java.util.Set;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
+
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,7 +31,7 @@ class ClassicPackTest {
     void onlyEnhancedReplacesTheCoreShaderAndBothStockModesSuppressTheVignette() throws InterruptedException {
         for (Presentation presentation : Presentation.values()) {
             final var output = ResourcePackRewriter.bedrockToJava(ResourcePackStorage.empty(presentation));
-            final var overrides = Set.copyOf(output.getFilesDeep("assets/minecraft/shaders/", ""));
+            final var overrides = Set.copyOf(output.files("assets/minecraft/shaders/", ""));
             assertEquals(presentation == Presentation.ENHANCED ? Set.of("assets/minecraft/shaders/core/lightmap.fsh") : Set.of(), overrides);
             final var vignette = output.getImage("assets/minecraft/textures/misc/vignette.png");
             if (presentation == Presentation.BEDROCK || presentation == Presentation.ENHANCED) {

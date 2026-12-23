@@ -17,27 +17,31 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.pistonmaster.cubeconverter.resource.PackManifest;
+import net.pistonmaster.cubeconverter.resource.PackResources;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
+import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
-import com.viaversion.viaversion.api.connection.StorableObject;
-import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
-import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import java.io.IOException;
-import net.pistonmaster.cubeconverter.resource.PackManifest;
-import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public class ResourcePackStorage implements StorableObject {
 
@@ -53,6 +57,7 @@ public class ResourcePackStorage implements StorableObject {
     private volatile Map<String, Integer> customBlockStateMappings = Map.of();
     private final Map<String, Object> converterData = new ConcurrentHashMap<>();
 
+    private final PackResources resources;
     private final TextDefinitions texts;
     private final TextFormattingDefinitions textFormatting;
     private final ScoreboardUiDefinitions scoreboardUi;
@@ -61,7 +66,6 @@ public class ResourcePackStorage implements StorableObject {
     private DataDrivenScreenUi dataDrivenScreenUi;
     private ContainerUi containerUi;
     private CookingUi cookingUi;
-    private final BlockDefinitions blocks;
     private final BlockCullingDefinitions blockCulling;
     private VoxelShapeRegistry.Snapshot voxelShapes = new VoxelShapeRegistry.Snapshot(List.of(), Map.of(), 0);
     private final ItemDefinitions items;
@@ -69,7 +73,6 @@ public class ResourcePackStorage implements StorableObject {
     private final TextureDefinitions textures;
     private final SoundDefinitions sounds;
     private final ParticleDefinitions particles;
-    private final EntityDefinitions entities;
     private final ModelDefinitions models;
     private final FogDefinitions fogs;
     private final BiomeDefinitions biomes;
@@ -110,7 +113,7 @@ public class ResourcePackStorage implements StorableObject {
         this.baseGameVersion = Objects.requireNonNull(baseGameVersion);
         final List<ResourcePack> selectedBuiltins = builtinImagesBottomToTop.stream().filter(baseGameVersion::includes).toList();
         for (ResourcePack builtinImages : selectedBuiltins) {
-            for (String path : builtinImages.content().getFilesDeep("", "")) {
+            for (String path : builtinImages.content().files()) {
                 if (!path.equals("manifest.json") && !path.equals("textures/item_texture.json") && !path.equals("textures/terrain_texture.json") && !(path.startsWith("textures/")
                         && (path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".tga")
                         || (path.startsWith("textures/ui/") && path.endsWith(".json")
@@ -140,17 +143,19 @@ public class ResourcePackStorage implements StorableObject {
             this.packStackTopToBottom.add(selectedBuiltins.get(i));
         }
 
+        this.resources = new PackResources(this.packStackBottomToTop.stream()
+                .map(pack -> new PackResources.Layer(pack.key().toString(), pack.content())).toList(),
+                ProtocolConstants.BEDROCK_VERSION_NAME, problem -> ViaBedrock.getPlatform().getLogger().log(Level.WARNING,
+                "Failed to read " + problem.path() + " in pack " + problem.pack(), problem.cause()));
         this.texts = new TextDefinitions(this);
         this.textFormatting = new TextFormattingDefinitions(this);
         this.scoreboardUi = new ScoreboardUiDefinitions(this);
-        this.blocks = new BlockDefinitions(this);
         this.blockCulling = new BlockCullingDefinitions(this);
         this.items = new ItemDefinitions(this);
         this.attachables = new AttachableDefinitions(this);
         this.textures = new TextureDefinitions(this);
         this.sounds = new SoundDefinitions(this);
         this.particles = new ParticleDefinitions(this);
-        this.entities = new EntityDefinitions(this);
         this.models = new ModelDefinitions(this);
         this.fogs = new FogDefinitions(this);
         this.biomes = new BiomeDefinitions(this);
@@ -317,6 +322,10 @@ public class ResourcePackStorage implements StorableObject {
         return this.scoreboardUi;
     }
 
+    public PackResources resources() {
+        return this.resources;
+    }
+
     public TextDefinitions getTexts() {
         return this.texts;
     }
@@ -331,10 +340,6 @@ public class ResourcePackStorage implements StorableObject {
 
     public void setVoxelShapes(final VoxelShapeRegistry.Snapshot shapes) {
         this.voxelShapes = shapes;
-    }
-
-    public BlockDefinitions getBlocks() {
-        return this.blocks;
     }
 
     public ItemDefinitions getItems() {
@@ -355,10 +360,6 @@ public class ResourcePackStorage implements StorableObject {
 
     public ParticleDefinitions getParticles() {
         return this.particles;
-    }
-
-    public EntityDefinitions getEntities() {
-        return this.entities;
     }
 
     public ModelDefinitions getModels() {

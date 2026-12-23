@@ -17,12 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -57,7 +57,7 @@ class BedrockResourcePackPayloadsTest {
         final Content selected = pack.content();
         final Content exported = export(List.of(pack), pack);
         assertFalse(exported.contains("assets/viabedrock/actor_library.bin"));
-        assertEquals(2, exported.getFilesDeep("", "").size());
+        assertEquals(2, exported.files().size());
         final JsonObject index = index(exported);
         final JsonObject entry = index.getAsJsonArray("packs").get(0).getAsJsonObject();
         final String path = BedrockResourcePackPayloads.PAYLOAD_DIRECTORY + entry.get("sha256").getAsString() + ".mcpack";

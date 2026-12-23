@@ -19,20 +19,20 @@ package net.raphimc.viabedrock.api.resourcepack.http;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
-import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
-import org.apache.commons.compress.archivers.zip.ZipFile;
-import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
-import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
@@ -46,19 +46,18 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.HashMap;
-import java.util.UUID;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
-
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 public class ConvertedResourcePackCache {
@@ -342,7 +341,7 @@ public class ConvertedResourcePackCache {
                 writeString(output, pack.key().toString());
                 final Content source = pack.content().source();
                 writeString(output, pack.content().selectedSubpack());
-                final List<String> paths = new ArrayList<>(source.getFilesDeep("", ""));
+                final List<String> paths = new ArrayList<>(source.files());
                 paths.sort(String::compareTo);
                 output.writeInt(paths.size());
                 for (String path : paths) {

@@ -31,9 +31,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.zip.ZipFile;
-import java.util.zip.ZipEntry;
 import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -186,7 +186,7 @@ class ResourcePackZipWriterTest {
                 content.put("assets/pack/file." + extension, new byte[size]);
             }
             final var ordered = new ByteArrayOutputStream();
-            ResourcePackZipWriter.write(content.getFilesDeep("", "").stream().sorted()
+            ResourcePackZipWriter.write(content.files().stream().sorted()
                     .map(path -> new ResourcePackZipWriter.Entry(path, content.get(path))).toList(), ordered);
             final byte[] archive = content.toZip();
             assertArrayEquals(archive, content.toZip());

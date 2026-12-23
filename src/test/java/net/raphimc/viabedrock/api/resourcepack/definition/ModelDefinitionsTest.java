@@ -18,16 +18,14 @@
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class ModelDefinitionsTest {
 
@@ -65,8 +63,7 @@ class ModelDefinitionsTest {
     }
 
     private static ModelDefinitions models(final ResourcePack... packs) {
-        final var storage = mock(ResourcePackStorage.class);
-        when(storage.getPackStackBottomToTop()).thenReturn(List.of(packs));
+        final var storage = ResourcePackFixtures.storage(List.of(packs));
         return new ModelDefinitions(storage);
     }
 

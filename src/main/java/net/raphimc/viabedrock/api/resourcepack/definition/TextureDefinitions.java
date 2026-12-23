@@ -17,11 +17,11 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import net.pistonmaster.cubeconverter.resource.TextureAtlas;
-import net.pistonmaster.cubeconverter.resource.Flipbook;
 import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.cubeconverter.resource.Flipbook;
+import net.pistonmaster.cubeconverter.resource.TextureAtlas;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -68,26 +68,17 @@ public class TextureDefinitions {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse flipbook textures in pack " + pack.key(), e);
                 }
             }
-            if (pack.content().contains("textures/item_texture.json")) {
-                try {
-                    final var atlas = TextureAtlas.read(pack.content().getJson("textures/item_texture.json"));
-                    if (atlas.name() == null || atlas.name().equals("atlas.items")) {
-                        atlas.tiles().forEach((name, tile) -> {
-                            final List<ItemTextureDefinition> items = new ArrayList<>();
-                            for (int i = 0; i < tile.textures().groups().size(); i++) {
-                                final String path = tile.path(i);
-                                if (path != null) {
-                                    items.add(new ItemTextureDefinition(name, path));
-                                }
-                            }
-                            this.itemTextures.put(name, items);
-                        });
-                    }
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse item_texture.json in pack " + pack.key(), e);
+        }
+        resourcePackStorage.resources().itemTextures().forEach((name, tile) -> {
+            final List<ItemTextureDefinition> items = new ArrayList<>();
+            for (int i = 0; i < tile.textures().groups().size(); i++) {
+                final String path = tile.path(i);
+                if (path != null) {
+                    items.add(new ItemTextureDefinition(name, path));
                 }
             }
-        }
+            this.itemTextures.put(name, items);
+        });
     }
 
     public Map<String, List<ItemTextureDefinition>> itemTextures() {

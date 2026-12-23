@@ -17,21 +17,21 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
-import net.pistonmaster.cubeconverter.resource.LanguageFile;
-import net.pistonmaster.cubeconverter.resource.PackFiles;
 import com.viaversion.viaversion.libs.gson.Gson;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
+import net.pistonmaster.cubeconverter.resource.LanguageFile;
+import net.pistonmaster.cubeconverter.resource.PackFiles;
 import net.raphimc.viabedrock.api.util.JsonUtil;
-
 import org.apache.commons.io.output.UnsynchronizedByteArrayOutputStream;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -75,27 +75,6 @@ public class Content implements PackFiles<byte[]> {
     @Override
     public List<String> files() {
         return this.files.files();
-    }
-
-    public List<String> getFilesShallow(final String path, final String extension) {
-        return this.files.shallowFiles(path, extension);
-    }
-
-    public List<String> getFilesDeep(final String path, final String extension) {
-        return this.files.files(path, extension);
-    }
-
-    public String getFullPath(final String shortNamePath, final String... extensions) {
-        if (this.contains(shortNamePath)) {
-            return shortNamePath;
-        }
-        for (String extension : extensions) {
-            final String path = shortNamePath + "." + extension;
-            if (this.contains(path)) {
-                return path;
-            }
-        }
-        return null;
     }
 
     @Override
@@ -144,19 +123,6 @@ public class Content implements PackFiles<byte[]> {
         return this.put(path, string.getBytes(StandardCharsets.UTF_8));
     }
 
-    public List<String> getLines(final String path) {
-        final String string = this.getString(path);
-        if (string == null) {
-            return null;
-        }
-
-        return List.of(string.split("\\n"));
-    }
-
-    public boolean putLines(final String path, final List<String> lines) {
-        return this.putString(path, String.join("\\n", lines));
-    }
-
     public Map<String, String> getLang(final String path) {
         return this.langCache.computeIfAbsent(path, key -> {
             final byte[] input = this.get(key);
@@ -194,7 +160,7 @@ public class Content implements PackFiles<byte[]> {
     }
 
     public LazyImage getShortnameImage(final String path) {
-        final String fullPath = this.getFullPath(path, "png", "jpg", "tga");
+        final String fullPath = this.resolvePath(path, "png", "jpg", "tga");
         return fullPath == null ? null : this.getImage(fullPath);
     }
 
@@ -229,7 +195,7 @@ public class Content implements PackFiles<byte[]> {
     }
 
     public void putAll(final Content content) {
-        for (String path : content.getFilesDeep("", "")) {
+        for (String path : content.files()) {
             this.copyFrom(content, path, path);
         }
     }

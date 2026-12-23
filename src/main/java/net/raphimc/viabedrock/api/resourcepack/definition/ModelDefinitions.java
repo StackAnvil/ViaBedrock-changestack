@@ -17,78 +17,30 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import com.viaversion.viaversion.libs.gson.JsonObject;
-import net.pistonmaster.cubeconverter.codec.JsonInput;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
-import net.pistonmaster.cubeconverter.parser.bedrock.geometry.BedrockGeometryParser;
-import net.pistonmaster.cubeconverter.resource.ResourceDocument;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.logging.Level;
 
 public class ModelDefinitions {
 
-    private final Map<String, BedrockGeometryModel> entityModels = new HashMap<>();
-    private final Map<String, BedrockGeometryModel> blockModels = new HashMap<>();
+    private final PackResources resources;
 
     public ModelDefinitions(final ResourcePackStorage resourcePackStorage) {
-        record Source(ResourcePack pack, String path, JsonObject document) {
-        }
-
-        // A legacy child can precede its parent or inherit from a file outside models/entity.
-        final Map<String, JsonObject> parents = new HashMap<>();
-        final var sources = new ArrayList<Source>();
-        for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String modelPath : pack.content().getFilesDeep("models/", ".json")) {
-                try {
-                    final JsonObject document = BedrockGeometryParser.document(pack.content().getString(modelPath));
-                    ResourceDocument.geometries(JsonInput.root(document), (section, name, model) -> {
-                        // Legacy definitions keep their bind poses even if a newer pack ships a modern copy.
-                        final JsonObject previous = parents.get(name);
-                        if (previous == null || previous.has("minecraft:geometry") || !model.has("minecraft:geometry")) {
-                            parents.put(name, model);
-                        }
-                        sources.add(new Source(pack, modelPath, model));
-                    });
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to index model definition " + modelPath + " in pack " + pack.key(), e);
-                }
-            }
-        }
-
-        for (final Source source : sources) {
-            try {
-                for (BedrockGeometryModel model : BedrockGeometryParser.parse(source.document(), parents::get)) {
-                    if (source.document().has("minecraft:geometry") && !parents.get(model.identifier()).has("minecraft:geometry")) {
-                        continue;
-                    }
-                    if (source.path().startsWith("models/entity/")) {
-                        this.entityModels.put(model.identifier(), model);
-                    }
-                    this.blockModels.put(model.identifier(), model);
-                }
-            } catch (final Throwable e) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse model definition " + source.path() + " in pack " + source.pack().key(), e);
-            }
-        }
+        this.resources = resourcePackStorage.resources();
     }
 
     public BedrockGeometryModel getEntityModel(final String name) {
-        return this.entityModels.get(name);
+        return this.resources.entityModels().get(name);
     }
 
     public Map<String, BedrockGeometryModel> entityModels() {
-        return Collections.unmodifiableMap(this.entityModels);
+        return this.resources.entityModels();
     }
 
     public boolean hasOnlyEntityTextureMeshes(final String identifier) {
-        final BedrockGeometryModel model = this.entityModels.get(identifier);
+        final BedrockGeometryModel model = this.resources.entityModels().get(identifier);
         if (model == null) {
             return false;
         }
@@ -107,7 +59,7 @@ public class ModelDefinitions {
     }
 
     public Map<String, BedrockGeometryModel> blockModels() {
-        return Collections.unmodifiableMap(this.blockModels);
+        return this.resources.models();
     }
 
 }

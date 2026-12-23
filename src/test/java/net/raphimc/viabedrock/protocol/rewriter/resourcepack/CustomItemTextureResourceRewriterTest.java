@@ -23,9 +23,9 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
@@ -95,7 +95,7 @@ final class CustomItemTextureResourceRewriterTest {
         final var pack = pack("textures/recovered");
         final var storage = new ResourcePackStorage(List.of(pack));
         final var absent = convert(storage);
-        assertTrue(absent.getFilesDeep(ROOT, ".json").isEmpty());
+        assertTrue(absent.files(ROOT, ".json").isEmpty());
         assertFalse(absent.getJson("assets/viabedrock/items/item_textures/example/icon.json")
                 .getAsJsonObject("model").has("cases"));
         final var logger = Mockito.mock(Logger.class);

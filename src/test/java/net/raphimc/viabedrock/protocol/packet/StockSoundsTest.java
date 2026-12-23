@@ -79,7 +79,7 @@ final class StockSoundsTest {
         assertTrue(sample.get("stream").getAsBoolean());
         final String file = sample.get("name").getAsString().substring("viabedrock:".length());
         assertArrayEquals(chosen, output.get("assets/viabedrock/sounds/" + file + ".ogg"));
-        assertEquals(1, output.getFilesDeep("", ".ogg").size());
+        assertEquals(1, output.files("", ".ogg").size());
     }
 
     @Test

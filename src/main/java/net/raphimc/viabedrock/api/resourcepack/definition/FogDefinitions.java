@@ -22,7 +22,6 @@ import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.resource.FogSettings;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.FogState;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.HashMap;
@@ -35,17 +34,13 @@ public class FogDefinitions {
     private final Map<String, FogDefinition> fogs = new HashMap<>();
 
     public FogDefinitions(final ResourcePackStorage resourcePackStorage) {
-        for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String fogPath : pack.content().getFilesDeep("fogs/", ".json")) {
-                try {
-                    final FogSettings settings = FogSettings.DECODER.decode(pack.content().getJson(fogPath), fogPath);
-                    final FogDefinition definition = parse(settings);
-                    this.fogs.put(definition.identifier(), definition);
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse fog definition " + fogPath + " in pack " + pack.key(), e);
-                }
+        resourcePackStorage.resources().fogs().forEach((identifier, settings) -> {
+            try {
+                this.fogs.put(identifier, parse(settings));
+            } catch (final RuntimeException e) {
+                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse fog " + identifier, e);
             }
-        }
+        });
     }
 
     public FogDefinition get(final String identifier) {

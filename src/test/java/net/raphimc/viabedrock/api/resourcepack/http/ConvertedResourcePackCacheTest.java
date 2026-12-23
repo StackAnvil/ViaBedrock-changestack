@@ -18,44 +18,44 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
-import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
-import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
+import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.util.stream.IntStream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
-import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
-import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
-import java.util.List;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.UUID;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.Arrays;
-import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -402,7 +402,7 @@ class ConvertedResourcePackCacheTest {
                 assertEquals(converted.sha1(), cached.sha1());
                 // Converter metadata is backend state; the downloadable pack holds only converted resources.
                 final byte[] archive = converted.bytes() != null ? converted.bytes() : Files.readAllBytes(converted.path());
-                assertTrue(new ZipContent(archive).getFilesDeep("", "").isEmpty());
+                assertTrue(new ZipContent(archive).files().isEmpty());
                 assertEquals(expected, first.getConverterData());
                 assertEquals(expected, second.getConverterData());
                 assertEquals(1, conversions.get());

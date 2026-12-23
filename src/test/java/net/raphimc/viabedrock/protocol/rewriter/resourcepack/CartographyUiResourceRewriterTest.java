@@ -38,13 +38,13 @@ final class CartographyUiResourceRewriterTest {
         final var image = output.getImage("assets/viabedrock/textures/cartography/cartography_table_copy.png").getImage();
         assertEquals(3, image.getWidth());
         assertEquals(0xFF445566, image.getRGB(0, 0));
-        assertEquals(1, output.getFilesDeep("", ".png").size());
+        assertEquals(1, output.files("", ".png").size());
     }
 
     @Test
     void oversizedHigherImageDoesNotRevealLowerPack() {
         final var output = CartographyUiResourceRewriter.convert(new ResourcePackStorage(List.of(pack(-1, 1025), pack(-1, 2))));
-        assertEquals(0, output.getFilesDeep("", ".png").size());
+        assertEquals(0, output.files("", ".png").size());
     }
 
     private static ResourcePack pack(final int color, final int width) {

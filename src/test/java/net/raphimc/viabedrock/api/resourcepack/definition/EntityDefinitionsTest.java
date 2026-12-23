@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import net.pistonmaster.cubeconverter.resource.EntityLayers;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -52,16 +53,16 @@ class EntityDefinitionsTest {
         final JsonObject higherScripts = new JsonObject();
         higherScripts.addProperty("scale", .875);
         higher.add("scripts", higherScripts);
-        final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).getEntities();
-        final var effective = entities.getDescription("test:actor");
-        assertEquals("animation.test.overlay_right", entities.get("test:actor").entityData().resources().animations().get("right"));
-        assertEquals("animation.test.left", entities.get("test:actor").entityData().resources().animations().get("left"));
+        final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).resources();
+        final var effective = entities.entityDescription("test:actor");
+        assertEquals("animation.test.overlay_right", entities.entities().get("test:actor").resources().animations().get("right"));
+        assertEquals("animation.test.left", entities.entities().get("test:actor").resources().animations().get("left"));
         assertEquals(roots, effective.getAsJsonObject("scripts").get("animate"));
         assertEquals(.875, effective.getAsJsonObject("scripts").get("scale").getAsDouble());
         effective.getAsJsonObject("scripts").remove("animate");
-        assertEquals(roots, entities.getDescription("test:actor").getAsJsonObject("scripts").get("animate"));
+        assertEquals(roots, entities.entityDescription("test:actor").getAsJsonObject("scripts").get("animate"));
         assertEquals(.9375, lower.getAsJsonObject("scripts").get("scale").getAsDouble());
-        assertNull(entities.getDescription("test:missing"));
+        assertNull(entities.entityDescription("test:missing"));
     }
 
     @Test
@@ -77,8 +78,8 @@ class EntityDefinitionsTest {
         final JsonObject higherScripts = new JsonObject();
         higherScripts.add("animate", new JsonArray());
         higher.add("scripts", higherScripts);
-        final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).getEntities();
-        final var scripts = entities.getDescription("test:actor").getAsJsonObject("scripts");
+        final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).resources();
+        final var scripts = entities.entityDescription("test:actor").getAsJsonObject("scripts");
         assertTrue(scripts.getAsJsonArray("animate").isEmpty());
         assertEquals(.5, scripts.get("scale").getAsDouble());
     }
@@ -99,11 +100,11 @@ class EntityDefinitionsTest {
         scripts.addProperty("scale", .5);
         modern.add("scripts", scripts);
 
-        final JsonObject upgraded = EntityDefinitions.mergeDescriptions(legacy, modern);
+        final JsonObject upgraded = EntityLayers.mergeDescriptions(legacy, modern);
         assertFalse(upgraded.has("animation_controllers"));
         assertEquals(roots, upgraded.getAsJsonObject("scripts").get("animate"));
 
-        final JsonObject downgraded = EntityDefinitions.mergeDescriptions(modern, legacy);
+        final JsonObject downgraded = EntityLayers.mergeDescriptions(modern, legacy);
         assertEquals(controllers, downgraded.get("animation_controllers"));
         assertFalse(downgraded.getAsJsonObject("scripts").has("animate"));
         assertEquals(.5, downgraded.getAsJsonObject("scripts").get("scale").getAsDouble());
@@ -122,7 +123,7 @@ class EntityDefinitionsTest {
         final JsonObject override = new JsonObject();
         override.addProperty("scale", .875);
         higher.add("scripts", override);
-        final JsonObject merged = EntityDefinitions.mergeDescriptions(lower, higher);
+        final JsonObject merged = EntityLayers.mergeDescriptions(lower, higher);
         merged.getAsJsonObject("scripts").getAsJsonArray("animate").add("another");
         merged.getAsJsonObject("scripts").addProperty("scale", 0);
         assertEquals(1, roots.size());

@@ -88,14 +88,14 @@ class ResourcePackStackTest {
         final ResourcePack selected = source.selectSubpack("large");
         assertArrayEquals("large".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/root.png"));
         assertArrayEquals("unchanged".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/unchanged.png"));
-        assertTrue(selected.content().getFilesDeep("textures/", ".png").contains("textures/extra.png"));
-        assertTrue(selected.content().getFilesDeep("subpacks/", ".png").isEmpty());
-        assertTrue(selected.content().getFilesDeep("s", ".png").isEmpty());
-        assertFalse(selected.content().getFilesDeep("", "").stream().anyMatch(path -> path.startsWith("subpacks/")));
+        assertTrue(selected.content().files("textures/", ".png").contains("textures/extra.png"));
+        assertTrue(selected.content().files("subpacks/", ".png").isEmpty());
+        assertTrue(selected.content().files("s", ".png").isEmpty());
+        assertFalse(selected.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), source.content().get("textures/root.png"));
         final ResourcePack noSubpack = source.selectSubpack("");
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), noSubpack.content().get("textures/root.png"));
-        assertFalse(noSubpack.content().getFilesDeep("", "").stream().anyMatch(path -> path.startsWith("subpacks/")));
+        assertFalse(noSubpack.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
     }
 
     @Test
@@ -133,7 +133,7 @@ class ResourcePackStackTest {
         assertFalse(source.hasSubpack("HiveDR"));
         final ResourcePack selected = source.selectSubpack("HiveDR");
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/root.png"));
-        assertFalse(selected.content().getFilesDeep("", "").stream().anyMatch(path -> path.startsWith("subpacks/")));
+        assertFalse(selected.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
     }
 
     @Test
@@ -164,11 +164,11 @@ class ResourcePackStackTest {
                 """);
 
         final var storage = new ResourcePackStorage(List.of(base, dependent));
-        final var animations = storage.getEntities().get("test:actor").entityData().resources().animations();
+        final var animations = storage.resources().entities().get("test:actor").resources().animations();
         assertEquals("animation.current", animations.get("idle"));
         assertEquals("animation.run", animations.get("run"));
-        assertEquals(List.of(dependent, base), List.copyOf(storage.getPackStackTopToBottom()));
-        assertEquals(List.of(base, dependent), List.copyOf(storage.getPackStackBottomToTop()));
+        assertEquals(List.of(dependent, base), storage.getPackStackTopToBottom().stream().limit(2).toList());
+        assertEquals(List.of(dependent, base), List.copyOf(storage.getPackStackBottomToTop()).reversed().stream().limit(2).toList());
     }
 
     private static ResourcePack pack(final UUID id, final ResourcePack.Key dependency) {

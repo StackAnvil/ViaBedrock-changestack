@@ -16,13 +16,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
-import net.pistonmaster.cubeconverter.data.bedrock.controller.ModelBindings;
-
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
+import net.pistonmaster.cubeconverter.data.bedrock.controller.ModelBindings;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import net.raphimc.viabedrock.api.resourcepack.definition.EntityDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -47,19 +46,19 @@ public class CustomEntityResourceRewriter extends ItemModelResourceRewriter {
     @Override
     public void submitTasks(final ResourcePackStorage resourcePackStorage, final Consumer<Supplier<Content>> submitter) {
         final Map<BedrockGeometryModel, CompiledGeometry> geometries = new ConcurrentHashMap<>();
-        for (EntityDefinitions.EntityDefinition entityDefinition : resourcePackStorage.getEntities().entities().values()) {
+        for (BedrockEntityData entityDefinition : resourcePackStorage.resources().entities().values()) {
             submitter.accept(() -> this.handleEntityDefinition(resourcePackStorage, entityDefinition, geometries));
         }
     }
 
-    private Content handleEntityDefinition(final ResourcePackStorage resourcePackStorage, final EntityDefinitions.EntityDefinition entityDefinition,
+    private Content handleEntityDefinition(final ResourcePackStorage resourcePackStorage, final BedrockEntityData entityDefinition,
                                           final Map<BedrockGeometryModel, CompiledGeometry> geometries) {
         final ItemModelContent javaContent = new ItemModelContent(entityDefinition.identifier());
-        final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.entityData().resources().textures().values(), javaContent);
-        for (final var binding : ModelBindings.collect(entityDefinition.entityData(), resourcePackStorage.getRenderControllers()::get)) {
-            final String geometryName = entityDefinition.entityData().resources().geometries().get(binding.geometry());
-            final String textureName = entityDefinition.entityData().resources().textures().get(binding.texture());
-            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.getModels().entityModels().get(geometryName);
+        final Set<String> textures = this.copyTextures(resourcePackStorage, entityDefinition.resources().textures().values(), javaContent);
+        for (final var binding : ModelBindings.collect(entityDefinition, resourcePackStorage.resources().renderControllers()::get)) {
+            final String geometryName = entityDefinition.resources().geometries().get(binding.geometry());
+            final String textureName = entityDefinition.resources().textures().get(binding.texture());
+            final BedrockGeometryModel bedrockGeometry = resourcePackStorage.resources().entityModels().get(geometryName);
             final String modelKey = binding.geometry() + "_" + binding.texture();
             final boolean hasTexture = textures.contains(textureName);
             this.recordMissingAssets(resourcePackStorage, entityDefinition.identifier(), modelKey, geometryName, textureName, bedrockGeometry != null, hasTexture);

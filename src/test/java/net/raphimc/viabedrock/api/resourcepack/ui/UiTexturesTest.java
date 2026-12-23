@@ -18,24 +18,27 @@
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import javax.imageio.ImageIO;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import javax.imageio.ImageIO;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class UiTexturesTest {
@@ -61,7 +64,7 @@ class UiTexturesTest {
         final var layers = new ArrayList<Map<String, byte[]>>();
         for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
-            pack.content().getFilesDeep("", "").forEach(path -> files.put(path, pack.content().get(path)));
+            pack.content().files().forEach(path -> files.put(path, pack.content().get(path)));
             layers.add(files);
         }
         final var expected = new JsonUiProgram(layers).textures();
@@ -99,7 +102,7 @@ class UiTexturesTest {
         final var layers = new ArrayList<Map<String, byte[]>>();
         for (final ResourcePack pack : storage.getPackStackBottomToTop()) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
-            pack.content().getFilesDeep("", "").forEach(path -> files.put(path, pack.content().get(path)));
+            pack.content().files().forEach(path -> files.put(path, pack.content().get(path)));
             layers.add(files);
         }
         final var sources = UiTextureSources.of(layers);
@@ -140,7 +143,7 @@ class UiTexturesTest {
         final var program = new JsonUiProgram(storage).textures();
 
         final var view = storage.getPackStackBottomToTop().iterator().next().content();
-        final List<String> paths = new ArrayList<>(view.getFilesDeep("", ""));
+        final List<String> paths = new ArrayList<>(view.files());
         paths.sort(Comparator.reverseOrder());
         final Map<String, byte[]> reversed = new LinkedHashMap<>();
         paths.forEach(path -> reversed.put(path, view.get(path)));
@@ -171,7 +174,7 @@ class UiTexturesTest {
         content.put("textures/ui/banners.png", encode(lower, "png"));
         final var pack = new ResourcePack(content);
         final Map<String, byte[]> files = new LinkedHashMap<>();
-        pack.content().getFilesDeep("", "").forEach(path -> files.put(path, pack.content().get(path)));
+        pack.content().files().forEach(path -> files.put(path, pack.content().get(path)));
         final var sources = UiTextureSources.of(List.of(files));
         final String upperId = JsonUiProgram.textureId("textures/ui/Banners");
         final String lowerId = JsonUiProgram.textureId("textures/ui/banners");

@@ -80,7 +80,7 @@ public final class CustomBlockModel {
             mappings = instances.getCompoundTag("mappings");
         } else {
             final String identifier = state.contains("[") ? state.substring(0, state.indexOf('[')) : state;
-            final var legacy = storage.getBlocks().get(identifier);
+            final var legacy = storage.resources().blocks().get(identifier);
             if (legacy != null) {
                 for (Map.Entry<String, String> entry : legacy.textures().entrySet()) {
                     final CompoundTag material = new CompoundTag();

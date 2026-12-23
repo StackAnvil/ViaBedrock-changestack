@@ -20,15 +20,14 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class TextureDefinitionsTest {
 
@@ -36,8 +35,7 @@ class TextureDefinitionsTest {
     void keepsObjectAndArrayItemTexturePathsInNativeOrderAndHonorsOverrides() {
         final ResourcePack lower = pack("{\"icon\":{\"textures\":\"old\"},\"unsupported\":{\"textures\":\"old\"}}");
         final ResourcePack higher = pack("{\"icon\":{\"textures\":[{\"path\":\"custom/icon\"},\"custom/other\"]},\"single\":{\"textures\":{\"path\":\"custom/single\"}},\"unsupported\":{\"textures\":{}}}");
-        final var storage = mock(ResourcePackStorage.class);
-        when(storage.getPackStackBottomToTop()).thenReturn(List.of(lower, higher));
+        final var storage = ResourcePackFixtures.storage(List.of(lower, higher));
         final var textures = new TextureDefinitions(storage).itemTextures();
         assertEquals(List.of("custom/icon", "custom/other"), textures.get("icon").stream()
                 .map(TextureDefinitions.ItemTextureDefinition::texturePath).toList());

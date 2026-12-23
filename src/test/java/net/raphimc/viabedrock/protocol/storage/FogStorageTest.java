@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.PacketFixtures;
 import net.raphimc.viabedrock.api.model.FogState;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions;
@@ -197,8 +198,7 @@ class FogStorageTest {
                 stack.add(packs.get(ResourcePack.Key.fromString(key.getAsString())));
             }
         }
-        final var resources = mock(ResourcePackStorage.class);
-        when(resources.getPackStackBottomToTop()).thenReturn(stack);
+        final var resources = ResourcePackFixtures.storage(stack);
         when(resources.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
         final var biomes = new BiomeDefinitions(resources);
         final var fogs = new FogDefinitions(resources);
@@ -208,8 +208,7 @@ class FogStorageTest {
     }
 
     private static ResourcePackStorage resources(final ResourcePack... packs) {
-        final var resources = mock(ResourcePackStorage.class);
-        when(resources.getPackStackBottomToTop()).thenReturn(List.of(packs));
+        final var resources = ResourcePackFixtures.storage(List.of(packs));
         when(resources.getBaseGameVersion()).thenReturn(BaseGameVersion.CURRENT);
         for (ResourcePack pack : packs) {
             when(resources.isServerPack(pack)).thenReturn(true);

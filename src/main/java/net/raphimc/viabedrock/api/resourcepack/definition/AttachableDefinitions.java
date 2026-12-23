@@ -17,19 +17,15 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import net.pistonmaster.cubeconverter.resource.AttachableIndex;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockAttachableData;
-import net.pistonmaster.cubeconverter.parser.bedrock.data.impl.BedrockAttachableParser;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.resource.AttachableIndex;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Predicate;
-import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/items/attachables.html
 public class AttachableDefinitions {
@@ -39,21 +35,11 @@ public class AttachableDefinitions {
     private final AttachableIndex<AttachableDefinition> bindings;
 
     public AttachableDefinitions(final ResourcePackStorage resourcePackStorage) {
-        for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String attachablePath : pack.content().getFilesDeep("attachables/", ".json")) {
-                try {
-                    final BedrockAttachableData attachableData = BedrockAttachableParser.parse(pack.content().getString(attachablePath));
-                    final String identifier = Key.namespaced(attachableData.identifier());
-                    final Map<String, String> items = new LinkedHashMap<>();
-                    attachableData.options().itemBindings().forEach((item, condition) ->
-                            items.put(Key.namespaced(item), condition));
-                    this.attachables.remove(identifier);
-                    this.attachables.put(identifier, new AttachableDefinition(identifier, attachableData, items));
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse attachable definition " + attachablePath + " in pack " + pack.key(), e);
-                }
-            }
-        }
+        resourcePackStorage.resources().attachables().forEach((identifier, data) -> {
+            final Map<String, String> items = new LinkedHashMap<>();
+            data.options().itemBindings().forEach((item, condition) -> items.put(Key.namespaced(item), condition));
+            this.attachables.put(identifier, new AttachableDefinition(identifier, data, items));
+        });
         this.bindings = new AttachableIndex<>(this.attachables, AttachableDefinition::itemBindings);
     }
 

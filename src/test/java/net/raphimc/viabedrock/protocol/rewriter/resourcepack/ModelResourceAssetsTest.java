@@ -17,23 +17,22 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
-import net.raphimc.viabedrock.ComponentFixtures;
-import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
-
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
+import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.raphimc.viabedrock.ComponentFixtures;
+import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
-import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
-import net.pistonmaster.cubeconverter.util.element.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -83,7 +82,7 @@ class ModelResourceAssetsTest {
             final var cases = content.getJson("assets/viabedrock/items/entities/example/actor.json")
                     .getAsJsonObject("model").getAsJsonArray("cases");
             assertEquals(4, cases.size());
-            final var parents = content.getFilesDeep("assets/viabedrock/models/geometry/", ".json");
+            final var parents = content.files("assets/viabedrock/models/geometry/", ".json");
             assertEquals(1, parents.size());
             final JsonObject parent = content.getJson(parents.getFirst());
             parent.getAsJsonArray("elements").forEach(element -> element.getAsJsonObject().remove("name"));
@@ -153,7 +152,7 @@ class ModelResourceAssetsTest {
         final Content result = convert(storage, new CustomAttachableResourceRewriter());
 
         assertFalse(storage.getConverterData().containsKey("ca_" + identifier + "_default"));
-        for (final String path : result.getFilesDeep("assets/viabedrock/models/", ".json")) {
+        for (final String path : result.files("assets/viabedrock/models/", ".json")) {
             assertFalse(result.getString(path).contains("Infinity"), path);
         }
         storage.setLoadedOnJavaClient();
@@ -180,7 +179,7 @@ class ModelResourceAssetsTest {
         pack.content().putJson("entity/test.json", actor);
 
         final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomEntityResourceRewriter());
-        final var parents = result.getFilesDeep("assets/viabedrock/models/geometry/", ".json");
+        final var parents = result.files("assets/viabedrock/models/geometry/", ".json");
         assertEquals(2, parents.size());
         parents.forEach(path -> {
             final JsonObject model = result.getJson(path);
@@ -502,7 +501,7 @@ class ModelResourceAssetsTest {
         final Content result = convert(storage, new CustomAttachableResourceRewriter());
         final var model = result.getJson("assets/viabedrock/items/attachables/minecraft/armor.json").getAsJsonObject("model");
         assertEquals("minecraft:empty", model.get("type").getAsString());
-        assertTrue(result.getFilesDeep("assets/viabedrock/models/", ".json").isEmpty());
+        assertTrue(result.files("assets/viabedrock/models/", ".json").isEmpty());
         assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "attachables", "minecraft:armor", "default"));
     }
 

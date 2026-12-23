@@ -17,14 +17,14 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
-import net.pistonmaster.cubeconverter.resource.BlockCulling;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockCulling.Condition;
+import net.pistonmaster.cubeconverter.resource.BlockCulling;
 import net.pistonmaster.cubeconverter.util.element.Direction;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.CustomBlockCulling.Condition;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Rule;
+import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
@@ -43,7 +43,7 @@ public final class BlockCullingDefinitions {
 
     public BlockCullingDefinitions(final ResourcePackStorage storage) {
         for (ResourcePack pack : storage.getPackStackBottomToTop()) {
-            for (String path : pack.content().getFilesDeep("block_culling/", ".json")) {
+            for (String path : pack.content().files("block_culling/", ".json")) {
                 try {
                     final JsonObject document = pack.content().getJson(path);
                     if (document.getAsJsonObject("minecraft:block_culling_rules").getAsJsonArray("rules").size() > 512) {

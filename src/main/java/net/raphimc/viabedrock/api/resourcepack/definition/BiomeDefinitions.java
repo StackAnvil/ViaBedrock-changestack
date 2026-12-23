@@ -64,29 +64,30 @@ public class BiomeDefinitions {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse legacy biomes in pack " + pack.key(), e);
                 }
             }
-            for (String biomePath : pack.content().getFilesDeep("biomes/", ".json")) {
-                try {
-                    final ClientBiome biome = ClientBiome.DECODER.decode(pack.content().getJson(biomePath), biomePath);
-                    final String name = Key.namespaced(biome.identifier());
-                    final BiomeDefinition biomeDefinition = new BiomeDefinition(name);
-                    if (biome.skyColor() != null) {
-                        biomeDefinition.skyColor = color(biome.skyColor());
-                    }
-                    if (biome.waterColor() != null) {
-                        biomeDefinition.waterSurfaceColor = color(biome.waterColor());
-                    }
-                    final Float opacity = biome.waterOpacity();
-                    if (opacity != null && opacity >= 0 && opacity <= 1) {
-                        biomeDefinition.waterSurfaceOpacity = opacity;
-                    }
-                    if (biome.fogIdentifier() != null) {
-                        biomeDefinition.fog = Key.namespaced(biome.fogIdentifier());
-                    }
-                    this.biomes.put(name, biomeDefinition);
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to parse biome definition " + biomePath + " in pack " + pack.key(), e);
-                }
+        }
+        for (final var biome : resourcePackStorage.resources().biomes().values()) {
+            final String name = Key.namespaced(biome.identifier());
+            final BiomeDefinition biomeDefinition = new BiomeDefinition(name);
+            final var sky = biome.skyRgb();
+            final var water = biome.waterRgb();
+            if (sky != null) {
+                biomeDefinition.skyColor = sky.rgb();
             }
+            if (water != null) {
+                biomeDefinition.waterSurfaceColor = water.rgb();
+            }
+            try {
+                final Float opacity = biome.waterOpacity();
+                if (opacity != null && opacity >= 0 && opacity <= 1) {
+                    biomeDefinition.waterSurfaceOpacity = opacity;
+                }
+            } catch (final IllegalArgumentException ignored) {
+                // Keep the biome colors and use the default opacity for malformed values.
+            }
+            if (biome.fogIdentifier() != null) {
+                biomeDefinition.fog = Key.namespaced(biome.fogIdentifier());
+            }
+            this.biomes.put(name, biomeDefinition);
         }
         this.defaultFog = legacyFog.getOrDefault("default", List.of());
         legacyFog.remove("default");

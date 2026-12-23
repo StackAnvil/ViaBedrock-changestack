@@ -22,6 +22,8 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -31,7 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 
 /**
  * Evaluates native data-driven UI root definitions ({@code ddui/root/*.json}) against the client data stores.
@@ -77,7 +78,7 @@ public final class DataDrivenScreenUi {
         layers.add(JsonUiProgram.builtinFiles());
         for (final ResourcePack pack : bottomToTop) {
             final Map<String, byte[]> files = new LinkedHashMap<>();
-            for (final String path : pack.content().getFilesDeep(ROOT, ".json")) {
+            for (final String path : pack.content().files(ROOT, ".json")) {
                 final byte[] bytes = pack.content().get(path);
                 if (bytes != null) {
                     files.put(path, bytes);

@@ -20,7 +20,6 @@ package net.raphimc.viabedrock.tool.generator.client;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.GsonUtil;
-import net.raphimc.viabedrock.api.resourcepack.definition.BlockDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.SoundDefinitions;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.tool.ToolArgs;
@@ -122,7 +121,7 @@ public final class BedrockSoundListGenerator {
         ToolPaths.writeJson(ToolPaths.BEDROCK_DATA.resolve("sounds.json"), GsonUtil.sort(soundList));
 
         final Map<String, String> blockSounds = new TreeMap<>();
-        for (Map.Entry<String, BlockDefinitions.BlockDefinition> blockEntry : resourcePackStorage.getBlocks().blocks().entrySet()) {
+        for (var blockEntry : resourcePackStorage.resources().blocks().entrySet()) {
             if (blockEntry.getValue().sound() != null && !blockEntry.getValue().sound().isEmpty()) {
                 blockSounds.put(blockEntry.getKey(), blockEntry.getValue().sound());
             }

@@ -21,8 +21,8 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
-import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.pistonmaster.cubeconverter.resource.ClientItem;
 import org.junit.jupiter.api.Test;
 
@@ -46,8 +46,7 @@ class ItemDefinitionsTest {
 
     @Test
     void keepsNamespacedIconsFromDirectAndLegacyRegistryComponents() {
-        final ResourcePackStorage packs = mock(ResourcePackStorage.class);
-        when(packs.getPackStackBottomToTop()).thenReturn(List.of());
+        final var packs = ResourcePackFixtures.storage(List.of());
         final ItemDefinitions definitions = new ItemDefinitions(packs);
         final CompoundTag data = new CompoundTag();
         final CompoundTag components = new CompoundTag();
@@ -67,8 +66,7 @@ class ItemDefinitionsTest {
 
     @Test
     void readsGeyserNetworkIcon() {
-        final ResourcePackStorage packs = mock(ResourcePackStorage.class);
-        when(packs.getPackStackBottomToTop()).thenReturn(List.of());
+        final var packs = ResourcePackFixtures.storage(List.of());
         final ItemDefinitions definitions = new ItemDefinitions(packs);
         final CompoundTag properties = new CompoundTag();
         final CompoundTag textures = new CompoundTag();
@@ -87,12 +85,11 @@ class ItemDefinitionsTest {
     @Test
     void emptyPackDisplayNameOverridesLowerPackWithoutHidingOrdinaryName() {
         final String identifier = "custom:probe";
-        final ResourcePackStorage packs = mock(ResourcePackStorage.class);
         for (final boolean objectForm : List.of(false, true)) {
             for (final String value : List.of("", " ", identifier)) {
                 final ResourcePack lower = itemPack(identifier, identifier, false);
                 final ResourcePack upper = itemPack(identifier, value, objectForm);
-                when(packs.getPackStackBottomToTop()).thenReturn(List.of(lower, upper));
+                final var packs = ResourcePackFixtures.storage(List.of(lower, upper));
                 final var definition = new ItemDefinitions(packs).get(identifier);
                 assertEquals(value.isEmpty() ? null : value, definition.displayNameComponent());
             }

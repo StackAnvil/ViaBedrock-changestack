@@ -17,8 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
-import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -160,7 +160,7 @@ class EntityScaleTest {
         private boolean changed;
 
         private Actor(final UserConnection user, final ResourcePackStorage packs) {
-            super(user, 1, 2, "example:actor", 3, packs.getEntities().get("example:actor"));
+            super(user, 1, 2, "example:actor", 3, packs.resources().entities().get("example:actor"));
         }
 
         @Override

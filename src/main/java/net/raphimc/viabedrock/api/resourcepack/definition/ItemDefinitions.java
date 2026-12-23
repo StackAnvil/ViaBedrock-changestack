@@ -19,17 +19,12 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
-import com.viaversion.viaversion.util.Key;
-import net.pistonmaster.cubeconverter.resource.ClientItem;
-import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.ItemUseModifiers;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.logging.Level;
 
 // https://wiki.bedrock.dev/items/item-components.html
 public class ItemDefinitions {
@@ -37,35 +32,19 @@ public class ItemDefinitions {
     private final Map<String, ItemDefinition> items = new HashMap<>();
 
     public ItemDefinitions(final ResourcePackStorage resourcePackStorage) {
-        for (ResourcePack pack : resourcePackStorage.getPackStackBottomToTop()) {
-            for (String itemPath : pack.content().getFilesDeep("items/", ".json")) {
-                try {
-                    final ClientItem item = ClientItem.DECODER.decode(pack.content().getJson(itemPath), itemPath);
-                    final String identifier = Key.namespaced(item.identifier());
-                    final ItemDefinition itemDefinition = new ItemDefinition(identifier);
-                    if (item.useModifiers() != null) {
-                        itemDefinition.useModifiers = new ItemUseModifiers(item.useModifiers().movementModifier(), item.useModifiers().emitVibrations());
-                    }
-                    if (item.cooldown() != null) {
-                        itemDefinition.cooldown = new ItemCooldown(item.cooldown().category(), item.cooldown().duration());
-                    }
-                    itemDefinition.handEquipped = item.handEquipped();
-                    itemDefinition.iconComponent = item.icon();
-                    itemDefinition.displayNameComponent = item.displayName();
-                    this.items.put(identifier, itemDefinition);
-                } catch (final Throwable e) {
-                    ViaBedrock.getPlatform()
-                            .getLogger()
-                            .log(
-                                    Level.WARNING,
-                                    "Failed to parse item definition "
-                                            + itemPath
-                                            + " in pack "
-                                            + pack.key(),
-                                    e);
-                }
+        resourcePackStorage.resources().items().forEach((identifier, item) -> {
+            final ItemDefinition itemDefinition = new ItemDefinition(identifier);
+            if (item.useModifiers() != null) {
+                itemDefinition.useModifiers = new ItemUseModifiers(item.useModifiers().movementModifier(), item.useModifiers().emitVibrations());
             }
-        }
+            if (item.cooldown() != null) {
+                itemDefinition.cooldown = new ItemCooldown(item.cooldown().category(), item.cooldown().duration());
+            }
+            itemDefinition.handEquipped = item.handEquipped();
+            itemDefinition.iconComponent = item.icon();
+            itemDefinition.displayNameComponent = item.displayName();
+            this.items.put(identifier, itemDefinition);
+        });
     }
 
     public void addFromNetworkTag(final String identifier, final CompoundTag tag) {

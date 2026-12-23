@@ -95,7 +95,7 @@ class CustomBlockTextureReuseTest {
             assertFalse(animation.get("interpolate").getAsBoolean());
             assertEquals("[1,0,1]", animation.get("frames").toString());
         }
-        assertEquals(2, converted.getFilesDeep("assets/viabedrock/textures/", ".png.mcmeta").size());
+        assertEquals(2, converted.files("assets/viabedrock/textures/", ".png.mcmeta").size());
     }
 
     @Test
@@ -163,12 +163,12 @@ class CustomBlockTextureReuseTest {
             converted = ResourcePackRewriter.customBlocksToJava(storage);
             assertEquals(Map.of("ce_base_scale", 2.5F), storage.getConverterData());
             assertTrue(converted.contains("pack.mcmeta"));
-            assertTrue(converted.getFilesDeep("", "").stream().allMatch(path -> path.equals("pack.mcmeta")
+            assertTrue(converted.files().stream().allMatch(path -> path.equals("pack.mcmeta")
                     || path.equals("assets/viabedrock/custom_blocks.json") || path.equals("assets/viabedrock/block_culling.json")
                     || path.startsWith("assets/viabedrock/models/block/custom/") || path.startsWith("assets/viabedrock/textures/block/custom/")
                     || path.startsWith("assets/minecraft/blockstates/")));
         }
-        assertEquals(3, converted.getFilesDeep("assets/viabedrock/textures/block/custom/", ".png").size());
+        assertEquals(3, converted.files("assets/viabedrock/textures/block/custom/", ".png").size());
         final List<String> sprites = new ArrayList<>();
         for (int i = 0; i < methods.length; i++) {
             final JsonObject model = converted.getJson("assets/viabedrock/models/block/custom/slot_" + (42 + i) + ".json");

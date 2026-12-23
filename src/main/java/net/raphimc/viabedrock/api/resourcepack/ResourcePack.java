@@ -56,7 +56,7 @@ public class ResourcePack {
         try {
             if (!hasRootManifest(content)) {
                 // CDN packs are allowed to contain a single .zip file at the root
-                final List<String> files = content.getFilesDeep("", "");
+                final List<String> files = content.files();
                 if (files.size() == 1 && files.get(0).endsWith(".zip")) {
                     content = new ZipContent(content.get(files.get(0)));
                 }
