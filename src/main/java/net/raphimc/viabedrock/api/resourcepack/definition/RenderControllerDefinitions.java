@@ -62,7 +62,7 @@ public class RenderControllerDefinitions {
             }
             for (String controllerPath : pack.content().getFilesDeep("render_controllers/", ".json")) {
                 try {
-                    for (BedrockRenderController bedrockRenderController : BedrockControllerParser.parse(pack.content().getString(controllerPath))) {
+                    for (BedrockRenderController bedrockRenderController : BedrockControllerParser.DECODER.decode(pack.content().getJson(controllerPath), controllerPath)) {
                         this.renderControllers.put(bedrockRenderController.identifier(), bedrockRenderController);
                     }
                 } catch (final Throwable e) {
