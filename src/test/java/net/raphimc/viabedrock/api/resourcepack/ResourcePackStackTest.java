@@ -79,6 +79,21 @@ class ResourcePackStackTest {
     }
 
     @Test
+    void serverPackUsesTierFiveUnlessTheServerSelectsAnotherFolder() {
+        final InMemoryContent content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"%s","version":[1,0,0],"min_engine_version":[1,99,0]},
+                 "subpacks":[{"folder_name":"high","memory_performance_tier":5},{"folder_name":"low","memory_performance_tier":4}]}
+                """.formatted(UUID.randomUUID()));
+        content.putString("subpacks/high/value.txt", "high");
+        content.putString("subpacks/low/value.txt", "low");
+        final ResourcePack source = new ResourcePack(content);
+        assertFalse(source.supportsCurrentEngine());
+        assertEquals("high", source.selectSubpack("").content().getString("value.txt"));
+        assertEquals("low", source.selectSubpack("low").content().getString("value.txt"));
+    }
+
+    @Test
     void selectedSubpackOverridesRootWithoutChangingSourcePack() {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"},\"subpacks\":[{\"folder_name\":\"small\",\"name\":\"Small\"},{\"folder_name\":\"large\",\"name\":\"Large\"}]}");

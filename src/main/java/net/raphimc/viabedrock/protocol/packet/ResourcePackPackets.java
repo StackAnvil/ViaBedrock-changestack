@@ -148,7 +148,7 @@ public final class ResourcePackPackets {
                 return;
             }
 
-            wrapper.read(Types.BOOLEAN); // resource pack required
+            final boolean required = wrapper.read(Types.BOOLEAN); // resource pack required
             final PackManifest.Id[] keys = new PackManifest.Id[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // resource packs size
             final String[] subpackNames = new String[keys.length];
             for (int i = 0; i < keys.length; i++) {
@@ -180,7 +180,7 @@ public final class ResourcePackPackets {
                         BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
                     } else {
                         try {
-                            finishStack(user, loadStateTracker, keys, subpackNames, baseGameVersion);
+                            finishStack(user, loadStateTracker, required, keys, subpackNames, baseGameVersion);
                         } catch (final Throwable e) {
                             BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
                         }
@@ -188,7 +188,7 @@ public final class ResourcePackPackets {
                 }, user.getChannel().eventLoop());
             } else {
                 try {
-                    finishStack(user, loadStateTracker, keys, subpackNames, baseGameVersion);
+                    finishStack(user, loadStateTracker, required, keys, subpackNames, baseGameVersion);
                 } catch (final Throwable e) {
                     BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", e);
                 }
@@ -320,13 +320,13 @@ public final class ResourcePackPackets {
         });
     }
 
-    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
+    private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final boolean required, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
         final Presentation presentation = ViaBedrock.getConfig().getPresentation();
         final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
                 ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;
         ResourcePackPreparation.prepare(preparation, user.getChannel().eventLoop(),
                 () -> user.getChannel().isActive() && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
-                () -> prepareStack(loadStateTracker, keys, subpackNames, baseGameVersion, presentation), (storage, error) -> {
+                () -> prepareStack(loadStateTracker, required, keys, subpackNames, baseGameVersion, presentation), (storage, error) -> {
                     if (error != null) {
                         BedrockProtocol.kickForIllegalState(user, "Failed to prepare the server resource packs.", error);
                         return;
@@ -367,7 +367,7 @@ public final class ResourcePackPackets {
                 }, error -> BedrockProtocol.kickForIllegalState(user, "Failed to publish the server resource packs.", error));
     }
 
-    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion, final Presentation presentation) {
+    private static ResourcePackStorage prepareStack(final ResourcePackLoadStateTracker loadStateTracker, final boolean required, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion, final Presentation presentation) {
         loadStateTracker.saveRemoteResourcePacks();
         loadStateTracker.loadUnrequestedResourcePacks(keys);
         final List<ResourcePack> resourcePacks = new ArrayList<>();
@@ -375,6 +375,14 @@ public final class ResourcePackPackets {
             final PackManifest.Id key = keys[i];
             final ResourcePack resourcePack = loadStateTracker.getResourcePack(key);
             if (resourcePack != null) {
+                if (!resourcePack.supportsCurrentEngine()) {
+                    final String reason = "Resource pack " + key + " requires a newer Bedrock version than " + ProtocolConstants.BEDROCK_VERSION_NAME;
+                    if (required) {
+                        throw new IllegalStateException(reason);
+                    }
+                    ViaBedrock.getPlatform().getLogger().warning(reason);
+                    continue;
+                }
                 final ResourcePackLoadStateTracker.Info info = loadStateTracker.getRequest(key);
                 final boolean encrypted = resourcePack.isContentEncrypted();
                 if (!openForStack(resourcePack, info)) {
