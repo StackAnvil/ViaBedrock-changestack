@@ -69,7 +69,9 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
                 itemTextureDefinitions.stream().map(TextureDefinitions.ItemTextureDefinition::texturePath).toList(), javaContent);
         for (int i = 0; i < itemTextureDefinitions.size(); i++) {
             final TextureDefinitions.ItemTextureDefinition itemTextureDefinition = itemTextureDefinitions.get(i);
-            final boolean hasTexture = textures.contains(itemTextureDefinition.texturePath());
+            // Preserve a missing sprite for an unreadable override instead of showing the lower pack.
+            final boolean hasTexture = textures.contains(itemTextureDefinition.texturePath())
+                    || resourcePackStorage.resources().texture(itemTextureDefinition.texturePath()) != null;
             this.recordMissingAssets(resourcePackStorage, name, String.valueOf(i), "", itemTextureDefinition.texturePath(), true, hasTexture);
             if (!hasTexture) {
                 continue;

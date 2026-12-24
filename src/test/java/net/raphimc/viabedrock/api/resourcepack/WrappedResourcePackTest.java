@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
@@ -34,23 +35,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class WrappedResourcePackTest {
 
     @Test
-    void missingDefaultTextureKeepsTheIconFallbackWithoutDroppingOtherVariants() {
-        final InMemoryContent source = new InMemoryContent();
-        source.putString("manifest.json", manifest(UUID.randomUUID()));
-        source.putString("attachables/tool.json", """
-                {"format_version":"1.10.0","minecraft:attachable":{"description":{
-                  "identifier":"example:tool",
-                  "textures":{"default":"textures/missing","active":"textures/present"},
-                  "geometry":{"default":"geometry.tool","active":"geometry.tool"}
-                }}}
-                """);
-        source.putString("models/entity/tool.json", """
-                {"format_version":"1.12.0","minecraft:geometry":[{
-                  "description":{"identifier":"geometry.tool","texture_width":16,"texture_height":16},
-                  "bones":[{"name":"root","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]
-                }]}
-                """);
-        source.putPngImage("textures/present.png", new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
+    void incompleteDefaultModelsKeepTheIconFallbackAndValidVariants() {
+        final InMemoryContent source = actorPack();
+        assertIconFallback(source);
+        source.put("textures/default.png", new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10, 0});
+        assertIconFallback(source);
+        source.put("textures/default.png", source.get("textures/present.png"));
+        source.putString("models/entity/default.json", geometry("geometry.default", "[]"));
+        assertIconFallback(source);
+        source.putString("models/entity/default.json", geometry("geometry.default", """
+                [{"origin":[3e38,0,0],"size":[3e38,1,1],"uv":[0,0]}]
+                """));
+        assertIconFallback(source);
+    }
+
+    private static void assertIconFallback(final InMemoryContent source) {
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
         final InMemoryContent result = new InMemoryContent();
         new CustomAttachableResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
@@ -59,6 +58,64 @@ class WrappedResourcePackTest {
         assertFalse(storage.getConverterData().containsKey("ca_example:tool_default"));
         assertTrue(result.contains("assets/viabedrock/models/attachables/example/tool/active.json"));
         assertFalse(result.contains("assets/viabedrock/models/attachables/example/tool/default.json"));
+    }
+
+    @Test
+    void missingEntityTextureSkipsOnlyTheAffectedBindings() {
+        final InMemoryContent source = actorPack();
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        final InMemoryContent result = new InMemoryContent();
+        new CustomEntityResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
+
+        assertTrue(storage.getConverterData().containsKey("ce_example:tool_default_active_scale"));
+        assertFalse(storage.getConverterData().containsKey("ce_example:tool_default_default_scale"));
+        assertFalse(result.contains("assets/viabedrock/models/entities/example/tool/default_default.json"));
+    }
+
+    @Test
+    void corruptTgaFallsBackToItsPngSibling() {
+        final InMemoryContent source = actorPack();
+        source.put("textures/default.tga", new byte[]{0, 1, 2});
+        assertIconFallback(source);
+        source.put("textures/default.png", source.get("textures/present.png"));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        final InMemoryContent result = new InMemoryContent();
+        new CustomAttachableResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
+
+        assertTrue(storage.getConverterData().containsKey("ca_example:tool_default"));
+        assertEquals(0xFF123456, result.getImage("assets/viabedrock/textures/item/attachables/default.png").getImage().getRGB(0, 0));
+    }
+
+    private static InMemoryContent actorPack() {
+        final InMemoryContent source = new InMemoryContent();
+        source.putString("manifest.json", manifest(UUID.randomUUID()));
+        final String actor = """
+                {"format_version":"1.10.0","minecraft:attachable":{"description":{
+                  "identifier":"example:tool",
+                  "textures":{"default":"textures/default","active":"textures/present"},
+                  "geometry":{"default":"geometry.default","active":"geometry.active"}
+                }}}
+                """;
+        source.putString("attachables/tool.json", actor);
+        source.putString("entity/tool.json", actor.replace("minecraft:attachable", "minecraft:client_entity"));
+        final String cubes = """
+                [{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]
+                """;
+        source.putString("models/entity/default.json", geometry("geometry.default", cubes));
+        source.putString("models/entity/active.json", geometry("geometry.active", cubes));
+        final BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, 0xFF123456);
+        source.putPngImage("textures/present.png", image);
+        return source;
+    }
+
+    private static String geometry(final String name, final String cubes) {
+        return """
+                {"format_version":"1.12.0","minecraft:geometry":[{
+                  "description":{"identifier":"%s","texture_width":16,"texture_height":16},
+                  "bones":[{"name":"root","pivot":[0,0,0],"cubes":%s}]
+                }]}
+                """.formatted(name, cubes);
     }
 
     @Test

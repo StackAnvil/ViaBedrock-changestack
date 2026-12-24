@@ -114,14 +114,17 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
                 if (texture == null) {
                     continue;
                 }
-                image = Content.of(texture.layer().files()).getImage(texture.path());
+                image = Content.of(texture.layer().files()).readableTexture(path, texture.path());
+            }
+            if (image == null) {
+                continue;
             }
             final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
-            final BufferedImage source = image != null ? image.getImage() : null;
+            final BufferedImage source = image.getImage();
             // Bedrock draws an undecodable texture as missing; it does not fall back to a lower pack.
-            if (source != null && Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
+            if (Math.max(source.getWidth(), source.getHeight()) > MAX_ATLAS_TEXTURE_SIZE) {
                 content.putPngImage(target, fitAtlas(source));
-            } else if (source != null) {
+            } else {
                 content.putPngImage(target, image);
             }
             resolved.add(path);
@@ -130,12 +133,14 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     }
 
     /** A serialized parent is shared; each child owns its texture bindings and display transforms. */
-    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale) {
+    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale, boolean empty) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
             final JavaItemModel converted;
+            final JsonObject model;
             try {
                 converted = geometry.toJavaItemModel("", ItemExportOptions.MODERN);
+                model = converted.toJson();
             } catch (final IllegalArgumentException invalidGeometry) {
                 // A pack can contain one unrepresentable model alongside valid variants.
                 return null;
@@ -143,13 +148,12 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             if (!Float.isFinite(converted.scale())) {
                 return null;
             }
-            final JsonObject model = converted.toJson();
             final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
             model.remove("textures");
             final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
             try {
                 final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-                return new CompiledGeometry(path, data, textureKeys, converted.scale());
+                return new CompiledGeometry(path, data, textureKeys, converted.scale(), model.getAsJsonArray("elements").isEmpty());
             } catch (final NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }

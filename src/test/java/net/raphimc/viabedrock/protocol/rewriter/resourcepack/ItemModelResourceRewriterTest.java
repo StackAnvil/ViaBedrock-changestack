@@ -35,7 +35,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
@@ -144,7 +143,7 @@ class ItemModelResourceRewriterTest {
         final TestRewriter rewriter = new TestRewriter();
         final var content = rewriter.new ItemModelContent("example:actor");
 
-        assertEquals(Set.of("textures/actor"), rewriter.copyTextures(storage, List.of("textures/actor"), content));
+        assertTrue(rewriter.copyTextures(storage, List.of("textures/actor"), content).isEmpty());
         assertFalse(content.contains("assets/viabedrock/textures/item/entities/actor.png"));
     }
 

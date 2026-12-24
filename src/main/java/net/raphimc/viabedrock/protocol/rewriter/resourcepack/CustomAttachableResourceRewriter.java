@@ -248,7 +248,8 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 itemModel.add("textures", sprite);
             } else {
                 final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
-                if (geometry == null) {
+                // An explicit empty bow override hides the vanilla bow mesh.
+                if (geometry == null || !bow && geometry.empty()) {
                     continue;
                 }
                 javaContent.putGeometry(geometry);
