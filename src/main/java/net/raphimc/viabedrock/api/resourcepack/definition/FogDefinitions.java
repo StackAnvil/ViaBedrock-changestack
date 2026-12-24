@@ -70,12 +70,13 @@ public class FogDefinitions {
         final Map<String, Integer> colors = new HashMap<>();
         final Map<String, FogState.Distance> distances = new HashMap<>();
         settings.distances().forEach((medium, value) -> {
-            if (value.color() == null) {
+            final int color = settings.color(medium, -1);
+            if (color == -1) {
                 return;
             }
-            colors.put(medium, Integer.parseInt(value.color().substring(1), 16));
             final FogState.Distance setting = distance(value);
             if (setting != null) {
+                colors.put(medium, color);
                 distances.put(medium, setting);
             }
         });

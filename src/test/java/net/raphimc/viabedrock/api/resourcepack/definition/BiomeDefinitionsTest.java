@@ -128,7 +128,7 @@ class BiomeDefinitionsTest {
 
     private static String fog(final String identifier, final String medium, final String color) {
         return """
-                {"minecraft:fog_settings":{"description":{"identifier":"%s"},"distance":{"%s":{"fog_color":"%s"}}}}
+                {"minecraft:fog_settings":{"description":{"identifier":"%s"},"distance":{"%s":{"fog_color":"%s","fog_start":0,"fog_end":8,"render_distance_type":"fixed"}}}}
                 """.formatted(identifier, medium, color);
     }
 

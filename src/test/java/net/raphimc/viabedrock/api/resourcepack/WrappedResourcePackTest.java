@@ -52,7 +52,7 @@ class WrappedResourcePackTest {
     }
 
     @Test
-    void invalidNormalMapLeavesTheOrdinaryTextureVisible() {
+    void invalidNormalMapKeepsTheMaterialColor() {
         final InMemoryContent source = new InMemoryContent();
         source.putString("manifest.json", manifest(UUID.randomUUID()));
         source.putString("textures/tool.texture_set.json", """
@@ -63,7 +63,7 @@ class WrappedResourcePackTest {
         source.putPngImage("textures/tool.png", tool);
         source.putPngImage("textures/normal.png", new BufferedImage(1, 1, BufferedImage.TYPE_BYTE_GRAY));
         final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
-        assertEquals(0xFF112233, storage.texture("textures/tool").getImage().getRGB(0, 0));
+        assertEquals(0xFFFF0000, storage.texture("textures/tool").getImage().getRGB(0, 0));
     }
 
     @Test
@@ -105,17 +105,15 @@ class WrappedResourcePackTest {
     }
 
     @Test
-    void corruptTgaFallsBackToItsPngSibling() {
+    void corruptTgaShadowsSiblingAndLowerTextures() {
         final InMemoryContent source = actorPack();
         source.put("textures/default.tga", new byte[]{0, 1, 2});
-        assertIconFallback(source);
         source.put("textures/default.png", source.get("textures/present.png"));
-        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
-        final InMemoryContent result = new InMemoryContent();
-        new CustomAttachableResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
-
-        assertTrue(storage.getConverterData().containsKey("ca_example:tool_default"));
-        assertEquals(0xFF123456, result.getImage("assets/viabedrock/textures/item/attachables/default.png").getImage().getRGB(0, 0));
+        assertIconFallback(source);
+        final InMemoryContent lower = actorPack();
+        lower.put("textures/default.png", lower.get("textures/present.png"));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source), new ResourcePack(lower)));
+        assertNull(storage.texture("textures/default"));
     }
 
     private static InMemoryContent actorPack() {

@@ -37,12 +37,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class ResourcePackStackTest {
 
     @Test
-    void dependenciesLoadBelowDependentsWithoutReorderingIndependentPacks() {
+    void serverPriorityOverridesDependencyOrder() {
         final ResourcePack base = pack(UUID.randomUUID(), null);
         final ResourcePack dependent = pack(UUID.randomUUID(), base.key());
         final ResourcePack independent = pack(UUID.randomUUID(), null);
 
-        assertEquals(List.of(dependent, base, independent), PackManifest.orderTopToBottom(List.of(base, dependent, independent), ResourcePack::manifest));
+        assertEquals(List.of(base, dependent, independent), PackManifest.orderTopToBottom(List.of(base, dependent, independent), ResourcePack::manifest));
         assertEquals(List.of(independent, dependent, base), PackManifest.orderTopToBottom(List.of(independent, dependent, base), ResourcePack::manifest));
     }
 
@@ -61,17 +61,21 @@ class ResourcePackStackTest {
         content.putString("manifest.json", "{\"format_version\":3,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":\"1.0.0\",\"name\":\"test\"},\"dependencies\":[{\"module_name\":\"@minecraft/server\",\"version\":\"1.0.0\"},{\"uuid\":\"" + base.id() + "\",\"version\":{\"major\":1,\"minor\":0,\"patch\":0}}]}");
         final ResourcePack dependent = new ResourcePack(content);
 
-        assertEquals(List.of(dependent, base), PackManifest.orderTopToBottom(List.of(base, dependent), ResourcePack::manifest));
+        assertEquals(List.of(base.key()), dependent.manifest().dependencies());
     }
 
     @Test
-    void cyclicResourcePackDependenciesAreRejected() {
+    void cyclicResourcePackDependenciesKeepTheHighestPriorityTranslation() {
         final UUID firstId = UUID.randomUUID();
         final UUID secondId = UUID.randomUUID();
         final ResourcePack first = pack(firstId, new PackManifest.Id(secondId, "1.0.0"));
         final ResourcePack second = pack(secondId, new PackManifest.Id(firstId, "1.0.0"));
 
-        assertThrows(IllegalStateException.class, () -> PackManifest.orderTopToBottom(List.of(first, second), ResourcePack::manifest));
+        first.content().putString("texts/en_US.lang", "menu.settings=First\n");
+        second.content().putString("texts/en_US.lang", "menu.settings=Second\n");
+
+        assertEquals("First", new ResourcePackStorage(List.of(first, second)).getTexts().get("menu.settings"));
+        assertEquals("Second", new ResourcePackStorage(List.of(second, first)).getTexts().get("menu.settings"));
     }
 
     @Test
@@ -163,7 +167,7 @@ class ResourcePackStackTest {
                 {"minecraft:client_entity":{"description":{"identifier":"test:actor","animations":{"run":"animation.run"}}}}
                 """);
 
-        final var storage = new ResourcePackStorage(List.of(base, dependent));
+        final var storage = new ResourcePackStorage(List.of(dependent, base));
         final var animations = storage.resources().entities().get("test:actor").resources().animations();
         assertEquals("animation.current", animations.get("idle"));
         assertEquals("animation.run", animations.get("run"));

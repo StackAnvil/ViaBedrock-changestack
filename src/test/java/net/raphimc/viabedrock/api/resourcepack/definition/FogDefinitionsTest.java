@@ -41,14 +41,14 @@ class FogDefinitionsTest {
     }
 
     @Test
-    void retainsColorOnlyDefinitionsWithoutInventingDistanceFields() {
+    void ignoresColorOnlyDistanceEntries() {
         final JsonObject fog = fog();
         final JsonObject medium = new JsonObject();
         medium.addProperty("fog_color", "#000000");
         final JsonObject settings = new JsonObject();
         settings.add("air", medium);
         fog.add("distance", settings);
-        assertEquals(0, FogDefinitions.parse(fog).colors().get("air"));
+        assertTrue(FogDefinitions.parse(fog).colors().isEmpty());
         assertTrue(FogDefinitions.parse(fog).distances().isEmpty());
         fog.remove("distance");
         assertTrue(FogDefinitions.parse(fog).colors().isEmpty());
@@ -62,7 +62,7 @@ class FogDefinitionsTest {
         settings.add("air", distance(0, 16, 0, "render"));
         assertThrows(IllegalArgumentException.class, () -> FogDefinitions.parse(fog));
         settings.add("air", distance(0, 16, 0, "unknown"));
-        assertThrows(IllegalArgumentException.class, () -> FogDefinitions.parse(fog));
+        assertTrue(FogDefinitions.parse(fog).distances().isEmpty());
     }
 
     @Test

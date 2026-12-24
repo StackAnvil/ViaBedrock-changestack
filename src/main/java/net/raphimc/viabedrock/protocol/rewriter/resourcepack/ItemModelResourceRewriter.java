@@ -108,14 +108,7 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             if (resolved.contains(path)) {
                 continue;
             }
-            Content.LazyImage image = Content.textureSetColor(storage.resources(), path);
-            if (image == null) {
-                final var texture = storage.resources().texture(path);
-                if (texture == null) {
-                    continue;
-                }
-                image = Content.of(texture.layer().files()).readableTexture(path, texture.path());
-            }
+            final Content.LazyImage image = storage.texture(path);
             if (image == null) {
                 continue;
             }
