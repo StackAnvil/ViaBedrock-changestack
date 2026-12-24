@@ -44,9 +44,9 @@ class ModelDefinitionsTest {
             """;
 
     @Test
-    void modernCopyDoesNotReplaceTheLegacyVillagerBrim() {
+    void higherModernVillagerDoesNotInheritTheLegacyBindPose() {
         final var models = models(pack(LEGACY_VILLAGER), pack(MODERN_VILLAGER));
-        assertEquals(-90F, brimRotation(models));
+        assertEquals(0F, brimRotation(models));
     }
 
     @Test
@@ -67,7 +67,7 @@ class ModelDefinitionsTest {
         return new ModelDefinitions(storage);
     }
 
-    // A legacy bind pose rotates the brim's cube, and a modern rotation rotates the bone; only one is set.
+    // A legacy bind pose rotates the cube. A modern rotation applies to the bone.
     private static float brimRotation(final ModelDefinitions models) {
         final var brim = models.getEntityModel("geometry.villager_v2").bones().stream()
                 .filter(bone -> bone.getName().equals("brim")).findFirst().orElseThrow();
