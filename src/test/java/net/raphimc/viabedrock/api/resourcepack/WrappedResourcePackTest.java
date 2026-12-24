@@ -17,12 +17,15 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
+import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomItemTextureResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,31 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WrappedResourcePackTest {
+
+    @Test
+    void unknownIconsStayBlankWhileBrokenImagesUseTheCheckerboardAndKeepValidVariants() {
+        final InMemoryContent source = new InMemoryContent();
+        source.putString("manifest.json", manifest(UUID.randomUUID()));
+        source.putString("textures/item_texture.json", """
+                {"texture_data":{"hat":{"textures":["textures/absent","textures/broken","textures/valid"]}}}
+                """);
+        source.put("textures/broken.png", new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10, 0});
+        source.putPngImage("textures/valid.png", new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        final InMemoryContent result = new InMemoryContent();
+        new CustomItemTextureResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
+
+        assertEquals(new ItemModel(Key.of("viabedrock", "empty_icon")), CustomItemTextureResourceRewriter.getItemModel(storage, "unknown", 0, false));
+        assertEquals("minecraft:empty", result.getJson("assets/viabedrock/items/empty_icon.json").getAsJsonObject("model").get("type").getAsString());
+        final ItemModel missing = new ItemModel(Key.of("viabedrock", "missing_icon"));
+        assertEquals(missing, CustomItemTextureResourceRewriter.getItemModel(storage, "hat", 0, false));
+        assertEquals(missing, CustomItemTextureResourceRewriter.getItemModel(storage, "hat", 1, false));
+        final BufferedImage checker = result.getImage("assets/viabedrock/textures/item/missing_icon.png").getImage();
+        assertEquals(0xFFFF00FF, checker.getRGB(0, 0));
+        assertEquals(0xFF000000, checker.getRGB(8, 0));
+        assertEquals(new ItemModel(Key.of("viabedrock", "item_textures/hat")), CustomItemTextureResourceRewriter.getItemModel(storage, "hat", 2, false));
+        assertTrue(result.contains("assets/viabedrock/models/item_textures/hat/2.json"));
+    }
 
     @Test
     void skipsUnreadableUnicodePagesAndKeepsValidGlyphs() {

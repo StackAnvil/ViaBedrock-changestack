@@ -63,9 +63,8 @@ final class CustomItemTextureResourceRewriterTest {
 
         assertPixel(converted, "2", 0xFFABCDEF);
         for (final String index : List.of("0", "1")) {
-            final var textures = converted.getJson(ROOT + index + ".json").getAsJsonObject("textures");
-            final String sprite = textures.get("layer0").getAsString();
-            assertFalse(converted.contains("assets/viabedrock/textures/" + sprite.substring("viabedrock:".length()) + ".png"));
+            assertNull(converted.getJson(ROOT + index + ".json"));
+            assertNotNull(ItemModelResourceRewriter.unresolvedModelAssets(storage, "item_textures", ICON, index));
         }
     }
 

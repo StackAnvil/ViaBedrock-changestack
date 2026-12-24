@@ -22,10 +22,12 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextureDefinitions;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
+import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -36,6 +38,8 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
     private static final String SUB_FOLDER = "item_textures";
 
     private static final String TOOLS = "tool_textures";
+    public static final ItemModel EMPTY_ICON = new ItemModel(Key.of("viabedrock", "empty_icon"));
+    private static final ItemModel MISSING_ICON = new ItemModel(Key.of("viabedrock", "missing_icon"));
 
     public static ItemModel getItemModel(final ResourcePackStorage storage, final String itemTextureName) {
         return getItemModel(storage, itemTextureName, false);
@@ -46,8 +50,22 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
         if (failure != null) {
             ViaBedrock.getPlatform().getLogger().warning("Selected unresolved custom item icon " + itemTextureName + "/0: " + failure);
         }
+        return getItemModel(storage, itemTextureName, 0, handEquipped);
+    }
+
+    public static ItemModel getItemModel(final ResourcePackStorage storage, final String itemTextureName, final int variant, final boolean handEquipped) {
+        if (!storage.resources().itemTextures().containsKey(itemTextureName)) {
+            return EMPTY_ICON;
+        }
+        if (!storage.getConverterData().containsKey(variantKey(itemTextureName, variant))) {
+            return MISSING_ICON;
+        }
         final String folder = handEquipped && storage.getPresentation().usesStockBedrock() ? TOOLS : SUB_FOLDER;
         return new ItemModel(Key.of("viabedrock", folder + '/' + StringUtil.makeIdentifierValueSafe(itemTextureName)));
+    }
+
+    private static String variantKey(final String name, final int variant) {
+        return "it_" + variant + '_' + name;
     }
 
     public CustomItemTextureResourceRewriter() {
@@ -56,9 +74,31 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
 
     @Override
     public void submitTasks(final ResourcePackStorage resourcePackStorage, final Consumer<Supplier<Content>> submitter) {
+        submitter.accept(CustomItemTextureResourceRewriter::fallbackIcons);
         for (Map.Entry<String, List<TextureDefinitions.ItemTextureDefinition>> entry : resourcePackStorage.getTextures().itemTextures().entrySet()) {
             submitter.accept(() -> this.handleItemTextureDefinitions(resourcePackStorage, entry.getKey(), entry.getValue()));
         }
+    }
+
+    private static Content fallbackIcons() {
+        final Content content = new InMemoryContent();
+        content.putString("assets/viabedrock/items/empty_icon.json", """
+                {"model":{"type":"minecraft:empty"}}
+                """);
+        content.putString("assets/viabedrock/items/missing_icon.json", """
+                {"model":{"type":"minecraft:model","model":"viabedrock:item/missing_icon"}}
+                """);
+        content.putString("assets/viabedrock/models/item/missing_icon.json", """
+                {"parent":"minecraft:item/generated","textures":{"layer0":"viabedrock:item/missing_icon"}}
+                """);
+        final BufferedImage checker = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                checker.setRGB(x, y, (x < 8) == (y < 8) ? 0xFFFF00FF : 0xFF000000);
+            }
+        }
+        content.putPngImage("assets/viabedrock/textures/item/missing_icon.png", checker);
+        return content;
     }
 
     private Content handleItemTextureDefinitions(final ResourcePackStorage resourcePackStorage, final String name, final List<TextureDefinitions.ItemTextureDefinition> itemTextureDefinitions) {
@@ -69,11 +109,10 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
                 itemTextureDefinitions.stream().map(TextureDefinitions.ItemTextureDefinition::texturePath).toList(), javaContent);
         for (int i = 0; i < itemTextureDefinitions.size(); i++) {
             final TextureDefinitions.ItemTextureDefinition itemTextureDefinition = itemTextureDefinitions.get(i);
-            // Preserve a missing sprite for an unreadable override instead of showing the lower pack.
-            final boolean hasTexture = textures.contains(itemTextureDefinition.texturePath())
-                    || resourcePackStorage.resources().texture(itemTextureDefinition.texturePath()) != null;
+            final boolean hasTexture = textures.contains(itemTextureDefinition.texturePath());
             this.recordMissingAssets(resourcePackStorage, name, String.valueOf(i), "", itemTextureDefinition.texturePath(), true, hasTexture);
             if (!hasTexture) {
+                resourcePackStorage.getConverterData().remove(variantKey(name, i));
                 continue;
             }
             final JsonObject itemModel = new JsonObject();
@@ -88,6 +127,7 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
                 tool.add("textures", layer0);
                 tools.putModel(String.valueOf(i), tool);
             }
+            resourcePackStorage.getConverterData().put(variantKey(name, i), true);
         }
         javaContent.generateItemDefinition();
         if (tools != null) {
