@@ -21,6 +21,8 @@ import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
@@ -30,6 +32,34 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WrappedResourcePackTest {
+
+    @Test
+    void missingDefaultTextureKeepsTheIconFallbackWithoutDroppingOtherVariants() {
+        final InMemoryContent source = new InMemoryContent();
+        source.putString("manifest.json", manifest(UUID.randomUUID()));
+        source.putString("attachables/tool.json", """
+                {"format_version":"1.10.0","minecraft:attachable":{"description":{
+                  "identifier":"example:tool",
+                  "textures":{"default":"textures/missing","active":"textures/present"},
+                  "geometry":{"default":"geometry.tool","active":"geometry.tool"}
+                }}}
+                """);
+        source.putString("models/entity/tool.json", """
+                {"format_version":"1.12.0","minecraft:geometry":[{
+                  "description":{"identifier":"geometry.tool","texture_width":16,"texture_height":16},
+                  "bones":[{"name":"root","pivot":[0,0,0],"cubes":[{"origin":[0,0,0],"size":[1,1,1],"uv":[0,0]}]}]
+                }]}
+                """);
+        source.putPngImage("textures/present.png", new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        final InMemoryContent result = new InMemoryContent();
+        new CustomAttachableResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
+
+        assertTrue(storage.getConverterData().containsKey("ca_example:tool_active"));
+        assertFalse(storage.getConverterData().containsKey("ca_example:tool_default"));
+        assertTrue(result.contains("assets/viabedrock/models/attachables/example/tool/active.json"));
+        assertFalse(result.contains("assets/viabedrock/models/attachables/example/tool/default.json"));
+    }
 
     @Test
     void textureSetColorsUseTheDefiningPackAndPreserveAlpha() {
