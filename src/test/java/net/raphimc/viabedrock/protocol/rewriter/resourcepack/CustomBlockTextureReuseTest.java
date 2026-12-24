@@ -254,9 +254,9 @@ class CustomBlockTextureReuseTest {
         private int lookups;
 
         @Override
-        public LazyImage getShortnameImage(final String path) {
+        public LazyImage getImage(final String path) {
             this.lookups++;
-            return super.getShortnameImage(path);
+            return super.getImage(path);
         }
     }
 

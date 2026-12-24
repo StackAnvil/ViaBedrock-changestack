@@ -202,7 +202,7 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
             return null;
         }
         final String path = textures.getFirst().texturePath();
-        if (packs.resources().texture(path) == null) {
+        if (packs.texture(path) == null) {
             return null;
         }
         final JsonObject model = new JsonObject();

@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
-import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.pistonmaster.cubeconverter.resource.Flipbook;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
@@ -74,7 +73,7 @@ public final class CustomBlockTextures {
             return null;
         }
         if (!this.images.containsKey(path)) {
-            this.images.put(path, this.find(path));
+            this.images.put(path, this.storage.texture(path));
         }
         return this.images.get(path);
     }
@@ -90,7 +89,7 @@ public final class CustomBlockTextures {
             return image;
         }
         if (!this.missingTileResolved) {
-            this.missingTile = this.find(MISSING_TILE);
+            this.missingTile = this.storage.texture(MISSING_TILE);
             if (this.missingTile == null) {
                 final byte[] bundled = JsonUiProgram.builtinFile(MISSING_TILE + ".png");
                 this.missingTile = bundled == null ? null : new Content.LazyImage(bundled, "png");
@@ -107,16 +106,6 @@ public final class CustomBlockTextures {
     public boolean hasVisiblePixels(final Content.LazyImage texture, final String method) {
         return texture == null || method.equals("opaque")
                 || this.transparency.computeIfAbsent(texture, CustomBlockTextures::analyze).visible(method);
-    }
-
-    private Content.LazyImage find(final String path) {
-        for (ResourcePack pack : this.storage.getPackStackTopToBottom()) {
-            final Content.LazyImage image = pack.content().getShortnameImage(path);
-            if (image != null) {
-                return image;
-            }
-        }
-        return null;
     }
 
     static Transparency analyze(final Content.LazyImage texture) {

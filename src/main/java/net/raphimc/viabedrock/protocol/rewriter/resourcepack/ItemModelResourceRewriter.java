@@ -108,11 +108,14 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             if (resolved.contains(path)) {
                 continue;
             }
-            final var texture = storage.resources().texture(path);
-            if (texture == null) {
-                continue;
+            Content.LazyImage image = Content.textureSetColor(storage.resources(), path);
+            if (image == null) {
+                final var texture = storage.resources().texture(path);
+                if (texture == null) {
+                    continue;
+                }
+                image = Content.of(texture.layer().files()).getImage(texture.path());
             }
-            final var image = Content.of(texture.layer().files()).getImage(texture.path());
             final String target = "assets/viabedrock/textures/" + this.getJavaTexturePath(path) + ".png";
             final BufferedImage source = image != null ? image.getImage() : null;
             // Bedrock draws an undecodable texture as missing; it does not fall back to a lower pack.

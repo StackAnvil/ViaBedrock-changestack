@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.model.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.definition.*;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
@@ -272,6 +273,11 @@ public class ResourcePackStorage implements StorableObject {
 
     public Map<String, Object> getConverterData() {
         return this.converterData;
+    }
+
+    public Content.LazyImage texture(final String path) {
+        final Content.LazyImage color = Content.textureSetColor(this.resources, path);
+        return color != null ? color : this.resources.texture(path, (layer, file) -> Content.of(layer.files()).getImage(file));
     }
 
     public TextFormattingDefinitions getTextFormatting() {

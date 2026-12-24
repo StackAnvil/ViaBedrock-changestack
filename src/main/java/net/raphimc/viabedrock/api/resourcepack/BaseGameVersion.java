@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
-import net.pistonmaster.cubeconverter.resource.PackManifestReader;
+import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** The cumulative vanilla resource cutoff advertised by a world, independent of server packs. */
@@ -64,8 +64,7 @@ public record BaseGameVersion(int major, int minor, int patch) implements Compar
     }
 
     public boolean includes(final ResourcePack pack) {
-        final String manifest = pack.content().contains("manifest.json") ? "manifest.json" : "pack_manifest.json";
-        final String version = PackManifestReader.DOCUMENT.decode(pack.content().getJson(manifest), manifest).minimumEngineVersion();
+        final String version = new PackResources.Layer(pack.key().toString(), pack.content()).minimumEngineVersion();
         return version == null || parse(version).compareTo(this) <= 0;
     }
 

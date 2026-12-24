@@ -17,15 +17,41 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.cubeconverter.resource.PackResources;
+import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import org.junit.jupiter.api.Test;
 
+import java.awt.image.BufferedImage;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class WrappedResourcePackTest {
+
+    @Test
+    void textureSetColorsUseTheDefiningPackAndPreserveAlpha() {
+        final InMemoryContent base = new InMemoryContent();
+        final InMemoryContent overlay = new InMemoryContent();
+        base.putString("textures/item.texture_set.json", """
+                {"minecraft:texture_set":{"color":"local"}}
+                """);
+        base.putString("textures/solid.texture_set.json", """
+                {"minecraft:texture_set":{"color":[17,34,51,128]}}
+                """);
+        final BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, 0xFF123456);
+        base.putPngImage("textures/local.png", image);
+        image.setRGB(0, 0, 0xFFFFFFFF);
+        overlay.putPngImage("textures/local.png", image);
+        final PackResources resources = new PackResources(List.of(new PackResources.Layer("base", base),
+                new PackResources.Layer("overlay", overlay)), "1.26.70", error -> fail(error.cause()));
+        assertEquals(0xFF123456, Content.textureSetColor(resources, "textures/item").getImage().getRGB(0, 0));
+        assertEquals(0x80112233, Content.textureSetColor(resources, "textures/solid").getImage().getRGB(0, 0));
+        assertNull(Content.textureSetColor(resources, "textures/local"));
+    }
 
     @Test
     void archiveWithOnePackDirectoryPreservesRelativeAssets() throws Exception {
