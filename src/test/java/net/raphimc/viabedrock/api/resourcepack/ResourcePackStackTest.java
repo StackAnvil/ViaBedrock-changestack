@@ -97,9 +97,9 @@ class ResourcePackStackTest {
         assertTrue(selected.content().files("s", ".png").isEmpty());
         assertFalse(selected.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
         assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), source.content().get("textures/root.png"));
-        final ResourcePack noSubpack = source.selectSubpack("");
-        assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), noSubpack.content().get("textures/root.png"));
-        assertFalse(noSubpack.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
+        final ResourcePack automatic = source.selectSubpack("");
+        assertArrayEquals("large".getBytes(StandardCharsets.UTF_8), automatic.content().get("textures/root.png"));
+        assertFalse(automatic.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
     }
 
     @Test
@@ -127,7 +127,7 @@ class ResourcePackStackTest {
     }
 
     @Test
-    void unknownServerSubpackSelectsRootPackInsteadOfFailing() {
+    void unknownServerSubpackUsesTheDeviceDefault() {
         final InMemoryContent content = new InMemoryContent();
         content.putString("manifest.json", "{\"format_version\":2,\"header\":{\"uuid\":\"" + UUID.randomUUID() + "\",\"version\":[0,0,1],\"name\":\"test\"},\"subpacks\":[{\"folder_name\":\"low\",\"name\":\"Low\"}]}");
         content.putString("textures/root.png", "root");
@@ -136,7 +136,7 @@ class ResourcePackStackTest {
 
         assertFalse(source.hasSubpack("HiveDR"));
         final ResourcePack selected = source.selectSubpack("HiveDR");
-        assertArrayEquals("root".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/root.png"));
+        assertArrayEquals("low".getBytes(StandardCharsets.UTF_8), selected.content().get("textures/root.png"));
         assertFalse(selected.content().files().stream().anyMatch(path -> path.startsWith("subpacks/")));
     }
 

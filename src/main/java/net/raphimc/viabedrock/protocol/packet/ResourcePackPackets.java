@@ -389,7 +389,7 @@ public final class ResourcePackPackets {
                 }
                 // The Hive names every pack in this field although its packs declare no subpacks.
                 if (resourcePack.hasSubpacks() && !resourcePack.hasSubpack(subpackNames[i])) {
-                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server selected unknown subpack '" + subpackNames[i] + "' in resource pack " + key + ". Using the root pack.");
+                    ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Server selected unknown subpack '" + subpackNames[i] + "' in resource pack " + key + ". Selecting a subpack automatically.");
                 }
                 resourcePacks.add(resourcePack.selectSubpack(subpackNames[i]));
             } else {
