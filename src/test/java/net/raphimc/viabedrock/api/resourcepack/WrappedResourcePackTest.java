@@ -23,6 +23,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomAttachableResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.resourcepack.GlyphSheetResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,37 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WrappedResourcePackTest {
+
+    @Test
+    void skipsUnreadableUnicodePagesAndKeepsValidGlyphs() {
+        final InMemoryContent source = new InMemoryContent();
+        source.putString("manifest.json", manifest(UUID.randomUUID()));
+        source.put("font/glyph_ab.png", new byte[]{1, 2});
+        source.put("font/glyph_FF.png", new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10, 0});
+        source.putPngImage("font/glyph_E1.png", new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        final InMemoryContent result = new InMemoryContent();
+        new GlyphSheetResourceRewriter().submitTasks(storage, task -> result.putAll(task.get()));
+
+        assertTrue(result.contains("assets/viabedrock/textures/font/glyph_e1.png"));
+        assertFalse(result.contains("assets/viabedrock/textures/font/glyph_ab.png"));
+        assertFalse(result.contains("assets/viabedrock/textures/font/glyph_ff.png"));
+    }
+
+    @Test
+    void invalidNormalMapLeavesTheOrdinaryTextureVisible() {
+        final InMemoryContent source = new InMemoryContent();
+        source.putString("manifest.json", manifest(UUID.randomUUID()));
+        source.putString("textures/tool.texture_set.json", """
+                {"minecraft:texture_set":{"color":[255,0,0,255],"normal":"normal"}}
+                """);
+        final BufferedImage tool = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        tool.setRGB(0, 0, 0xFF112233);
+        source.putPngImage("textures/tool.png", tool);
+        source.putPngImage("textures/normal.png", new BufferedImage(1, 1, BufferedImage.TYPE_BYTE_GRAY));
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(new ResourcePack(source)));
+        assertEquals(0xFF112233, storage.texture("textures/tool").getImage().getRGB(0, 0));
+    }
 
     @Test
     void incompleteDefaultModelsKeepTheIconFallbackAndValidVariants() {
