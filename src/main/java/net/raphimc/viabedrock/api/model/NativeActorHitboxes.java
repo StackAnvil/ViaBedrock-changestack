@@ -77,9 +77,9 @@ public final class NativeActorHitboxes {
     public static List<Box> picking(final List<Box> authored) {
         final List<Box> padded = new ArrayList<>(authored.size());
         for (final Box box : authored) {
-            padded.add(new Box(box.pivot(),
-                    box.minimum().subtract(PICK_PADDING, PICK_PADDING, PICK_PADDING),
-                    box.maximum().add(PICK_PADDING, PICK_PADDING, PICK_PADDING)));
+            // Padding offset endpoints separately can round a flat axis below twice the required padding.
+            final Position3f size = box.dimensions();
+            padded.add(paddedBox(box.pivot(), size.x(), size.y(), size.z()));
         }
         return List.copyOf(padded);
     }
@@ -90,11 +90,12 @@ public final class NativeActorHitboxes {
                 || width < 0 || height < 0) {
             throw new IllegalArgumentException("Invalid physical picking dimensions");
         }
-        final float radius = width * 0.5F + PICK_PADDING;
-        final float halfHeight = height * 0.5F;
-        return new Box(new Position3f(0F, halfHeight - originOffset, 0F),
-                new Position3f(-radius, -halfHeight - PICK_PADDING, -radius),
-                new Position3f(radius, halfHeight + PICK_PADDING, radius));
+        return paddedBox(new Position3f(0F, height * 0.5F - originOffset, 0F), width, height, width);
+    }
+
+    private static Box paddedBox(final Position3f pivot, final float widthX, final float height, final float widthZ) {
+        final Position3f halfSize = new Position3f(widthX * 0.5F + PICK_PADDING, height * 0.5F + PICK_PADDING, widthZ * 0.5F + PICK_PADDING);
+        return new Box(pivot, Position3f.ZERO.subtract(halfSize), halfSize);
     }
 
     private static Position3f vector(final CompoundTag tag, final String prefix) {

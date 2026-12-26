@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -64,6 +65,16 @@ class NativeActorHitboxesTest {
         final Position3f base = picking.interactionPosition(new Position3f(20.5F, 101F, 24.5F));
         assertEquals(21.3F, base.x(), 1E-5F);
         assertEquals(100.9F, base.y(), 1E-5F);
+    }
+
+    @Test
+    void flatHitboxAwayFromTheOriginKeepsEnoughPaddingForThePickingSnapshot() {
+        final var authored = NativeActorHitboxes.read(metadata(root(box(-.5F, 2F, -.5F, .5F, 2F, .5F))));
+        final var size = NativeActorHitboxes.picking(authored).getFirst().dimensions();
+        final var part = new NativeActorPickingMessage.Part(UUID.randomUUID(), size.x(), size.y(), size.z());
+        final var snapshot = new NativeActorPickingMessage.Snapshot(UUID.randomUUID(), UUID.randomUUID(),
+                NativeActorHitboxes.PICK_PADDING, List.of(part));
+        assertEquals(.2F, snapshot.parts().getFirst().height());
     }
 
     @Test
