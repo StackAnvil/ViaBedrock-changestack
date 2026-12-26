@@ -104,7 +104,7 @@ class DataDrivenScreenUiTest {
                 {"format_version":"1.21.130","minecraft:ui-root":{"description":{"identifier":"minecraft:message_box"},
                 "layout":{"markup":[{"component":"Context","attribs":{"data":{"$path":"$.minecraft.box_{instanceId}"}},
                 "children":[{"component":"Form.Button","attribs":{"label":{"$relativePath":"$.ok.getString"},
-                "onClick":{"$relativePath":"$.ok_click.closeAction"}}}]}]}}}""";
+                "onClick":{"$relativePath":"$.ok_click.closeAction"}}}]}]}}} // end""";
         final var ui = new DataDrivenScreenUi(List.of(JsonUiProgram.builtinFiles(),
                 Map.of("ddui/root/box.json", definition.getBytes(StandardCharsets.UTF_8))));
         final DataDrivenUiStorage values = new DataDrivenUiStorage();

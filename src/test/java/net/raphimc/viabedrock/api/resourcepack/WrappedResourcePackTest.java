@@ -229,10 +229,25 @@ class WrappedResourcePackTest {
     }
 
     @Test
+    void commentsAfterTheManifestAndResourcesLeaveSourceFilesIntact() {
+        final UUID id = UUID.randomUUID();
+        final InMemoryContent source = new InMemoryContent();
+        final String manifest = manifest(id) + "// comment";
+        source.putString("manifest.json", manifest);
+        source.putString("blocks.json", "{\"name\":\"a//b\"} /* end */");
+        final ResourcePack pack = new ResourcePack(source);
+        assertEquals(id, pack.id());
+        assertEquals(manifest, pack.content().getString("manifest.json"));
+        assertEquals("a//b", pack.content().getJson("blocks.json").get("name").getAsString());
+        source.putString("manifest.json", manifest + "\n{}");
+        assertThrows(RuntimeException.class, () -> new ResourcePack(source));
+    }
+
+    @Test
     void singleZipCanContainWrappedLegacyManifest() throws Exception {
         final UUID id = UUID.randomUUID();
         final InMemoryContent inner = new InMemoryContent();
-        inner.putString("download/pack/pack_manifest.json", manifest(id));
+        inner.putString("download/pack/pack_manifest.json", manifest(id) + " /* end */");
         final InMemoryContent outer = new InMemoryContent();
         outer.put("pack.zip", inner.toZip());
         assertEquals(id, new ResourcePack(outer).id());

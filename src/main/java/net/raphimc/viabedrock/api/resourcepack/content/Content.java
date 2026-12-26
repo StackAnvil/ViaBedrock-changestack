@@ -17,14 +17,13 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.content;
 
-import com.viaversion.viaversion.libs.gson.Gson;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.Strictness;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.pistonmaster.cubeconverter.image.PackImage;
 import net.pistonmaster.cubeconverter.resource.LanguageFile;
 import net.pistonmaster.cubeconverter.resource.PackFiles;
+import net.pistonmaster.cubeconverter.resource.PackJson;
 import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.pistonmaster.cubeconverter.resource.TextureSet;
 import net.raphimc.viabedrock.api.util.JsonUtil;
@@ -39,9 +38,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class Content implements PackFiles<byte[]> {
-
-    // Keep comments legal through the end-of-document check, but still reject a second root value.
-    private static final Gson PACK_JSON = GsonUtil.getGson().newBuilder().setStrictness(Strictness.LENIENT).create();
 
     private final Set<String> storedZipEntries = new HashSet<>();
 
@@ -127,24 +123,12 @@ public class Content implements PackFiles<byte[]> {
     }
 
     public JsonObject getJson(final String path) {
-        final String string = this.getString(path);
-        if (string == null) {
-            return null;
-        }
-
-        return decodeJson(string);
-    }
-
-    public static JsonObject decodeJson(final byte[] bytes) {
-        return decodeJson(new String(bytes, StandardCharsets.UTF_8));
-    }
-
-    private static JsonObject decodeJson(final String string) {
-        return PACK_JSON.fromJson(string.trim(), JsonObject.class);
+        final byte[] bytes = this.get(path);
+        return bytes == null ? null : PackJson.object(bytes);
     }
 
     public static JsonElement parseJson(final byte[] bytes) {
-        return PACK_JSON.fromJson(new String(bytes, StandardCharsets.UTF_8), JsonElement.class);
+        return PackJson.parse(bytes);
     }
 
     public JsonObject getSortedJson(final String path) {

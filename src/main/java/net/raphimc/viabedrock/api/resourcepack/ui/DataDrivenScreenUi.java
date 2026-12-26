@@ -20,11 +20,10 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
+import net.pistonmaster.cubeconverter.resource.PackJson;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -59,8 +58,8 @@ public final class DataDrivenScreenUi {
                     return;
                 }
                 try {
-                    final JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8))
-                            .getAsJsonObject().getAsJsonObject("minecraft:ui-root");
+                    final JsonObject root = PackJson.object(bytes)
+                            .getAsJsonObject("minecraft:ui-root");
                     final String identifier = root.getAsJsonObject("description").get("identifier").getAsString();
                     final JsonElement layout = root.get("layout");
                     // 1.26.70 uses an array and namespaced component ids. Older packs wrap the array in markup.
