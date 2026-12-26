@@ -27,6 +27,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.LodestoneTracker;
@@ -128,6 +129,7 @@ import java.util.logging.Level;
 
 public class ItemRewriter extends StoredObject implements NetworkItemStackContext {
 
+    private static final Set<String> LEATHER_ARMOR = Set.of("minecraft:leather_helmet", "minecraft:leather_chestplate", "minecraft:leather_leggings", "minecraft:leather_boots");
     private final ItemRegistry registry;
     private int javaItemDepth;
     private final Map<String, ItemFoodProperties> foodProperties;
@@ -440,6 +442,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
         final CompoundTag bedrockTag = bedrockItem.tag();
         if (bedrockTag != null) {
+            final var color = bedrockTag.getIntTag("customColor");
+            if (color != null && LEATHER_ARMOR.contains(identifier)) {
+                javaItem.dataContainer().set(StructuredDataKey.DYED_COLOR1_21_5, new DyedColor(color.asInt() & 0xFFFFFF));
+            }
             if (identifier.equals("minecraft:filled_map")
                     && bedrockTag.get("map_uuid") instanceof NumberTag mapUuid) {
                 javaItem.dataContainer()

@@ -29,15 +29,12 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.EulerAngle;
 import com.viaversion.viaversion.api.minecraft.VillagerData;
 import com.viaversion.viaversion.api.minecraft.Particle;
-import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
-import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -52,7 +49,6 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityProperty;
 import net.raphimc.viabedrock.api.model.entity.properties.EntityPropertyList;
-import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.storage.EntityPropertyTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -231,10 +227,6 @@ public final class EntityMetadataRewriter {
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_CHESTED_HORSE)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CHEST), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.CHESTED)));
-                }
-
-                if (isSaddleable(entity.javaType())) {
-                    updateSaddle(user, entity, bedrockFlags.contains(ActorFlags.SADDLED));
                 }
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.TAMABLE_ANIMAL)) {
@@ -1504,30 +1496,6 @@ public final class EntityMetadataRewriter {
             case "mad" -> "angry";
             default -> bedrockVariant;
         };
-    }
-
-    /** Java mounts that keep their saddle in the SADDLE equipment slot. Llamas wear carpets instead. */
-    static boolean isSaddleable(final EntityTypes26_4 type) {
-        return type.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE) && !type.isOrHasParent(EntityTypes26_4.LLAMA)
-                || type.is(EntityTypes26_4.PIG) || type.is(EntityTypes26_4.STRIDER)
-                || type.is(EntityTypes26_4.NAUTILUS) || type.is(EntityTypes26_4.ZOMBIE_NAUTILUS);
-    }
-
-    /**
-     * Bedrock reports a saddle with the SADDLED actor flag. Java reads it from the SADDLE equipment slot, which gates
-     * mounted control, the jump bar and the saddle model.
-     */
-    private static void updateSaddle(final UserConnection user, final Entity entity, final boolean saddled) {
-        if (entity.javaSaddled() != null && entity.javaSaddled() == saddled) {
-            return;
-        }
-        entity.setJavaSaddled(saddled);
-        final PacketWrapper equipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, user);
-        equipment.write(Types.VAR_INT, entity.javaId()); // entity id
-        equipment.write(Types.BYTE, (byte) EquipmentSlot.SADDLE.ordinal()); // slot
-        equipment.write(VersionedTypes.V26_4.item, saddled
-                ? new StructuredItem(BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:saddle"), 1) : StructuredItem.empty()); // item
-        equipment.scheduleSend(BedrockProtocol.class);
     }
 
     private static Number readNumber(final EntityData data) {

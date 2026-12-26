@@ -29,7 +29,6 @@ import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
-import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.protocols.v26_3to26_4.data.MaxDamage26_4;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
@@ -59,7 +58,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.logging.Level;
 
@@ -72,10 +70,6 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_BLOCK_PLACER_TAG = "viabedrock:block_placer";
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
-
-    private static final Set<String> DYED_LEATHER_ARMOR_ITEMS = Set.of(
-            "minecraft:leather_helmet", "minecraft:leather_chestplate",
-            "minecraft:leather_leggings", "minecraft:leather_boots");
 
     static int javaDamage(final Item javaItem, final int bedrockDamage) {
         final var components = javaItem.dataContainer();
@@ -345,12 +339,6 @@ public final class ItemDataRewriter {
                     final DyeColor color = DyeColor.getByBedrockId(base == -1 ? 15 : base & 255, DyeColor.PURPLE);
                     javaItem.dataContainer().set(StructuredDataKey.BASE_COLOR, (int) color.javaId());
                 }
-            }
-
-            if (DYED_LEATHER_ARMOR_ITEMS.contains(identifier)
-                    && bedrockTag.get("customColor") instanceof IntTag color) {
-                javaItem.dataContainer().set(StructuredDataKey.DYED_COLOR1_21_5,
-                        new DyedColor(color.asInt() & 0xFFFFFF));
             }
 
             if (identifier.equals("minecraft:writable_book")) {

@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.pistonmaster.cubeconverter.resource.SoundEvents;
@@ -44,6 +45,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.packet.HudPackets;
 import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -54,6 +56,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
@@ -142,7 +145,6 @@ public class Entity {
     protected long mountRuntimeId = -1;
     private boolean offhandShield;
     private boolean mainhandShield;
-    private Boolean javaSaddled;
 
     public Entity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         this.user = user;
@@ -461,6 +463,7 @@ public class Entity {
     }
 
     public final void updateEntityData(final EntityData[] entityData, final List<EntityData> javaEntityData) {
+        final boolean wasSaddled = this.isSaddled();
         for (EntityData data : entityData) {
             final ActorDataIds dataId = ActorDataIds.getByValue(data.id());
             if (dataId == null) {
@@ -477,6 +480,16 @@ public class Entity {
                 // TODO: Log warning when entity data translation is fully implemented
                 // ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity data: " + dataId + " for entity type: " + this.type);
             }
+        }
+        final boolean saddled = this.isSaddled();
+        if (saddled != wasSaddled) {
+            final PacketWrapper equipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, this.user);
+            equipment.write(Types.VAR_INT, this.javaId); // entity id
+            equipment.write(Types.BYTE, (byte) EquipmentSlot.SADDLE.ordinal()); // slot
+            equipment.write(VersionedTypes.V26_4.item, saddled
+                    ? new StructuredItem(BedrockProtocol.MAPPINGS.getJavaItems().get("minecraft:saddle"), 1, ProtocolConstants.createStructuredDataContainer())
+                    : StructuredItem.empty());
+            equipment.send(BedrockProtocol.class);
         }
         this.finishEntityDataUpdate(javaEntityData);
         this.onEntityDataChanged();
@@ -809,15 +822,6 @@ public class Entity {
         this.offhandShield = offhandShield;
     }
 
-    /** The saddle last sent to Java, or null before the first saddle state. */
-    public Boolean javaSaddled() {
-        return this.javaSaddled;
-    }
-
-    public void setJavaSaddled(final Boolean javaSaddled) {
-        this.javaSaddled = javaSaddled;
-    }
-
     public boolean isOffhandShield() {
         return this.offhandShield;
     }
@@ -1050,6 +1054,13 @@ public class Entity {
         payload.write(Types.STRING, channel);
         payload.write(NativeActorMessage.type(channel), message);
         payload.send(BedrockProtocol.class);
+    }
+
+    private boolean isSaddled() {
+        final boolean horse = this.javaType != null && this.javaType.isOrHasParent(EntityTypes26_4.ABSTRACT_HORSE) && !this.javaType.isOrHasParent(EntityTypes26_4.LLAMA);
+        final boolean saddleable = horse || this.javaType == EntityTypes26_4.STRIDER || this.javaType == EntityTypes26_4.PIG
+                || this.javaType == EntityTypes26_4.NAUTILUS || this.javaType == EntityTypes26_4.ZOMBIE_NAUTILUS;
+        return saddleable && this.entityFlags().contains(ActorFlags.SADDLED);
     }
 
     public record BoundingBoxDimensions(Optional<Float> width, Optional<Float> height) {
