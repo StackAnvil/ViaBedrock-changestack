@@ -37,6 +37,7 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
@@ -126,10 +127,23 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
-    void remoteUpdatesRetainRawInheritanceOutsideRenderDistance() throws Exception {
+    void remoteUpdatesRequireTheListedPlayerToBeLoaded() throws Exception {
         final var fixture = new Fixture();
         final var players = fixture.players;
         final UUID remote = UUID.randomUUID();
+        players.addPlayer(remote, 20, remote.toString());
+        players.setGameType(remote, 20, GameType.Adventure);
+        assertTrue(fixture.updatePlayer(20, GameType.Creative).isCancelled());
+        assertEquals(GameMode.ADVENTURE, players.getJavaGameMode(remote, GameType.Survival));
+
+        final var tracker = fixture.user.get(EntityTracker.class);
+        tracker.addEntity(new PlayerEntity(fixture.user, 200, tracker.getNextJavaEntityId(), remote,
+                new PlayerAbilities(20, (byte) 0, (byte) 0)), false);
+        players.addPlayer(remote, 21, remote.toString());
+        final UUID replacement = UUID.randomUUID();
+        players.addPlayer(replacement, 20, replacement.toString());
+        assertTrue(fixture.updatePlayer(20, GameType.Creative).isCancelled());
+        players.removePlayer(replacement);
         players.addPlayer(remote, 20, remote.toString());
 
         for (final var mode : new GameType[]{GameType.Creative, GameType.Default, GameType.Spectator, GameType.Undefined}) {
@@ -178,7 +192,17 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
-    void localUpdatesWithoutListEntriesKeepInheritanceAndTheGameModeEvent() throws Exception {
+    void unlistedLocalPlayersKeepTheirGameMode() throws Exception {
+        final var fixture = new Fixture();
+        fixture.players.removePlayer(fixture.local.javaUuid());
+        fixture.local.setGameType(GameType.Creative);
+        assertTrue(fixture.updatePlayer(10, GameType.Spectator).isCancelled());
+        assertEquals(GameMode.CREATIVE, fixture.local.javaGameMode());
+        assertTrue(fixture.sent.isEmpty());
+    }
+
+    @Test
+    void listedLocalUpdatesKeepInheritanceAndTheGameModeEvent() throws Exception {
         final var fixture = new Fixture();
         final var packet = fixture.updatePlayer(10, GameType.Default);
         assertFalse(packet.isCancelled());
@@ -350,6 +374,7 @@ final class PlayerGameTypePacketTest {
             this.storage.put(EntityTracker.class, tracker);
             this.local = tracker.addEntity(new ClientPlayerEntity(this.user, 100, UUID.randomUUID(),
                     new PlayerAbilities(10, (byte) 0, (byte) 0)), false);
+            this.players.addPlayer(this.local.javaUuid(), 10, "local");
         }
 
         private PacketWrapper updatePlayer(final long uniqueId, final GameType gameType) throws Exception {
