@@ -18,7 +18,6 @@
 package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
@@ -563,19 +562,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
     }
 
     public CompoundTag javaItem(final CompoundTag bedrockTag) {
-        final Item javaItem = this.javaItemStack(bedrockTag);
-        if (javaItem == null) {
-            return null;
-        }
-        final CompoundTag javaTag = new CompoundTag();
-        final String javaId =
-                BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
-        javaTag.put("id", new StringTag(javaId));
-        javaTag.put("count", new IntTag(javaItem.amount()));
-        if (javaItem.tag() != null) {
-            javaTag.put("components", javaItem.tag());
-        }
-        return javaTag;
+        return JavaItemRegistry.serialize(this.user(), this.javaItemStack(bedrockTag));
     }
 
     public Item javaItemStack(final CompoundTag bedrockTag) {
