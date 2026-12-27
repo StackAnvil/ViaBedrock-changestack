@@ -131,6 +131,37 @@ class InventoryPacketsTest {
     }
 
     @Test
+    void simultaneousChestClosuresReleaseTheNextMenuAndIgnoreLateAcknowledgements() {
+        final CloseFixture fixture = new CloseFixture();
+        final Container chest = mock(Container.class);
+        when(chest.type()).thenReturn(ContainerType.CONTAINER);
+        when(chest.containerId()).thenReturn((byte) 2);
+        fixture.inventory.setCurrentContainer(chest);
+        fixture.inventory.markPendingClose(chest);
+
+        final PacketWrapper unrelated = fixture.closePacket(ContainerType.CONTAINER, true);
+        unrelated.set(Types.VAR_INT, 0, 3);
+        InventoryPackets.handleContainerClose(unrelated);
+        assertTrue(unrelated.isCancelled());
+        assertSame(chest, fixture.inventory.getPendingCloseContainer());
+
+        final PacketWrapper crossed = fixture.closePacket(ContainerType.CONTAINER, true);
+        crossed.set(Types.VAR_INT, 0, 2);
+        InventoryPackets.handleContainerClose(crossed);
+        assertTrue(crossed.isCancelled());
+        assertFalse(fixture.inventory.serverInitiated);
+        assertNull(fixture.inventory.getPendingCloseContainer());
+
+        final InventoryContainer next = fixture.inventory.getInventoryContainer();
+        fixture.inventory.setCurrentContainer(next);
+        final PacketWrapper late = fixture.closePacket(ContainerType.NONE, false);
+        late.set(Types.VAR_INT, 0, 2);
+        InventoryPackets.handleContainerClose(late);
+        assertTrue(late.isCancelled());
+        assertSame(next, fixture.inventory.getCurrentContainer());
+    }
+
+    @Test
     void workbenchCloseAcknowledgementRetiresTheNativeMenuWithoutClosingReplacementJavaScreens() {
         final CloseFixture fixture = new CloseFixture();
         final Container workbench = mock(Container.class);

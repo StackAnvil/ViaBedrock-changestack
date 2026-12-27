@@ -239,10 +239,11 @@ public final class InventoryPackets {
 
         final InventoryTracker inventoryTracker =
                 wrapper.user().get(InventoryTracker.class);
-        final Container container =
-                serverInitiated
-                        ? inventoryTracker.getCurrentContainer()
-                        : inventoryTracker.getPendingCloseContainer();
+        // A server close can cross the client's close in flight. Once Java has dismissed the menu,
+        // either matching close retires the pending container without closing another Java screen.
+        final Container current = inventoryTracker.getCurrentContainer();
+        final boolean closeCurrent = serverInitiated && current != null;
+        final Container container = closeCurrent ? current : inventoryTracker.getPendingCloseContainer();
         // A reopened menu may keep its Java window while Bedrock assigns a new ID.
         if (container == null || container.type() == ContainerType.VIRTUAL_CONTAINER || container.containerId() != containerId) {
             wrapper.cancel();
@@ -264,10 +265,8 @@ public final class InventoryPackets {
         if (container instanceof CartographyContainer cartography) {
             cartography.closeNameDialog();
         }
-        inventoryTracker.setCurrentContainerClosed(serverInitiated);
-        // A client-initiated close already dismissed its Java screen. Its acknowledgment
-        // cannot close a later screen, but must still retire native state above.
-        if (correlatedClose || !serverInitiated) {
+        inventoryTracker.setCurrentContainerClosed(closeCurrent);
+        if (correlatedClose || !closeCurrent) {
             wrapper.cancel();
         } else if (container.containerId() != container.javaContainerId()) {
             wrapper.set(Types.VAR_INT, 0, Byte.toUnsignedInt(container.javaContainerId()));
