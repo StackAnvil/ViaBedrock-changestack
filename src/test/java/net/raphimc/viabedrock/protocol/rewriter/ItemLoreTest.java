@@ -40,6 +40,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ItemLoreTest {
 
     @Test
+    void embeddedLineBreaksCannotOverflowTheJavaLoreComponent() throws Exception {
+        final CompoundTag display = new CompoundTag();
+        final ListTag<StringTag> entries = new ListTag<>(StringTag.class);
+        for (int i = 0; i < 15; i++) {
+            entries.add(new StringTag("a\n".repeat(15) + "b"));
+        }
+        entries.add(new StringTag("c\n".repeat(15) + "last visible\nextra"));
+        display.put("Lore", entries);
+        final var original = display.copy();
+        final var buffer = Unpooled.buffer();
+        try {
+            StructuredDataKey.LORE.type().write(buffer, ItemDataRewriter.itemLore(display));
+            final Tag[] decoded = StructuredDataKey.LORE.type().read(buffer);
+            assertEquals(256, decoded.length);
+            assertEquals("a", component(decoded[0]).asUnformattedString());
+            assertEquals("last visible", component(decoded[255]).asUnformattedString());
+            assertEquals(original, display);
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void preservesEntryOrderBlankLinesAndEmbeddedLfThroughJavaWireData() throws Exception {
         final var display = new CompoundTag();
         final var entries = new ListTag<>(List.of(new StringTag("first\n\nlast\n"), new StringTag(""), new StringTag("next")));

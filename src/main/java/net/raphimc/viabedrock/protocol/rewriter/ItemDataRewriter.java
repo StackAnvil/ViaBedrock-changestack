@@ -76,6 +76,8 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
+    static final int MAX_LORE_LINES = 256;
+
     // Indexed by Bedrock auxiliary value. Durations are in ticks (1.26.70.3, 0x14415cf80).
     private static final SuspiciousStewEffect[] STEW_EFFECTS = {
             stew("night_vision", 100), stew("jump_boost", 100), stew("weakness", 140), stew("blindness", 140),
@@ -131,6 +133,10 @@ public final class ItemDataRewriter {
             // formatting carries across embedded LF without leaking to the next entry.
             for (final var line : TextUtils.split(TextUtil.stringToTextComponent("§5§o" + text), "\n", false)) {
                 lines.add(TextUtil.textComponentToNbt(line));
+                // Java counts rendered lines, including embedded line breaks inside a single Bedrock entry.
+                if (lines.size() == MAX_LORE_LINES) {
+                    return lines.toArray(Tag[]::new);
+                }
             }
         }
         return lines.toArray(Tag[]::new);
