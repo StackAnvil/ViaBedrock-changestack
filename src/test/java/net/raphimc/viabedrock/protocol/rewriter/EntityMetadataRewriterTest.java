@@ -229,22 +229,42 @@ class EntityMetadataRewriterTest {
             final long using = 1L << ActorFlags.USINGITEM.getValue();
             final long loaded = 1L << ActorFlags.CHARGED.getValue();
 
-            assertCrossbowPose(mob, charge, true, new EntityData(0, EntityDataTypesBedrock.LONG, using),
+            assertBooleanUpdate(mob, charge, true, new EntityData(0, EntityDataTypesBedrock.LONG, using),
                     new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 5));
-            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 127),
+            assertBooleanUpdate(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 127),
                     new EntityData(0, EntityDataTypesBedrock.LONG, using | loaded));
-            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 0));
-            assertCrossbowPose(mob, charge, true, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 64),
+            assertBooleanUpdate(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 0));
+            assertBooleanUpdate(mob, charge, true, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 64),
                     new EntityData(0, EntityDataTypesBedrock.LONG, using));
             if (type == EntityTypes26_4.PIGLIN) {
-                assertCrossbowPose(mob, charge, false, new EntityData(2, EntityDataTypesBedrock.INT, 1));
-                assertCrossbowPose(mob, charge, true, new EntityData(2, EntityDataTypesBedrock.INT, 0));
+                assertBooleanUpdate(mob, charge, false, new EntityData(2, EntityDataTypesBedrock.INT, 1));
+                assertBooleanUpdate(mob, charge, true, new EntityData(2, EntityDataTypesBedrock.INT, 0));
             }
-            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) -1));
+            assertBooleanUpdate(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) -1));
         }
     }
 
-    private static void assertCrossbowPose(final Entity entity, final int index, final boolean expected, final EntityData... update) {
+    @Test
+    void witchesStopDrinkingWhenTheyResumeAiming() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
+                EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.IS_CELEBRATING,
+                EntityDataFields.USING_ITEM);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockEntityDataTypes", Map.of());
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.WITCH, fields));
+            final Entity witch = new Entity(user, 1, 1, "minecraft:witch", 1, null, EntityTypes26_4.WITCH);
+            final int drinking = fields.indexOf(EntityDataFields.USING_ITEM);
+            assertBooleanUpdate(witch, drinking, true, new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.USINGITEM.getValue()),
+                    new EntityData(92, EntityDataTypesBedrock.LONG, 0L));
+            assertBooleanUpdate(witch, drinking, false, new EntityData(92, EntityDataTypesBedrock.LONG,
+                    1L << (ActorFlags.FACING_TARGET_TO_RANGE_ATTACK.getValue() - Long.SIZE)), new EntityData(0, EntityDataTypesBedrock.LONG, 0L));
+        }
+    }
+
+    private static void assertBooleanUpdate(final Entity entity, final int index, final boolean expected, final EntityData... update) {
         final List<EntityData> translated = new ArrayList<>();
         entity.updateEntityData(update, translated);
         assertEquals(List.of(expected), translated.stream().filter(data -> data.id() == index).map(data -> (boolean) data.value()).toList());

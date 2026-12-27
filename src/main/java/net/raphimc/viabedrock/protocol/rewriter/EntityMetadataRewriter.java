@@ -103,6 +103,10 @@ public final class EntityMetadataRewriter {
                 updatePotionItem(user, entity, javaEntityData);
 
                 updateLivingUse(entity, javaEntityData);
+                if (id == ActorDataIds.RESERVED_0 && entity.javaType().is(EntityTypes26_4.WITCH)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.USING_ITEM),
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.USINGITEM)));
+                }
 
                 // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
                 final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_4.WARDEN;
