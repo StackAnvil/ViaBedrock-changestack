@@ -30,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -68,7 +70,10 @@ class ShieldItemDataTest {
         final CompoundTag tag = new CompoundTag();
         tag.putInt("Type", 1);
         final CompoundTag before = tag.copy();
-        final var layers = convert("minecraft:banner", tag).dataContainer().get(StructuredDataKey.BANNER_PATTERNS);
+        final var data = convert("minecraft:banner", tag).dataContainer();
+        final var layers = data.get(StructuredDataKey.BANNER_PATTERNS);
+        final var tooltip = data.get(StructuredDataKey.TOOLTIP_DISPLAY26_4);
+        assertEquals(Set.of(data.getData(StructuredDataKey.BANNER_PATTERNS).id()), tooltip.hiddenComponents());
         assertEquals(8, layers.length);
         assertEquals(3, layers[0].pattern().id());
         assertEquals(9, layers[0].dyeColor());
@@ -105,6 +110,7 @@ class ShieldItemDataTest {
         assertNull(other.dataContainer().get(StructuredDataKey.BANNER_PATTERNS));
         final Item banner = convert("minecraft:banner", patternedTag());
         assertNull(banner.dataContainer().get(StructuredDataKey.BASE_COLOR));
+        assertNull(banner.dataContainer().get(StructuredDataKey.TOOLTIP_DISPLAY26_4));
         assertEquals(2, banner.dataContainer().get(StructuredDataKey.BANNER_PATTERNS).length);
     }
 

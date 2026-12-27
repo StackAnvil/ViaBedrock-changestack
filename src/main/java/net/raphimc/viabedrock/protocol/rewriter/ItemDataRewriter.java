@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSets;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
@@ -39,6 +40,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffectData;
 import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
+import com.viaversion.viaversion.api.minecraft.item.data.TooltipDisplay;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrim26_3;
@@ -370,6 +372,12 @@ public final class ItemDataRewriter {
                 javaItem.dataContainer().set(StructuredDataKey.BANNER_PATTERNS,
                         bannerPatterns(bedrockTag, BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN),
                                 BedrockProtocol.MAPPINGS.getBedrockToJavaBannerPatterns(), identifier.equals("minecraft:shield")));
+                if (identifier.equals("minecraft:banner") && BannerPatterns.isOminous(bedrockTag)) {
+                    // The layers approximate a single Bedrock design and are not loom instructions.
+                    final int patternsId = javaItem.dataContainer().getData(StructuredDataKey.BANNER_PATTERNS).id();
+                    javaItem.dataContainer().set(StructuredDataKey.TOOLTIP_DISPLAY26_4,
+                            new TooltipDisplay(false, IntSortedSets.singleton(patternsId)));
+                }
                 final var patterns = bedrockTag.getListTag("Patterns", CompoundTag.class);
                 if (identifier.equals("minecraft:shield") && (bedrockTag.get("Base") instanceof IntTag
                         || patterns != null && !patterns.isEmpty())) {
