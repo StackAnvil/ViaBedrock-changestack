@@ -479,6 +479,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         }
 
         ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
+        // Only project the outer box. Never expand a tree of saved containers into nested Java components.
+        if (this.javaItemDepth == 1 && bedrockTag != null && bedrockTag.contains("Items") && this.registry.isShulkerBox(bedrockItem)) {
+            ItemDataRewriter.handleShulkerBox(bedrockTag, javaItem, this::javaItemStack);
+        }
 
         final String tag = BedrockProtocol.MAPPINGS.getBedrockCustomItemTags().get(identifier);
         if (ITEM_NBT_REWRITERS.containsKey(tag)) {

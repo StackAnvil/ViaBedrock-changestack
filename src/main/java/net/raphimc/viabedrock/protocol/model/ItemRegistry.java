@@ -372,6 +372,12 @@ public final class ItemRegistry {
         return item == null || item.isEmpty() || definition == null || definition.identifier().equals("minecraft:air");
     }
 
+    public boolean isShulkerBox(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null && ((ItemDefinitionProperties) definition.receiver()).secondaryDescription()
+                == BuiltinItemFactories.SecondaryDescription.SHULKER;
+    }
+
     /** The retained native receiver selects the secondary producer independently of stack count. */
     public String secondaryDescription(final BedrockItem item, final boolean creative, final ItemDescriptionContext context) {
         final var definition = this.definition(item);

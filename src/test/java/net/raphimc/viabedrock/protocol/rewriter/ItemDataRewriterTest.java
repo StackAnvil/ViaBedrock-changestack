@@ -35,6 +35,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.MappingOverrides;
@@ -54,6 +55,37 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class ItemDataRewriterTest {
+
+    @Test
+    void shulkerTooltipKeepsSparseContentsAndSkipsMissingOrInvalidSlots() throws Exception {
+        final var items = new ListTag<>(CompoundTag.class);
+        for (final int slot : new int[]{26, 27, 1, 0}) {
+            final var saved = new CompoundTag();
+            saved.putByte("Slot", (byte) slot);
+            items.add(saved);
+        }
+        items.add(new CompoundTag());
+        final var tag = new CompoundTag();
+        tag.put("Items", items);
+        final var original = tag.copy();
+        final var box = new StructuredItem(5, 1, ComponentFixtures.components());
+        final var first = new StructuredItem(6, 12, ComponentFixtures.components());
+        final var last = new StructuredItem(7, 3, ComponentFixtures.components());
+
+        ItemDataRewriter.handleShulkerBox(tag, box, entry -> switch (entry.getByte("Slot", (byte) -1)) {
+            case 26 -> last;
+            case 1 -> null;
+            case 0 -> first;
+            default -> throw new AssertionError("Unexpected item outside the box");
+        });
+
+        final Item[] contents = box.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().container);
+        assertEquals(12, contents[0].amount());
+        assertNull(contents[1]);
+        assertNull(contents[25]);
+        assertEquals(7, contents[26].identifier());
+        assertEquals(original, tag);
+    }
 
     @Test
     void booksStoreEnchantmentsWhileEquipmentAppliesThem() throws Exception {

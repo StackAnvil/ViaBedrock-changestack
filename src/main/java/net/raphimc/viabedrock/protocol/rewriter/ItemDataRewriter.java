@@ -234,6 +234,28 @@ public final class ItemDataRewriter {
         return new WrittenBook(title, bedrockTag.getString("author", ""), generation, javaPages, true);
     }
 
+    static void handleShulkerBox(final CompoundTag tag, final Item box, final Function<CompoundTag, Item> convert) {
+        final ListTag<CompoundTag> entries = tag.getListTag("Items", CompoundTag.class);
+        if (entries == null || entries.isEmpty()) {
+            return;
+        }
+
+        // A missing item template is null on the wire. A present template must contain a nonempty stack.
+        final Item[] contents = new Item[27];
+        for (final CompoundTag entry : entries) {
+            final int slot = entry.getByte("Slot", (byte) -1);
+            if (slot < 0 || slot >= contents.length) {
+                continue;
+            }
+
+            final Item item = convert.apply(entry);
+            if (item != null && !item.isEmpty()) {
+                contents[slot] = item;
+            }
+        }
+        box.dataContainer().set(VersionedTypes.V26_4.structuredDataKeys().container, contents);
+    }
+
     static Item[] chargedProjectiles(final CompoundTag bedrockTag, final Function<CompoundTag, Item> convert) {
         final CompoundTag charged = bedrockTag == null ? null : bedrockTag.getCompoundTag("chargedItem");
         if (charged == null || charged.getByte("Count") == 0) {
