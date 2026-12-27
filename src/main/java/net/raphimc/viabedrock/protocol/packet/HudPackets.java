@@ -697,13 +697,13 @@ public final class HudPackets {
                         final int score = wrapper.read(BedrockTypes.INT_LE); // score
                         final long entityId = wrapper.read(BedrockTypes.VAR_LONG); // Entity Id
                         final IdentityDefinition_Type type = action == ScorePacketEntryAction.ChangePlayer ? IdentityDefinition_Type.Player : IdentityDefinition_Type.Entity;
-                        entry = new ScoreboardEntry(score, type, entityId, null);
+                        entry = new ScoreboardEntry(scoreboardId, score, type, entityId, null);
                     }
                     case ChangeFakePlayer -> {
                         objectiveName = wrapper.read(BedrockTypes.STRING);
                         final int score = wrapper.read(BedrockTypes.INT_LE); // score
                         final String name = wrapper.read(BedrockTypes.STRING); // Fake Player Name
-                        entry = new ScoreboardEntry(score, IdentityDefinition_Type.FakePlayer, null, name);
+                        entry = new ScoreboardEntry(scoreboardId, score, IdentityDefinition_Type.FakePlayer, null, name);
                     }
                     default -> throw new IllegalStateException("Unhandled ScorePacketEntryAction: " + action);
                 }
@@ -713,7 +713,7 @@ public final class HudPackets {
                     continue;
                 }
 
-                changeScore(scoreboardTracker, wrapper.user(), scoreboardId, objectiveName, entry);
+                changeScore(scoreboardTracker, wrapper.user(), objectiveName, entry);
             }
             sidebarChanged(wrapper.user());
         });
@@ -832,12 +832,13 @@ public final class HudPackets {
         });
     }
 
-    static void changeScore(final ScoreboardTracker tracker, final UserConnection user, final long scoreId, final String name, final ScoreboardEntry entry) {
+    static void changeScore(final ScoreboardTracker tracker, final UserConnection user, final String name, final ScoreboardEntry entry) {
         final ScoreboardObjective objective = tracker.getObjective(name);
         if (objective == null || !entry.isValid()) {
             return;
         }
 
+        final long scoreId = entry.scoreboardId();
         final ScoreboardEntry previous = objective.getEntry(scoreId);
         if (previous != null && previous.isSameTarget(entry)) {
             previous.setScore(entry.score());
@@ -853,8 +854,8 @@ public final class HudPackets {
         if (previous != null) {
             objective.removeEntry(user, scoreId);
         }
-        objective.removePreviousTarget(user, scoreId, entry);
-        objective.addEntry(user, scoreId, entry);
+        objective.removePreviousTarget(user, entry);
+        objective.addEntry(user, entry);
     }
 
     static void updateScoreboardIdentities(final PacketWrapper wrapper) {

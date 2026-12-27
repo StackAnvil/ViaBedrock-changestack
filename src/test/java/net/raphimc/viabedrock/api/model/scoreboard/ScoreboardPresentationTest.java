@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -39,6 +40,36 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ScoreboardPresentationTest {
+
+    @Test
+    void keepsNumberedRowsAndPlayersWithMatchingLabelsSeparateOnTheJavaSidebar() {
+        final var user = mock(UserConnection.class);
+        final var packs = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var players = new PlayerListStorage();
+        when(user.get(PlayerListStorage.class)).thenReturn(players);
+        players.addPlayer(UUID.randomUUID(), 11, "Lake");
+        players.addPlayer(UUID.randomUUID(), 12, "");
+        when(packs.getTexts().get("commands.scoreboard.players.offlinePlayerName")).thenReturn("Player Offline");
+
+        final var numbered = sidebarScore(user, new ScoreboardEntry(1L, 43, IdentityDefinition_Type.FakePlayer, null, "#1 Race"));
+        final var label = sidebarScore(user, new ScoreboardEntry(2L, 24, IdentityDefinition_Type.FakePlayer, null, "Lake"));
+        final var player = sidebarScore(user, new ScoreboardEntry(3L, 17, IdentityDefinition_Type.Player, 11L, null));
+        final var unnamed = sidebarScore(user, new ScoreboardEntry(4L, 10, IdentityDefinition_Type.Player, 12L, null));
+        assertFalse(numbered.get(Types.STRING, 0).startsWith("#"));
+        assertEquals(TextUtil.stringToNbt("#1 Race"), numbered.get(Types.OPTIONAL_TAG, 0));
+        assertNotEquals(label.get(Types.STRING, 0), player.get(Types.STRING, 0));
+        assertEquals(label.get(Types.OPTIONAL_TAG, 0), player.get(Types.OPTIONAL_TAG, 0));
+        assertEquals(TextUtil.stringToNbt("Player Offline"), unnamed.get(Types.OPTIONAL_TAG, 0));
+    }
+
+    private static PacketWrapper sidebarScore(final UserConnection user, final ScoreboardEntry entry) {
+        final var objective = new ScoreboardObjective("round", ObjectiveSortOrder.Descending);
+        final var packet = new PacketWrapperImpl(ClientboundPackets26_4.SET_SCORE, null, null);
+        entry.updateJavaName(user);
+        objective.writeJavaScore(packet, entry);
+        return packet;
+    }
 
     @Test
     void listScoresFollowTheJavaProfileWhileSidebarLabelsKeepTheBedrockName() {
@@ -58,7 +89,7 @@ class ScoreboardPresentationTest {
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(removed);
 
             objective.addDisplay(user, Display.PLAYERS);
-            objective.addEntry(user, 7L, new ScoreboardEntry(37, IdentityDefinition_Type.Player, 11L, null));
+            objective.addEntry(user, new ScoreboardEntry(7L, 37, IdentityDefinition_Type.Player, 11L, null));
             verify(added).write(Types.STRING, StringUtil.encodeUuid(first));
             verify(added).write(Types.STRING, "p:points");
             verify(added).write(Types.VAR_INT, 37);
@@ -66,7 +97,7 @@ class ScoreboardPresentationTest {
             // A later ascending sidebar must not add another team prefix or restyle the list.
             objective.setPresentation(user, ObjectiveSortOrder.Ascending, true);
             objective.addDisplay(user, Display.SIDEBAR);
-            verify(sidebar).write(Types.STRING, "Alex");
+            verify(sidebar).write(Types.STRING, "row:7");
             verify(sidebar).write(Types.STRING, "s:points");
             verify(sidebar).write(Types.VAR_INT, -38);
             verify(sidebar).write(Types.OPTIONAL_TAG, TextUtil.stringToNbt("Alex"));
@@ -81,7 +112,7 @@ class ScoreboardPresentationTest {
             verify(rebound).write(Types.STRING, StringUtil.encodeUuid(second));
             objective.removeEntry(user, 7L);
             verify(removed).write(Types.STRING, StringUtil.encodeUuid(second));
-            verify(removed).write(Types.STRING, "Alex");
+            verify(removed).write(Types.STRING, "row:7");
         }
     }
 
@@ -90,7 +121,7 @@ class ScoreboardPresentationTest {
         final var objective = new ScoreboardObjective("points", ObjectiveSortOrder.Ascending);
         objective.setPresentation(null, ObjectiveSortOrder.Ascending, true);
         final var packet = mock(PacketWrapper.class);
-        final var entry = new ScoreboardEntry(Integer.MIN_VALUE, IdentityDefinition_Type.FakePlayer, null, "low");
+        final var entry = new ScoreboardEntry(8L, Integer.MIN_VALUE, IdentityDefinition_Type.FakePlayer, null, "low");
         entry.updateJavaName(null);
         objective.writeJavaScore(packet, entry);
         verify(packet).write(Types.VAR_INT, Integer.MAX_VALUE);
@@ -100,7 +131,7 @@ class ScoreboardPresentationTest {
     @Test
     void changingDirectionResendsExistingScoresWithoutAnotherBedrockScoreUpdate() {
         final var objective = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
-        final var entry = new ScoreboardEntry(42, IdentityDefinition_Type.FakePlayer, null, "red");
+        final var entry = new ScoreboardEntry(7L, 42, IdentityDefinition_Type.FakePlayer, null, "red");
         final var user = mock(UserConnection.class);
         try (var packets = mockStatic(PacketWrapper.class)) {
             final var added = mock(PacketWrapper.class);
@@ -108,7 +139,7 @@ class ScoreboardPresentationTest {
             final var descending = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(added, ascending, descending);
             objective.addDisplay(user, Display.SIDEBAR);
-            objective.addEntry(user, 7L, entry);
+            objective.addEntry(user, entry);
             objective.setPresentation(user, ObjectiveSortOrder.Ascending, true);
             objective.setPresentation(user, ObjectiveSortOrder.Descending, true);
             verify(ascending).write(Types.VAR_INT, -43);
@@ -121,7 +152,7 @@ class ScoreboardPresentationTest {
     @Test
     void translatesExtendedColorsWithoutChangingScoreIdentityOrOrdering() throws Exception {
         final String rawName = "§pGold §qGreen §fName";
-        final var entry = new ScoreboardEntry(17, IdentityDefinition_Type.FakePlayer, null, rawName);
+        final var entry = new ScoreboardEntry(9L, 17, IdentityDefinition_Type.FakePlayer, null, rawName);
         entry.updateJavaName(null);
         for (final var order : new ObjectiveSortOrder[]{ObjectiveSortOrder.Ascending, ObjectiveSortOrder.Descending}) {
             final var objective = new ScoreboardObjective("ranking", order);
@@ -131,7 +162,7 @@ class ScoreboardPresentationTest {
             try {
                 packet.writeToBuffer(buffer);
                 assertEquals(ClientboundPackets26_4.SET_SCORE.getId(), Types.VAR_INT.read(buffer));
-                assertEquals(rawName, Types.STRING.read(buffer));
+                assertEquals("row:9", Types.STRING.read(buffer));
                 assertEquals("s:ranking", Types.STRING.read(buffer));
                 assertEquals(order == ObjectiveSortOrder.Ascending ? -18 : 17, Types.VAR_INT.read(buffer));
                 assertEquals(TextUtil.stringToNbt(rawName), Types.OPTIONAL_TAG.read(buffer));
@@ -148,7 +179,7 @@ class ScoreboardPresentationTest {
     @Test
     void shownAscendingScoresDisplayTheirRealValue() throws Exception {
         // Java sorts ascending objectives by the negated score, so a visible sidebar shows the Bedrock value explicitly.
-        final var entry = new ScoreboardEntry(15, IdentityDefinition_Type.FakePlayer, null, "Players: 3349");
+        final var entry = new ScoreboardEntry(10L, 15, IdentityDefinition_Type.FakePlayer, null, "Players: 3349");
         entry.updateJavaName(null);
         final var objective = new ScoreboardObjective("sidebar", ObjectiveSortOrder.Ascending);
         objective.setPresentation(null, ObjectiveSortOrder.Ascending, true);
@@ -175,18 +206,18 @@ class ScoreboardPresentationTest {
     void sidebarPaletteDoesNotChangeTheOwnerOrScore() throws Exception {
         final var objective = new ScoreboardObjective("ui", ObjectiveSortOrder.Descending);
         objective.setFormattingColors(null, Map.of('9', 0x3AA9FF));
-        final var entry = new ScoreboardEntry(5, IdentityDefinition_Type.FakePlayer, null, "§9Player");
+        final var entry = new ScoreboardEntry(11L, 5, IdentityDefinition_Type.FakePlayer, null, "§9Player");
         entry.updateJavaName(null);
         final var packet = new PacketWrapperImpl(ClientboundPackets26_4.SET_SCORE, null, null);
         objective.writeJavaScore(packet, entry);
-        assertEquals("§9Player", packet.get(Types.STRING, 0));
+        assertEquals("row:11", packet.get(Types.STRING, 0));
         assertEquals(5, packet.get(Types.VAR_INT, 0));
         assertEquals(TextUtil.stringToNbt("§9Player", Map.of('9', 0x3AA9FF)), packet.get(Types.OPTIONAL_TAG, 0));
         objective.setFormattingColors(null, Map.of());
         final var ordinary = new PacketWrapperImpl(ClientboundPackets26_4.SET_SCORE, null, null);
         objective.writeJavaScore(ordinary, entry);
         assertEquals(TextUtil.stringToNbt("§9Player"), ordinary.get(Types.OPTIONAL_TAG, 0));
-        assertEquals(entry.javaName(), packet.get(Types.STRING, 0));
+        assertEquals(packet.get(Types.STRING, 0), ordinary.get(Types.STRING, 0));
     }
 
 }

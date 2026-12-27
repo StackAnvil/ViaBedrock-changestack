@@ -111,13 +111,12 @@ public class ScoreboardObjective {
         return this.entries.get(scoreboardId);
     }
 
-    public void removePreviousTarget(final UserConnection user, final long scoreId, final ScoreboardEntry entry) {
-        // Java identifies a row by owner. A replacement ID for that owner must also
-        // take over subsequent named removals without leaving a second row.
+    public void removePreviousTarget(final UserConnection user, final ScoreboardEntry entry) {
+        // A new ID for an existing target also takes over its named removals.
         final var iterator = this.entries.long2ObjectEntrySet().iterator();
         while (iterator.hasNext()) {
             final var current = iterator.next();
-            if (current.getLongKey() != scoreId && current.getValue().isSameTarget(entry)) {
+            if (current.getLongKey() != entry.scoreboardId() && current.getValue().isSameTarget(entry)) {
                 this.removeEntry0(user, current.getValue());
                 iterator.remove();
                 return;
@@ -139,9 +138,6 @@ public class ScoreboardObjective {
             entry.updateJavaName(user);
             final boolean labelChanged = !previousName.equals(entry.javaName());
             final boolean profileChanged = !Objects.equals(previousProfile, entry.profileName());
-            if (labelChanged) {
-                this.resetScore(user, previousName, Display.SIDEBAR);
-            }
             if (profileChanged) {
                 this.resetScore(user, previousProfile, Display.PLAYERS);
             }
@@ -156,8 +152,8 @@ public class ScoreboardObjective {
         return !changed.isEmpty();
     }
 
-    public void addEntry(final UserConnection user, final long scoreboardId, final ScoreboardEntry entry) {
-        this.entries.put(scoreboardId, entry);
+    public void addEntry(final UserConnection user, final ScoreboardEntry entry) {
+        this.entries.put(entry.scoreboardId(), entry);
         entry.updateJavaName(user);
         this.updateEntry0(user, entry);
     }
@@ -194,7 +190,7 @@ public class ScoreboardObjective {
     }
 
     void writeJavaScore(final PacketWrapper setScore, final ScoreboardEntry entry) {
-        setScore.write(Types.STRING, entry.javaName()); // score holder
+        setScore.write(Types.STRING, entry.sidebarOwner()); // score holder
         setScore.write(Types.STRING, this.javaName(Display.SIDEBAR)); // objective name
         // Complement reverses the full signed range, including Integer.MIN_VALUE.
         setScore.write(Types.VAR_INT, this.sortOrder == ObjectiveSortOrder.Ascending ? ~entry.score() : entry.score()); // score
@@ -208,7 +204,7 @@ public class ScoreboardObjective {
     }
 
     private void removeEntry0(final UserConnection user, final ScoreboardEntry entry) {
-        this.resetScore(user, entry.javaName(), Display.SIDEBAR);
+        this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR);
         this.resetScore(user, entry.profileName(), Display.PLAYERS);
     }
 

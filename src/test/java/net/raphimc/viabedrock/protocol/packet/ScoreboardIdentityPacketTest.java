@@ -57,14 +57,14 @@ class ScoreboardIdentityPacketTest {
             final var packet = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(packet);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(packet);
-            HudPackets.changeScore(tracker, user, 7, "first", fake(10, "old"));
-            HudPackets.changeScore(tracker, user, 7, "second", fake(15, "other"));
-            HudPackets.changeScore(tracker, user, 8, "first", fake(3, "third"));
+            HudPackets.changeScore(tracker, user, "first", fake(7L, 10, "old"));
+            HudPackets.changeScore(tracker, user, "second", fake(7L, 15, "other"));
+            HudPackets.changeScore(tracker, user, "first", fake(8L, 3, "third"));
             identities(user, 0, 2, 14, 1, 22, 16, 1, 24);
             assertEquals("Alex", first.getEntry(7).javaName());
             assertEquals("Alex", second.getEntry(7).javaName());
             assertEquals("Lee", first.getEntry(8).javaName());
-            HudPackets.changeScore(tracker, user, 7, "second", fake(21, "replacement"));
+            HudPackets.changeScore(tracker, user, "second", fake(7L, 21, "replacement"));
             assertEquals(10, first.getEntry(7).score());
             assertEquals(21, second.getEntry(7).score());
             assertEquals("Alex", second.getEntry(7).javaName());
@@ -83,7 +83,7 @@ class ScoreboardIdentityPacketTest {
             assertEquals("old", first.getEntry(7).javaName());
             assertEquals("replacement", second.getEntry(7).javaName());
             assertEquals("third", first.getEntry(8).javaName());
-            HudPackets.changeScore(tracker, user, 9, "first", fake(5, "old"));
+            HudPackets.changeScore(tracker, user, "first", fake(9L, 5, "old"));
             HudPackets.removeScoreEntries(tracker, user, 7, null);
             assertNull(second.getEntry(7));
             assertNull(first.getEntry(7));
@@ -107,24 +107,24 @@ class ScoreboardIdentityPacketTest {
             final var packet = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(packet);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(packet);
-            HudPackets.changeScore(tracker, user, 1, "round", new ScoreboardEntry(37, IdentityDefinition_Type.Player, 11L, null));
-            HudPackets.changeScore(tracker, user, 2, "round", new ScoreboardEntry(22, IdentityDefinition_Type.Entity, -101L, null));
+            HudPackets.changeScore(tracker, user, "round", new ScoreboardEntry(1L, 37, IdentityDefinition_Type.Player, 11L, null));
+            HudPackets.changeScore(tracker, user, "round", new ScoreboardEntry(2L, 22, IdentityDefinition_Type.Entity, -101L, null));
             identities(user, 0, 2, 2, 1, 24, 4, 1, 22);
             assertEquals("River", board.getEntry(1).javaName());
             assertEquals("-101", board.getEntry(2).javaName());
 
-            HudPackets.changeScore(tracker, user, 3, "round", fake(73, "Camp"));
+            HudPackets.changeScore(tracker, user, "round", fake(3L, 73, "Camp"));
             identities(user, 0, 2, 6, 1, 24, 6, 1, 22);
             assertEquals("Lake", board.getEntry(3).javaName());
             identities(user, 0, 1, 6, 1, 22);
             assertEquals("Lake", board.getEntry(3).javaName());
-            HudPackets.changeScore(tracker, user, 3, "round", new ScoreboardEntry(15, IdentityDefinition_Type.Entity, -23L, null));
+            HudPackets.changeScore(tracker, user, "round", new ScoreboardEntry(3L, 15, IdentityDefinition_Type.Entity, -23L, null));
             assertEquals("-23", board.getEntry(3).javaName());
         }
     }
 
-    private static ScoreboardEntry fake(final int score, final String name) {
-        return new ScoreboardEntry(score, IdentityDefinition_Type.FakePlayer, null, name);
+    private static ScoreboardEntry fake(final long id, final int score, final String name) {
+        return new ScoreboardEntry(id, score, IdentityDefinition_Type.FakePlayer, null, name);
     }
 
     private static void identities(final UserConnection user, final int... bytes) {

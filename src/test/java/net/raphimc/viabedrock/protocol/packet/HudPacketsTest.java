@@ -115,7 +115,7 @@ class HudPacketsTest {
         }
 
         private void put(final long id, final String name) {
-            this.entries.put(id, new ScoreboardEntry(1, IdentityDefinition_Type.FakePlayer, null, name));
+            this.entries.put(id, new ScoreboardEntry(id, 1, IdentityDefinition_Type.FakePlayer, null, name));
         }
 
         @Override

@@ -29,6 +29,7 @@ import java.util.UUID;
 
 public class ScoreboardEntry {
 
+    private final long scoreboardId;
     private final IdentityDefinition_Type type;
     private final Long entityUniqueId;
     private final String fakePlayerName;
@@ -38,7 +39,8 @@ public class ScoreboardEntry {
     private String javaName;
     private String profileName;
 
-    public ScoreboardEntry(final int score, final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
+    public ScoreboardEntry(final long scoreboardId, final int score, final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
+        this.scoreboardId = scoreboardId;
         this.score = score;
         this.type = type;
         this.entityUniqueId = entityUniqueId;
@@ -81,6 +83,15 @@ public class ScoreboardEntry {
         return this.fakePlayerName;
     }
 
+    public long scoreboardId() {
+        return this.scoreboardId;
+    }
+
+    /** Java hides owners starting with # and merges rows that share a visible name. */
+    public String sidebarOwner() {
+        return "row:" + this.scoreboardId;
+    }
+
     public int score() {
         return this.score;
     }
@@ -106,10 +117,9 @@ public class ScoreboardEntry {
                 final Pair<UUID, String> player = playerList.getPlayer(this.entityUniqueId());
                 if (player != null) {
                     this.profileName = StringUtil.encodeUuid(player.key());
-                    this.javaName = player.value();
-                } else {
-                    this.javaName = StringUtil.encodeLong(this.entityUniqueId()) + user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
                 }
+                this.javaName = player != null && !player.value().isEmpty() ? player.value()
+                        : user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
             }
             case Entity -> this.javaName = String.valueOf(this.entityUniqueId);
             case FakePlayer -> this.javaName = this.fakePlayerName;
