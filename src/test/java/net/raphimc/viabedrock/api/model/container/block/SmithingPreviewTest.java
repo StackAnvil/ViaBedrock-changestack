@@ -86,6 +86,14 @@ class SmithingPreviewTest {
             final CompoundTag trimTag = result.tag().getCompoundTag("Trim");
             assertEquals("gold", trimTag.getString("Material"));
             assertEquals("coast", trimTag.getString("Pattern"));
+            table.setItem(SmithingContainer.INPUT_SLOT, result.copy());
+            assertTrue(table.getItem(SmithingContainer.RESULT_SLOT).isEmpty());
+
+            final var other = result.copy();
+            other.tag().getCompoundTag("Trim").putString("Material", "emerald");
+            table.setItem(SmithingContainer.INPUT_SLOT, other);
+            assertEquals("gold", table.getItem(SmithingContainer.RESULT_SLOT).tag().getCompoundTag("Trim").getString("Material"));
+            assertEquals("emerald", other.tag().getCompoundTag("Trim").getString("Material"));
             table.setItem(SmithingContainer.MATERIAL_SLOT, BedrockItem.empty());
             assertTrue(table.getItem(SmithingContainer.RESULT_SLOT).isEmpty());
         }
