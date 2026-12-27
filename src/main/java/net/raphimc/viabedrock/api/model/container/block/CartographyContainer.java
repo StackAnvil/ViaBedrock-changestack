@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.model.NativeContainerData;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
+import net.raphimc.viabedrock.api.model.container.ResultDestination;
 import net.raphimc.viabedrock.api.resourcepack.ui.CartographyUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.util.PacketFactory;

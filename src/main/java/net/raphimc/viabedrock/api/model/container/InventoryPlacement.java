@@ -38,7 +38,7 @@ public final class InventoryPlacement {
         for (int input = 0; input < 2; input++) {
             final TradeOffer.Ingredient ingredient = input == 0 ? offer.first() : offer.second();
             final BedrockItem item = inputs[input];
-            if (!item.isEmpty() && item.netId() == null) {
+            if (!item.isEmpty() && !hasStackId(item)) {
                 return null;
             }
             if (item.isEmpty() || ingredient != null && ingredient.matches(item)) {
@@ -67,7 +67,7 @@ public final class InventoryPlacement {
             }
             int available = inputs[input].amount();
             for (final BedrockItem item : inventory) {
-                if (item.netId() != null && matchesInto(ingredient, item, inputs[input])) {
+                if (canSpend(item) && matchesInto(ingredient, item, inputs[input])) {
                     available += item.amount();
                 }
             }
@@ -79,7 +79,7 @@ public final class InventoryPlacement {
                 && offer.second().matches(offer.first().item())) {
             int shared = inputs[0].amount() + inputs[1].amount();
             for (final BedrockItem item : inventory) {
-                if (item.netId() != null && offer.first().matches(item)) {
+                if (canSpend(item) && offer.first().matches(item)) {
                     shared += item.amount();
                 }
             }
@@ -105,7 +105,7 @@ public final class InventoryPlacement {
             int source = -1;
             for (int slot = 0; slot < nextInventory.length; slot++) {
                 final BedrockItem item = nextInventory[slot];
-                if (item.netId() != null && matchesInto(ingredient, item, nextInputs[input])
+                if (canSpend(item) && matchesInto(ingredient, item, nextInputs[input])
                         && (source < 0 || item.amount() > nextInventory[source].amount())) {
                     source = slot;
                 }
@@ -127,7 +127,7 @@ public final class InventoryPlacement {
 
     public static ReturnedInput returnInput(final BedrockItem item, final BedrockItem[] inventory,
                                            final ToIntFunction<BedrockItem> maxStack, final boolean dropOverflow) {
-        if (item.netId() == null) {
+        if (!hasStackId(item)) {
             return null;
         }
         final BedrockItem[] next = copy(inventory);
@@ -136,7 +136,7 @@ public final class InventoryPlacement {
         for (final boolean merge : new boolean[]{true, false}) {
             for (int slot = 0; slot < next.length && remaining > 0; slot++) {
                 final BedrockItem target = next[slot];
-                if (merge ? target.isEmpty() || target.isDifferent(item) || target.netId() == null : !target.isEmpty()) {
+                if (merge ? target.isEmpty() || target.isDifferent(item) || !hasStackId(target) : !target.isEmpty()) {
                     continue;
                 }
                 final int amount = Math.min(remaining, maxStack.applyAsInt(item) - target.amount());
@@ -151,6 +151,14 @@ public final class InventoryPlacement {
             }
         }
         return remaining > 0 && !dropOverflow ? null : new ReturnedInput(List.copyOf(transfers), next, remaining);
+    }
+
+    private static boolean canSpend(final BedrockItem item) {
+        return hasStackId(item) && item.itemLockMode() == 0;
+    }
+
+    private static boolean hasStackId(final BedrockItem item) {
+        return item.netId() != null && item.netId() != 0;
     }
 
     private static boolean matchesInto(final TradeOffer.Ingredient ingredient,

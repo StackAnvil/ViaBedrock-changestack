@@ -60,8 +60,7 @@ final class ContainerPresentation {
                                                 final BedrockBlockEntity blockEntity, final String fallback) {
         // Native chest minecart menus use the actor's literal name like generic actor containers.
         if ((type == ContainerType.CONTAINER || type == ContainerType.MINECART_CHEST) && actor != null) {
-            final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
-            final String name = filtered.isEmpty() ? actorTitle(actor, ActorDataIds.NAME) : filtered;
+            final String name = actorTitle(actor, "");
             if (!name.isEmpty()) {
                 return new ContainerTitle(TextUtil.stringToTextComponent(user.get(ResourcePackStorage.class).getTexts().translate(name)), name, true);
             }
@@ -91,6 +90,15 @@ final class ContainerPresentation {
             return -1;
         }
         return size;
+    }
+
+    static String actorTitle(final Entity actor, final String fallback) {
+        final String filtered = actorTitle(actor, ActorDataIds.FILTERED_NAME);
+        if (!filtered.isEmpty()) {
+            return filtered;
+        }
+        final String name = actorTitle(actor, ActorDataIds.NAME);
+        return name.isEmpty() ? fallback : name;
     }
 
     private static String actorTitle(final Entity actor, final ActorDataIds field) {

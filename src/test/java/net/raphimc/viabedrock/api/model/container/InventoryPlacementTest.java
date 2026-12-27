@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,22 @@ class InventoryPlacementTest {
         final BedrockItem[] inventory = {stack(2, 64, 12), stack(1, 64, 13)};
         assertNull(InventoryPlacement.plan(offer(24, null), inputs, inventory, item -> 64));
         assertEquals(40, inputs[0].amount());
+    }
+
+    @Test
+    void selectingAnOfferLeavesLockedAndUnconfirmedPaymentsInPlace() {
+        final var locked = stack(1, 63, 10);
+        final var tag = new CompoundTag();
+        tag.putByte("minecraft:item_lock", (byte) 2);
+        locked.setTag(tag);
+        final BedrockItem[] inventory = {stack(1, 64, 0), locked, stack(1, 24, 11)};
+        final var plan = InventoryPlacement.plan(offer(24, null), new BedrockItem[]{BedrockItem.empty(), BedrockItem.empty()},
+                inventory, item -> 64);
+        assertEquals(24, plan.inputs()[0].amount());
+        assertEquals(64, plan.inventory()[0].amount());
+        assertEquals(63, plan.inventory()[1].amount());
+        assertTrue(plan.inventory()[2].isEmpty());
+        assertFalse(plan.repeat());
     }
 
     @Test

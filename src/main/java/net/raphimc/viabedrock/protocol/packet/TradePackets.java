@@ -86,7 +86,7 @@ public final class TradePackets {
             } else {
                 merchant = new MerchantContainer(wrapper.user(), update.containerId(),
                         TextUtil.stringToTextComponent(wrapper.user().get(ResourcePackStorage.class)
-                                .getTexts().translate(update.title())), update.traderId(), update.newTradeUi(),
+                                .getTexts().translate(ContainerPresentation.actorTitle(actor, update.title()))), update.traderId(), update.newTradeUi(),
                         update.economy(), update.tier(), offers);
                 inventory.setCurrentContainer(merchant);
                 wrapper.write(Types.VAR_INT, Byte.toUnsignedInt(merchant.javaContainerId()));

@@ -23,6 +23,7 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.InventoryPlacement;
+import net.raphimc.viabedrock.api.model.container.ResultDestination;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -35,7 +36,6 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.packet.TradePackets;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
@@ -180,24 +180,46 @@ public final class MerchantContainer extends InputContainer {
     }
 
     @Override
+    public boolean canTakeItem(final int slot, final int amount) {
+        return slot != 50 && super.canTakeItem(slot, amount);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        return slot != 50 && super.canPlaceItem(slot, item, amount);
+    }
+
+    @Override
     protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         if (source.container() != inventory.getInventoryContainer()) {
             return super.quickMoveRanges(javaSlot, source);
         }
         final TradeOffer offer = this.selectedOffer();
-        if (offer == null || !offer.available(this.tier)) {
-            return List.of();
+        final Container player = source.container();
+        if (offer != null && offer.available(this.tier)) {
+            final BedrockItem item = player.getItem(source.bedrockSlot());
+            final List<QuickMoveRange> ranges = new ArrayList<>(2);
+            if (this.acceptsPayment(4, offer.first(), item)) {
+                ranges.add(new QuickMoveRange(this, 0, 1));
+            }
+            if (this.acceptsPayment(5, offer.second(), item)) {
+                ranges.add(new QuickMoveRange(this, 1, 2));
+            }
+            if (!ranges.isEmpty()) {
+                return ranges;
+            }
         }
-        final BedrockItem item = source.container().getItem(source.bedrockSlot());
-        final List<QuickMoveRange> ranges = new ArrayList<>(2);
-        if (offer.first().matches(item)) {
-            ranges.add(new QuickMoveRange(this, 0, 1));
+        return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(player, 9, player.size()))
+                : List.of(new QuickMoveRange(player, 0, 9));
+    }
+
+    private boolean acceptsPayment(final int slot, final TradeOffer.Ingredient cost, final BedrockItem item) {
+        if (cost == null || !cost.matches(item)) {
+            return false;
         }
-        if (offer.second() != null && offer.second().matches(item)) {
-            ranges.add(new QuickMoveRange(this, 1, 2));
-        }
-        return ranges;
+        final BedrockItem current = this.getItem(slot);
+        return current.isEmpty() || current.amount() < this.maxStackSize(slot, item) && this.user.get(ItemRewriter.class).canMerge(item, current);
     }
 
     @Override
@@ -251,66 +273,54 @@ public final class MerchantContainer extends InputContainer {
     }
 
     private boolean takeResult(final int revision, final byte button, final ContainerInput action) {
-        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE
-                || action == ContainerInput.PICKUP && button != 0 || this.pendingTrade != null) {
-            return false;
-        }
         final TradeOffer offer = this.selectedOffer();
-        if (offer == null) {
-            return false;
-        }
-        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final Container target = action == ContainerInput.QUICK_MOVE ? inventory.getInventoryContainer() : inventory.getHudContainer();
-        final int maximum = this.user.get(ItemRewriter.class).maxStackSize(offer.result());
-        final int destination = action == ContainerInput.QUICK_MOVE ? this.resultDestination(target, offer.result(), maximum) : 0;
-        if (destination < 0) {
-            return false;
-        }
-        final BedrockItem current = target.getItem(destination);
-        if (!current.isEmpty() && (current.isDifferent(offer.result()) || current.netId() == null)) {
+        if (offer == null || this.pendingTrade != null || action == ContainerInput.PICKUP && button != 0) {
             return false;
         }
         final int available = offer.crafts(this.items[0], this.items[1], this.tier);
-        final int capacity = (maximum - current.amount()) / offer.result().amount();
-        final int crafts = Math.min(Math.min(available, capacity), action == ContainerInput.QUICK_MOVE ? 255 : 1);
-        if (crafts <= 0 || this.items[0].netId() == null || offer.second() != null && this.items[1].netId() == null) {
+        if (available == 0) {
             return false;
         }
-
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final BedrockItem result = offer.result().copy();
+        final int maximum = this.user.get(ItemRewriter.class).maxStackSize(result);
+        final var destination = ResultDestination.find(inventory, result, maximum, button, action);
+        if (destination == null) {
+            return false;
+        }
+        final boolean quickMove = action == ContainerInput.QUICK_MOVE;
+        final int crafts = quickMove ? Math.min(available, destination.space(maximum) / result.amount()) : 1;
+        final int first = offer.first().item().amount() * crafts;
+        final int second = offer.second() == null ? 0 : offer.second().item().amount() * crafts;
+        if (!this.canPay(4, first) || second > 0 && !this.canPay(5, second)) {
+            return false;
+        }
+        result.setAmount(result.amount() * crafts);
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
-        final List<ItemStackRequestAction> actions = this.resultActions(offer, crafts, requestId,
-                target.requestSlotInfo(destination, current.isEmpty() ? 0 : current.netId()));
-        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId, actions, List.of(), TextProcessingEventOrigin.unknown);
-        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(),
-                action == ContainerInput.QUICK_MOVE ? List.of(this.copy(), target.copy()) : List.of(this.copy())));
-        this.trackResultRequest(requestId, offer, crafts, revision, action == ContainerInput.QUICK_MOVE);
-        this.setItem(4, this.itemAfterRemovingAmount(this.items[0], offer.first().item().amount() * crafts));
-        if (offer.second() != null) {
-            this.setItem(5, this.itemAfterRemovingAmount(this.items[1], offer.second().item().amount() * crafts));
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        actions.add(new ItemStackRequestAction.CraftRecipeAction(offer.networkId(), crafts));
+        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(result.copy()), 1));
+        actions.add(new ItemStackRequestAction.ConsumeAction(first, this.requestSlotInfo(4, this.items[0].netId())));
+        if (second > 0) {
+            actions.add(new ItemStackRequestAction.ConsumeAction(second, this.requestSlotInfo(5, this.items[1].netId())));
         }
-        final BedrockItem placed = current.isEmpty() ? offer.result().copy() : current.copy();
-        placed.setAmount(current.amount() + offer.result().amount() * crafts);
-        target.setItem(destination, placed);
+        actions.add(destination.transfer(requestId, result.amount()));
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId, List.copyOf(actions), List.of(), TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(), destination.snapshots(this)));
+        this.trackResultRequest(requestId, offer, crafts, revision, quickMove);
+        this.setItem(4, this.itemAfterRemovingAmount(this.items[0], first));
+        if (second > 0) {
+            this.setItem(5, this.itemAfterRemovingAmount(this.items[1], second));
+        }
+        destination.predict(result, requests);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
         return true;
     }
 
-    public List<ItemStackRequestAction> resultActions(final TradeOffer offer, final int crafts, final int requestId,
-                                                     final ItemStackRequestSlotInfo destination) {
-        final List<ItemStackRequestAction> actions = new ArrayList<>();
-        actions.add(new ItemStackRequestAction.CraftRecipeAction(offer.networkId(), crafts));
-        actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(offer.result().copy()), crafts));
-        actions.add(new ItemStackRequestAction.ConsumeAction(offer.first().item().amount() * crafts,
-                this.requestSlotInfo(4, this.items[0].netId())));
-        if (offer.second() != null) {
-            actions.add(new ItemStackRequestAction.ConsumeAction(offer.second().item().amount() * crafts,
-                    this.requestSlotInfo(5, this.items[1].netId())));
-        }
-        actions.add(new ItemStackRequestAction.PlaceAction(offer.result().amount() * crafts,
-                new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null),
-                        (byte) 50, requestId), destination));
-        return List.copyOf(actions);
+    private boolean canPay(final int slot, final int count) {
+        final Integer id = this.getItem(slot).netId();
+        return id != null && id != 0 && this.canDiscardItem(slot, count);
     }
 
     void trackResultRequest(final int requestId, final TradeOffer offer, final int crafts,
@@ -345,19 +355,6 @@ public final class MerchantContainer extends InputContainer {
         // Exhausted stock, full inventory, or a changed selection ends the
         // continuation without discarding subsequent user interactions.
         return true;
-    }
-
-    private int resultDestination(final Container inventory, final BedrockItem result, final int maximum) {
-        for (final boolean merge : new boolean[]{true, false}) {
-            for (int slot = 0; slot < inventory.size(); slot++) {
-                final BedrockItem item = inventory.getItem(slot);
-                if (merge ? !item.isEmpty() && !item.isDifferent(result) && item.netId() != null
-                        && maximum - item.amount() >= result.amount() : item.isEmpty()) {
-                    return slot;
-                }
-            }
-        }
-        return -1;
     }
 
     public TradeOffer selectedOffer() {

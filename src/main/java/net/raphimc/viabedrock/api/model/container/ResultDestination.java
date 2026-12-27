@@ -15,9 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-package net.raphimc.viabedrock.api.model.container.block;
+package net.raphimc.viabedrock.api.model.container;
 
-import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
@@ -31,10 +30,10 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.List;
 
 /** A workstation creates its entire output in one request. Check the destination before consuming anything. */
-record ResultDestination(Container target, int slot, ContainerInput action) {
+public record ResultDestination(Container target, int slot, ContainerInput action) {
 
-    static ResultDestination find(final InventoryTracker inventory, final BedrockItem result, final int maximum,
-                                  final byte button, final ContainerInput action) {
+    public static ResultDestination find(final InventoryTracker inventory, final BedrockItem result, final int maximum,
+                                         final byte button, final ContainerInput action) {
         if (result.isEmpty() || result.amount() > maximum || button < 0 || button > (action == ContainerInput.SWAP ? 8 : 1)) {
             return null;
         }
@@ -76,11 +75,15 @@ record ResultDestination(Container target, int slot, ContainerInput action) {
                 && current.amount() + result.amount() <= maximum;
     }
 
-    List<Container> snapshots(final Container menu) {
+    public int space(final int maximum) {
+        return maximum - this.target.getItem(this.slot).amount();
+    }
+
+    public List<Container> snapshots(final Container menu) {
         return this.target instanceof InventoryContainer ? List.of(menu.copy(), this.target.copy()) : List.of(menu.copy());
     }
 
-    ItemStackRequestAction transfer(final int requestId, final int count) {
+    public ItemStackRequestAction transfer(final int requestId, final int count) {
         final var source = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, requestId);
         if (this.action == ContainerInput.THROW) {
             return new ItemStackRequestAction.DropAction(count, source, false);
@@ -93,7 +96,7 @@ record ResultDestination(Container target, int slot, ContainerInput action) {
         return new ItemStackRequestAction.TakeAction(count, source, this.target.takeSlotInfo(this.slot, netId));
     }
 
-    void predict(final BedrockItem result, final InventoryRequestTracker requests) {
+    public void predict(final BedrockItem result, final InventoryRequestTracker requests) {
         if (this.action == ContainerInput.THROW) {
             return;
         }
