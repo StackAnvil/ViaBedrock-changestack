@@ -27,6 +27,7 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
+import com.viaversion.viaversion.libs.mcstructs.text.components.StringComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.serializer.LegacyStringDeserializer;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.lenni0451.mcstructs_bedrock.text.BedrockComponent;
@@ -37,6 +38,7 @@ import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerialize
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -44,9 +46,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 public final class TextUtil {
 
+    private static final Pattern INPUT_KEY = Pattern.compile(":_input_key\\.(inventory|forward|back|left|right|jump|sneak|sprint|attack|use|chat):");
     private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> {
         if (Character.toLowerCase(c) == 'w') {
             return new TextFormatting(0x8CB3FF);
@@ -171,7 +175,38 @@ public final class TextUtil {
                 }
             }
         });
+        if (text.contains(":_input_key.")) {
+            TextUtils.iterateAll(textComponent, component -> {
+                if (component instanceof StringComponent literal) {
+                    expandInputKeys(literal);
+                }
+            });
+        }
         return textComponent;
+    }
+
+    // Keep the key and following text under the same style, before the next formatted run.
+    // The Java client resolves the binding when it renders, including after a remap.
+    private static void expandInputKeys(final StringComponent literal) {
+        final String text = literal.getText();
+        final var matcher = INPUT_KEY.matcher(text);
+        if (!matcher.find()) {
+            return;
+        }
+        literal.setText(text.substring(0, matcher.start()));
+        final List<TextComponent> parts = new ArrayList<>();
+        int end = matcher.start();
+        do {
+            if (end < matcher.start()) {
+                parts.add(TextComponent.of(text.substring(end, matcher.start())));
+            }
+            parts.add(TextComponent.keybind("key." + matcher.group(1)));
+            end = matcher.end();
+        } while (matcher.find());
+        if (end < text.length()) {
+            parts.add(TextComponent.of(text.substring(end)));
+        }
+        literal.getSiblings().addAll(0, parts);
     }
 
     public static CompoundTag ensureCompoundTag(final Tag tag) {

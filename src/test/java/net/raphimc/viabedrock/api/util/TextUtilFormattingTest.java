@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.util;
 
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
+import com.viaversion.viaversion.libs.mcstructs.text.components.KeybindComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import net.lenni0451.mcstructs_bedrock.text.BedrockTextFormatting;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,20 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TextUtilFormattingTest {
+
+    @Test
+    void rendersKnownInputHintsAsKeybindsInsideTheStyledText() {
+        final var message = TextUtil.stringToTextComponent("§9Press :_input_key.inventory: then :_input_key.sneak:!§r :_input_key.unknown:");
+        final var rendered = new StringBuilder();
+        TextUtils.iterateAll(message, part -> {
+            if (part instanceof KeybindComponent key) {
+                rendered.append('[').append(key.getKeybind()).append(']');
+            } else {
+                rendered.append(part.asSingleString());
+            }
+        });
+        assertEquals("Press [key.inventory] then [key.sneak]! :_input_key.unknown:", rendered.toString());
+    }
 
     @Test
     void resolvesTargetPartyBlueDefaultAndRetainsActiveStyles() {

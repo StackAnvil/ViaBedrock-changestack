@@ -1232,8 +1232,8 @@ public final class JsonUiProgram {
             final UiRetainedBindings.Control control = retained.get(key);
             final Recorder recorder = this.recorder;
             if (recorder != null) {
-                if (recorder.retainedKeys.contains(key) || recorder.resizedRows.stream().anyMatch(rows -> rows.test(key))) {
-                    // This cell's own write or row removal decides the value, and the outcome of either depends on
+                if (recorder.retainedKeys.contains(key) || recorder.retainedChanges.stream().anyMatch(rows -> rows.test(key))) {
+                    // This cell's own write, hide or row removal decides the value, and the outcome of either depends on
                     // retained state the cell does not read, such as the control limit or an earlier size.
                     recorder.abandon();
                 } else {
@@ -1252,12 +1252,21 @@ public final class JsonUiProgram {
             }
         }
 
+        private void hideRetained(final UiRetainedBindings retained, final UiRetainedBindings.Descendants descendants) {
+            retained.hide(descendants);
+            final Recorder recorder = this.recorder;
+            if (recorder != null) {
+                recorder.retainedChanges.add(descendants::contains);
+                recorder.event(new RetainedHide(this.nodes - recorder.nodes, descendants));
+            }
+        }
+
         private void resizeRetained(final UiRetainedBindings retained, final String path, final String collection,
                                     final UiBindings.Scope parent, final String factorySuffix, final int size) {
             retained.resizeCollection(path, collection, parent, factorySuffix, size);
             final Recorder recorder = this.recorder;
             if (recorder != null) {
-                recorder.resizedRows.add(UiRetainedBindings.removedRows(path, collection, parent, factorySuffix, size));
+                recorder.retainedChanges.add(UiRetainedBindings.removedRows(path, collection, parent, factorySuffix, size));
                 recorder.event(new RetainedResize(this.nodes - recorder.nodes, path, collection, parent, factorySuffix, size));
             }
         }
@@ -1485,6 +1494,7 @@ public final class JsonUiProgram {
                         }
                     }
                     case RetainedPut put -> this.bindings.retainedBindings().put(put.key(), copyControl(put.control()));
+                    case RetainedHide hide -> this.bindings.retainedBindings().hide(hide.descendants());
                     case RetainedResize resize -> this.bindings.retainedBindings().resizeCollection(resize.path(), resize.collection(),
                             resize.parent(), resize.factorySuffix(), resize.size());
                 }
@@ -1801,7 +1811,14 @@ public final class JsonUiProgram {
             this.decorate(node, control, values, this.controllerScope(selectedScope));
             final JsonArray children = new JsonArray();
             if (!visible && !stateBranch) {
-                // Ordinary hidden controls do not activate their descendants.
+                if (control.has("controls") || control.has("grid_item_template") || control.has("factory") || "factory".equals(string(control, "type"))) {
+                    final UiRetainedBindings retained = this.retained();
+                    if (retained != null) {
+                        final JsonElement instance = values.get("$__factory_instance");
+                        this.hideRetained(retained, new UiRetainedBindings.Descendants(NativeUiExpressions.text(values.get("$__instance_path")) + "/",
+                                selectedScope == null ? "" : selectedScope.toString(), instance == null ? "" : "|" + NativeUiExpressions.text(instance)));
+                    }
+                }
                 node.add("children", children);
                 return node;
             }
@@ -2819,7 +2836,7 @@ public final class JsonUiProgram {
     }
 
     /** An effect of a cell, with the number of nodes the cell had expanded when it happened. */
-    private sealed interface CellEvent permits Required, Missing, ControlPut, SiblingPut, RetainedPut, RetainedResize {
+    private sealed interface CellEvent permits Required, Missing, ControlPut, SiblingPut, RetainedPut, RetainedHide, RetainedResize {
         int nodes();
     }
 
@@ -2837,6 +2854,9 @@ public final class JsonUiProgram {
     }
 
     private record RetainedPut(int nodes, String key, UiRetainedBindings.Control control) implements CellEvent {
+    }
+
+    private record RetainedHide(int nodes, UiRetainedBindings.Descendants descendants) implements CellEvent {
     }
 
     private record RetainedResize(int nodes, String path, String collection, UiBindings.Scope parent, String factorySuffix, int size) implements CellEvent {
@@ -2876,7 +2896,7 @@ public final class JsonUiProgram {
         private final Map<Map<String, Map<String, JsonElement>>, Set<String>> writtenControls = new IdentityHashMap<>();
         private final Set<String> ownedSiblings = new HashSet<>();
         private final Set<String> retainedKeys = new HashSet<>();
-        private final List<Predicate<String>> resizedRows = new ArrayList<>();
+        private final List<Predicate<String>> retainedChanges = new ArrayList<>();
         private boolean active;
         private boolean cacheable = true;
 
@@ -2931,6 +2951,7 @@ public final class JsonUiProgram {
                     case RetainedPut put -> new RetainedPut(put.nodes(), put.key(), copyControl(put.control()));
                     case Required required -> required;
                     case Missing missing -> missing;
+                    case RetainedHide hide -> hide;
                     case RetainedResize resize -> resize;
                 });
             }

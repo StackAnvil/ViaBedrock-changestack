@@ -479,6 +479,38 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void showingThePanelRefreshesVisibilityBindingsOnlyInThatRowAndPreservesOnceValues() {
+        final var ui = program("""
+                {"namespace":"example","root":{"type":"grid","collection_name":"first",
+                  "grid_dimensions":[1,2],"grid_item_template":"cell"},
+                 "cell":{"type":"panel","bindings":[{"binding_type":"view",
+                   "source_property_name":"(#show or (#caption = 'first-1'))","target_property_name":"#visible"}],
+                   "controls":[{"child":{"type":"panel","controls":[
+                     {"label":{"type":"label","text":"#label","bindings":[
+                       {"binding_name":"#phase","binding_name_override":"#first","binding_condition":"once"},
+                       {"binding_name":"#phase","binding_name_override":"#shown","binding_condition":"visibility_changed"},
+                       {"binding_type":"view","source_property_name":"(#first + ':' + #shown)","target_property_name":"#label"}]}}
+                   ]}}]}}
+                """);
+        final var bindings = new Bindings();
+        bindings.retained = new UiRetainedBindings();
+        bindings.globals.put("#show", new JsonPrimitive(true));
+        bindings.globals.put("#phase", new JsonPrimitive("Old"));
+        ui.resolve("example.root", bindings);
+        bindings.globals.put("#show", new JsonPrimitive(false));
+        bindings.globals.put("#phase", new JsonPrimitive("Hidden"));
+        final var hidden = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertTrue(hidden.get(0).getAsJsonObject().getAsJsonArray("children").isEmpty());
+        bindings.retained = UiRetainedBindings.fromJson(bindings.retained.toJson());
+        bindings.globals.put("#show", new JsonPrimitive(true));
+        bindings.globals.put("#phase", new JsonPrimitive("New"));
+        final var shown = ui.resolve("example.root", bindings).root().getAsJsonArray("children");
+        assertEquals(List.of("Old:New", "Old:Old"), shown.asList().stream().map(row -> row.getAsJsonObject()
+                .getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0)
+                .getAsJsonObject().get("text").getAsString()).toList());
+    }
+
+    @Test
     void removedGridRowsGetFreshOnceValuesWhenTheyReturn() {
         final var ui = program("""
                 {"namespace":"example","root":{"type":"panel","controls":[

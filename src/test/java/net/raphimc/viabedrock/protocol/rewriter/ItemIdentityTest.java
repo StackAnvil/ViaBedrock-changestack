@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import org.junit.jupiter.api.Test;
+import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -57,11 +58,27 @@ class ItemIdentityTest {
     }
 
     @Test
+    void standaloneUseModifiersTravelWithTheStackEvenWithoutCompiledProperties() {
+        final CompoundTag modifiers = new CompoundTag();
+        modifiers.putFloat("use_duration", 0.15F);
+        modifiers.putFloat("movement_modifier", 1F);
+        final CompoundTag components = new CompoundTag();
+        components.put("minecraft:use_modifiers", modifiers);
+        final var airUse = ItemAirUseProperties.NONE.withComponentData(components, true);
+        final var timed = ItemDataRewriter.withBedrockItemData(null, "probe:timed", ItemAnimationData.EMPTY, STACK, airUse);
+        assertTrue(timed.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+        assertEquals(3, timed.getInt(ItemDataRewriter.BEDROCK_TIMED_USE_TAG));
+        final var ordinary = ItemDataRewriter.withBedrockItemData(timed, "probe:ordinary", ItemAnimationData.EMPTY, STACK);
+        assertFalse(ordinary.contains(ItemDataRewriter.BEDROCK_TIMED_USE_TAG));
+        assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+    }
+
+    @Test
     void replacesAirContinuationMetadataWithoutMutatingThePreviousStack() {
         final CompoundTag projectile = ItemDataRewriter.withBedrockItemData(null, "probe:shared_carrier",
-                ItemAnimationData.EMPTY, STACK, true, true);
+                ItemAnimationData.EMPTY, STACK, new ItemAirUseProperties(true, false, true, null));
         final CompoundTag ordinary = ItemDataRewriter.withBedrockItemData(projectile, "probe:shared_carrier",
-                ItemAnimationData.EMPTY, STACK, false);
+                ItemAnimationData.EMPTY, STACK);
         assertTrue(projectile.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
         assertTrue(projectile.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG));
         assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG));

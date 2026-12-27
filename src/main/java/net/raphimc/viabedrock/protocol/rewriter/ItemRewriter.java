@@ -500,8 +500,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 ItemDataRewriter.withBedrockItemData(javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA),
                         identifier, new ItemAnimationData(animation.useDurationTicks(), this.registry.tags(bedrockItem),
                                 animation.swingDurationTicks(), animation.kineticWeapon(), animation.wearableArmor()), nativeStack,
-                        this.registry.airUseProperties(bedrockItem).retainsAirUse(),
-                        this.registry.airUseProperties(bedrockItem).releaseOnStop()));
+                        this.registry.airUseProperties(bedrockItem)));
         // The paper fallback cannot predict a component item's placement in Java.
         if (javaItemMapping == null && this.registry.hasBlockPlacer(bedrockItem)) {
             javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putBoolean(ItemDataRewriter.BEDROCK_BLOCK_PLACER_TAG, true);

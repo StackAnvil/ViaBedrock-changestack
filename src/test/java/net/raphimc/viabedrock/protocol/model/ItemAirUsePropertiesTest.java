@@ -49,6 +49,30 @@ final class ItemAirUsePropertiesTest {
     }
 
     @Test
+    void aTimedCycleRespectsCompiledTicksAndLeavesSpecializedActionsInControl() {
+        final CompoundTag modifiers = new CompoundTag();
+        modifiers.putFloat("use_duration", 1.5F);
+        modifiers.putString("start_using", "if_first");
+        final CompoundTag components = new CompoundTag();
+        components.put("minecraft:use_modifiers", modifiers);
+        final var use = ItemAirUseProperties.NONE.withComponentData(components, true);
+        assertEquals(30, use.timedUseTicks());
+        assertEquals(use, use.withComponentData(new CompoundTag(), true));
+        assertFalse(ItemAirUseProperties.NONE.withComponentData(components, false).retainsAirUse());
+        final CompoundTag properties = new CompoundTag();
+        properties.putInt("use_duration", 0);
+        components.put("item_properties", properties);
+        assertEquals(0, use.withComponentData(components, true).timedUseTicks());
+        for (final String action : new String[]{"minecraft:shooter", "minecraft:food", "minecraft:kinetic_weapon", "minecraft:throwable"}) {
+            final CompoundTag specialized = components.copy();
+            specialized.put(action, new CompoundTag());
+            assertNull(use.withComponentData(specialized, true).timedUseTicks());
+        }
+        modifiers.putString("start_using", "on_attack");
+        assertFalse(use.withComponentData(components, true).retainsAirUse());
+    }
+
+    @Test
     void shooterReleaseSurvivesOmittedUpdatesWithoutRetainingAirRepeats() {
         final CompoundTag shooter = new CompoundTag();
         shooter.put("minecraft:shooter", new CompoundTag());

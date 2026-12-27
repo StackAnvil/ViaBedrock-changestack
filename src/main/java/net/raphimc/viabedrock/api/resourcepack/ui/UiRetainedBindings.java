@@ -21,6 +21,8 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -36,7 +38,7 @@ public final class UiRetainedBindings {
     static final int MAX_CONTROLS = 4096;
     static final int MAX_VALUES = 256;
 
-    private final Map<String, Control> controls = new HashMap<>();
+    private final SortedMap<String, Control> controls = new TreeMap<>();
     // A scan cache only. A deserialized snapshot can recover row lifetimes from its existing control keys.
     private final Map<CollectionKey, Integer> collectionSizes = new HashMap<>();
 
@@ -49,6 +51,19 @@ public final class UiRetainedBindings {
             return;
         }
         this.controls.put(key, control);
+    }
+
+    /** A hidden panel skips expansion. Re-arm only its visible descendants without consuming any bindings. */
+    void hide(final Descendants descendants) {
+        for (final var entry : this.controls.tailMap(descendants.prefix()).entrySet()) {
+            if (!entry.getKey().startsWith(descendants.prefix())) {
+                break;
+            }
+            final Control control = entry.getValue();
+            if (control.visible() && descendants.contains(entry.getKey())) {
+                entry.setValue(new Control(false, control.values(), control.once()));
+            }
+        }
     }
 
     /** Removed rows lose their bindings; rows outside a render window still belong to the collection. */
@@ -98,7 +113,7 @@ public final class UiRetainedBindings {
     /** A snapshot of the retained state, so a frontend resolves the next scene from the same state as the backend. */
     public JsonObject toJson() {
         final JsonObject result = new JsonObject();
-        this.controls.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+        this.controls.entrySet().forEach(entry -> {
             final JsonObject control = new JsonObject();
             control.addProperty("visible", entry.getValue().visible());
             final JsonObject values = new JsonObject();
@@ -132,6 +147,15 @@ public final class UiRetainedBindings {
             result.controls.put(entry.getKey(), new Control(control.getAsJsonPrimitive("visible").getAsBoolean(), values, once));
         }
         return result;
+    }
+
+    // Row scopes include their parent. A panel outside a collection or factory covers all its instances.
+    record Descendants(String prefix, String scope, String factorySuffix) {
+
+        boolean contains(final String key) {
+            return key.startsWith(this.prefix) && key.contains(this.scope) && key.endsWith(this.factorySuffix);
+        }
+
     }
 
     /** The last evaluated visibility, visibility-conditioned values and consumed once values of a control. */

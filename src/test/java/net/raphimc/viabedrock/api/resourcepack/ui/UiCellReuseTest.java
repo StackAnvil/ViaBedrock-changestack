@@ -101,6 +101,27 @@ class UiCellReuseTest {
     }
 
     @Test
+    void reusingHiddenCellsStillRefreshesItsLabelsWhenShownAgain() {
+        final var programs = programs("""
+                {"namespace":"crafting","inventory_screen":{"type":"screen","controls":[
+                  {"grid":{"type":"grid","grid_dimensions":[1,1],"collection_name":"inventory_items","grid_item_template":"crafting.cell"}}]},
+                 "cell":{"type":"panel","visible":"(#inventory_stack_count > 1)","controls":[
+                   {"seen":{"type":"label","text":"#seen","bindings":[{"binding_type":"global","binding_name":"#text_box_item_name",
+                     "binding_name_override":"#seen","binding_condition":"visibility_changed"}]}}]}}
+                """);
+        final var inactive = BundleTooltipUi.View.inactive();
+        final var hidden = menu(false, query("hidden"), Map.of(9, 1), Map.of());
+        // Cache the empty panel before the label has ever been visible.
+        programs.open().assertSame(hidden, null, inactive);
+        final var views = programs.open();
+        views.assertSame(menu(false, query("before"), Map.of(9, 2), Map.of()), null, inactive);
+        views.assertSame(hidden, null, inactive);
+        final var scene = views.assertSame(menu(false, query("after"), Map.of(9, 2), Map.of()), null, inactive);
+        assertEquals(List.of("after"), nodes(scene.getAsJsonObject("root")).stream().filter(node -> "seen".equals(JsonUiProgram.string(node, "name")))
+                .map(node -> JsonUiProgram.string(node, "text")).toList());
+    }
+
+    @Test
     void aNestedGridThatShrinksAndGrowsRecreatesItsRemovedRows() {
         // The first row draws no label, so a one-row cell reads no retained state and stays reusable after a reopen.
         final var programs = programs("""

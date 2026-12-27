@@ -56,6 +56,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.rewriter.blockentity.DecoratedPotBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 
@@ -74,6 +75,7 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_USE_DURATION_TAG = "viabedrock:item_use_duration";
     public static final String BEDROCK_BLOCK_PLACER_TAG = "viabedrock:block_placer";
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
+    public static final String BEDROCK_TIMED_USE_TAG = "viabedrock:item_timed_use_ticks";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
     public static final int MAX_BOOK_PAGES = 100;
@@ -499,20 +501,20 @@ public final class ItemDataRewriter {
 
     /** Retain native identity and animation context across Java mappings and proxy connections. */
     static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation, final NativeItemStackData nativeStack) {
-        return withBedrockItemData(javaData, identifier, animation, nativeStack, false);
+        return withBedrockItemData(javaData, identifier, animation, nativeStack, ItemAirUseProperties.NONE);
     }
 
     static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation,
-                                         final NativeItemStackData nativeStack, final boolean retainsAirUse) {
-        return withBedrockItemData(javaData, identifier, animation, nativeStack, retainsAirUse, false);
-    }
-
-    static CompoundTag withBedrockItemData(final CompoundTag javaData, final String identifier, final ItemAnimationData animation,
-                                         final NativeItemStackData nativeStack, final boolean retainsAirUse, final boolean releaseOnStop) {
+                                         final NativeItemStackData nativeStack, final ItemAirUseProperties airUse) {
         final CompoundTag data = javaData == null ? new CompoundTag() : javaData.copy();
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
-        data.putBoolean(BEDROCK_AIR_USE_TAG, retainsAirUse);
-        data.putBoolean(BEDROCK_USE_RELEASE_TAG, releaseOnStop);
+        data.putBoolean(BEDROCK_AIR_USE_TAG, airUse.retainsAirUse());
+        data.putBoolean(BEDROCK_USE_RELEASE_TAG, airUse.releaseOnStop());
+        if (airUse.timedUseTicks() != null) {
+            data.putInt(BEDROCK_TIMED_USE_TAG, airUse.timedUseTicks());
+        } else {
+            data.remove(BEDROCK_TIMED_USE_TAG);
+        }
         data.put(BEDROCK_STACK_TAG, nativeStack.toTag());
         if (animation.useDurationTicks() != null) {
             data.putInt(BEDROCK_USE_DURATION_TAG, animation.useDurationTicks());

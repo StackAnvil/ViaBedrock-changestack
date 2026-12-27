@@ -380,8 +380,9 @@ public final class InteractionPackets {
             // Native still sends refused food use; only admission controls StartUsingItem.
             final boolean startUsingItem = food.food()
                     ? canStartFoodUse(clientPlayer, food, wrapper.user().get(GameSessionStorage.class))
-                    : isContinuousUseItem(itemIdentifier, itemIdentifier == null ? Set.of()
-                            : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
+                    : itemRewriter.getItemRegistry().airUseProperties(usedItem).timedUseTicks() != null
+                            || isContinuousUseItem(itemIdentifier, itemIdentifier == null ? Set.of()
+                                    : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
             final int feedData = usedItem.identifier() << 16 | usedItem.data() & 0xFFFF;
             if (food.food() && startUsingItem && clientPlayer.foodUseFeed().active()) {
                 // Java finishes eating locally and restarts in the same tick, before the server's CompletedUsingItem,

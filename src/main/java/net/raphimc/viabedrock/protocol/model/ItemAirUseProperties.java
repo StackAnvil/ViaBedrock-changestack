@@ -18,12 +18,13 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.NumberTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 
 import java.util.Set;
 
 /** Native item predicates that retain air-only input after an admitted use. */
-public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, boolean releaseOnStop) {
+public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, boolean releaseOnStop, Integer timedUseTicks) {
 
     public static final ItemAirUseProperties NONE = new ItemAirUseProperties(false, false);
     private static final Set<String> LEGACY_THROWABLES = Set.of(
@@ -31,7 +32,7 @@ public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, b
             "minecraft:trident", "minecraft:splash_potion", "minecraft:lingering_potion");
 
     public ItemAirUseProperties(final boolean throwableItem, final boolean useableItem) {
-        this(throwableItem, useableItem, false);
+        this(throwableItem, useableItem, false, null);
     }
 
     public static ItemAirUseProperties legacyConstructor(final String identifier) {
@@ -57,13 +58,39 @@ public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, b
         if (!component) {
             return this;
         }
-        return new ItemAirUseProperties(this.throwableItem || components.get("minecraft:throwable") instanceof CompoundTag,
-                this.useableItem || components.get("minecraft:legacy_trigger_on_use") instanceof CompoundTag,
-                this.releaseOnStop || components.get("minecraft:shooter") instanceof CompoundTag);
+        final boolean throwable = this.throwableItem || components.get("minecraft:throwable") instanceof CompoundTag;
+        final boolean trigger = this.useableItem || components.get("minecraft:legacy_trigger_on_use") instanceof CompoundTag;
+        final boolean shooter = this.releaseOnStop || components.get("minecraft:shooter") instanceof CompoundTag;
+        // Food, weapons and explicit use handlers own their own admission and completion rules.
+        final boolean specialized = throwable || trigger || shooter || components.get("minecraft:food") instanceof CompoundTag
+                || components.get("minecraft:kinetic_weapon") instanceof CompoundTag;
+        return new ItemAirUseProperties(throwable, trigger, shooter, specialized ? null : this.timedUse(components));
+    }
+
+    private Integer timedUse(final CompoundTag components) {
+        if (!(components.get("minecraft:use_modifiers") instanceof CompoundTag modifiers)) {
+            return this.timedUseTicks;
+        }
+        final String start = modifiers.getString("start_using", "always");
+        if (!"always".equals(start) && !"if_first".equals(start)) {
+            return null;
+        }
+        // Some registries send the component in seconds without the compiled tick count.
+        final Integer compiled = ItemUseDuration.fromNetworkComponents(components);
+        if (compiled != null) {
+            return compiled;
+        }
+        if (modifiers.get("use_duration") instanceof NumberTag seconds) {
+            final float ticks = seconds.asFloat() * 20F;
+            if (ticks >= 0F && ticks < 2147483648F) {
+                return (int) ticks;
+            }
+        }
+        return null;
     }
 
     public boolean retainsAirUse() {
-        return this.throwableItem || this.useableItem;
+        return this.throwableItem || this.useableItem || this.timedUseTicks != null;
     }
 
 }
