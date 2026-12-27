@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
+import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
@@ -28,6 +29,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.FlightMovementContext;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -47,6 +49,7 @@ import org.mockito.MockedStatic;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,8 +66,10 @@ import static org.mockito.Mockito.when;
 class FlightMovementSnapshotTest {
 
     @Test
-    void gatesAndRefreshesActualSnapshotsAcrossJoinModeAbilitiesMetadataAndAttributeChanges() {
-        try (Fixture fixture = new Fixture()) {
+    void gatesAndRefreshesActualSnapshotsAcrossJoinModeAbilitiesMetadataAndAttributeChanges() throws Exception {
+        try (Fixture fixture = new Fixture();
+                var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityAttributes", HashBiMap.create(Map.of("minecraft:friction_modifier", 6, "minecraft:air_drag_modifier", 2)));
             final TestPlayer player = fixture.player;
             fixture.setLevelGameType(GameType.Survival);
             player.setGameType(GameType.Default);

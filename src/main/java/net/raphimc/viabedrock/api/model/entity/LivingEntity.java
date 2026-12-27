@@ -236,14 +236,10 @@ public class LivingEntity extends Entity {
 
     protected boolean translateAttribute(final EntityAttribute attribute, final PacketWrapper javaAttributes, final AtomicInteger attributeCount, final List<EntityData> javaEntityData) {
         return switch (attribute.name()) {
-            case "minecraft:attack_damage", "minecraft:knockback_resistance", "minecraft:movement", "minecraft:scale" -> {
-                javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(switch (attribute.name()) {
-                    case "minecraft:attack_damage" -> Attributes.ATTACK_DAMAGE;
-                    case "minecraft:knockback_resistance" -> Attributes.KNOCKBACK_RESISTANCE;
-                    case "minecraft:movement" -> Attributes.MOVEMENT_SPEED;
-                    case "minecraft:scale" -> Attributes.SCALE;
-                    default -> throw new IllegalStateException("Unhandled entity attribute: " + attribute.name());
-                })); // attribute id
+            case "minecraft:movement", Attributes.ATTACK_DAMAGE, Attributes.KNOCKBACK_RESISTANCE, Attributes.SCALE,
+                    Attributes.AIR_DRAG_MODIFIER, Attributes.FRICTION_MODIFIER, Attributes.BOUNCINESS -> {
+                final String javaName = attribute.name().equals("minecraft:movement") ? Attributes.MOVEMENT_SPEED : attribute.name();
+                javaAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(javaName)); // attribute id
                 javaAttributes.write(Types.DOUBLE, (double) attribute.computeClampedValue()); // base value
                 javaAttributes.write(Types.VAR_INT, 0); // modifier count
                 attributeCount.incrementAndGet();
@@ -257,7 +253,6 @@ public class LivingEntity extends Entity {
                 attributeCount.incrementAndGet();
                 yield true;
             }
-            case "minecraft:air_drag_modifier", "minecraft:friction_modifier", "minecraft:bounciness" -> true; // TODO 26.2
             case "minecraft:absorption", "minecraft:follow_range", "minecraft:luck" -> true; // Ignore for generic entities
             case "minecraft:underwater_movement" -> true; // Retained and transported to registered clients after the batch
             case "minecraft:lava_movement" -> true; // Java Edition has no corresponding attribute
