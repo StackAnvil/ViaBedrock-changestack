@@ -832,7 +832,7 @@ public final class WorldPackets {
         return tracker != null ? tracker.overworldTime(currentJavaGameTime(user), currentSimulationTick(user)) : OptionalLong.empty();
     }
 
-    static long currentJavaGameTime(final UserConnection user) {
+    public static long currentJavaGameTime(final UserConnection user) {
         final long levelTime = user.get(GameSessionStorage.class).getLevelTime();
         return javaGameTime(levelTime, currentSimulationTick(user));
     }

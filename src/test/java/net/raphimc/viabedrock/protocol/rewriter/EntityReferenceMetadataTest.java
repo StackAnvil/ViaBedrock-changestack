@@ -289,6 +289,55 @@ class EntityReferenceMetadataTest {
         assertEquals(List.of(EntityEvent.START_RAM, EntityEvent.RAVAGER_STUNNED, EntityEvent.SONIC_CHARGE, EntityEvent.END_RAM), this.events);
     }
 
+    @Test
+    void camelsChangePoseOncePerTransitionAndNeverRearAfterDashing() throws Exception {
+        final List<String> fields = new ArrayList<>(actionFields());
+        fields.addAll(List.of(EntityDataFields.FLAGS, EntityDataFields.LAST_POSE_CHANGE_TICK));
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.CAMEL, fields, EntityTypes26_4.CAMEL_HUSK, fields, EntityTypes26_4.HORSE, fields));
+        final int pose = fields.indexOf(EntityDataFields.POSE);
+        final int start = fields.indexOf(EntityDataFields.LAST_POSE_CHANGE_TICK);
+        final int flags = fields.indexOf(EntityDataFields.FLAGS);
+        final long sitting = 1L << ActorFlags.SITTING.getValue();
+        final long standing = 1L << ActorFlags.STANDING.getValue();
+        final GameSessionStorage session = this.user.get(GameSessionStorage.class);
+        for (final EntityTypes26_4 type : List.of(EntityTypes26_4.CAMEL, EntityTypes26_4.CAMEL_HUSK)) {
+            final Entity camel = this.actor(type);
+            session.setLevelTime(600L);
+            final var rest = this.update(camel, ActorDataIds.RESERVED_0, sitting);
+            assertEquals(10, this.actionField(rest, pose).<Integer>value());
+            assertEquals(-600L, this.actionField(rest, start).<Long>value());
+
+            session.setLevelTime(860L);
+            final var still = this.update(camel, ActorDataIds.RESERVED_0, sitting | standing);
+            assertTrue(still.stream().noneMatch(entry -> entry.id() == start || entry.id() == pose));
+            final var rise = this.update(camel, ActorDataIds.RESERVED_0, standing);
+            assertEquals(0, this.actionField(rise, pose).<Integer>value());
+            assertEquals(860L, this.actionField(rise, start).<Long>value());
+            assertEquals(0, this.actionField(rise, flags).<Byte>value() & 0x20);
+        }
+        final var rear = this.update(this.actor(EntityTypes26_4.HORSE), ActorDataIds.RESERVED_0, standing);
+        assertEquals(0x20, this.actionField(rear, flags).<Byte>value() & 0x20);
+    }
+
+    @Test
+    void eachMountDashStartsOneCooldownEvenWhenTheClearArrivesLate() throws Exception {
+        final List<String> fields = new ArrayList<>(actionFields());
+        fields.addAll(List.of(EntityDataFields.FLAGS, EntityDataFields.DASH));
+        final int dash = fields.indexOf(EntityDataFields.DASH);
+        final long cooldown = 1L << (ActorFlags.HAS_DASH_COOLDOWN.getValue() - Long.SIZE);
+        for (final EntityTypes26_4 type : List.of(EntityTypes26_4.CAMEL, EntityTypes26_4.CAMEL_HUSK, EntityTypes26_4.NAUTILUS, EntityTypes26_4.ZOMBIE_NAUTILUS)) {
+            this.mappings.set("javaEntityDataFields", Map.of(type, fields));
+            final Entity mount = this.actor(type);
+            final var launch = this.update(mount, ActorDataIds.RESERVED_092, cooldown);
+            assertTrue(this.actionField(launch, dash).<Boolean>value());
+            assertTrue(this.update(mount, ActorDataIds.RESERVED_0, 0).stream().noneMatch(entry -> entry.id() == dash));
+            assertTrue(this.update(mount, ActorDataIds.RESERVED_092, cooldown).stream().noneMatch(entry -> entry.id() == dash));
+            final var end = this.update(mount, ActorDataIds.RESERVED_092, 0);
+            assertTrue(end.stream().noneMatch(entry -> entry.id() == dash));
+            assertTrue(this.actionField(this.update(mount, ActorDataIds.RESERVED_092, cooldown), dash).<Boolean>value());
+        }
+    }
+
     private static List<String> actionFields() {
         return List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.SILENT,
                 EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY, EntityDataFields.IS_CELEBRATING,

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -25,6 +26,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.packet.WorldPackets;
 import net.raphimc.viabedrock.protocol.storage.EntityReferenceTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 
@@ -37,20 +39,23 @@ public final class MobActionRewriter {
     private static final int LONG_JUMPING = 6;
     private static final int CROAKING = 8;
     private static final int USING_TONGUE = 9;
+    private static final int SITTING = 10;
     private static final int ROARING = 11;
     private static final int SNIFFING = 12;
     private static final int EMERGING = 13;
     private static final int DIGGING = 14;
 
-    public static void update(final Entity entity, final EntityData previousFlags, final EntityData previousTarget, final List<EntityData> data) {
-        final EntityData flags = entity.entityData().get(ActorDataIds.RESERVED_092);
+    public static void update(final Entity entity, final EntityData previousBaseFlags, final EntityData previousActions,
+                              final EntityData previousTarget, final List<EntityData> data) {
+        final EntityData baseFlags = entity.entityData().get(ActorDataIds.RESERVED_0);
+        final EntityData actions = entity.entityData().get(ActorDataIds.RESERVED_092);
         final EntityData target = entity.entityData().get(ActorDataIds.TARGET);
-        if (entity.javaType() == null || flags == previousFlags && target == previousTarget) {
+        if (entity.javaType() == null || baseFlags == previousBaseFlags && actions == previousActions && target == previousTarget) {
             return;
         }
 
-        final long before = value(previousFlags);
-        final long now = value(flags);
+        final long before = value(previousActions);
+        final long now = value(actions);
         switch (entity.javaType()) {
             case FROG -> {
                 final int oldPose = frogPose(before);
@@ -75,12 +80,35 @@ public final class MobActionRewriter {
                     PacketFactory.sendJavaEntityEvent(entity.user(), entity, EntityEvent.RAVAGER_STUNNED);
                 }
             }
+            case CAMEL, CAMEL_HUSK, NAUTILUS, ZOMBIE_NAUTILUS -> {
+                // Java starts cooldown on a DASH update even for false. It clears the dash locally.
+                if (active(now & ~before, ActorFlags.HAS_DASH_COOLDOWN)) {
+                    data.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DASH),
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, true));
+                }
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.CAMEL) && baseFlags != previousBaseFlags) {
+                    updateCamelPose(entity, value(previousBaseFlags), value(baseFlags), data);
+                }
+            }
             case GOAT -> {
                 if (active(before ^ now, ActorFlags.RAM_ATTACK)) {
                     PacketFactory.sendJavaEntityEvent(entity.user(), entity, active(now, ActorFlags.RAM_ATTACK) ? EntityEvent.START_RAM : EntityEvent.END_RAM);
                 }
             }
         }
+    }
+
+    private static void updateCamelPose(final Entity entity, final long before, final long now, final List<EntityData> data) {
+        if (!active(before ^ now, ActorFlags.SITTING)) {
+            return;
+        }
+        // Java uses the sign for the direction of the transition and the magnitude for its start tick.
+        final boolean sitting = active(now, ActorFlags.SITTING);
+        final long tick = Math.max(1L, WorldPackets.currentJavaGameTime(entity.user()));
+        data.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.POSE),
+                VersionedTypes.V26_4.entityDataTypes().poseType, sitting ? SITTING : STANDING));
+        data.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.LAST_POSE_CHANGE_TICK),
+                VersionedTypes.V26_4.entityDataTypes().longType, sitting ? -tick : tick));
     }
 
     private static int frogPose(final long flags) {
@@ -117,8 +145,8 @@ public final class MobActionRewriter {
     }
 
     private static boolean active(final long flags, final ActorFlags flag) {
-        // These actions all reside in the second 64-bit flags field.
-        return (flags & (1L << (flag.getValue() - Long.SIZE))) != 0;
+        // Each word stores 64 consecutive flags.
+        return (flags & (1L << (flag.getValue() % Long.SIZE))) != 0;
     }
 
     private MobActionRewriter() {

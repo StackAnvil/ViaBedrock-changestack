@@ -223,7 +223,8 @@ public final class EntityMetadataRewriter {
                     if (bedrockFlags.contains(ActorFlags.EATING)) {
                         horseFlags |= 0x10;
                     }
-                    if (bedrockFlags.contains(ActorFlags.STANDING)) {
+                    // A camel can keep STANDING after a dash. It is not rearing like a horse.
+                    if (bedrockFlags.contains(ActorFlags.STANDING) && !entity.javaType().isOrHasParent(EntityTypes26_4.CAMEL)) {
                         horseFlags |= 0x20;
                     }
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, horseFlags));

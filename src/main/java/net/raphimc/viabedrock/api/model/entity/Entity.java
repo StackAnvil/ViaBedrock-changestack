@@ -465,6 +465,7 @@ public class Entity {
 
     public final void updateEntityData(final EntityData[] entityData, final List<EntityData> javaEntityData) {
         final boolean wasSaddled = this.isSaddled();
+        final EntityData previousBaseFlags = this.entityData.get(ActorDataIds.RESERVED_0);
         final EntityData previousActions = this.entityData.get(ActorDataIds.RESERVED_092);
         final EntityData previousTarget = this.entityData.get(ActorDataIds.TARGET);
         for (EntityData data : entityData) {
@@ -495,7 +496,7 @@ public class Entity {
             equipment.send(BedrockProtocol.class);
         }
         // The target and action can change in either order in the same packet.
-        MobActionRewriter.update(this, previousActions, previousTarget, javaEntityData);
+        MobActionRewriter.update(this, previousBaseFlags, previousActions, previousTarget, javaEntityData);
         this.finishEntityDataUpdate(javaEntityData);
         this.onEntityDataChanged();
     }
