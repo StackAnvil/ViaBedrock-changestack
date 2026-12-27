@@ -102,10 +102,11 @@ public final class MatchmakingPackets {
             final String destination = wrapper.read(BedrockTypes.STRING); // destination name
             final Options options = wrapper.read(Types.BOOLEAN) // optional options
                     ? new Options(wrapper.read(BedrockTypes.STRING), wrapper.read(Types.BOOLEAN)) : null;
-            if (!HudPackets.stockNotices(wrapper.user()) && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.MATCHMAKING)) == 0) {
+            final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
+            if (resources == null) {
                 return;
             }
-            final LanguageTable texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
+            final LanguageTable texts = resources.getTexts();
             final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
             if (state == MatchmakingState.Matchmaking) {
                 final boolean hidden = queue.enter(texts.translate("matchmaking.toast.inQueue", destination), System.nanoTime());
@@ -177,7 +178,7 @@ public final class MatchmakingPackets {
     private static void presentPopup(final UserConnection user, final HudToastUi.Phase phase, final boolean restart) {
         final int context = ResourcePackStorage.nativeUiContext(user, HudPackets.hudChannel(user, NativeHudInputs.Kind.MATCHMAKING));
         final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
-        if (context == 0 && HudPackets.stockNotices(user) && phase == HudToastUi.Phase.IN) {
+        if (context == 0 && phase == HudToastUi.Phase.IN) {
             queue.notice().show(user, queue.title(), queue.timer());
             return;
         }

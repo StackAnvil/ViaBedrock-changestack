@@ -23,12 +23,54 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.packet.HudPackets;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class StockNoticeTest {
+
+    @Test
+    void javaToastsUseTheNegotiatedReceiverOrTheirOwnTemporaryBossBar() {
+        final UserConnection user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        final var queue = new NativeToastQueue();
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(user.get(NativeToastQueue.class)).thenReturn(queue);
+        when(user.get(ResourcePackStorage.class)).thenReturn(ResourcePackStorage.empty(Presentation.JAVA));
+        when(user.get(EntityTracker.class)).thenReturn(mock(EntityTracker.class));
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var bar = spy(new PacketWrapperImpl(ClientboundPackets26_4.BOSS_EVENT, null, user));
+            final var remove = spy(new PacketWrapperImpl(ClientboundPackets26_4.BOSS_EVENT, null, user));
+            final var popup = spy(new PacketWrapperImpl(ClientboundPackets26_4.CUSTOM_PAYLOAD, null, user));
+            doNothing().when(bar).send(BedrockProtocol.class);
+            doNothing().when(remove).send(BedrockProtocol.class);
+            doNothing().when(popup).send(BedrockProtocol.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.BOSS_EVENT, user)).thenReturn(bar, remove);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(popup);
+
+            HudPackets.presentToast(user, queue.add(new NativeToastQueue.Toast("Checkpoint", "Platform B")));
+            verify(bar).send(BedrockProtocol.class);
+            assertTrue(bar.get(Types.TAG, 0).toString().contains("Platform B"));
+            verify(popup, never()).send(BedrockProtocol.class);
+            channels.addChannels(List.of(StockNotice.TOAST_CHANNEL));
+            for (int tick = 0; tick <= NativeToastQueue.DISPLAY_TICKS + NativeToastQueue.SLIDE_OUT_TICKS; tick++) {
+                HudPackets.presentToast(user, queue.tick());
+            }
+            assertEquals(BossEventOperationType.REMOVE.ordinal(), remove.get(Types.VAR_INT, 0));
+            assertEquals(bar.get(Types.UUID, 0), remove.get(Types.UUID, 0));
+            HudPackets.presentToast(user, queue.add(new NativeToastQueue.Toast("§aFinish", "Jump 5")));
+            verify(popup).send(BedrockProtocol.class);
+            assertEquals("§aFinish", popup.get(Types.STRING, 1));
+            assertEquals("Jump 5", popup.get(Types.STRING, 2));
+            verify(remove).send(BedrockProtocol.class);
+        }
+    }
 
     @Test
     void queueTimerUpdatesInPlaceAndLeavingOnlyRemovesItsOwnBar() {

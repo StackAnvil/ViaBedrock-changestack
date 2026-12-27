@@ -312,9 +312,13 @@ public final class HudPackets {
         return TextUtil.stringToNbt(user.get(ResourcePackStorage.class).getTexts().translate(bar.name()));
     }
 
-    static boolean stockNotices(final UserConnection user) {
-        final ResourcePackStorage resources = user.get(ResourcePackStorage.class);
-        return resources != null && resources.getPresentation().usesStockBedrock();
+    private static String toastText(final String text) {
+        // Java strings are limited to 32767 UTF-16 units. Keep complete surrogate pairs.
+        if (text.length() <= Short.MAX_VALUE) {
+            return text;
+        }
+        final int end = Character.isHighSurrogate(text.charAt(Short.MAX_VALUE - 1)) ? Short.MAX_VALUE - 1 : Short.MAX_VALUE;
+        return text.substring(0, end);
     }
 
     /**
@@ -353,8 +357,17 @@ public final class HudPackets {
             user.get(NativeToastQueue.class).notice().show(user, "", "");
         }
         if (context == 0) {
-            if (!(step.toast() instanceof NativeToastQueue.Toast toast) || !stockNotices(user) || step.phase() == HudToastUi.Phase.OUT) {
+            if (!(step.toast() instanceof NativeToastQueue.Toast toast) || resources == null || step.phase() == HudToastUi.Phase.OUT) {
                 return;
+            }
+            final ChannelStorage channels = user.get(ChannelStorage.class);
+            if (channels != null && channels.hasChannel(StockNotice.TOAST_CHANNEL)) {
+                final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
+                payload.write(Types.STRING, StockNotice.TOAST_CHANNEL);
+                payload.write(Types.STRING, toastText(toast.title()));
+                payload.write(Types.STRING, toastText(toast.content()));
+                payload.send(BedrockProtocol.class);
+                return; // Java's toast manager supplies its own sound and animation.
             }
             user.get(NativeToastQueue.class).notice().show(user, toast.title(), toast.content());
         } else {
@@ -391,7 +404,7 @@ public final class HudPackets {
             wrapper.cancel();
             final String title = wrapper.read(BedrockTypes.STRING); // title
             final String content = wrapper.read(BedrockTypes.STRING); // content
-            if (!stockNotices(wrapper.user()) && ResourcePackStorage.nativeUiContext(wrapper.user(), hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) == 0) {
+            if (wrapper.user().get(ResourcePackStorage.class) == null || title.isEmpty() && content.isEmpty()) {
                 return;
             }
             presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class).add(new NativeToastQueue.Toast(title, content)));

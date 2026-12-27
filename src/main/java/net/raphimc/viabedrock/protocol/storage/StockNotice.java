@@ -30,6 +30,8 @@ import java.util.UUID;
 /** A top-of-screen label that leaves the server's titles, action bar and real bosses alone. */
 public final class StockNotice {
 
+    public static final String TOAST_CHANNEL = "viabedrock:java_toast_v1";
+
     private final UUID id = UUID.randomUUID();
     private String shown;
 
