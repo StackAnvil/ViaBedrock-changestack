@@ -48,6 +48,21 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class ItemStackCodecTest {
 
     @Test
+    void grindstoneWritesTheSignedInputStackIdAndCompressedRepairCost() {
+        final ItemStackActionType type = new ItemStackActionType(
+                new BedrockItemType(0, false, NetworkItemStackFixtures.CONTEXT));
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            // Protocol 2259, an input just placed in the grindstone and a confirmed pair with one retained curse.
+            type.write(buffer, new ItemStackRequestAction.CraftRepairAndDisenchantAction(-5, 1, 0));
+            type.write(buffer, new ItemStackRequestAction.CraftRepairAndDisenchantAction(6, 1, 1));
+            assertArrayEquals(new byte[]{14, 16, -5, -1, -1, -1, 1, 0, 14, 16, 6, 0, 0, 0, 1, 2}, bytes(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
     void fullContainerNamePreservesOptionalDynamicId() {
         final FullContainerNameType type = new FullContainerNameType();
         final FullContainerName name = new FullContainerName(

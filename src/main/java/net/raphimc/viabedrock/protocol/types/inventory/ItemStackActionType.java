@@ -96,6 +96,11 @@ public final class ItemStackActionType extends Type<ItemStackRequestAction> {
         } else if (value instanceof ItemStackRequestAction.CraftRecipeOptionalAction action) {
             BedrockTypes.UNSIGNED_VAR_INT.write(buffer, action.recipeNetworkId());
             BedrockTypes.INT_LE.write(buffer, action.filteredStringIndex());
+        } else if (value instanceof ItemStackRequestAction.CraftRepairAndDisenchantAction action) {
+            // The grindstone carries the input stack ID, which can still be a negative request ID.
+            BedrockTypes.INT_LE.write(buffer, action.recipeNetworkId());
+            buffer.writeByte(action.numberOfRequestedCrafts());
+            BedrockTypes.VAR_INT.write(buffer, action.repairCost());
         } else if (value instanceof ItemStackRequestAction.CraftLoomAction action) {
             BedrockTypes.STRING.write(buffer, action.pattern());
             buffer.writeByte(action.timesCrafted());

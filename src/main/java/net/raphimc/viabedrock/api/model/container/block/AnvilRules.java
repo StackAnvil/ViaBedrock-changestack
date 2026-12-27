@@ -194,8 +194,12 @@ public final class AnvilRules {
         return false;
     }
 
-    private static int damage(final CompoundTag tag) {
-        return tag.get("Damage") instanceof NumberTag value ? Math.max(0, value.asInt()) : 0;
+    int maxDurability(final String identifier) {
+        return this.durability.getOrDefault(identifier, 0);
+    }
+
+    static int damage(final CompoundTag tag) {
+        return tag != null && tag.get("Damage") instanceof NumberTag value ? Math.max(0, value.asInt()) : 0;
     }
 
     private static int priorWork(final CompoundTag tag) {
@@ -210,7 +214,7 @@ public final class AnvilRules {
         return !name.equals(current);
     }
 
-    private static Map<Integer, Integer> enchantments(final CompoundTag tag) {
+    static Map<Integer, Integer> enchantments(final CompoundTag tag) {
         final Map<Integer, Integer> result = new LinkedHashMap<>();
         if (tag != null && tag.get("ench") instanceof ListTag<?> list) {
             for (final Object entry : list) {
@@ -223,7 +227,7 @@ public final class AnvilRules {
         return result;
     }
 
-    private static void writeEnchantments(final CompoundTag tag, final Map<Integer, Integer> enchantments) {
+    static void writeEnchantments(final CompoundTag tag, final Map<Integer, Integer> enchantments) {
         if (enchantments.isEmpty()) {
             return;
         }

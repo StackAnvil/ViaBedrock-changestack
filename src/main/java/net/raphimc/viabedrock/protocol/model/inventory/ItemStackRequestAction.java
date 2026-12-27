@@ -23,7 +23,7 @@ import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 
 import java.util.List;
 
-public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.CreateAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeAutoAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftLoomAction {
+public sealed interface ItemStackRequestAction permits ItemStackRequestAction.TakeAction, ItemStackRequestAction.PlaceAction, ItemStackRequestAction.SwapAction, ItemStackRequestAction.DropAction, ItemStackRequestAction.DestroyAction, ItemStackRequestAction.ConsumeAction, ItemStackRequestAction.CreateAction, ItemStackRequestAction.BeaconPaymentAction, ItemStackRequestAction.MineBlockAction, ItemStackRequestAction.CraftRecipeAction, ItemStackRequestAction.CraftRecipeAutoAction, ItemStackRequestAction.CraftCreativeAction, ItemStackRequestAction.CraftRecipeOptionalAction, ItemStackRequestAction.CraftResultsDeprecatedAction, ItemStackRequestAction.CraftRepairAndDisenchantAction, ItemStackRequestAction.CraftLoomAction {
 
     ItemStackRequestActionType getType();
 
@@ -151,6 +151,19 @@ public sealed interface ItemStackRequestAction permits ItemStackRequestAction.Ta
         @Override
         public ItemStackRequestActionType getType() {
             return ItemStackRequestActionType.CraftRecipeOptional;
+        }
+    }
+
+    record CraftRepairAndDisenchantAction(int recipeNetworkId, int numberOfRequestedCrafts, int repairCost) implements ItemStackRequestAction {
+        public CraftRepairAndDisenchantAction {
+            if (numberOfRequestedCrafts < 1 || numberOfRequestedCrafts > 255 || repairCost < 0) {
+                throw new IllegalArgumentException("Invalid grindstone craft request");
+            }
+        }
+
+        @Override
+        public ItemStackRequestActionType getType() {
+            return ItemStackRequestActionType.CraftRepairAndDisenchant;
         }
     }
 
