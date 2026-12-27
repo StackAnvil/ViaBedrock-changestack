@@ -39,7 +39,11 @@ final class ConnectedBlockShapes {
     }
 
     static boolean isConnected(final BlockState state) {
-        return isFence(state) || isStairs(state) || plantBody(state) != null;
+        return connectsHorizontally(state) || plantBody(state) != null || isGrassBlock(state);
+    }
+
+    static boolean connectsHorizontally(final BlockState state) {
+        return isFence(state) || isStairs(state);
     }
 
     /** Visits relevant positions as {@code y << 8 | z << 4 | x}, using the palette's own coordinate order. */
@@ -77,6 +81,15 @@ final class ConnectedBlockShapes {
                     "south", Boolean.toString(connectsFence(state, stateAt(position, Direction.SOUTH, blockAt), Direction.SOUTH, fullBlock)),
                     "west", Boolean.toString(connectsFence(state, stateAt(position, Direction.WEST, blockAt), Direction.WEST, fullBlock))));
         }
+        if (isGrassBlock(state)) {
+            final BlockState above = blockAt.apply(new BlockPosition(position.x(), position.y() + 1, position.z()));
+            final boolean snowy = above != null && switch (above.identifier()) {
+                case "snow", "snow_block", "powder_snow" -> true;
+                default -> false;
+            };
+            final String value = Boolean.toString(snowy);
+            return state.hasProperty("snowy", value) ? state : state.withProperty("snowy", value);
+        }
         final BlockState body = plantBody(state);
         if (body != null) {
             // Only the growing end keeps the mapped head and its age. Weeping vines grow downward.
@@ -110,6 +123,10 @@ final class ConnectedBlockShapes {
 
     static boolean isFence(final BlockState state) {
         return state != null && state.identifier().endsWith("_fence");
+    }
+
+    private static boolean isGrassBlock(final BlockState state) {
+        return state != null && "grass_block".equals(state.identifier());
     }
 
     private static BlockState plantBody(final BlockState state) {

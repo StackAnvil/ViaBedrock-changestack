@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockFace;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.ChunkPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
@@ -898,16 +899,10 @@ public class ChunkTracker extends StoredObject {
 
     public void sendNearbyConnectedUpdates(final Collection<BlockPosition> changedPositions) {
         final Set<BlockPosition> candidates = new HashSet<>();
+        final BlockFace[] faces = BlockFace.values();
         for (BlockPosition changed : changedPositions) {
-            for (int y = -1; y <= 1; y++) {
-                for (int z = -1; z <= 1; z++) {
-                    for (int x = -1; x <= 1; x++) {
-                        if (Math.abs(x) + Math.abs(z) > 1) {
-                            continue;
-                        }
-                        candidates.add(new BlockPosition(changed.x() + x, changed.y() + y, changed.z() + z));
-                    }
-                }
+            for (BlockFace face : faces) {
+                candidates.add(changed.getRelative(face));
             }
         }
         candidates.removeAll(changedPositions);
@@ -957,8 +952,8 @@ public class ChunkTracker extends StoredObject {
                 continue;
             }
             final int sectionY = this.minY + (sectionIndex << 4);
-            // Waterlogging changes properties, preserving the connected block's identifier.
-            ConnectedBlockShapes.forEachCandidate(palettes.get(0), id -> ConnectedBlockShapes.isConnected(
+            // A neighboring column cannot affect grass, kelp or vines in this column.
+            ConnectedBlockShapes.forEachCandidate(palettes.get(0), id -> ConnectedBlockShapes.connectsHorizontally(
                     BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(rewriter.javaId(id))),
                     minX, maxX, minZ, maxZ, local -> this.sendConnectedUpdate(new BlockPosition(
                             (chunkX << 4) + (local & 15), sectionY + (local >> 8), (chunkZ << 4) + ((local >> 4) & 15))));

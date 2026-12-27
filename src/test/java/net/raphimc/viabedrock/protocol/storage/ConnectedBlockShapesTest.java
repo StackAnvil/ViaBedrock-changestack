@@ -117,6 +117,25 @@ class ConnectedBlockShapesTest {
     }
 
     @Test
+    void snowChangesOnlyGrassSidesAndRemovingItRestoresTheGreenEdge() {
+        final BlockPosition above = new BlockPosition(0, 65, 0);
+        final BlockState grass = BlockState.fromString("minecraft:grass_block[snowy=false]");
+        final BlockState snowy = BlockState.fromString("minecraft:grass_block[snowy=true]");
+        final BlockState mycelium = BlockState.fromString("minecraft:mycelium[snowy=false]");
+        final BlockState podzol = BlockState.fromString("minecraft:podzol[snowy=false]");
+        assertTrue(ConnectedBlockShapes.isConnected(grass));
+        for (final String cover : List.of("snow[layers=1]", "snow[layers=4]", "snow_block", "powder_snow")) {
+            this.blocks.put(above, BlockState.fromString("minecraft:" + cover));
+            assertEquals(snowy, this.shape(grass));
+            assertEquals(mycelium, this.shape(mycelium));
+            assertEquals(podzol, this.shape(podzol));
+
+            this.blocks.remove(above);
+            assertEquals(grass, this.shape(snowy));
+        }
+    }
+
+    @Test
     void stairRotationsRefreshOnlyTheConnectingFenceFace() {
         final Map<String, BlockPosition> neighbors = Map.of(
                 "north", new BlockPosition(0, 64, -1), "east", new BlockPosition(1, 64, 0),
