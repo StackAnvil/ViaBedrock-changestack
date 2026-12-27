@@ -17,23 +17,31 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
+import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,9 +63,54 @@ class ActorEventEffectsTest {
         when(entities.getEntityByRid(7L)).thenReturn(local);
         when(entities.getEntityByRid(8L)).thenReturn(remote);
 
+        assertTrue(actorEvent(user, 8, 35).isCancelled());
+        verify(remote, never()).playSound(anyString());
+        final var packet = actorEvent(user, 7, 35);
+        assertEquals(ClientboundPackets26_4.GAME_EVENT, packet.getPacketType());
+        assertEquals((short) GameEventType.GUARDIAN_ELDER_EFFECT.ordinal(), packet.get(Types.UNSIGNED_BYTE, 0));
+        assertEquals(0F, packet.get(Types.FLOAT, 0));
+        verify(local).playSound("elderguardian.curse");
+    }
+
+    @Test
+    void fleeingDimsOnlyGlowSquidsAndRestartsTheFiveSecondTimer() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var squid = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(squid);
+        when(squid.javaId()).thenReturn(42);
+        when(squid.position()).thenReturn(Position3f.ZERO);
+        when(squid.rotation()).thenReturn(Position3f.ZERO);
+        when(squid.getJavaEntityDataIndex(EntityDataFields.DARK_TICKS_REMAINING)).thenReturn(23);
+
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:squid_ink", 1, "minecraft:glow_squid_ink", 2)));
+            when(squid.javaType()).thenReturn(EntityTypes26_4.SQUID);
+            assertTrue(actorEvent(user, 7, 15).isCancelled());
+            verify(squid).playSound("squid.ink_squirt");
+
+            when(squid.javaType()).thenReturn(EntityTypes26_4.GLOW_SQUID);
+            for (int i = 0; i < 2; i++) {
+                final var packet = actorEvent(user, 7, 15);
+                assertEquals(ClientboundPackets26_4.SET_ENTITY_DATA, packet.getPacketType());
+                assertEquals(42, packet.get(Types.VAR_INT, 0));
+                final var data = packet.get(VersionedTypes.V26_4.entityDataList, 0).getFirst();
+                assertEquals(23, data.id());
+                assertSame(VersionedTypes.V26_4.entityDataTypes().varIntType, data.dataType());
+                assertEquals(100, (int) data.value());
+            }
+            verify(squid, times(2)).playSound("glow_squid.ink_squirt");
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), any()), times(3));
+        }
+    }
+
+    private static PacketWrapperImpl actorEvent(final UserConnection user, final int runtimeId, final int event) throws Exception {
         final var protocol = new BedrockProtocol() {
-            PacketWrapperImpl curse(final int runtimeId) throws Exception {
-                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, 35, 0, 0});
+            PacketWrapperImpl handle() throws Exception {
+                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, (byte) event, 0, 0});
                 try {
                     final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ENTITY_EVENT, input, user);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
@@ -71,13 +124,7 @@ class ActorEventEffectsTest {
             }
         };
         EntityPackets.register(protocol);
-        assertTrue(protocol.curse(8).isCancelled());
-        verify(remote, never()).playSound(anyString());
-        final var packet = protocol.curse(7);
-        assertEquals(ClientboundPackets26_4.GAME_EVENT, packet.getPacketType());
-        assertEquals((short) GameEventType.GUARDIAN_ELDER_EFFECT.ordinal(), packet.get(Types.UNSIGNED_BYTE, 0));
-        assertEquals(0F, packet.get(Types.FLOAT, 0));
-        verify(local).playSound("elderguardian.curse");
+        return protocol.handle();
     }
 
     @Test

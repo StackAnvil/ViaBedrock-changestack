@@ -710,7 +710,15 @@ public final class EntityPackets {
                     }
                 }
                 case SQUID_FLEEING -> {
-                    wrapper.cancel();
+                    if (entity.javaType() == EntityTypes26_4.GLOW_SQUID) {
+                        wrapper.setPacketType(ClientboundPackets26_4.SET_ENTITY_DATA);
+                        wrapper.write(Types.VAR_INT, entity.javaId());
+                        // Bedrock restarts the five-second glow fade on every ink burst.
+                        wrapper.write(VersionedTypes.V26_4.entityDataList, List.of(new EntityData(
+                                entity.getJavaEntityDataIndex(EntityDataFields.DARK_TICKS_REMAINING), VersionedTypes.V26_4.entityDataTypes().varIntType, 100)));
+                    } else {
+                        wrapper.cancel();
+                    }
                     final SquidInk ink = squidInk(entity.javaType(), entity.entityFlags().contains(ActorFlags.BABY));
                     if (ink != null) {
                         entity.playSound(ink.soundEvent());
