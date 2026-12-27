@@ -372,7 +372,10 @@ public final class EntityMetadataRewriter {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.MAIN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HIDDEN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
                     }
-                    case PIGLIN -> updateCrossbowPose(entity, javaEntityData);
+                    case PIGLIN, PIGLIN_BRUTE -> {
+                        updateCrossbowPose(entity, javaEntityData);
+                        updateMobFlags(entity, javaEntityData);
+                    }
                     case CUSHION -> {
                         final int color = cushionColor(variant);
                         if (color >= 0) {
@@ -1264,12 +1267,21 @@ public final class EntityMetadataRewriter {
         // The vindicator unfolds its arms on anger. Celebrating uses a separate pose even while angry.
         final boolean attackingVindicator = entity.javaType().is(EntityTypes26_4.VINDICATOR)
                 && entity.entityFlags().contains(ActorFlags.ANGRY) && !entity.entityFlags().contains(ActorFlags.CELEBRATING);
-        if (attackingVindicator || skeletonAiming(entity) || (showsTargetPose(entity) && entity.nativeTargetId() != 0)) {
+        if (attackingVindicator || skeletonAiming(entity) || attacksTarget(entity)) {
             mobBitMask |= 0x04; // Aggressive
         }
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS);
         javaEntityData.removeIf(data -> data.id() == index);
         javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().byteType, mobBitMask));
+    }
+
+    private static boolean attacksTarget(final Entity entity) {
+        if (!showsTargetPose(entity) || entity.nativeTargetId() == 0) {
+            return false;
+        }
+        // Both piglin controllers interrupt their melee pose while admiring an item.
+        return !entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_PIGLIN)
+                || (getIntEntityData(entity, ActorDataIds.VARIANT) == 1 && !entity.entityFlags().contains(ActorFlags.ADMIRING));
     }
 
     /**
@@ -1278,7 +1290,8 @@ public final class EntityMetadataRewriter {
      * Native drowned do not use that controller.
      */
     static boolean showsTargetPose(final Entity entity) {
-        return entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_SKELETON)
+        return entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_PIGLIN)
+                || entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_SKELETON)
                 || entity.javaType().isOrHasParent(EntityTypes26_4.ZOMBIE) && !entity.javaType().is(EntityTypes26_4.DROWNED);
     }
 
