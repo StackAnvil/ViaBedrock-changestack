@@ -70,6 +70,7 @@ import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -1090,19 +1091,19 @@ public final class InventoryPackets {
                     wrapper.cancel();
                     final int slot = wrapper.read(Types.VAR_INT);
                     final int pageCount = wrapper.read(Types.VAR_INT);
-                    if (pageCount < 0 || pageCount > 100) {
+                    if (pageCount < 0 || pageCount > ItemDataRewriter.MAX_BOOK_PAGES) {
                         return;
                     }
                     final List<String> pages = new ArrayList<>(pageCount);
                     for (int index = 0; index < pageCount; index++) {
                         final String page = wrapper.read(Types.STRING);
-                        if (page.length() > 1024) {
+                        if (page.length() > ItemDataRewriter.MAX_WRITABLE_PAGE_LENGTH) {
                             return;
                         }
                         pages.add(page);
                     }
                     final String title = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.STRING) : null;
-                    if (title != null && title.length() > 32) {
+                    if (title != null && title.length() > ItemDataRewriter.MAX_BOOK_TITLE_LENGTH) {
                         return;
                     }
 
@@ -1115,23 +1116,7 @@ public final class InventoryPackets {
                     if (bookId == null || book.identifier() != bookId) {
                         return;
                     }
-                    final List<String> previousPages = new ArrayList<>();
-                    if (book.tag() != null && book.tag().get("pages") instanceof ListTag<?> existingPages) {
-                        for (final Tag page : existingPages) {
-                            previousPages.add(page instanceof CompoundTag content ? content.getString("text", "") : "");
-                        }
-                    }
-                    sendBookEdits(wrapper.user(), slot, previousPages, pages, title);
-                    final CompoundTag updatedTag = book.tag() == null ? new CompoundTag() : book.tag().copy();
-                    final ListTag<CompoundTag> updatedPages = new ListTag<>(CompoundTag.class);
-                    for (final String page : pages) {
-                        final CompoundTag content = new CompoundTag();
-                        content.put("text", new StringTag(page));
-                        content.put("photoname", new StringTag(""));
-                        updatedPages.add(content);
-                    }
-                    updatedTag.put("pages", updatedPages);
-                    book.setTag(updatedTag);
+                    sendBookEdits(wrapper.user(), slot, book, pages, title);
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.SET_CARRIED_ITEM,
@@ -1184,21 +1169,43 @@ public final class InventoryPackets {
                 });
     }
 
-    private static void sendBookEdits(final UserConnection user, final int slot,
-            final List<String> previousPages, final List<String> pages, final String title) {
+    private static void sendBookEdits(final UserConnection user, final int slot, final BedrockItem book,
+            final List<String> pages, final String title) {
+        final CompoundTag tag = book.tag() == null ? new CompoundTag() : book.tag().copy();
+        final ListTag<?> original = tag.get("pages") instanceof ListTag<?> stored ? stored : new ListTag<>(CompoundTag.class);
+        final int visibleCount = Math.min(original.size(), ItemDataRewriter.MAX_BOOK_PAGES);
+        final ListTag<CompoundTag> updated = new ListTag<>(CompoundTag.class);
         for (int index = 0; index < pages.size(); index++) {
-            if (index < previousPages.size() && pages.get(index).equals(previousPages.get(index))) {
+            final boolean replace = index < visibleCount;
+            final Tag existing = replace ? original.get(index) : null;
+            final CompoundTag page = existing instanceof CompoundTag content ? content : new CompoundTag();
+            updated.add(page);
+            final String text = page.getString("text", "");
+            final String visible = ItemDataRewriter.writablePageText(text);
+            if (replace && pages.get(index).equals(visible)) {
                 continue;
             }
+
+            // The Java editor only returns the visible prefix. Preserve the rest of the page and its photo.
+            final String edited = pages.get(index) + text.substring(visible.length());
+            final String photo = page.getString("photoname", "");
+            page.put("text", new StringTag(edited));
+            page.put("photoname", new StringTag(photo));
             final PacketWrapper edit = PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user);
             edit.write(BedrockTypes.VAR_INT, slot);
-            edit.write(Types.UNSIGNED_BYTE, (short) (index < previousPages.size() ? 0 : 1));
+            edit.write(Types.UNSIGNED_BYTE, (short) (replace ? 0 : 1));
             edit.write(BedrockTypes.VAR_INT, index);
-            edit.write(BedrockTypes.STRING, pages.get(index));
-            edit.write(BedrockTypes.STRING, ""); // photo name
+            edit.write(BedrockTypes.STRING, edited);
+            edit.write(BedrockTypes.STRING, photo);
             edit.sendToServer(BedrockProtocol.class);
         }
-        for (int index = previousPages.size() - 1; index >= pages.size(); index--) {
+        // Pages outside Java's page limit were never available to edit or delete.
+        for (int index = visibleCount; index < original.size(); index++) {
+            if (original.get(index) instanceof CompoundTag page) {
+                updated.add(page);
+            }
+        }
+        for (int index = visibleCount - 1; index >= pages.size(); index--) {
             final PacketWrapper edit = PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user);
             edit.write(BedrockTypes.VAR_INT, slot);
             edit.write(Types.UNSIGNED_BYTE, (short) 2); // delete page
@@ -1214,6 +1221,8 @@ public final class InventoryPackets {
             finish.write(BedrockTypes.STRING, user.get(AuthData.class).getXuid());
             finish.sendToServer(BedrockProtocol.class);
         }
+        tag.put("pages", updated);
+        book.setTag(tag);
     }
 
     private InventoryPackets() { }

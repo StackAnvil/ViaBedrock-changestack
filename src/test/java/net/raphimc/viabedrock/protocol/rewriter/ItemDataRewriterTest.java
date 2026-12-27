@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -297,6 +298,31 @@ class ItemDataRewriterTest {
         final var unknown = ComponentFixtures.components();
         ItemDataRewriter.applyJavaOverride(override, unknown, registries);
         assertNull(unknown.get(StructuredDataKey.INSTRUMENT26_3));
+    }
+
+    @Test
+    void bookTextFitsJavaWithoutSplittingCharactersOrChangingTheOriginal() {
+        final CompoundTag tag = new CompoundTag();
+        final CompoundTag first = new CompoundTag();
+        final CompoundTag second = new CompoundTag();
+        final String page = "x".repeat(1023);
+        final String title = "A".repeat(31);
+        first.putString("text", page + "🐈");
+        second.putString("text", page + "z");
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        tag.putString("title", title + "🐈");
+        final CompoundTag original = tag.copy();
+
+        final WritableBook writable = ItemDataRewriter.writableBook(tag);
+        assertEquals(page, writable.pages()[0].raw());
+        assertEquals(page + "z", writable.pages()[1].raw());
+        assertEquals(title, ItemDataRewriter.writtenBook(tag).title().raw());
+        assertEquals(original, tag);
+
+        tag.putString("title", title + "Z");
+        first.putString("text", page + "xy");
+        assertEquals(title + "Z", ItemDataRewriter.writtenBook(tag).title().raw());
+        assertEquals(page + "x", ItemDataRewriter.writableBook(tag).pages()[0].raw());
     }
 
     @Test

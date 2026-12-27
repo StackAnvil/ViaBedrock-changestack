@@ -1,0 +1,132 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class BookEditPacketTest {
+
+    @Test
+    void savingVisiblePagesKeepsHiddenTextAndBedrockPhotosAcrossEdits() throws Exception {
+        final UserConnection user = mock(UserConnection.class);
+        final var stores = new HashMap<Class<?>, Object>();
+        ConnectionFixtures.bindStorage(user, stores);
+        final InventoryTracker inventory = mock(InventoryTracker.class);
+        final InventoryContainer container = mock(InventoryContainer.class);
+        final ItemRewriter items = mock(ItemRewriter.class);
+        final var identifiers = HashBiMap.<String, Integer>create();
+        identifiers.put("minecraft:writable_book", 521);
+        when(items.getItems()).thenReturn(identifiers);
+        stores.put(ItemRewriter.class, items);
+        stores.put(InventoryTracker.class, inventory);
+        when(inventory.getInventoryContainer()).thenReturn(container);
+        when(container.getSelectedHotbarSlot()).thenReturn((byte) 2);
+
+        final String prefix = "A".repeat(1023);
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", prefix + "🐈tail");
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "Original");
+        second.putString("photoname", "map");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        when(container.getItem(2)).thenReturn(book);
+
+        final TestProtocol protocol = new TestProtocol();
+        final List<Edit> sent = new ArrayList<>();
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user)).thenAnswer(call -> {
+                final var edit = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOOK_EDIT, null, user));
+                doAnswer(send -> {
+                    assertEquals(2, edit.get(BedrockTypes.VAR_INT, 0));
+                    assertEquals((short) 0, edit.get(Types.UNSIGNED_BYTE, 0));
+                    sent.add(new Edit(edit.get(BedrockTypes.VAR_INT, 1),
+                            edit.get(BedrockTypes.STRING, 0), edit.get(BedrockTypes.STRING, 1)));
+                    return null;
+                }).when(edit).sendToServer(BedrockProtocol.class);
+                return edit;
+            });
+
+            protocol.save(user, prefix, "Revised");
+            assertEquals(List.of(new Edit(1, "Revised", "map")), sent);
+            sent.clear();
+            protocol.save(user, "Start", "Revised");
+            assertEquals(List.of(new Edit(0, "Start🐈tail", "")), sent);
+            final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+            assertEquals("Start🐈tail", ((CompoundTag) pages.get(0)).getString("text"));
+            assertEquals("map", ((CompoundTag) pages.get(1)).getString("photoname"));
+        }
+    }
+
+    private record Edit(int page, String text, String photo) {
+    }
+
+    private static final class TestProtocol extends BedrockProtocol {
+
+        private TestProtocol() {
+            InventoryPackets.register(this);
+        }
+
+        private void save(final UserConnection user, final String... pages) throws Exception {
+            final var input = Unpooled.buffer();
+            try {
+                Types.VAR_INT.writePrimitive(input, 2);
+                Types.VAR_INT.writePrimitive(input, pages.length);
+                for (String page : pages) {
+                    Types.STRING.write(input, page);
+                }
+                input.writeBoolean(false);
+                final var packet = new PacketWrapperImpl(ServerboundPackets26_3.EDIT_BOOK, input, user);
+                final var mapping = this.serverboundMappings.mappedPacket(State.PLAY, packet.getId());
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+                assertTrue(packet.isCancelled());
+            } finally {
+                input.release();
+            }
+        }
+
+    }
+
+}

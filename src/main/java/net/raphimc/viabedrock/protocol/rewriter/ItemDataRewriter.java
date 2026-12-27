@@ -76,6 +76,10 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
+    public static final int MAX_BOOK_PAGES = 100;
+    public static final int MAX_WRITABLE_PAGE_LENGTH = 1024;
+    public static final int MAX_BOOK_TITLE_LENGTH = 32;
+
     static final int MAX_LORE_LINES = 256;
 
     // Indexed by Bedrock auxiliary value. Durations are in ticks (1.26.70.3, 0x14415cf80).
@@ -214,15 +218,27 @@ public final class ItemDataRewriter {
         return -1;
     }
 
+    private static String bookText(final String text, final int limit) {
+        if (text.length() <= limit) {
+            return text;
+        }
+        // Java counts UTF-16 code units. Keep a character that crosses the boundary intact on the Bedrock stack.
+        return text.substring(0, Character.isHighSurrogate(text.charAt(limit - 1)) ? limit - 1 : limit);
+    }
+
+    public static String writablePageText(final String text) {
+        return bookText(text, MAX_WRITABLE_PAGE_LENGTH);
+    }
+
     static WritableBook writableBook(final CompoundTag bedrockTag) {
         if (!(bedrockTag.get("pages") instanceof ListTag<?> pages)) {
             return null;
         }
-        final FilterableString[] javaPages = new FilterableString[Math.min(pages.size(), 100)];
+        final FilterableString[] javaPages = new FilterableString[Math.min(pages.size(), MAX_BOOK_PAGES)];
         for (int index = 0; index < javaPages.length; index++) {
             final Tag page = pages.get(index);
             final String text = page instanceof CompoundTag content ? content.getString("text", "") : "";
-            javaPages[index] = new FilterableString(text, null);
+            javaPages[index] = new FilterableString(writablePageText(text), null);
         }
         return new WritableBook(javaPages);
     }
@@ -231,13 +247,13 @@ public final class ItemDataRewriter {
         if (!(bedrockTag.get("pages") instanceof ListTag<?> pages)) {
             return null;
         }
-        final FilterableComponent[] javaPages = new FilterableComponent[Math.min(pages.size(), 100)];
+        final FilterableComponent[] javaPages = new FilterableComponent[Math.min(pages.size(), MAX_BOOK_PAGES)];
         for (int index = 0; index < javaPages.length; index++) {
             final Tag page = pages.get(index);
             final String text = page instanceof CompoundTag content ? content.getString("text", "") : "";
             javaPages[index] = new FilterableComponent(TextUtil.stringToNbt(text), null);
         }
-        final FilterableString title = new FilterableString(bedrockTag.getString("title", ""), null);
+        final FilterableString title = new FilterableString(bookText(bedrockTag.getString("title", ""), MAX_BOOK_TITLE_LENGTH), null);
         final int generation = bedrockTag.get("generation") instanceof NumberTag value
                 ? Math.max(0, Math.min(value.asInt(), 3)) : 0;
         return new WrittenBook(title, bedrockTag.getString("author", ""), generation, javaPages, true);
