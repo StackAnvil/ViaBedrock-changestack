@@ -31,7 +31,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import java.util.List;
 
 /** A workstation creates its entire output in one request. Check the destination before consuming anything. */
-record ResultDestination(Container target, int slot, boolean drop) {
+record ResultDestination(Container target, int slot, ContainerInput action) {
 
     static ResultDestination find(final InventoryTracker inventory, final BedrockItem result, final int maximum,
                                   final byte button, final ContainerInput action) {
@@ -53,7 +53,7 @@ record ResultDestination(Container target, int slot, boolean drop) {
         if (!current.isEmpty() && (action == ContainerInput.THROW || !canMerge(current, result, maximum))) {
             return null;
         }
-        return new ResultDestination(target, slot, action == ContainerInput.THROW);
+        return new ResultDestination(target, slot, action);
     }
 
     private static int findSpace(final InventoryContainer inventory, final BedrockItem result, final int maximum) {
@@ -82,17 +82,19 @@ record ResultDestination(Container target, int slot, boolean drop) {
 
     ItemStackRequestAction transfer(final int requestId, final int count) {
         final var source = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, requestId);
-        if (this.drop) {
+        if (this.action == ContainerInput.THROW) {
             return new ItemStackRequestAction.DropAction(count, source, false);
         }
         final BedrockItem current = this.target.getItem(this.slot);
-        final var to = this.target.requestSlotInfo(this.slot, current.isEmpty() ? 0 : current.netId());
-        return this.target instanceof InventoryContainer ? new ItemStackRequestAction.PlaceAction(count, source, to)
-                : new ItemStackRequestAction.TakeAction(count, source, to);
+        final int netId = current.isEmpty() ? 0 : current.netId();
+        if (this.action == ContainerInput.QUICK_MOVE) {
+            return new ItemStackRequestAction.PlaceAction(count, source, this.target.requestSlotInfo(this.slot, netId));
+        }
+        return new ItemStackRequestAction.TakeAction(count, source, this.target.takeSlotInfo(this.slot, netId));
     }
 
     void predict(final BedrockItem result, final InventoryRequestTracker requests) {
-        if (this.drop) {
+        if (this.action == ContainerInput.THROW) {
             return;
         }
         final BedrockItem current = this.target.getItem(this.slot);

@@ -54,7 +54,6 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
@@ -78,6 +77,7 @@ public final class CartographyContainer extends InputContainer {
     private int editAcknowledgements;
     private boolean updatingContent;
     private String renameText = "";
+    private BedrockItem nameSource = BedrockItem.empty();
     private String nameResponseId;
     private Long lockedSourceId;
     private Long lockedPreviewId;
@@ -141,24 +141,27 @@ public final class CartographyContainer extends InputContainer {
 
     @Override
     protected void onSlotChanged(final int slot, final BedrockItem previous, final BedrockItem item) {
-        if (slot < 2) {
-            final String identifier = this.identifier(item);
-            if (previous.isEmpty() && !item.isEmpty() && (slot == 0 || this.items[0].isEmpty())
-                    && ("minecraft:filled_map".equals(identifier) || "minecraft:empty_map".equals(identifier))) {
-                final CompoundTag display = item.tag() == null ? null : item.tag().getCompoundTag("display");
-                this.renameText = display == null ? "" : display.getString("Name", "");
-            }
-            if (!this.updatingContent) {
-                this.refreshOutput();
-            }
+        if (slot < 2 && !this.updatingContent) {
+            this.refreshOutput();
         }
     }
 
     private void refreshOutput() {
+        final String upper = this.identifier(this.items[0]);
+        final String lower = this.identifier(this.items[1]);
+        final boolean reversed = CartographyRecipes.priority(lower) > CartographyRecipes.priority(upper);
+        final BedrockItem primary = this.items[reversed ? 1 : 0];
+        if (this.nameSource.isDifferent(primary)) {
+            this.nameSource = primary.copy();
+            final String identifier = reversed ? lower : upper;
+            final CompoundTag display = primary.tag() != null && ("minecraft:filled_map".equals(identifier) || "minecraft:empty_map".equals(identifier))
+                    ? primary.tag().getCompoundTag("display") : null;
+            this.renameText = display == null ? "" : display.getString("Name", "");
+        }
         final MapTracker maps = this.user.get(MapTracker.class);
-        final Long id = CartographyRecipes.mapId(this.items[0].isEmpty() ? this.items[1] : this.items[0]);
+        final Long id = CartographyRecipes.mapId(primary);
         this.selection = CartographyRecipes.select(this.user.get(CraftingDataTracker.class).getCraftingDataList(),
-                this.items[0], this.identifier(this.items[0]), this.items[1], this.identifier(this.items[1]),
+                this.items[0], upper, this.items[1], lower,
                 id == null ? null : maps.mapData(id), id == null ? List.of() : maps.creationMapIds(id),
                 this.renameText, (ingredient, item) -> ingredient.matchesItem(this.user, item));
         this.items[2] = this.selection == null ? BedrockItem.empty() : this.selection.result();
@@ -239,19 +242,30 @@ public final class CartographyContainer extends InputContainer {
     }
 
     @Override
+    public boolean canTakeItem(final int slot, final int amount) {
+        return slot != 50 && super.canTakeItem(slot, amount);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        return slot != 50 && super.canPlaceItem(slot, item, amount)
+                && (item.isEmpty() || CartographyRecipes.priority(this.identifier(item)) > 0);
+    }
+
+    @Override
     protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
         final Container inventory = this.user.get(InventoryTracker.class).getInventoryContainer();
         if (source.container() != inventory) {
             return super.quickMoveRanges(javaSlot, source);
         }
-        final String name = this.identifier(source.container().getItem(source.bedrockSlot()));
-        final int input = switch (name == null ? "" : name) {
-            case "minecraft:filled_map", "minecraft:paper" -> 0;
-            case "minecraft:compass", "minecraft:empty_map", "minecraft:glass_pane" -> 1;
-            default -> -1;
-        };
-        if (input >= 0) {
-            return List.of(new QuickMoveRange(this, input, input + 1));
+        final BedrockItem item = inventory.getItem(source.bedrockSlot());
+        if (CartographyRecipes.priority(this.identifier(item)) > 0) {
+            for (final int slot : this.inputSlots()) {
+                final BedrockItem current = this.getItem(slot);
+                if (current.isEmpty() || current.amount() < this.maxStackSize(slot, item) && this.user.get(ItemRewriter.class).canMerge(item, current)) {
+                    return super.quickMoveRanges(javaSlot, source);
+                }
+            }
         }
         return source.bedrockSlot() < 9 ? List.of(new QuickMoveRange(inventory, 9, inventory.size()))
                 : List.of(new QuickMoveRange(inventory, 0, 9));
@@ -269,73 +283,53 @@ public final class CartographyContainer extends InputContainer {
             this.openNameDialog();
             return true;
         }
-        if (this.pendingResult != null || action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE
-                || button != 0 && button != 1) {
+        if (this.pendingResult != null) {
             return false;
         }
         this.refreshOutput();
-        if (this.selection == null || button == 1 && this.items[2].amount() != 1
-                || this.selection.inputCount() > 0 && this.items[0].netId() == null
-                || this.selection.additionalCount() > 0 && this.items[1].netId() == null) {
+        final CartographyRecipes.Selection selected = this.selection;
+        if (selected == null || action == ContainerInput.PICKUP && button == 1 && selected.result().amount() != 1
+                || !this.canConsume(12, selected.inputCount()) || !this.canConsume(13, selected.additionalCount())) {
             return false;
         }
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final boolean quickMove = action == ContainerInput.QUICK_MOVE;
-        final Container target = quickMove ? inventory.getInventoryContainer() : inventory.getHudContainer();
-        final BedrockItem result = this.items[2];
+        final BedrockItem result = selected.result();
         final int maximum = this.user.get(ItemRewriter.class).maxStackSize(result);
-        final int destination = quickMove ? destination(target, result, maximum) : 0;
-        if (destination < 0) {
-            return false;
-        }
-        final BedrockItem current = target.getItem(destination);
-        if (!current.isEmpty() && (current.isDifferent(result) || current.netId() == null
-                || current.amount() + result.amount() > maximum)) {
+        final var destination = ResultDestination.find(inventory, result, maximum, button, action);
+        if (destination == null) {
             return false;
         }
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
-        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId,
-                resultActions(this.selection, this.items[0], this.items[1], requestId,
-                        target.requestSlotInfo(destination, current.isEmpty() ? 0 : current.netId()), quickMove),
-                List.of(this.renameText), TextProcessingEventOrigin.CartographyText);
-        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(),
-                quickMove ? List.of(this.copy(), target.copy()) : List.of(this.copy())));
+        final List<ItemStackRequestAction> actions = new ArrayList<>();
+        actions.add(new ItemStackRequestAction.CraftRecipeOptionalAction(selected.networkId(), 0));
+        if (selected.inputCount() > 0) {
+            actions.add(new ItemStackRequestAction.ConsumeAction(selected.inputCount(), this.requestSlotInfo(12, this.items[0].netId())));
+        }
+        if (selected.additionalCount() > 0) {
+            actions.add(new ItemStackRequestAction.ConsumeAction(selected.additionalCount(), this.requestSlotInfo(13, this.items[1].netId())));
+        }
+        actions.add(destination.transfer(requestId, result.amount()));
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(requestId, actions, List.of(this.renameText), TextProcessingEventOrigin.CartographyText);
+        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(), destination.snapshots(this)));
         this.pendingResult = requestId;
-        final int inputCount = this.selection.inputCount();
-        final int additionalCount = this.selection.additionalCount();
-        if (inputCount > 0) {
-            this.setItem(12, this.itemAfterRemovingAmount(this.items[0], inputCount));
+        if (selected.inputCount() > 0) {
+            this.setItem(12, this.itemAfterRemovingAmount(this.items[0], selected.inputCount()));
         }
-        if (additionalCount > 0) {
-            this.setItem(13, this.itemAfterRemovingAmount(this.items[1], additionalCount));
+        if (selected.additionalCount() > 0) {
+            this.setItem(13, this.itemAfterRemovingAmount(this.items[1], selected.additionalCount()));
         }
-        final BedrockItem placed = current.isEmpty() ? result.copy() : current.copy();
-        placed.setAmount(current.amount() + result.amount());
-        target.setItem(destination, placed);
+        destination.predict(result, requests);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
         return true;
     }
 
-    static List<ItemStackRequestAction> resultActions(final CartographyRecipes.Selection selection,
-                                                    final BedrockItem input, final BedrockItem additional,
-                                                    final int requestId, final ItemStackRequestSlotInfo destination,
-                                                    final boolean quickMove) {
-        final List<ItemStackRequestAction> actions = new ArrayList<>();
-        actions.add(new ItemStackRequestAction.CraftRecipeOptionalAction(selection.networkId(), 0));
-        if (selection.inputCount() > 0) {
-            actions.add(new ItemStackRequestAction.ConsumeAction(selection.inputCount(), new ItemStackRequestSlotInfo(
-                    new FullContainerName(ContainerEnumName.CartographyInputContainer, null), (byte) 12, input.netId())));
+    private boolean canConsume(final int slot, final int amount) {
+        if (amount == 0) {
+            return true;
         }
-        if (selection.additionalCount() > 0) {
-            actions.add(new ItemStackRequestAction.ConsumeAction(selection.additionalCount(), new ItemStackRequestSlotInfo(
-                    new FullContainerName(ContainerEnumName.CartographyAdditionalContainer, null), (byte) 13, additional.netId())));
-        }
-        final var source = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null),
-                (byte) 50, requestId);
-        actions.add(quickMove ? new ItemStackRequestAction.PlaceAction(selection.result().amount(), source, destination)
-                : new ItemStackRequestAction.TakeAction(selection.result().amount(), source, destination));
-        return actions;
+        final Integer id = this.getItem(slot).netId();
+        return id != null && id != 0 && this.canDiscardItem(slot, amount);
     }
 
     @Override
@@ -346,19 +340,6 @@ public final class CartographyContainer extends InputContainer {
             this.refreshOutput();
         }
         return false;
-    }
-
-    static int destination(final Container inventory, final BedrockItem result, final int maximum) {
-        for (final boolean merge : new boolean[]{true, false}) {
-            for (int slot = 0; slot < inventory.size(); slot++) {
-                final BedrockItem item = inventory.getItem(slot);
-                if (merge ? !item.isEmpty() && !item.isDifferent(result) && item.netId() != null
-                        && item.amount() + result.amount() <= maximum : item.isEmpty()) {
-                    return slot;
-                }
-            }
-        }
-        return -1;
     }
 
     @Override

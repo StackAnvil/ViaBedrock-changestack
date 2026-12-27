@@ -32,14 +32,25 @@ import java.util.function.BiPredicate;
 
 final class CartographyRecipes {
 
+    // Either physical slot may hold either ingredient. The map being edited supplies the name and map data.
+    static int priority(final String identifier) {
+        return switch (identifier) {
+            case "minecraft:filled_map" -> 4;
+            case "minecraft:empty_map" -> 3;
+            case "minecraft:paper" -> 2;
+            case "minecraft:compass", "minecraft:glass_pane" -> 1;
+            case null, default -> 0;
+        };
+    }
+
     static Selection select(final List<CraftingDataStorage> recipes, final BedrockItem input, final String inputName,
                             final BedrockItem additional, final String additionalName, final MapTracker.MapData map,
                             final List<Long> family, final String name,
                             final BiPredicate<ItemDescriptor, BedrockItem> matches) {
-        if (input.isEmpty()) {
-            if (additional.isEmpty()) {
-                return null;
-            }
+        if (input.isEmpty() && additional.isEmpty()) {
+            return null;
+        }
+        if (!additional.isEmpty() && (input.isEmpty() || priority(additionalName) > priority(inputName))) {
             final Selection swapped = select(recipes, additional, additionalName, input, inputName,
                     map, family, name, matches);
             return swapped == null ? null : new Selection(swapped.operation(), swapped.networkId(),
@@ -108,6 +119,11 @@ final class CartographyRecipes {
             if (!(recipe.recipe() instanceof MultiRecipe) || !recipe.recipe().getRecipeId().equals(recipeId)) {
                 continue;
             }
+            if (operation == Operation.LOCATOR && !filled) {
+                // A compass creates a new locator map. Only the name field carries over from the empty map.
+                final BedrockItem locator = new BedrockItem(input.identifier(), (short) 2, (byte) 1);
+                return new Selection(operation, recipe.networkId(), named(locator, name), 1, 1);
+            }
             final BedrockItem result = input.copy();
             result.setAmount(operation == Operation.CLONE ? 2 : 1);
             if (operation == Operation.EXTEND) {
@@ -117,13 +133,9 @@ final class CartographyRecipes {
                     result.tag().putLong("map_uuid", family.get(index + 1));
                 }
             } else if (operation == Operation.LOCATOR) {
-                if (filled) {
-                    final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
-                    tag.putByte("map_display_players", (byte) 1);
-                    result.setTag(tag);
-                } else {
-                    result.setData(2);
-                }
+                final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
+                tag.putByte("map_display_players", (byte) 1);
+                result.setTag(tag);
             } else if (operation == Operation.LOCK) {
                 result.setData(6);
             }

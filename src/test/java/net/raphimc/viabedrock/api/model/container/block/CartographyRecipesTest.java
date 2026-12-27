@@ -19,13 +19,7 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
-import net.raphimc.viabedrock.api.model.container.Container;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.FullContainerName;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.MultiRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
@@ -134,42 +128,6 @@ class CartographyRecipesTest {
         assertNull(select(recipes, map, "minecraft:filled_map", glass, "minecraft:glass_pane", null, List.of(), ""));
         final var lockedData = new MapTracker.MapData((byte) 0, true, data.origin(), (byte) 1, List.of());
         assertNull(select(recipes, map, "minecraft:filled_map", glass, "minecraft:glass_pane", lockedData, List.of(), ""));
-    }
-
-    @Test
-    void constructsCreatedOutputRequestsAndOmitsUnusedLowerOrUpperInputs() {
-        final var cursor = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CursorContainer, null), (byte) 0, 0);
-        final var selection = new CartographyRecipes.Selection(CartographyRecipes.Operation.RENAME, 0, item(2, 1), 0, 1);
-        final BedrockItem lower = item(2, 4);
-        final var actions = CartographyContainer.resultActions(selection, BedrockItem.empty(), lower, -7, cursor, false);
-        assertEquals(3, actions.size());
-        assertEquals(0, assertInstanceOf(ItemStackRequestAction.CraftRecipeOptionalAction.class, actions.get(0)).recipeNetworkId());
-        final var consume = assertInstanceOf(ItemStackRequestAction.ConsumeAction.class, actions.get(1));
-        assertEquals(1, consume.count());
-        assertEquals(13, consume.item().slot());
-        assertEquals(lower.netId(), consume.item().stackNetworkId());
-        final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, actions.get(2));
-        assertEquals(50, take.source().slot());
-        assertEquals(-7, take.source().stackNetworkId());
-        assertEquals(ContainerEnumName.CreatedOutputContainer, take.source().container().name());
-        assertEquals(cursor, take.destination());
-        final var quick = CartographyContainer.resultActions(selection, BedrockItem.empty(), lower, -9, cursor, true);
-        assertInstanceOf(ItemStackRequestAction.PlaceAction.class, quick.get(2));
-    }
-
-    @Test
-    void quickMoveMergesOnlyCompleteResultsWithAcknowledgedMatchingStacks() {
-        final Container inventory = new Container(null, (byte) 0, ContainerType.INVENTORY, null, null, 4) { };
-        final BedrockItem result = item(4, 2);
-        final BedrockItem full = item(4, 63);
-        final BedrockItem unconfirmed = item(4, 2);
-        unconfirmed.setNetId(null);
-        inventory.setItems(new BedrockItem[]{full, unconfirmed, BedrockItem.empty(), item(4, 60)});
-        assertEquals(3, CartographyContainer.destination(inventory, result, 64));
-        inventory.setItem(3, item(5, 1));
-        assertEquals(2, CartographyContainer.destination(inventory, result, 64));
-        inventory.setItem(2, item(5, 1));
-        assertEquals(-1, CartographyContainer.destination(inventory, result, 64));
     }
 
     private static CartographyRecipes.Selection select(final List<CraftingDataStorage> recipes, final BedrockItem input,

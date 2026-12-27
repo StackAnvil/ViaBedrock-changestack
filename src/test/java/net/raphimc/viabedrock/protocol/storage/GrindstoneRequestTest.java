@@ -171,6 +171,9 @@ final class GrindstoneRequestTest {
     void selectingTheActiveHotbarSlotPredictsTheOutputWithoutAnEarlyEquipmentChange() {
         this.menu.setItem(16, item(4, 6, 70, Enchant_Type.Mending));
         assertTrue(this.menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.SWAP));
+        final var transfer = this.requests.getRequest(-3).requestInfo().actions().getLast();
+        final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, transfer);
+        assertEquals(this.inventory.getInventoryContainer().takeSlotInfo(0, 0), take.destination());
         final var held = this.inventory.getInventoryContainer().getItem(0);
         assertEquals(70, held.tag().getInt("Damage"));
         assertEquals(0, held.enchantmentLevel(Enchant_Type.Mending));
