@@ -365,6 +365,15 @@ public final class EntityMetadataRewriter {
                 final int variant = readNumber(entityData).intValue();
 
                 switch (entity.javaType()) {
+                    case GOAT -> {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_SCREAMING_GOAT), VersionedTypes.V26_4.entityDataTypes().booleanType, variant == 1));
+                    }
+                    case PANDA -> {
+                        // Bedrock sends the expressed trait. Java shows brown and weak only if both genes match.
+                        final byte gene = (byte) (variant >= 0 && variant <= 6 ? variant : 0);
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.MAIN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HIDDEN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
+                    }
                     case CUSHION -> {
                         final int color = cushionColor(variant);
                         if (color >= 0) {
