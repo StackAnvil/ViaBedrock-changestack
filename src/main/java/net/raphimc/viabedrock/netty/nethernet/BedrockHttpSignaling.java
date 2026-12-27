@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.netty.nethernet;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetConstants;
 import org.cloudburstmc.netty.channel.nethernet.signaling.IceServerInfo;
 import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetClientSignaling;
@@ -41,11 +43,13 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class BedrockHttpSignaling implements NetherNetClientSignaling {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final String USER_AGENT = "libhttpclient/1.0.0.0";
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT).version(HttpClient.Version.HTTP_1_1).build();
     private final String localNetworkId = Long.toUnsignedString(ThreadLocalRandom.current().nextLong());
     private InetSocketAddress address;
     private boolean secure;
     private boolean closed;
+    private volatile String nonce;
     private String connectionId;
     private SignalHandler handler;
     private FailureHandler failure;
@@ -97,7 +101,7 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
 
     private static CompletableFuture<HttpResponse<String>> joinInfo(final InetSocketAddress address, final boolean secure) {
         final HttpRequest request = HttpRequest.newBuilder(uri(address, secure, "/v1/join"))
-                .timeout(TIMEOUT).header("Accept", "application/json").GET().build();
+                .timeout(TIMEOUT).header("User-Agent", USER_AGENT).GET().build();
         return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
     }
 
@@ -109,18 +113,18 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
         return cause instanceof SSLException && !certificateFailure(cause);
     }
 
-    private synchronized CompletableFuture<HttpResponse<Void>> probe(final boolean secure) {
+    private synchronized CompletableFuture<HttpResponse<String>> probe(final boolean secure) {
         if (this.closed) {
             return CompletableFuture.failedFuture(new IllegalStateException("HTTP signaling is closed"));
         }
         final HttpRequest request = HttpRequest.newBuilder(uri(this.address, secure, "/v1/join"))
-                .timeout(TIMEOUT).header("Accept", "application/json").GET().build();
-        final CompletableFuture<HttpResponse<Void>> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+                .timeout(TIMEOUT).header("User-Agent", USER_AGENT).GET().build();
+        final CompletableFuture<HttpResponse<String>> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         this.pending = future;
         return future;
     }
 
-    private synchronized CompletableFuture<List<IceServerInfo>> acceptProbe(final HttpResponse<?> response, final boolean secure) {
+    private synchronized CompletableFuture<List<IceServerInfo>> acceptProbe(final HttpResponse<String> response, final boolean secure) {
         if (this.closed) {
             return CompletableFuture.failedFuture(new IllegalStateException("HTTP signaling is closed"));
         }
@@ -130,7 +134,30 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
         // The capability status determines support. BDS 1.26.51.1 can return an
         // empty metadata body, which the native client accepts before posting its offer.
         this.secure = secure;
+        this.nonce = parseNonce(response.body());
         return CompletableFuture.completedFuture(List.of());
+    }
+
+    /** The nonce returned by the last successful capability probe, if the server supplied one. */
+    public String getNonce() {
+        return this.nonce;
+    }
+
+    private static String parseNonce(final String body) {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        try {
+            final JsonElement json = JsonParser.parseString(body);
+            if (!json.isJsonObject()) {
+                return null;
+            }
+            final JsonElement nonce = json.getAsJsonObject().get("nonce");
+            return nonce != null && nonce.isJsonPrimitive() && nonce.getAsJsonPrimitive().isString()
+                    ? nonce.getAsString() : null;
+        } catch (final RuntimeException ignored) {
+            return null;
+        }
     }
 
     @Override
@@ -142,7 +169,7 @@ public final class BedrockHttpSignaling implements NetherNetClientSignaling {
             throw new IllegalStateException("Connect and register a signal handler before sending an offer");
         }
         final HttpRequest request = HttpRequest.newBuilder(uri(this.address, this.secure, "/v1/join/" + this.localNetworkId))
-                .timeout(TIMEOUT).header("Content-Type", "application/sdp").header("Accept", "application/sdp")
+                .timeout(TIMEOUT).header("Content-Type", "application/sdp").header("User-Agent", USER_AGENT)
                 .POST(HttpRequest.BodyPublishers.ofString(offer)).build();
         final CompletableFuture<HttpResponse<String>> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         this.pending = future;

@@ -55,6 +55,8 @@ class BedrockHttpSignalingTest {
         try (BedrockHttpSignaling signaling = new BedrockHttpSignaling();
              PlaintextEndpoint endpoint = new PlaintextEndpoint(server.getAddress())) {
             server.createContext("/v1/join", exchange -> {
+                assertEquals("libhttpclient/1.0.0.0", exchange.getRequestHeaders().getFirst("User-Agent"));
+                assertNull(exchange.getRequestHeaders().getFirst("Accept"));
                 if (exchange.getRequestMethod().equals("GET")) {
                     exchange.sendResponseHeaders(200, -1);
                 } else {
@@ -72,12 +74,32 @@ class BedrockHttpSignalingTest {
             signaling.setFailureHandler(failure::complete);
             assertTrue(signaling.connect(endpoint.address()).get(15, TimeUnit.SECONDS).isEmpty());
             assertFalse(signaling.usesTrickleIce());
+            assertNull(signaling.getNonce());
             final String offer = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n";
             signaling.sendDescription("", offer);
             assertTrue(received.get(5, TimeUnit.SECONDS).endsWith(offer));
             assertEquals(1, offers.get());
             assertFalse(failure.isDone());
             assertThrows(ExecutionException.class, () -> signaling.connect(endpoint.address()).get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void exposesServerNonceFromCapabilityProbe() throws Exception {
+        final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/join", exchange -> {
+            final byte[] body = "{\"nonce\":\"server-nonce\",\"transportLayer\":2}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try (BedrockHttpSignaling signaling = new BedrockHttpSignaling();
+             PlaintextEndpoint endpoint = new PlaintextEndpoint(server.getAddress())) {
+            signaling.connect(endpoint.address()).get(15, TimeUnit.SECONDS);
+            assertEquals("server-nonce", signaling.getNonce());
         } finally {
             server.stop(0);
         }
@@ -169,6 +191,8 @@ class BedrockHttpSignalingTest {
         try (PlaintextEndpoint endpoint = new PlaintextEndpoint(server.getAddress())) {
             final byte[] info = "{\"name\":\"Local world\",\"protocol\":2225}".getBytes(StandardCharsets.UTF_8);
             server.createContext("/v1/join", exchange -> {
+                assertEquals("libhttpclient/1.0.0.0", exchange.getRequestHeaders().getFirst("User-Agent"));
+                assertNull(exchange.getRequestHeaders().getFirst("Accept"));
                 exchange.sendResponseHeaders(200, info.length);
                 exchange.getResponseBody().write(info);
                 exchange.close();
