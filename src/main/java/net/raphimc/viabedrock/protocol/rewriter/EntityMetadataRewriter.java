@@ -980,6 +980,22 @@ public final class EntityMetadataRewriter {
                 switch (enumProperty.identifier()) {
                     case "minecraft:climate_variant" -> {
                         final String namespacedVariant = Key.namespaced(value);
+                        if (entity.javaType().is(EntityTypes26_4.EGG)) {
+                            final String identifier = switch (namespacedVariant) {
+                                case "minecraft:temperate" -> "minecraft:egg";
+                                case "minecraft:warm" -> "minecraft:brown_egg";
+                                default -> "minecraft:blue_egg";
+                            };
+                            final ItemRewriter items = user.get(ItemRewriter.class);
+                            if (items != null) {
+                                final Item egg = projectileDisplayItem(identifier, (short) 0, items::javaItemStack);
+                                if (egg != null && !egg.isEmpty()) {
+                                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM_STACK),
+                                            VersionedTypes.V26_4.entityDataTypes().itemType, egg));
+                                }
+                            }
+                            continue;
+                        }
 
                         final String registryName = switch (entity.javaType()) {
                             case CHICKEN -> RegistryKeys.CHICKEN_VARIANT;
@@ -1543,6 +1559,10 @@ public final class EntityMetadataRewriter {
                 || "minecraft:lingering_potion".equals(entity.type()) ? "minecraft:lingering_potion" : "minecraft:splash_potion";
         final EntityData auxiliary = entity.entityData().get(ActorDataIds.AUX_VALUE_DATA);
         final short damage = auxiliary == null ? 0 : readNumber(auxiliary).shortValue();
+        return projectileDisplayItem(identifier, damage, convert);
+    }
+
+    private static Item projectileDisplayItem(final String identifier, final short damage, final Function<CompoundTag, Item> convert) {
         final CompoundTag stack = new CompoundTag();
         stack.putString("Name", identifier);
         stack.putShort("Damage", damage);

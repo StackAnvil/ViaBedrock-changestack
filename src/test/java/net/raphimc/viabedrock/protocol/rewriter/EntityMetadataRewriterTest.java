@@ -51,6 +51,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,6 +62,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class EntityMetadataRewriterTest {
+
+    @Test
+    void thrownEggChangesItsDisplayedItemWithTheClimatePropertyAndCanReturnToTemperate() throws Exception {
+        final var tracker = new EntityPropertyTracker(null);
+        tracker.addEntity("minecraft:egg", new EntityPropertyList(List.of(
+                new EntityProperty.EnumProperty("minecraft:climate_variant", List.of("temperate", "warm", "cold")))));
+        final var user = mock(UserConnection.class);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(EntityPropertyTracker.class)).thenReturn(tracker);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        final var itemIds = Map.of("minecraft:egg", 23, "minecraft:brown_egg", 35, "minecraft:blue_egg", 14);
+        when(items.javaItemStack(any(CompoundTag.class))).thenAnswer(call -> {
+            final CompoundTag stack = call.getArgument(0);
+            return new StructuredItem(itemIds.get(stack.getString("Name")), stack.getByte("Count"), new StructuredDataContainer());
+        });
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.EGG, List.of(EntityDataFields.ITEM_STACK)));
+            final Entity egg = new Entity(user, 1, 1, "minecraft:egg", 1, null, EntityTypes26_4.EGG);
+            final List<EntityData> translated = new ArrayList<>();
+            for (final int climate : new int[]{1, 2, 0}) {
+                final var properties = new Int2IntOpenHashMap();
+                properties.put(0, climate);
+                egg.translateEntityProperties(new EntityProperties(properties, new Int2ObjectOpenHashMap<>()), translated);
+            }
+            assertEquals(List.of(35, 14, 23), translated.stream().map(data -> data.<Item>value().identifier()).toList());
+        }
+    }
 
     @Test
     void convertsRocketUserDataThroughTheSharedItemPathWithoutMutatingMetadata() {
