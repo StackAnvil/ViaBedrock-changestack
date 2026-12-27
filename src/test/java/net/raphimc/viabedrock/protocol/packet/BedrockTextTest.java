@@ -27,6 +27,8 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import java.util.List;
+import java.util.Map;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
@@ -54,7 +56,13 @@ final class BedrockTextTest {
     BedrockTextTest() {
         doReturn(this.resources).when(this.user).get(ResourcePackStorage.class);
         doReturn(this.queue).when(this.user).get(JukeboxPopupQueue.class);
-        when(this.resources.getTexts().lookup()).thenReturn(key -> "key".equals(key) ? "Safe %s" : key);
+        when(this.resources.getTexts()).thenReturn(new LanguageTable(Map.of(
+                "key", "Safe %s",
+                "chat.type.text", "Hidden",
+                "commands.message.display.incoming", "%1$s whispers to you: %2$s",
+                "item.apple.name", "Apple",
+                "tile.grass.name", "Grass Block"
+        )));
     }
 
     @Test
@@ -65,6 +73,29 @@ final class BedrockTextTest {
         assertEquals(TextUtil.stringToNbt("Safe value"), this.send(2, TextPacketType.translate, "original", "key", true, "value").get(Types.TAG, 0));
         assertEquals(TextUtil.stringToNbt("original"), this.send(0, TextPacketType.systemMessage, "original", "alternate", false).get(Types.TAG, 0));
         assertEquals(TextUtil.stringToNbt(""), this.send(0, TextPacketType.raw, "original", "", false).get(Types.TAG, 0));
+    }
+
+    @Test
+    void keepsNamesVisibleWhenPacksOverrideTheChatTemplate() throws Exception {
+        assertEquals(TextUtil.stringToNbt("<Sender> hello"), this.send(1, TextPacketType.chat, "hello", null, false).get(Types.TAG, 0));
+        assertEquals(TextUtil.stringToNbt("hello"), this.sendFrom("", 1, TextPacketType.chat, "hello", null, false).get(Types.TAG, 0));
+    }
+
+    @Test
+    void resolvesKnownWhisperKeysAndPreservesUnknownKeysAndEmptySenders() throws Exception {
+        final var settings = mock(ClientSettingsStorage.class);
+        doReturn(settings).when(this.user).get(ClientSettingsStorage.class);
+        when(settings.textFiltering()).thenReturn(true);
+        final var whisper = this.send(1, TextPacketType.whisper, "private", "%item.apple.name", false);
+        assertEquals(TextUtil.stringToNbt("<Sender> §7§oSender whispers to you: Apple"), whisper.get(Types.TAG, 0));
+        final var anonymous = this.sendFrom("", 1, TextPacketType.whisper, "%unknown", null, false);
+        assertEquals(TextUtil.stringToNbt("§7§o whispers to you: %unknown"), anonymous.get(Types.TAG, 0));
+    }
+
+    @Test
+    void leavesUnknownPercentArgumentsIntactInServerTranslations() throws Exception {
+        final var packet = this.send(2, TextPacketType.translate, "key", null, false, "%not.a.key");
+        assertEquals(TextUtil.stringToNbt("Safe %not.a.key"), packet.get(Types.TAG, 0));
     }
 
     @Test
@@ -146,7 +177,6 @@ final class BedrockTextTest {
         final var program = new ResourcePackStorage(List.of()).getJsonUiProgram();
         when(this.resources.getJsonUiProgram()).thenReturn(program);
         when(this.resources.getUiContextGeneration()).thenReturn(7);
-        when(this.resources.getTexts().translate("tile.grass.name")).thenReturn("Grass Block");
         final var channels = mock(ChannelStorage.class);
         doReturn(channels).when(this.user).get(ChannelStorage.class);
         assertTrue(this.pickItem().isCancelled());
@@ -179,11 +209,16 @@ final class BedrockTextTest {
 
     private PacketWrapper send(final int body, final TextPacketType type, final String message, final String filtered,
                                final boolean queue, final String... parameters) throws Exception {
+        return this.sendFrom("Sender", body, type, message, filtered, queue, parameters);
+    }
+
+    private PacketWrapper sendFrom(final String author, final int body, final TextPacketType type, final String message,
+                                   final String filtered, final boolean queue, final String... parameters) throws Exception {
         final var input = Unpooled.buffer();
         try {
             input.writeBoolean(parameters.length > 0).writeByte(body).writeByte(type.getValue());
             if (body == 1) {
-                BedrockTypes.STRING.write(input, "Sender");
+                BedrockTypes.STRING.write(input, author);
             }
             BedrockTypes.STRING.write(input, message);
             if (body == 2) {

@@ -31,7 +31,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
-import net.lenni0451.mcstructs_bedrock.text.utils.TranslatorOptions;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -143,22 +144,22 @@ public final class ChatPackets {
             case raw, chat, translate, systemMessage, whisper, announcement, textObjectAnnouncement -> true;
             default -> false;
         };
-        final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
+        final LanguageTable texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
         String message = useFiltered ? filtered : original;
         try {
             if (!useFiltered && (type == TextPacketType.textObjectWhisper || type == TextPacketType.textObject || type == TextPacketType.textObjectAnnouncement)) {
                 final RootBedrockComponent component = BedrockComponentSerializer.deserialize(message);
-                TextUtil.setTranslator(component, translator);
+                TextUtil.setTranslator(component, texts.lookup());
                 message = component.asString();
             }
             if (localize) {
-                message = BedrockTranslator.translate(message, translator, parameters);
+                message = texts.translate(message, List.of(parameters));
             }
-            if (type == TextPacketType.chat && !author.isEmpty()) {
-                message = BedrockTranslator.translate("chat.type.text", translator, new String[]{author, message}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
-            } else if (type == TextPacketType.whisper) {
-                final String incoming = BedrockTranslator.translate("§7§o%commands.message.display.incoming", translator, new String[]{author, message});
-                message = BedrockTranslator.translate("chat.type.text", translator, new String[]{author, incoming}, TranslatorOptions.SKIP_ARGS_TRANSLATION);
+            if (type == TextPacketType.whisper) {
+                message = "§7§o" + texts.translate("commands.message.display.incoming", author, message);
+            }
+            if ((type == TextPacketType.chat || type == TextPacketType.whisper) && !author.isEmpty()) {
+                message = "<" + author + "> " + message;
             }
         } catch (final RuntimeException invalid) {
             // Do not log either version of a private message.
