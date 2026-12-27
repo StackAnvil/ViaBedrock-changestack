@@ -306,17 +306,22 @@ public final class WorldEffectPackets {
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
             int data = wrapper.read(BedrockTypes.VAR_INT); // data
 
-            if ((rawLevelEvent & LevelEvent.ParticleLegacyEvent.getValue()) != 0 || rawLevelEvent == LevelEvent.ParticleGenericSpawn.getValue()) {
+            final boolean genericSpawn = rawLevelEvent == LevelEvent.ParticleGenericSpawn.getValue();
+            if ((rawLevelEvent & LevelEvent.ParticleLegacyEvent.getValue()) != 0 || genericSpawn) {
                 wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
-                final int rawParticleType = rawLevelEvent == LevelEvent.ParticleGenericSpawn.getValue() ? data : rawLevelEvent & ~LevelEvent.ParticleLegacyEvent.getValue();
+                final int rawParticleType;
+                if (genericSpawn) {
+                    // The particle type shares the data word with the item ID for bottle fragments.
+                    rawParticleType = data & 0xFFFF;
+                    data &= 0xFFFF0000;
+                } else {
+                    rawParticleType = rawLevelEvent & ~LevelEvent.ParticleLegacyEvent.getValue();
+                }
                 final ParticleType particleType = ParticleType.getByValue(rawParticleType);
                 if (particleType == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown particle type: " + rawParticleType);
                     wrapper.cancel();
                     return;
-                }
-                if (rawLevelEvent == LevelEvent.ParticleGenericSpawn.getValue()) {
-                    data = 0;
                 }
                 final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(particleType);
                 if (javaParticle != null) {
