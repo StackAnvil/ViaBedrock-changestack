@@ -49,6 +49,7 @@ import net.raphimc.viabedrock.api.util.RegistryUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
+import net.raphimc.viabedrock.protocol.model.BannerPatterns;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -287,7 +288,7 @@ public final class ItemDataRewriter {
 
     private static BannerPatternLayer[] bannerPatterns(final CompoundTag tag, final CompoundTag registry,
                                                        final Map<String, String> mappings, final boolean shield) {
-        final ListTag<CompoundTag> patterns = tag.getListTag("Patterns", CompoundTag.class);
+        final ListTag<CompoundTag> patterns = shield ? tag.getListTag("Patterns", CompoundTag.class) : BannerPatterns.layers(tag);
         if (patterns == null) {
             return new BannerPatternLayer[0];
         }

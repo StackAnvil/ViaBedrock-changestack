@@ -43,16 +43,39 @@ class ShieldItemDataTest {
         patterns.put("minecraft:stripe_top", new CompoundTag());
         patterns.put("minecraft:stripe_bottom", new CompoundTag());
         patterns.put("minecraft:base", new CompoundTag());
+        patterns.put("minecraft:rhombus", new CompoundTag());
+        patterns.put("minecraft:stripe_center", new CompoundTag());
+        patterns.put("minecraft:border", new CompoundTag());
+        patterns.put("minecraft:stripe_middle", new CompoundTag());
+        patterns.put("minecraft:half_horizontal", new CompoundTag());
+        patterns.put("minecraft:circle", new CompoundTag());
         final CompoundTag registries = new CompoundTag();
         registries.put("minecraft:banner_pattern", patterns);
         this.mappings.set("javaRegistries", registries);
         this.mappings.set("bedrockToJavaBannerPatterns", ImmutableBiMap.of(
-                "bs", "minecraft:stripe_bottom", "ts", "minecraft:stripe_top"));
+                "bs", "minecraft:stripe_bottom", "ts", "minecraft:stripe_top", "mr", "minecraft:rhombus",
+                "cs", "minecraft:stripe_center", "bo", "minecraft:border", "ms", "minecraft:stripe_middle",
+                "hh", "minecraft:half_horizontal", "mc", "minecraft:circle"));
     }
 
     @AfterEach
     void restoreRegistry() throws Exception {
         this.mappings.close();
+    }
+
+    @Test
+    void captainBannerUsesItsFullDesignWithoutWritingLayersToTheServerStack() throws Exception {
+        final CompoundTag tag = new CompoundTag();
+        tag.putInt("Type", 1);
+        final CompoundTag before = tag.copy();
+        final var layers = convert("minecraft:banner", tag).dataContainer().get(StructuredDataKey.BANNER_PATTERNS);
+        assertEquals(8, layers.length);
+        assertEquals(3, layers[0].pattern().id());
+        assertEquals(9, layers[0].dyeColor());
+        assertEquals(5, layers[7].pattern().id());
+        assertEquals(15, layers[7].dyeColor());
+        assertEquals(before, tag);
+        assertEquals(0, convert("minecraft:shield", tag).dataContainer().get(StructuredDataKey.BANNER_PATTERNS).length);
     }
 
     @Test

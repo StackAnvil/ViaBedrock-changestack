@@ -22,9 +22,11 @@ import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItemCategory;
+import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
@@ -103,6 +105,28 @@ class CreativeCatalogTest {
                 NativeItemStackData.fromItem(nativeStrength).toTag());
         owned.dataContainer().set(StructuredDataKey.CUSTOM_DATA, context);
         assertEquals(11, catalog.creativeEntry(owned).netId());
+    }
+
+    @Test
+    void separatesPlainAndPatternedBannersForUnmarkedJavaRequests() throws ReflectiveOperationException {
+        final Item plain = javaItem(5);
+        plain.dataContainer().set(StructuredDataKey.BANNER_PATTERNS, new BannerPatternLayer[0]);
+        final Item patterned = javaItem(5);
+        patterned.dataContainer().set(StructuredDataKey.BANNER_PATTERNS, new BannerPatternLayer[]{
+            new BannerPatternLayer(Holder.of(4), 9), new BannerPatternLayer(Holder.of(2), 15)
+        });
+        final CreativeCatalog catalog = variants(plain, patterned);
+
+        final Item requested = javaItem(5);
+        assertEquals(11, catalog.creativeEntry(requested).netId());
+        requested.dataContainer().set(StructuredDataKey.BANNER_PATTERNS, new BannerPatternLayer[]{
+            new BannerPatternLayer(Holder.of(4), 9), new BannerPatternLayer(Holder.of(2), 15)
+        });
+        assertEquals(12, catalog.creativeEntry(requested).netId());
+        requested.dataContainer().set(StructuredDataKey.BANNER_PATTERNS, new BannerPatternLayer[]{
+            new BannerPatternLayer(Holder.of(4), 9), new BannerPatternLayer(Holder.of(2), 8)
+        });
+        assertNull(catalog.creativeEntry(requested));
     }
 
     @Test

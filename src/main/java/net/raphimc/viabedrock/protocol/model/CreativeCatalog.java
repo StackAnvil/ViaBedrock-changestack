@@ -22,6 +22,7 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.BannerPatternLayer;
 import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
@@ -211,6 +212,7 @@ public final class CreativeCatalog {
         final var left = requested.dataContainer();
         final var right = offered.dataContainer();
         return samePotion(left.get(StructuredDataKey.POTION_CONTENTS1_21_2), right.get(StructuredDataKey.POTION_CONTENTS1_21_2))
+                && sameBanner(left.get(StructuredDataKey.BANNER_PATTERNS), right.get(StructuredDataKey.BANNER_PATTERNS))
                 && Objects.equals(left.get(StructuredDataKey.BLOCK_STATE), right.get(StructuredDataKey.BLOCK_STATE))
                 && Objects.equals(left.get(StructuredDataKey.INSTRUMENT26_1), right.get(StructuredDataKey.INSTRUMENT26_1))
                 && Objects.equals(left.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5), right.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5))
@@ -219,6 +221,13 @@ public final class CreativeCatalog {
                 && sameStew(left.get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS), right.get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS))
                 && sameExplosion(left.get(StructuredDataKey.FIREWORK_EXPLOSION), right.get(StructuredDataKey.FIREWORK_EXPLOSION))
                 && sameFireworks(left.get(StructuredDataKey.FIREWORKS), right.get(StructuredDataKey.FIREWORKS));
+    }
+
+    private static boolean sameBanner(final BannerPatternLayer[] requested, final BannerPatternLayer[] offered) {
+        if (requested == null || requested.length == 0) {
+            return offered == null || offered.length == 0;
+        }
+        return Arrays.equals(requested, offered);
     }
 
     private static boolean sameStew(final SuspiciousStewEffect[] requested, final SuspiciousStewEffect[] offered) {

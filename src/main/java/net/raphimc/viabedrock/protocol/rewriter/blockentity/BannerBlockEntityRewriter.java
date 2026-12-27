@@ -18,7 +18,6 @@
 package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
 import com.viaversion.nbt.tag.CompoundTag;
-import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -30,6 +29,7 @@ import net.raphimc.viabedrock.api.chunk.BlockEntityWithBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
+import net.raphimc.viabedrock.protocol.model.BannerPatterns;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
@@ -51,24 +51,7 @@ public class BannerBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         final CompoundTag bedrockTag = bedrockBlockEntity.tag();
         final CompoundTag javaTag = new CompoundTag();
 
-        if (bedrockTag.get("Type") instanceof IntTag typeTag) {
-            final int type = typeTag.asInt();
-            if (type == 1) { // ominous banner
-                bedrockTag.putInt("Base", DyeColor.WHITE.bedrockId());
-                final ListTag<CompoundTag> patterns = new ListTag<>(CompoundTag.class);
-                patterns.add(this.createBedrockPattern("mr", DyeColor.CYAN));
-                patterns.add(this.createBedrockPattern("bs", DyeColor.LIGHT_GRAY));
-                patterns.add(this.createBedrockPattern("cs", DyeColor.GRAY));
-                patterns.add(this.createBedrockPattern("bo", DyeColor.LIGHT_GRAY));
-                patterns.add(this.createBedrockPattern("ms", DyeColor.BLACK));
-                patterns.add(this.createBedrockPattern("hh", DyeColor.LIGHT_GRAY));
-                patterns.add(this.createBedrockPattern("mc", DyeColor.LIGHT_GRAY));
-                patterns.add(this.createBedrockPattern("bo", DyeColor.BLACK));
-                bedrockTag.put("Patterns", patterns);
-            }
-        }
-
-        final ListTag<CompoundTag> bedrockPatterns = bedrockTag.getListTag("Patterns", CompoundTag.class);
+        final ListTag<CompoundTag> bedrockPatterns = BannerPatterns.layers(bedrockTag);
         if (bedrockPatterns != null) {
             final ListTag<CompoundTag> javaPatterns = new ListTag<>(CompoundTag.class);
             for (CompoundTag bedrockPattern : bedrockPatterns) {
@@ -89,8 +72,9 @@ public class BannerBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         }
 
         int javaBlockState = user.get(ChunkTracker.class).getJavaBlockState(bedrockBlockEntity.position());
-        if (bedrockTag.get("Base") instanceof IntTag baseTag && baseTag.asInt() != DyeColor.BLACK.bedrockId()) {
-            final DyeColor baseColor = DyeColor.getByBedrockId(baseTag.asInt(), DyeColor.PURPLE);
+        final int base = BannerPatterns.isOminous(bedrockTag) ? DyeColor.WHITE.bedrockId() : bedrockTag.getInt("Base", DyeColor.BLACK.bedrockId());
+        if (base != DyeColor.BLACK.bedrockId()) {
+            final DyeColor baseColor = DyeColor.getByBedrockId(base, DyeColor.PURPLE);
             final boolean isStandingBanner = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(javaBlockState).identifier().equals("black_banner");
             javaBlockState -= baseColor.bedrockId() * (isStandingBanner ? 16 : 4);
         }
@@ -102,13 +86,6 @@ public class BannerBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         final CompoundTag patternTag = new CompoundTag();
         patternTag.putString("pattern", pattern);
         patternTag.putString("color", color.name().toLowerCase(Locale.ROOT));
-        return patternTag;
-    }
-
-    private CompoundTag createBedrockPattern(final String pattern, final DyeColor color) {
-        final CompoundTag patternTag = new CompoundTag();
-        patternTag.putString("Pattern", pattern);
-        patternTag.putInt("Color", color.bedrockId());
         return patternTag;
     }
 
