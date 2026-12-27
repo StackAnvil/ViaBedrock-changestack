@@ -61,6 +61,9 @@ public class ScoreboardTracker implements StorableObject {
 
     public void removeObjective(final String name) {
         this.objectives.remove(name);
+        if (this.sidebarName.equals(name)) {
+            this.setSidebar("", "");
+        }
     }
 
     public Collection<ScoreboardObjective> objectives() {

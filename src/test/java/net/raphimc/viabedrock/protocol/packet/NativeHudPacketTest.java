@@ -122,6 +122,35 @@ final class NativeHudPacketTest {
     }
 
     @Test
+    void reusingTheRemovedSidebarNameForThePlayerListKeepsTheSidebarHidden() {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeHudInputs.CHANNEL));
+        doReturn(channels).when(user).get(ChannelStorage.class);
+        final var resources = mock(ResourcePackStorage.class);
+        when(resources.getUiContextGeneration()).thenReturn(3);
+        when(resources.getJsonUiProgram()).thenReturn(new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"label","text":"#objective_sidebar_name"}}
+                """.getBytes(StandardCharsets.UTF_8)))));
+        doReturn(resources).when(user).get(ResourcePackStorage.class);
+        final var tracker = new ScoreboardTracker();
+        doReturn(tracker).when(user).get(ScoreboardTracker.class);
+        tracker.addObjective("trial", mock(ScoreboardObjective.class));
+        tracker.setSidebar("trial", "Points");
+        tracker.removeObjective("trial");
+        final var list = mock(ScoreboardObjective.class);
+        when(list.sidebarRows()).thenReturn(List.of(new ScoreboardUi.Row("Player", 24)));
+        tracker.addObjective("trial", list);
+
+        final var packet = mock(PacketWrapper.class);
+        try (var wrappers = PacketFixtures.customPayload(user, packet)) {
+            HudPackets.sendNativeScoreboard(user);
+            verify(packet).write(NativeHudInputs.TYPE, NativeHudInputs.clear(3, NativeHudInputs.Kind.SCOREBOARD));
+        }
+    }
+
+    @Test
     void oversizedSidebarSnapshotsClearTheNativePresentationWithoutRejectingOrdinaryScores() {
         final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
         when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
