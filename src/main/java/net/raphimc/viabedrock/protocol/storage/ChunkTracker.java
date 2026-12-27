@@ -72,6 +72,7 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.api.model.NativeBlockIdentifiers;
 import net.raphimc.viabedrock.api.model.NativeBlockSection;
+import net.raphimc.viabedrock.api.model.SnowloggedPlant;
 
 import io.netty.buffer.Unpooled;
 import java.util.*;
@@ -395,12 +396,24 @@ public class ChunkTracker extends StoredObject {
                         this.mappingDiagnostics.missingWaterloggedBlock(blockState0);
                     }
                 } else {
-                    this.mappingDiagnostics.invalidSecondaryLayer(blockState0, blockState1);
+                    this.checkSecondaryLayer(blockStateRewriter, blockState0, blockState1);
                 }
             }
         }
 
         return remappedBlockState;
+    }
+
+    private void checkSecondaryLayer(final BlockStateRewriter rewriter, final int first, final int second) {
+        final BlockState secondary = rewriter.blockState(second);
+        if (secondary != null && SnowloggedPlant.fromIdentifier(secondary.namespacedIdentifier()) != null) {
+            // The server can restore the plant to the primary layer before clearing its secondary copy.
+            final BlockState primary = rewriter.blockState(first);
+            if (first == second || primary != null && "minecraft:snow_layer".equals(primary.namespacedIdentifier())) {
+                return;
+            }
+        }
+        this.mappingDiagnostics.invalidSecondaryLayer(first, second);
     }
 
     int getLightBlockState(final BedrockChunkSection section, final int x, final int y, final int z) {
@@ -1567,7 +1580,7 @@ public class ChunkTracker extends StoredObject {
                                             this.mappingDiagnostics.missingWaterloggedBlock(blockState0);
                                         }
                                     } else {
-                                        this.mappingDiagnostics.invalidSecondaryLayer(blockState0, blockState1);
+                                        this.checkSecondaryLayer(blockStateRewriter, blockState0, blockState1);
                                     }
                                 }
                             }

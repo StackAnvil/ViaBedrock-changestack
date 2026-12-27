@@ -116,6 +116,17 @@ public final class NativeBlockView {
         return state(this.snapshot, x, y, z, layer);
     }
 
+    /** A plant rendered through snow. Removing the snow can leave a hidden secondary copy. */
+    public SnowloggedPlant snowloggedPlant(final int x, final int y, final int z) {
+        final Snapshot current = this.snapshot;
+        final var primary = state(current, x, y, z, 0);
+        if (primary == null || !"minecraft:snow_layer".equals(primary.identifier())) {
+            return null;
+        }
+        final var secondary = state(current, x, y, z, 1);
+        return secondary == null ? null : SnowloggedPlant.fromIdentifier(secondary.identifier());
+    }
+
     /** Java liquid state selected from native layers, -1 for no fluid, or null for unknown data. */
     public Integer fluidJavaId(final int x, final int y, final int z) {
         final Snapshot current = this.snapshot;

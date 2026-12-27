@@ -33,6 +33,32 @@ import static org.junit.jupiter.api.Assertions.*;
 class NativeBlockViewTest {
 
     @Test
+    void rendersTheSecondaryPlantOnlyWhileSnowCoversIt() {
+        final var view = new NativeBlockView();
+        final var position = new BlockPosition(-1, 65, 16);
+        view.accept(new NativeBlockIdentifiers.Reset(0, -64, 384, 0));
+        view.accept(new NativeBlockIdentifiers.Dictionary(0, List.of(
+                new NativeBlockIdentifiers.Name(1, "minecraft:snow_layer", Map.of("height", "0"), -1),
+                new NativeBlockIdentifiers.Name(2, "minecraft:fern", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(3, "minecraft:firefly_bush", Map.of(), -1),
+                new NativeBlockIdentifiers.Name(4, "example:fern", Map.of(), -1))));
+        view.accept(new NativeBlockIdentifiers.Section(0, -1, 4, 1, 0, NativeBlockSection.create(index -> 1)));
+        view.accept(new NativeBlockIdentifiers.Section(0, -1, 4, 1, 1, NativeBlockSection.create(index -> 2)));
+        assertEquals(SnowloggedPlant.FERN, view.snowloggedPlant(-1, 65, 16));
+        assertEquals(-1, view.fluidJavaId(-1, 65, 16));
+
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 0, 2));
+        assertNull(view.snowloggedPlant(-1, 65, 16));
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 0, 0));
+        assertNull(view.snowloggedPlant(-1, 65, 16));
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 0, 1));
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 1, 3));
+        assertEquals(SnowloggedPlant.FIREFLY_BUSH, view.snowloggedPlant(-1, 65, 16));
+        view.accept(new NativeBlockIdentifiers.Update(0, position, 1, 4));
+        assertNull(view.snowloggedPlant(-1, 65, 16));
+    }
+
+    @Test
     void preservesEveryCellAcrossBitWidthsAndPaletteExpansion() {
         final Random random = new Random(2193);
         for (final int cardinality : new int[]{1, 2, 3, 17, 257, 4096}) {
