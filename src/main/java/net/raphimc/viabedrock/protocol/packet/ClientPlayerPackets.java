@@ -946,8 +946,6 @@ public final class ClientPlayerPackets {
                 return;
             }
 
-            // TODO: Bedrock client sends INTERACT packet when hovered entity changes. Might be used by anticheats
-
             wrapper.write(BedrockTypes.VAR_INT, 0); // legacy request id
             wrapper.write(Types.BOOLEAN, false); // has legacy data
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ComplexInventoryTransaction_Type.ItemUseOnEntityTransaction.getValue()); // transaction type
