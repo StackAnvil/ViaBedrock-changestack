@@ -21,16 +21,25 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class SignBlockEntityRewriterTest {
 
@@ -46,11 +55,11 @@ class SignBlockEntityRewriterTest {
         final var source = new BedrockBlockEntity(new BlockPosition(0, 0, 0), sign);
         final var rewriter = new SignBlockEntityRewriter();
         final var layout = new StockSignLayout(false, "en_us", point -> point == ' ' ? 4 : 6);
-        final var rows = rewriter.translate(source, layout).tag().getCompoundTag("front_text").getListTag("messages");
+        final var rows = rewriter.translate(source, Function.identity(), layout).tag().getCompoundTag("front_text").getListTag("messages");
         assertEquals("aaaaaaaa ", text(rows.get(0)));
         assertEquals("bbbbbbbb", text(rows.get(1)));
         assertEquals("third", text(rows.get(3)));
-        final var editor = rewriter.translate(source, null).tag().getCompoundTag("front_text").getListTag("messages");
+        final var editor = rewriter.translate(source, Function.identity(), null).tag().getCompoundTag("front_text").getListTag("messages");
         assertEquals("aaaaaaaa bbbbbbbb", text(editor.get(0)));
         assertEquals("fourth", text(editor.get(3)));
     }
@@ -62,6 +71,69 @@ class SignBlockEntityRewriterTest {
         assertEquals("abcdefghij\nkl", new StockSignLayout(true, "ja_JP", point -> 6).wrap("abcdefghijkl", true));
         assertEquals("木".repeat(10) + "\n木", layout.wrap("木".repeat(11), false));
         assertEquals("abcdefghijkl😀", layout.wrap("abcdefghijkl😀", true));
+    }
+
+    @Test
+    void signFacesResolveRawMessagesAndKeepFilteredLinesSeparate() {
+        final CompoundTag front = new CompoundTag();
+        front.putString("Text", "{\"rawtext\":[{\"text\":\"Fresh \"},{\"text\":\"fruit\\nOne each\"}]}");
+        front.putString("FilteredText", "{\"rawtext\":[{\"text\":\"Fruit\"}]}");
+        final CompoundTag back = new CompoundTag();
+        back.putString("Text", "{\"author\":\"literal\"}");
+        back.putString("FilteredText", "");
+        final CompoundTag sign = new CompoundTag();
+        sign.put("FrontText", front);
+        sign.put("BackText", back);
+
+        final var source = new BedrockBlockEntity(new BlockPosition(0, 0, 0), sign);
+        final var result = new SignBlockEntityRewriter().toJava(null, source).tag();
+        final CompoundTag face = result.getCompoundTag("front_text");
+        assertEquals("Fresh fruit", text(face.getListTag("messages").get(0)));
+        assertEquals("One each", text(face.getListTag("messages").get(1)));
+        assertEquals("Fruit", text(face.getListTag("filtered_messages").get(0)));
+        assertEquals("", text(face.getListTag("filtered_messages").get(1)));
+        final CompoundTag other = result.getCompoundTag("back_text");
+        assertEquals("{\"author\":\"literal\"}", text(other.getListTag("messages").get(0)));
+        assertFalse(other.contains("filtered_messages"));
+    }
+
+    @Test
+    void closingTheEditorKeepsTheOriginalAndAnEditOnlyReplacesTheSelectedFace() {
+        final var packs = mock(ResourcePackStorage.class);
+        when(packs.getTexts()).thenReturn(new LanguageTable(Map.of("item.apple.name", "Apple")));
+        final var settings = mock(ClientSettingsStorage.class);
+        final var user = mock(UserConnection.class);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        when(user.get(ClientSettingsStorage.class)).thenReturn(settings);
+        final String raw = "{\"rawtext\":[{\"translate\":\"item.apple.name\"},{\"text\":\"\\n§lFruit\\n3\\n4\\n5\"}]}";
+        final CompoundTag back = new CompoundTag();
+        back.putString("Text", raw);
+        back.putString("FilteredText", "Food");
+        final CompoundTag front = new CompoundTag();
+        front.putString("Text", "Other side");
+        front.putString("FilteredText", "Other");
+        final CompoundTag sign = new CompoundTag();
+        sign.put("FrontText", front);
+        sign.put("BackText", back);
+        final var source = new BedrockBlockEntity(new BlockPosition(0, 0, 0), sign);
+
+        final var unchanged = SignBlockEntityRewriter.edit(user, source, false, List.of("Apple", "Fruit", "3", "4"));
+        assertEquals(raw, unchanged.getCompoundTag("BackText").getString("Text"));
+        when(settings.textFiltering()).thenReturn(true);
+        final var filtered = SignBlockEntityRewriter.edit(user, source, false, List.of("Food", "", "", ""));
+        assertEquals(raw, filtered.getCompoundTag("BackText").getString("Text"));
+        assertEquals("Food", filtered.getCompoundTag("BackText").getString("FilteredText"));
+
+        final var edited = SignBlockEntityRewriter.edit(user, source, false, List.of("Price", "", "2", ""));
+        assertEquals("Price\n\n2", edited.getCompoundTag("BackText").getString("Text"));
+        assertEquals("", edited.getCompoundTag("BackText").getString("FilteredText"));
+        assertEquals("Other side", edited.getCompoundTag("FrontText").getString("Text"));
+        assertEquals("Other", edited.getCompoundTag("FrontText").getString("FilteredText"));
+        assertEquals(raw, source.tag().getCompoundTag("BackText").getString("Text"));
+
+        front.putInt("SignTextColor", 0x30000000);
+        final var hidden = SignBlockEntityRewriter.edit(user, source, true, List.of("", "", "", ""));
+        assertEquals("Other side", hidden.getCompoundTag("FrontText").getString("Text"));
     }
 
     @Test

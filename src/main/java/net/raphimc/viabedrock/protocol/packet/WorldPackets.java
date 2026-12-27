@@ -645,9 +645,7 @@ public final class WorldPackets {
 
             final String tag = blockStateRewriter.tag(chunkTracker.getBlockState(position));
             final BedrockBlockEntity signBlockEntity = (CustomBlockTags.HANGING_SIGN.equals(tag) || CustomBlockTags.SIGN.equals(tag)) ? chunkTracker.getBlockEntity(position) : null;
-            final CompoundTag signTag = signBlockEntity != null ? signBlockEntity.tag() : new CompoundTag();
-            SignBlockEntityRewriter.upgradeData(signTag);
-            SignBlockEntityRewriter.sanitizeData(signTag);
+            final CompoundTag signTag = SignBlockEntityRewriter.edit(wrapper.user(), signBlockEntity, front, lines);
             if (CustomBlockTags.SIGN.equals(tag)) {
                 signTag.putString("id", "Sign");
             } else if (CustomBlockTags.HANGING_SIGN.equals(tag)) {
@@ -657,14 +655,8 @@ public final class WorldPackets {
             signTag.putInt("y", position.y());
             signTag.putInt("z", position.z());
 
-            while (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) { // Remove trailing empty lines
-                lines.remove(lines.size() - 1);
-            }
-            final String text = lines.stream().reduce((a, b) -> a + '\n' + b).orElse("");
-            signTag.getCompoundTag(front ? "FrontText" : "BackText").putString("Text", text);
-
             wrapper.write(BedrockTypes.BLOCK_POSITION, position); // position
-            wrapper.write(BedrockTypes.NETWORK_TAG, signTag.copy()); // block entity tag
+            wrapper.write(BedrockTypes.NETWORK_TAG, signTag); // block entity tag
         });
         protocol.registerServerbound(ServerboundPackets26_3.SET_COMMAND_BLOCK, ServerboundBedrockPackets.COMMAND_BLOCK_UPDATE, wrapper -> {
             final BlockPosition position = wrapper.read(Types.BLOCK_POSITION1_14);

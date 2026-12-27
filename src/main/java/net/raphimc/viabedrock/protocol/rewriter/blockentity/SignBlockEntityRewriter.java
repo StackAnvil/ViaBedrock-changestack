@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
 
@@ -142,6 +143,38 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         }
     }
 
+    /** Java sends the four plain editor lines on close, even when the player made no changes. */
+    public static CompoundTag edit(final UserConnection user, final BedrockBlockEntity source, final boolean front, final List<String> lines) {
+        final CompoundTag result = source == null ? new CompoundTag() : source.tag().copy();
+        upgradeData(result);
+        sanitizeData(result);
+        final CompoundTag face = result.getCompoundTag(front ? "FrontText" : "BackText");
+        final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
+        final String filtered = face.getString("FilteredText", "");
+        final String shown = settings != null && settings.textFiltering() && !filtered.isEmpty() ? filtered : face.getString("Text");
+        final String[] original = resolve(face, shown, user.get(ResourcePackStorage.class).getTexts().lookup()).split("\n");
+        for (int i = 0; i < lines.size(); i++) {
+            final String plain = i < original.length ? TextUtil.stringToTextComponent(original[i]).asUnformattedString() : "";
+            if (!lines.get(i).equals(plain)) {
+                int end = lines.size();
+                while (end > 0 && lines.get(end - 1).isEmpty()) {
+                    end--;
+                }
+                face.putString("Text", String.join("\n", lines.subList(0, end)));
+                face.putString("FilteredText", "");
+                break;
+            }
+        }
+        return result;
+    }
+
+    private static String resolve(final CompoundTag face, final String text, final Function<String, String> lookup) {
+        if (face.get("SignTextColor") instanceof IntTag color && color.asInt() >>> 24 < 100) {
+            return "";
+        }
+        return truncateUtf8(TextUtil.resolveRawText(text, lookup), MAX_TEXT_BYTES);
+    }
+
     @Override
     public BlockEntity toJava(final UserConnection user, final BedrockBlockEntity bedrockBlockEntity) {
         final ResourcePackStorage packs = user == null ? null : user.get(ResourcePackStorage.class);
@@ -152,7 +185,7 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         } else {
             layout = null;
         }
-        return this.translate(bedrockBlockEntity, layout);
+        return this.translate(bedrockBlockEntity, packs == null ? Function.identity() : packs.getTexts().lookup(), layout);
     }
 
     /** Never seed the editor with line breaks or hyphens inserted for display. */
@@ -165,32 +198,54 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         final BedrockBlockEntity entity = chunks.getBlockEntity(position);
         final String tag = user.get(BlockStateRewriter.class).tag(chunks.getBlockState(position));
         if (entity != null && (CustomBlockTags.SIGN.equals(tag) || CustomBlockTags.HANGING_SIGN.equals(tag))) {
-            final BlockEntity original = new SignBlockEntityRewriter().translate(entity, null);
+            final BlockEntity original = new SignBlockEntityRewriter().translate(entity, packs.getTexts().lookup(), null);
             PacketFactory.sendJavaBlockEntityData(user, position, original.withTypeId(BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag)));
         }
     }
 
-    BlockEntity translate(final BedrockBlockEntity bedrockBlockEntity, final StockSignLayout layout) {
+    BlockEntity translate(final BedrockBlockEntity bedrockBlockEntity, final Function<String, String> lookup, final StockSignLayout layout) {
         final CompoundTag bedrockTag = bedrockBlockEntity.tag().copy();
         upgradeData(bedrockTag);
         final CompoundTag javaTag = new CompoundTag();
 
         if (bedrockTag.get("FrontText") instanceof CompoundTag frontText) {
-            javaTag.put("front_text", this.translateText(frontText, layout));
+            javaTag.put("front_text", this.translateText(frontText, lookup, layout));
         }
         if (bedrockTag.get("BackText") instanceof CompoundTag backText) {
-            javaTag.put("back_text", this.translateText(backText, layout));
+            javaTag.put("back_text", this.translateText(backText, lookup, layout));
         }
         this.copy(bedrockTag, javaTag, "IsWaxed", "is_waxed", ByteTag.class);
 
         return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);
     }
 
-    private CompoundTag translateText(final CompoundTag bedrockText, final StockSignLayout layout) {
+    private CompoundTag translateText(final CompoundTag bedrockText, final Function<String, String> lookup, final StockSignLayout layout) {
         final CompoundTag javaText = new CompoundTag();
-
-        final String original = truncateUtf8(bedrockText.getString("Text", ""), MAX_TEXT_BYTES);
         final boolean persist = bedrockText.get("PersistFormatting") instanceof ByteTag flag && flag.asByte() != 0;
+        if (!persist) {
+            javaText.putBoolean(PERSIST_FORMATTING_TAG, false);
+        }
+        final boolean ignoreLighting = !(bedrockText.get("IgnoreLighting") instanceof ByteTag ignoreLightingTag) || ignoreLightingTag.asByte() != 0;
+        final boolean hideGlowOutline = bedrockText.get("HideGlowOutline") instanceof ByteTag hideGlowOutlineTag && hideGlowOutlineTag.asByte() != 0;
+        if (!hideGlowOutline && ignoreLighting) {
+            javaText.putByte("has_glowing_text", (byte) 1);
+        } else if (ignoreLighting) {
+            javaText.putBoolean(FULL_BRIGHT_TAG, true);
+        }
+
+        if (bedrockText.get("SignTextColor") instanceof IntTag color) {
+            javaText.putString("color", DyeColor.getClosestDyeColor(color.asInt()).name().toLowerCase());
+        }
+        final String text = resolve(bedrockText, bedrockText.getString("Text", ""), lookup);
+        javaText.put("messages", messages(bedrockText, text, persist, ignoreLighting, layout));
+        final String filtered = bedrockText.getString("FilteredText", "");
+        if (!filtered.isEmpty()) {
+            javaText.put("filtered_messages", messages(bedrockText, resolve(bedrockText, filtered, lookup), persist, ignoreLighting, layout));
+        }
+        return javaText;
+    }
+
+    private static ListTag<CompoundTag> messages(final CompoundTag bedrockText, final String original, final boolean persist, final boolean ignoreLighting, final StockSignLayout layout) {
         final String text = layout == null ? original : layout.wrap(original, persist);
         final List<TextComponent> components = new ArrayList<>();
         if (persist) {
@@ -201,23 +256,10 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
             for (String line : text.split("\n")) {
                 components.add(TextUtil.stringToTextComponent(line));
             }
-            javaText.putBoolean(PERSIST_FORMATTING_TAG, false);
-        }
-
-        final boolean ignoreLighting = !(bedrockText.get("IgnoreLighting") instanceof ByteTag ignoreLightingTag) || ignoreLightingTag.asByte() != 0;
-        final boolean hideGlowOutline = bedrockText.get("HideGlowOutline") instanceof ByteTag hideGlowOutlineTag && hideGlowOutlineTag.asByte() != 0;
-        if (!hideGlowOutline && ignoreLighting) {
-            javaText.putByte("has_glowing_text", (byte) 1);
-        } else if (ignoreLighting) {
-            javaText.putBoolean(FULL_BRIGHT_TAG, true);
         }
 
         if (bedrockText.get("SignTextColor") instanceof IntTag signTextColorTag) {
             final int signTextColor = signTextColorTag.asInt();
-            if (((signTextColor >> 24) & 0xFF) < 100) { // Bedrock client can't properly render very transparent text
-                components.clear();
-            }
-            javaText.putString("color", DyeColor.getClosestDyeColor(signTextColor).name().toLowerCase());
             // Bedrock keeps formatting colors on undyed black text, but a dye color replaces them.
             final boolean dyed = (signTextColor & 0xFFFFFF) != 0;
             for (TextComponent component : components) {
@@ -244,9 +286,7 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
         for (int i = 0; i < 4; i++) {
             messages.add(TextUtil.ensureCompoundTag(components.size() > i ? TextUtil.textComponentToNbt(components.get(i)) : TextUtil.stringToNbt("")));
         }
-        javaText.put("messages", messages);
-
-        return javaText;
+        return messages;
     }
 
     private static int halveRgb(final int rgb) {
