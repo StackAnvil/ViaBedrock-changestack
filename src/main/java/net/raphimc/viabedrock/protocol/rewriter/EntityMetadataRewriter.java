@@ -119,6 +119,10 @@ public final class EntityMetadataRewriter {
                         arrowBitMask |= 0x01;
                     }
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FLAGS), VersionedTypes.V26_4.entityDataTypes().byteType, arrowBitMask));
+                    if (entity.javaType().is(EntityTypes26_4.TRIDENT)) {
+                        javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FOIL),
+                                VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.ENCHANTED)));
+                    }
                 }
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.MOB)) {
