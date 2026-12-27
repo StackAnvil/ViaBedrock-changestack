@@ -264,6 +264,19 @@ public final class PacketFactory {
         containerClose.send(BedrockProtocol.class);
     }
 
+    /** Keep Java from ticking or rendering the new entity with its default metadata. */
+    public static void sendJavaSpawn(final PacketWrapper spawn, final Runnable initialState) {
+        final UserConnection user = spawn.user();
+        PacketWrapper.create(ClientboundPackets26_4.BUNDLE_DELIMITER, user).send(BedrockProtocol.class);
+        try {
+            spawn.send(BedrockProtocol.class);
+            spawn.cancel();
+            initialState.run();
+        } finally {
+            PacketWrapper.create(ClientboundPackets26_4.BUNDLE_DELIMITER, user).send(BedrockProtocol.class);
+        }
+    }
+
     public static void sendJavaRotateHead(final UserConnection user, final Entity entity) {
         final PacketWrapper rotateHead =
                 PacketWrapper.create(ClientboundPackets26_4.ROTATE_HEAD, user);

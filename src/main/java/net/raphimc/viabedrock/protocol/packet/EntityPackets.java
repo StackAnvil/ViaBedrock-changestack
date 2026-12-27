@@ -278,15 +278,15 @@ public final class EntityPackets {
             wrapper.write(Types.VAR_INT, entity.javaType() == EntityTypes26_4.FALLING_BLOCK
                     ? fallingBlockState(entityData, wrapper.user().get(BlockStateRewriter.class)::javaId)
                     : entityTracker.references().projectileSpawnData(entity, entityData)); // data
-            wrapper.send(BedrockProtocol.class);
-            wrapper.cancel();
-            sendSpawnBodyYaw(entity, bodyYaw, seat);
-            entityTracker.entitySpawned(entity);
+            PacketFactory.sendJavaSpawn(wrapper, () -> {
+                sendSpawnBodyYaw(entity, bodyYaw, seat);
+                entityTracker.entitySpawned(entity);
 
-            if (entity instanceof LivingEntity livingEntity) {
-                livingEntity.updateAttributes(attributes);
-            }
-            entity.updateEntityData(entityData, entityProperties);
+                if (entity instanceof LivingEntity livingEntity) {
+                    livingEntity.updateAttributes(attributes);
+                }
+                entity.updateEntityData(entityData, entityProperties);
+            });
             for (EntityLink link : links) {
                 entityTracker.applyEntityLink(link);
             }
@@ -324,17 +324,17 @@ public final class EntityPackets {
             wrapper.write(Types.BYTE, (byte) 0); // yaw
             wrapper.write(Types.BYTE, (byte) 0); // head yaw
             wrapper.write(Types.VAR_INT, 0); // data
-            wrapper.send(BedrockProtocol.class);
-            wrapper.cancel();
-            entityTracker.entitySpawned(entity);
+            PacketFactory.sendJavaSpawn(wrapper, () -> {
+                entityTracker.entitySpawned(entity);
 
-            final List<EntityData> javaEntityData = new ArrayList<>();
-            entity.updateEntityData(entityData, javaEntityData);
-            javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType, stack));
-            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, wrapper.user());
-            setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
-            setEntityData.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
-            setEntityData.send(BedrockProtocol.class);
+                final List<EntityData> javaEntityData = new ArrayList<>();
+                entity.updateEntityData(entityData, javaEntityData);
+                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ITEM), VersionedTypes.V26_4.entityDataTypes.itemType, stack));
+                final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, wrapper.user());
+                setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+                setEntityData.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
+                setEntityData.send(BedrockProtocol.class);
+            });
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

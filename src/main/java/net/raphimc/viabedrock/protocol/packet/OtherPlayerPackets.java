@@ -160,18 +160,18 @@ public final class OtherPlayerPackets {
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().y())); // yaw
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().z())); // head yaw
             wrapper.write(Types.VAR_INT, 0); // data
-            wrapper.send(BedrockProtocol.class);
-            wrapper.cancel();
-            entityTracker.entitySpawned(entity);
+            PacketFactory.sendJavaSpawn(wrapper, () -> {
+                entityTracker.entitySpawned(entity);
 
-            final PacketWrapper setEquipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, wrapper.user());
-            setEquipment.write(Types.VAR_INT, entity.javaId()); // entity id
-            setEquipment.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
-            setEquipment.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(item)); // item
-            setEquipment.send(BedrockProtocol.class);
+                final PacketWrapper setEquipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, wrapper.user());
+                setEquipment.write(Types.VAR_INT, entity.javaId()); // entity id
+                setEquipment.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
+                setEquipment.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(item)); // item
+                setEquipment.send(BedrockProtocol.class);
 
-            entity.sendInitialEntityData();
-            entity.updateEntityData(entityData, entityProperties);
+                entity.sendInitialEntityData();
+                entity.updateEntityData(entityData, entityProperties);
+            });
             for (EntityLink link : links) {
                 entityTracker.applyEntityLink(link);
             }

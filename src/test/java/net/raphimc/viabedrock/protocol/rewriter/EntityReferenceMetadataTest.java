@@ -460,7 +460,7 @@ class EntityReferenceMetadataTest {
         assertNull(this.tracker.getEntityByJid(original.javaId()));
         assertSame(replacement, this.tracker.getEntityByJid(replacement.javaId()));
         assertEquals(ClientboundPackets26_4.REMOVE_ENTITIES, this.packetOrder.getFirst());
-        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(1));
+        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(2));
 
         this.assertIgnoredRemoval(101);
         assertSame(replacement, this.tracker.getEntityByRid(original.runtimeId()));
@@ -478,13 +478,15 @@ class EntityReferenceMetadataTest {
     }
 
     @Test
-    void sendsLateReferenceMetadataAfterTheProductionActorSpawnPacket() throws Exception {
+    void deliversSpawnAndLateReferenceMetadataInOneJavaBundle() throws Exception {
         final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         final long targetId = -231928233983L;
         assertEquals(0, this.value(this.update(guardian, ActorDataIds.TARGET, targetId), 0));
         this.spawnActor(targetId, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
-        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(0));
-        assertTrue(this.packetOrder.subList(1, this.packetOrder.size()).stream()
+        assertEquals(ClientboundPackets26_4.BUNDLE_DELIMITER, this.packetOrder.getFirst());
+        assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(1));
+        assertEquals(ClientboundPackets26_4.BUNDLE_DELIMITER, this.packetOrder.getLast());
+        assertTrue(this.packetOrder.subList(2, this.packetOrder.size() - 1).stream()
                 .allMatch(type -> type == ClientboundPackets26_4.SET_ENTITY_DATA));
         final MetadataUpdate resolved = this.sent.get(0);
         assertEquals(guardian.javaId(), resolved.entityId());
@@ -503,7 +505,7 @@ class EntityReferenceMetadataTest {
                     new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId())});
             final Spawn spawn = this.spawns.remove(0);
             assertEquals(target.javaId(), spawn.owner());
-            assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(0));
+            assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(1));
             final var owner = (NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0);
             assertEquals(spawn.uuid(), owner.uuid());
             assertEquals(spawn.id(), owner.entityId());
