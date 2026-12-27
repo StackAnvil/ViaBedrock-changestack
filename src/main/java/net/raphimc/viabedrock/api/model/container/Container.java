@@ -1304,6 +1304,19 @@ public abstract class Container {
         }
     }
 
+    /** Clears dropped items without announcing a new equipment selection. Returns true if any stack remains. */
+    public boolean retainItemsOnDeath() {
+        boolean retained = false;
+        for (int i = 0; i < this.items.length; i++) {
+            if (this.items[i].keepOnDeath()) {
+                retained = true;
+            } else {
+                this.items[i] = BedrockItem.empty();
+            }
+        }
+        return retained;
+    }
+
     public Item getJavaItem(final int slot) {
         return this.user.get(ItemRewriter.class).javaItem(this.getItem(slot));
     }

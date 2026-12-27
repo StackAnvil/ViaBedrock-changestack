@@ -128,6 +128,11 @@ public class BedrockItem implements Item {
         this.amount = (byte) amount;
     }
 
+    public boolean keepOnDeath() {
+        final var keep = this.tag != null ? this.tag.getByteTag("minecraft:keep_on_death") : null;
+        return keep != null && keep.asByte() != 0;
+    }
+
     @Override
     public CompoundTag tag() {
         return this.tag;

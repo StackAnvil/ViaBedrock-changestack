@@ -488,10 +488,11 @@ public final class ClientPlayerPackets {
                         final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
                         final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
 
-                        if (clientPlayer.isDead() && !gameRulesStorage.<Boolean>getGameRule("keepInventory")) {
-                            inventoryTracker.getInventoryContainer().clearItems();
-                            inventoryTracker.getOffhandContainer().clearItems();
-                            inventoryTracker.getArmorContainer().clearItems();
+                        boolean restoreInventory = gameRulesStorage.getGameRule("keepInventory");
+                        if (clientPlayer.isDead() && !restoreInventory) {
+                            restoreInventory = inventoryTracker.getInventoryContainer().retainItemsOnDeath();
+                            restoreInventory |= inventoryTracker.getOffhandContainer().retainItemsOnDeath();
+                            restoreInventory |= inventoryTracker.getArmorContainer().retainItemsOnDeath();
                             inventoryTracker.getHudContainer().clearItems();
                             // TODO: InventoryTransactionPacket(legacyRequestId=0, legacySlots=[], actions=[], transactionType=INVENTORY_MISMATCH, actionType=0, entityRuntimeId=0, blockPosition=null, blockFace=0, hotbarSlot=0, itemInHand=null, playerPosition=null, clickPosition=null, headPosition=null, usingNetIds=false, blockDefinition=null)
                         }
@@ -506,8 +507,9 @@ public final class ClientPlayerPackets {
                         clientPlayer.sendAttribute("minecraft:health"); // Ensure health is synced
                         clientPlayer.setAbilities(clientPlayer.abilities()); // Java client always resets abilities on respawn. Resend them
                         PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);
-                        if (gameRulesStorage.getGameRule("keepInventory")) {
-                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer()); // Java client always resets inventory on respawn. Resend it
+                        if (restoreInventory) {
+                            // Java resets every slot, even when Bedrock retained individual stacks before ReadyToSpawn.
+                            PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer());
                         }
                         inventoryTracker.getInventoryContainer().sendSelectedHotbarSlotToClient(); // Java client always resets selected hotbar slot on respawn. Resend it
                     }
