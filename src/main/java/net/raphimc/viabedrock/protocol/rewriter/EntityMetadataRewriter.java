@@ -330,7 +330,15 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STANDING), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.STANDING)));
                 }
 
+                if (entity.javaType().is(EntityTypes26_4.ENDERMAN)) {
+                    final boolean angry = bedrockFlags.contains(ActorFlags.ANGRY);
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CREEPY), VersionedTypes.V26_4.entityDataTypes().booleanType, angry));
+                }
+
                 if (entity.javaType().is(EntityTypes26_4.WOLF)) {
+                    // Bedrock signals both edges of anger without sending an expiry tick.
+                    final long angerEnd = bedrockFlags.contains(ActorFlags.ANGRY) ? Long.MAX_VALUE : 0L;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.ANGER_END_TIME), VersionedTypes.V26_4.entityDataTypes().longType, angerEnd));
                     // The native wolf animations read is_interested (INTERESTED) for the begging head tilt.
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
                 }
