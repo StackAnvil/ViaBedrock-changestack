@@ -743,7 +743,7 @@ public final class HudPackets {
             final String filteredBossName = wrapper.read(BedrockTypes.STRING); // filtered boss name
             final float healthPercent = wrapper.read(BedrockTypes.FLOAT_LE);
             final int color = wrapper.read(Types.BYTE) & 0xFF;
-            final int overlay = wrapper.read(Types.BYTE);
+            final int overlay = BossBarOverlay.getByValue(wrapper.read(Types.BYTE), BossBarOverlay.PROGRESS).getValue();
 
             final UserConnection user = wrapper.user();
             final Entity entity = user.get(EntityTracker.class).getEntityByUid(bossEntityUniqueId);
@@ -786,7 +786,7 @@ public final class HudPackets {
                     }
                     bar.setName(bossName);
                 }
-                case Update_Properties, Update_Style -> {
+                case Update_Style -> {
                     if (bar != null) {
                         bar.setStyle(color, overlay);
                         if (entity.hasBossBar()) {
@@ -796,7 +796,7 @@ public final class HudPackets {
                     }
                     return;
                 }
-                case PlayerAdded, PlayerRemoved, Query -> {
+                case PlayerAdded, PlayerRemoved, Update_Properties, Query -> {
                     return;
                 }
                 default -> throw new IllegalStateException("Unhandled BossEventUpdateType: " + updateType);

@@ -89,6 +89,27 @@ final class BossEventAcknowledgementTest {
         assertTrue(untracked.sent.isEmpty());
     }
 
+    @Test
+    void changesTheBarOnlyOnStyleUpdatesAndKeepsUnknownOverlaysOutOfJava() throws Exception {
+        final var fixture = new Fixture(LOCAL_PLAYER);
+        final String actor = "a899caa2b9d4958101";
+        fixture.receive(actor + "00014101420000003f0300");
+        final var bar = fixture.user.get(NativeHudBossBars.class).get(LOCAL_PLAYER);
+
+        fixture.receive(actor + "060000000000000203");
+        assertEquals(3, bar.color());
+        assertEquals(0, bar.overlay());
+
+        fixture.receive(actor + "070000000000000102");
+        assertEquals(1, bar.color());
+        assertEquals(2, bar.overlay());
+
+        fixture.receive(actor + "0700000000000002ff");
+        assertEquals(2, bar.color());
+        assertEquals(0, bar.overlay());
+        assertEquals(1, fixture.sent.size());
+    }
+
     private static final class Fixture {
 
         private final List<String> sent = new ArrayList<>();
