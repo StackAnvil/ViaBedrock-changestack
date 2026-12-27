@@ -34,7 +34,7 @@ class MobTargetPoseMetadataTest extends MobMetadataFixture {
 
     MobTargetPoseMetadataTest() {
         super(EntityTypes26_4.SKELETON, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
-                EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS));
+                EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.STRAY_CONVERSION));
     }
 
     @Test

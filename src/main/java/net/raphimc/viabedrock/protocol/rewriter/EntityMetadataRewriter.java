@@ -281,11 +281,26 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));
                 }
 
+                // Skeletons and piglin relatives shake during conversion without IS_TRANSFORMING.
+                if (id == ActorDataIds.RESERVED_0 && entity.javaType().is(EntityTypes26_4.SKELETON)) {
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.STRAY_CONVERSION),
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.SHAKING)));
+                }
+                if (id == ActorDataIds.RESERVED_0 && (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_PIGLIN)
+                        || entity.javaType().is(EntityTypes26_4.HOGLIN))) {
+                    // Otherwise Java assumes that every piglin outside the Nether is converting.
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IMMUNE_TO_ZOMBIFICATION),
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.SHAKING)));
+                }
+
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.ZOMBIE)) {
-                    // Bedrock signals the shake without a destination. Java renders both conversions with the same shake.
                     final boolean converting = bedrockFlags.contains(ActorFlags.SHAKING) && bedrockFlags.contains(ActorFlags.IS_TRANSFORMING);
-                    final String conversion = entity.javaType().is(EntityTypes26_4.ZOMBIE)
-                            ? EntityDataFields.FROSTBITE_CONVERSION : EntityDataFields.DROWNED_CONVERSION;
+                    // Curing a villager has a dedicated Java flag. The other conversions share the same shake.
+                    final String conversion = switch (entity.javaType()) {
+                        case ZOMBIE_VILLAGER -> EntityDataFields.CONVERTING;
+                        case ZOMBIE -> EntityDataFields.FROSTBITE_CONVERSION;
+                        default -> EntityDataFields.DROWNED_CONVERSION;
+                    };
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(conversion), VersionedTypes.V26_4.entityDataTypes().booleanType, converting));
                     final boolean isBaby = bedrockFlags.contains(ActorFlags.BABY);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.BABY), VersionedTypes.V26_4.entityDataTypes().booleanType, isBaby));

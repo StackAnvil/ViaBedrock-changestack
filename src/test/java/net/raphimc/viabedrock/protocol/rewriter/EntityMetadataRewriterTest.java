@@ -44,6 +44,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -174,29 +176,37 @@ class EntityMetadataRewriterTest {
         assertEquals(-1, EntityMetadataRewriter.cushionColor(16));
     }
 
-    @Test
-    void babyFrostbiteStartsAndStopsShakingWithoutLosingItsAge() throws Exception {
-        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+    @ParameterizedTest
+    @CsvSource({"FROSTBITE,DROWNED_CONVERSION,true", "ZOMBIE_VILLAGER,CONVERTING,true",
+                "SKELETON,STRAY_CONVERSION,false", "PIGLIN_BRUTE,IMMUNE_TO_ZOMBIFICATION,false", "HOGLIN,IMMUNE_TO_ZOMBIFICATION,false"})
+    void startsAndStopsTheMatchingMobConversionWithoutLosingAge(final EntityTypes26_4 type, final String field, final boolean transforming) throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
         final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
                 EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY,
-                EntityDataFields.DROWNED_CONVERSION, EntityDataFields.FROSTBITE_CONVERSION);
+                EntityDataFields.DROWNED_CONVERSION, EntityDataFields.FROSTBITE_CONVERSION, EntityDataFields.CONVERTING,
+                EntityDataFields.STRAY_CONVERSION, EntityDataFields.IMMUNE_TO_ZOMBIFICATION);
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
         try (var mappings = new MappingOverrides()) {
-            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.FROSTBITE, fields));
-            final Entity mob = new Entity(user, 1, 1, "minecraft:frostbite", 1, null, EntityTypes26_4.FROSTBITE);
-            for (final boolean converting : new boolean[]{false, true, false}) {
-                long flags = 1L << ActorFlags.BABY.getValue();
-                if (converting) {
-                    flags |= (1L << ActorFlags.IS_TRANSFORMING.getValue()) | (1L << ActorFlags.SHAKING.getValue());
+            mappings.set("javaEntityDataFields", Map.of(type, fields));
+            final Entity mob = new Entity(user, 1, 1, type.identifier(), 1, null, type);
+            for (final boolean shaking : new boolean[]{false, true, false}) {
+                long flags = transforming ? 1L << ActorFlags.BABY.getValue() : 0L;
+                if (shaking) {
+                    flags |= 1L << ActorFlags.SHAKING.getValue();
+                    if (transforming) {
+                        flags |= 1L << ActorFlags.IS_TRANSFORMING.getValue();
+                    }
                 }
                 final var mask = new EntityData(0, EntityDataTypesBedrock.LONG, flags);
                 mob.entityData().put(ActorDataIds.RESERVED_0, mask);
                 final List<EntityData> translated = new ArrayList<>();
                 EntityMetadataRewriter.rewrite(user, mob, ActorDataIds.RESERVED_0, mask, translated);
-                assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.BABY) && (boolean) data.value()));
-                assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.DROWNED_CONVERSION)
-                        && (boolean) data.value() == converting));
+                if (transforming) {
+                    assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(EntityDataFields.BABY) && (boolean) data.value()));
+                }
+                final boolean expected = field.equals(EntityDataFields.IMMUNE_TO_ZOMBIFICATION) ? !shaking : shaking;
+                assertTrue(translated.stream().anyMatch(data -> data.id() == fields.indexOf(field) && (boolean) data.value() == expected));
             }
         }
     }
