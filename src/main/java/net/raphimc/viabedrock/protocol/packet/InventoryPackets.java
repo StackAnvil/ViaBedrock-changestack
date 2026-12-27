@@ -1174,13 +1174,17 @@ public final class InventoryPackets {
         final CompoundTag tag = book.tag() == null ? new CompoundTag() : book.tag().copy();
         final ListTag<?> original = tag.get("pages") instanceof ListTag<?> stored ? stored : new ListTag<>(CompoundTag.class);
         final int visibleCount = Math.min(original.size(), ItemDataRewriter.MAX_BOOK_PAGES);
+        final var translator = user.get(ResourcePackStorage.class).getTexts().lookup();
+        final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
+        final boolean filtered = settings != null && settings.textFiltering();
         final ListTag<CompoundTag> updated = new ListTag<>(CompoundTag.class);
         for (int index = 0; index < pages.size(); index++) {
             final boolean replace = index < visibleCount;
             final Tag existing = replace ? original.get(index) : null;
             final CompoundTag page = existing instanceof CompoundTag content ? content : new CompoundTag();
             updated.add(page);
-            final String text = page.getString("text", "");
+            final var content = ItemDataRewriter.bookPage(page, translator);
+            final String text = filtered ? content.get() : content.raw();
             final String visible = ItemDataRewriter.writablePageText(text);
             if (replace && pages.get(index).equals(visible)) {
                 continue;
@@ -1190,6 +1194,7 @@ public final class InventoryPackets {
             final String edited = pages.get(index) + text.substring(visible.length());
             final String photo = page.getString("photoname", "");
             page.put("text", new StringTag(edited));
+            page.remove("filteredText"); // The previous filter result belongs to the old text.
             page.put("photoname", new StringTag(photo));
             final PacketWrapper edit = PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user);
             edit.write(BedrockTypes.VAR_INT, slot);

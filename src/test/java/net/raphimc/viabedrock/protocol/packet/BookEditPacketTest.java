@@ -27,19 +27,23 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import io.netty.buffer.Unpooled;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -48,9 +52,63 @@ class BookEditPacketTest {
 
     @Test
     void savingVisiblePagesKeepsHiddenTextAndBedrockPhotosAcrossEdits() throws Exception {
+        final String prefix = "A".repeat(1023);
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", prefix + "🐈tail");
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "Original");
+        second.putString("photoname", "map");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        assertEquals(List.of(new Edit(1, "Revised", "map")), save(book, false, prefix, "Revised"));
+        assertEquals(List.of(new Edit(0, "Start🐈tail", "")), save(book, false, "Start", "Revised"));
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals("Start🐈tail", ((CompoundTag) pages.get(0)).getString("text"));
+        assertEquals("map", ((CompoundTag) pages.get(1)).getString("photoname"));
+    }
+
+    @Test
+    void savingAnotherPageKeepsTranslatedTextAndReplacesOnlyAnEditedTranslation() throws Exception {
+        final CompoundTag first = new CompoundTag();
+        final String translated = """
+                {"rawtext":[{"rawtext":[{"text":"Fresh "},{"translate":"item.apple.name"}]}]}
+                """;
+        first.putString("text", translated);
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, new CompoundTag())));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+
+        assertEquals(List.of(new Edit(1, "Notes", "")), save(book, false, "Fresh Apple", "Notes"));
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals(translated, ((CompoundTag) pages.get(0)).getString("text"));
+        assertEquals(List.of(new Edit(0, "Red apple", "")), save(book, false, "Red apple", "Notes"));
+    }
+
+    @Test
+    void filteredEditsDoNotAppendTheUnfilteredSuffix() throws Exception {
+        final CompoundTag page = new CompoundTag();
+        page.putString("text", "hidden".repeat(220));
+        page.putString("filteredText", "Visible");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(page)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+
+        assertEquals(List.of(), save(book, true, "Visible"));
+        assertEquals(List.of(new Edit(0, "Revised", "")), save(book, true, "Revised"));
+        assertEquals(List.of(), save(book, true, "Revised"));
+    }
+
+    private static List<Edit> save(final BedrockItem book, final boolean filtered, final String... pages) throws Exception {
         final UserConnection user = mock(UserConnection.class);
         final var stores = new HashMap<Class<?>, Object>();
         ConnectionFixtures.bindStorage(user, stores);
+        final ResourcePackStorage packs = mock(ResourcePackStorage.class);
+        when(packs.getTexts()).thenReturn(new LanguageTable(Map.of("item.apple.name", "Apple")));
+        stores.put(ResourcePackStorage.class, packs);
+        final var settings = mock(ClientSettingsStorage.class);
+        when(settings.textFiltering()).thenReturn(filtered);
+        stores.put(ClientSettingsStorage.class, settings);
         final InventoryTracker inventory = mock(InventoryTracker.class);
         final InventoryContainer container = mock(InventoryContainer.class);
         final ItemRewriter items = mock(ItemRewriter.class);
@@ -62,15 +120,6 @@ class BookEditPacketTest {
         when(inventory.getInventoryContainer()).thenReturn(container);
         when(container.getSelectedHotbarSlot()).thenReturn((byte) 2);
 
-        final String prefix = "A".repeat(1023);
-        final CompoundTag first = new CompoundTag();
-        first.putString("text", prefix + "🐈tail");
-        final CompoundTag second = new CompoundTag();
-        second.putString("text", "Original");
-        second.putString("photoname", "map");
-        final CompoundTag tag = new CompoundTag();
-        tag.put("pages", new ListTag<>(List.of(first, second)));
-        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
         when(container.getItem(2)).thenReturn(book);
 
         final TestProtocol protocol = new TestProtocol();
@@ -88,15 +137,9 @@ class BookEditPacketTest {
                 return edit;
             });
 
-            protocol.save(user, prefix, "Revised");
-            assertEquals(List.of(new Edit(1, "Revised", "map")), sent);
-            sent.clear();
-            protocol.save(user, "Start", "Revised");
-            assertEquals(List.of(new Edit(0, "Start🐈tail", "")), sent);
-            final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
-            assertEquals("Start🐈tail", ((CompoundTag) pages.get(0)).getString("text"));
-            assertEquals("map", ((CompoundTag) pages.get(1)).getString("photoname"));
+            protocol.save(user, pages);
         }
+        return sent;
     }
 
     private record Edit(int page, String text, String photo) {

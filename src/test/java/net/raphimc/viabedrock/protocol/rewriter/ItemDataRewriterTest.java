@@ -40,6 +40,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
@@ -313,16 +314,44 @@ class ItemDataRewriterTest {
         tag.putString("title", title + "🐈");
         final CompoundTag original = tag.copy();
 
-        final WritableBook writable = ItemDataRewriter.writableBook(tag);
+        final WritableBook writable = ItemDataRewriter.writableBook(tag, Function.identity());
         assertEquals(page, writable.pages()[0].raw());
         assertEquals(page + "z", writable.pages()[1].raw());
-        assertEquals(title, ItemDataRewriter.writtenBook(tag).title().raw());
+        assertEquals(title, ItemDataRewriter.writtenBook(tag, Function.identity()).title().raw());
         assertEquals(original, tag);
 
         tag.putString("title", title + "Z");
         first.putString("text", page + "xy");
-        assertEquals(title + "Z", ItemDataRewriter.writtenBook(tag).title().raw());
-        assertEquals(page + "x", ItemDataRewriter.writableBook(tag).pages()[0].raw());
+        assertEquals(title + "Z", ItemDataRewriter.writtenBook(tag, Function.identity()).title().raw());
+        assertEquals(page + "x", ItemDataRewriter.writableBook(tag, Function.identity()).pages()[0].raw());
+    }
+
+    @Test
+    void signedAndEditablePagesResolveRawMessagesWithoutChangingTheStoredBook() {
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", """
+                {"rawtext":[{"rawtext":[{"text":"Fresh "},{"translate":"item.apple.name"}]}]}
+                """);
+        first.putString("filteredText", """
+                {"rawtext":[{"translate":"item.apple.name"}]}
+                """);
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "{unfinished");
+        second.putString("filteredText", "");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final CompoundTag original = tag.copy();
+        final Function<String, String> translator = Map.of("item.apple.name", "Apple")::get;
+
+        final WritableBook writable = ItemDataRewriter.writableBook(tag, translator);
+        assertEquals("Fresh Apple", writable.pages()[0].raw());
+        assertEquals("Apple", writable.pages()[0].filtered());
+        assertEquals("{unfinished", writable.pages()[1].raw());
+        assertEquals("", writable.pages()[1].filtered());
+        final WrittenBook signed = ItemDataRewriter.writtenBook(tag, translator);
+        assertEquals(TextUtil.stringToNbt("Fresh Apple"), signed.pages()[0].raw());
+        assertEquals(TextUtil.stringToNbt("Apple"), signed.pages()[0].filtered());
+        assertEquals(original, tag);
     }
 
     @Test
@@ -340,8 +369,8 @@ class ItemDataRewriterTest {
         tag.putString("author", "Alex");
         tag.putInt("generation", 2);
 
-        final WritableBook writable = ItemDataRewriter.writableBook(tag);
-        final WrittenBook written = ItemDataRewriter.writtenBook(tag);
+        final WritableBook writable = ItemDataRewriter.writableBook(tag, Function.identity());
+        final WrittenBook written = ItemDataRewriter.writtenBook(tag, Function.identity());
 
         assertEquals("First page", writable.pages()[0].raw());
         assertEquals("Second page", writable.pages()[1].raw());
