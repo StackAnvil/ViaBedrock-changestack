@@ -38,6 +38,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.Instrument1_21_2;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffectData;
+import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrim26_3;
@@ -70,6 +71,14 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_BLOCK_PLACER_TAG = "viabedrock:block_placer";
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
+
+    // Indexed by Bedrock auxiliary value. Durations are in ticks (1.26.70.3, 0x14415cf80).
+    private static final SuspiciousStewEffect[] STEW_EFFECTS = {
+            stew("night_vision", 100), stew("jump_boost", 100), stew("weakness", 140), stew("blindness", 140),
+            stew("poison", 220), stew("saturation", 6), stew("saturation", 6), stew("fire_resistance", 60),
+            stew("regeneration", 140), stew("wither", 140), stew("night_vision", 100), stew("blindness", 140),
+            stew("nausea", 140)
+    };
 
     static int javaDamage(final Item javaItem, final int bedrockDamage) {
         final var components = javaItem.dataContainer();
@@ -239,12 +248,15 @@ public final class ItemDataRewriter {
         return projectile == null || projectile.isEmpty() ? new Item[0] : new Item[]{projectile};
     }
 
+    private static SuspiciousStewEffect stew(final String effect, final int ticks) {
+        return new SuspiciousStewEffect(enumIndex(EnumTypes.MOB_EFFECT.keys(), "minecraft:" + effect), ticks);
+    }
+
     /** Auxiliary variants translated by native item data rather than legacy mapping overrides. */
     static boolean hasNativeAuxiliaryValue(final String identifier, final int value) {
         return switch (identifier) {
             case "minecraft:ominous_bottle" -> value >= 0 && value <= 4;
-            // Native recipes select the server-applied food effect. Its identity is kept in the stack snapshot.
-            case "minecraft:suspicious_stew" -> value >= 0 && value <= 12;
+            case "minecraft:suspicious_stew" -> value >= 0 && value < STEW_EFFECTS.length;
             // The explosion component carries the actual colors; this value is the native creative color index.
             case "minecraft:firework_star" -> value >= 0 && value <= 15;
             // Native item_aliases map legacy dye index 3 to cocoa beans; Geyser servers send that value.
@@ -300,6 +312,9 @@ public final class ItemDataRewriter {
         if (identifier.equals("minecraft:ominous_bottle")
                 && hasNativeAuxiliaryValue(identifier, bedrockItem.data() & 0xFFFF)) {
             javaItem.dataContainer().set(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER, bedrockItem.data() & 0xFFFF);
+        } else if (identifier.equals("minecraft:suspicious_stew") && hasNativeAuxiliaryValue(identifier, bedrockItem.data())) {
+            javaItem.dataContainer().set(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS,
+                    new SuspiciousStewEffect[]{STEW_EFFECTS[bedrockItem.data()]});
         }
 
         if (identifier.equals("minecraft:firework_rocket")) {

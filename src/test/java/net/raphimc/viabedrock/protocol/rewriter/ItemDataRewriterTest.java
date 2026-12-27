@@ -27,10 +27,12 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
+import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
+import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -176,6 +178,25 @@ class ItemDataRewriterTest {
                 }
             }
         }
+    }
+
+    @Test
+    void stewKeepsBedrockDurationsAndSkipsUnknownVariants() throws Exception {
+        final SuspiciousStewEffect blindness = stewEffect(11);
+        assertEquals("minecraft:blindness", EnumTypes.MOB_EFFECT.keys()[blindness.mobEffect()].toString());
+        assertEquals(140, blindness.duration());
+        final SuspiciousStewEffect saturation = stewEffect(5);
+        assertEquals("minecraft:saturation", EnumTypes.MOB_EFFECT.keys()[saturation.mobEffect()].toString());
+        assertEquals(6, saturation.duration());
+        assertNull(stewEffect(13));
+        assertNull(stewEffect(Short.MAX_VALUE));
+    }
+
+    private static SuspiciousStewEffect stewEffect(final int data) throws ReflectiveOperationException {
+        final var item = new StructuredItem(1, 1, ComponentFixtures.components());
+        ItemDataRewriter.handleItem(null, "minecraft:suspicious_stew", new BedrockItem(602, (short) data, (byte) 1), null, item);
+        final var effects = item.dataContainer().get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS);
+        return effects == null ? null : effects[0];
     }
 
     @Test
