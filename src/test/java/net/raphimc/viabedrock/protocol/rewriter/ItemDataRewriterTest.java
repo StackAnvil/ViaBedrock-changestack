@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
+import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
 import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
@@ -34,11 +35,14 @@ import com.viaversion.viaversion.api.minecraft.item.data.WritableBook;
 import com.viaversion.viaversion.api.minecraft.item.data.WrittenBook;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.ComponentFixtures;
+import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,6 +52,28 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class ItemDataRewriterTest {
+
+    @Test
+    void booksStoreEnchantmentsWhileEquipmentAppliesThem() throws Exception {
+        final CompoundTag tag = SNBT.deserializeCompoundTag("{ench:[{id:9s,lvl:3s}]}");
+        final var expected = new Enchantments(true);
+        expected.add(0, 3);
+
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockToJavaEnchantments", Map.of(Enchant_Type.Sharpness, "minecraft:sharpness"));
+            mappings.set("javaRegistries", SNBT.deserializeCompoundTag("{'minecraft:enchantment':{'minecraft:sharpness':{}}}"));
+
+            final var book = new StructuredItem(1, 1, ComponentFixtures.components());
+            ItemDataRewriter.handleItem(null, "minecraft:enchanted_book", new BedrockItem(531, (short) 0, (byte) 1, tag), tag, book);
+            assertEquals(expected, book.dataContainer().get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5));
+            assertNull(book.dataContainer().get(StructuredDataKey.ENCHANTMENTS1_21_5));
+
+            final var sword = new StructuredItem(2, 1, ComponentFixtures.components());
+            ItemDataRewriter.handleItem(null, "minecraft:diamond_sword", new BedrockItem(2, (short) 0, (byte) 1, tag), tag, sword);
+            assertEquals(expected, sword.dataContainer().get(StructuredDataKey.ENCHANTMENTS1_21_5));
+            assertNull(sword.dataContainer().get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5));
+        }
+    }
 
     @Test
     void loadedAmmunitionPassesItsCompleteStackThroughTheItemConverter() {

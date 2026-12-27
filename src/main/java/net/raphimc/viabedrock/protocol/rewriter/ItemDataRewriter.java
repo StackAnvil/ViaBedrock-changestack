@@ -359,7 +359,9 @@ public final class ItemDataRewriter {
 
             if (bedrockTag.get("ench") instanceof ListTag<?> enchantments) {
 
-                final StructuredData<Enchantments> enchantmentsData = javaItem.dataContainer().getData(StructuredDataKey.ENCHANTMENTS1_21_5);
+                final StructuredDataKey<Enchantments> key = identifier.equals("minecraft:enchanted_book")
+                        ? StructuredDataKey.STORED_ENCHANTMENTS1_21_5 : StructuredDataKey.ENCHANTMENTS1_21_5;
+                final StructuredData<Enchantments> enchantmentsData = javaItem.dataContainer().getData(key);
                 final Enchantments javaEnchantments;
                 if (enchantmentsData == null || enchantmentsData.isEmpty()) {
                     javaEnchantments = new Enchantments(true);
@@ -402,7 +404,7 @@ public final class ItemDataRewriter {
                     }
                 }
 
-                javaItem.dataContainer().set(StructuredDataKey.ENCHANTMENTS1_21_5, javaEnchantments);
+                javaItem.dataContainer().set(key, javaEnchantments);
             }
 
         }
