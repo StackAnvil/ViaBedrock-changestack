@@ -37,7 +37,7 @@ public class EntityTrackerTickTask implements Runnable {
                     }
 
                     try {
-                        entityTracker.tick();
+                        entityTracker.tickOverlays();
                         final StockMusic music = info.get(StockMusic.class);
                         if (music != null) {
                             music.tick(info, System.nanoTime());

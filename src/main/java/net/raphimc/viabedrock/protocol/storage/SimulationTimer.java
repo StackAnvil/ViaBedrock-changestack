@@ -28,7 +28,7 @@ public final class SimulationTimer implements StorableObject {
     private int lastUpdateTick;
     private int frozenTicks;
 
-    // Java continues to send player input while the level is frozen. Only the world clock skips those ticks.
+    // Java continues to send player input while the level is frozen. Exclude those ticks from the world clock.
     public int simulationTick(final int clientTick) {
         return (this.isFrozen() ? this.lastUpdateTick : clientTick) - this.frozenTicks;
     }

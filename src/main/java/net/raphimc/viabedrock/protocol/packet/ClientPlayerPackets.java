@@ -1038,8 +1038,12 @@ public final class ClientPlayerPackets {
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
             clientPlayer.tick();
-            if (clientPlayer.isInitiallySpawned()) {
-                animateBorderBlocks(wrapper.user(), clientPlayer);
+            // The input cadence follows Java's tick rate, but input continues while the level is frozen.
+            if (!wrapper.user().get(SimulationTimer.class).isFrozen()) {
+                entityTracker.tick();
+                if (clientPlayer.isInitiallySpawned()) {
+                    animateBorderBlocks(wrapper.user(), clientPlayer);
+                }
             }
             final Runnable restart = clientPlayer.foodUseFeed().takeQueuedRestart();
             if (restart != null) {

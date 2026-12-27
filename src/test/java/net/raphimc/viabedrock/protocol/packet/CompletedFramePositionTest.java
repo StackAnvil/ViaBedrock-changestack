@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.entity.BoatEntity;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -62,6 +63,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
+import net.raphimc.viabedrock.protocol.model.EntityEffect;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
@@ -76,6 +78,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.storage.SimulationTimer;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -115,6 +118,25 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class CompletedFramePositionTest {
+
+    @Test
+    void pausedInputStillAdvancesPredictionButKeepsRemoteEffectDuration() throws Exception {
+        try (Fixture fixture = new Fixture(false)) {
+            final var cow = fixture.tracker.addEntity(new LivingEntity(fixture.user, 2, 3, "minecraft:cow", 2, UUID.randomUUID(), EntityTypes26_4.COW), false);
+            final var speed = new EntityEffect("minecraft:speed", 0, 100, true, false);
+            cow.effects().put(speed.identifier(), speed);
+            final var timer = fixture.user.get(SimulationTimer.class);
+            final int age = fixture.player.age();
+            timer.setPaused(true, age);
+            fixture.tick();
+            assertEquals(age + 1, fixture.player.age());
+            assertEquals(100, speed.duration().get());
+            timer.setPaused(false, fixture.player.age());
+            timer.scale(0.5F, fixture.player.age());
+            fixture.tick();
+            assertEquals(99, speed.duration().get());
+        }
+    }
 
     @Test
     void nativeTeleportAndCompletedFramesRetainTheSamePlayerAnchor() throws Exception {
@@ -1110,6 +1132,7 @@ class CompletedFramePositionTest {
             when(this.user.get(VehiclePredictionStorage.class)).thenReturn(this.vehicles);
             when(this.user.has(VehiclePredictionStorage.class)).thenReturn(true);
             when(this.user.get(PlayerInputStorage.class)).thenReturn(this.inputs);
+            when(this.user.get(SimulationTimer.class)).thenReturn(new SimulationTimer());
             when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
             when(this.user.get(NativeSkinStorage.class)).thenReturn(mock(NativeSkinStorage.class));
             when(this.user.get(HudVisibilityStorage.class)).thenReturn(mock(HudVisibilityStorage.class));

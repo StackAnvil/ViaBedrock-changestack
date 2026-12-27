@@ -517,15 +517,19 @@ public class EntityTracker extends StoredObject {
         }
     }
 
+    /** Advance remote actors on the same simulation ticks as the Java level. */
     public void tick() {
-        final PlayerWaypointTracker waypoints = this.user().get(PlayerWaypointTracker.class);
-        if (waypoints != null) {
-            waypoints.tick();
-        }
         for (Entity entity : this.entities.values()) {
             if (entity != this.clientPlayerEntity) {
                 entity.tick();
             }
+        }
+    }
+
+    public void tickOverlays() {
+        final PlayerWaypointTracker waypoints = this.user().get(PlayerWaypointTracker.class);
+        if (waypoints != null) {
+            waypoints.tick();
         }
         final PrimitiveShapeTracker shapes = this.user().get(PrimitiveShapeTracker.class);
         if (shapes != null) {
