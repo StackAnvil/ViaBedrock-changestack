@@ -72,7 +72,7 @@ public final class ActorStepSounds {
     private static final float SWIM_HORIZONTAL_WEIGHT = 0.2F;
     private static final int SWIM_VOLUME_RANGE = 0xFFFFFF;
     private static final int CHIME_INTERVAL_TICKS = 20;
-    private static final double CHIME_DECAY = 0.997D;
+    private static final float CHIME_DECAY = 0.997F;
     private static final float CHIME_STEP = 0.07F;
 
     private Position3f previousPosition;
@@ -198,7 +198,7 @@ public final class ActorStepSounds {
     }
 
     /**
-     * The amethyst chime of PlayActorStepSoundSystem (REA: 0x14337d170). A step on an amethyst block chimes at most every
+     * The amethyst chime of PlayActorStepSoundSystem (REA: 0x1441142e0). A step on an amethyst block chimes at most every
      * 20 ticks. The intensity decays by 0.997 per tick since the last chime and then rises by 0.07, up to 1. A silent
      * actor restarts the interval without a chime.
      *

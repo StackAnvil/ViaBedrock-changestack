@@ -17,18 +17,85 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.Holder;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.resource.SoundEvents;
+import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.SoundSource;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.*;
 
 class ActorStepSoundsTest {
+
+    @Test
+    void amethystUnderAnActorAwayFromTheOriginPlaysBothTheStepAndChime() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(chunks.getBlockState(any(BlockPosition.class))).thenAnswer(call -> call.getArgument(0, BlockPosition.class).y() == 79 ? 1 : 0);
+        when(blocks.blockGeometry(1)).thenReturn(new NativeBlockGeometry(List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), CustomBlockOffset.NONE));
+        when(blocks.blockState(0)).thenReturn(BlockState.fromString("minecraft:air"));
+        when(blocks.blockState(1)).thenReturn(BlockState.fromString("minecraft:amethyst_block"));
+        final var actor = new Entity(user, 3L, 3L, "minecraft:cow", 3, UUID.randomUUID(), EntityTypes26_4.COW);
+        actor.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 0.9F));
+        actor.position = new Position3f(-5.5F, 80F, 3.5F);
+        actor.setOnGround(true);
+
+        final var step = mock(PacketWrapper.class);
+        final var chime = mock(PacketWrapper.class);
+        final String event = "chime.amethyst_block";
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketWrapper.class)) {
+            mappings.set("bedrockLevelSoundEvents", Map.of(event,
+                    Collections.singletonMap(null, new SoundEvents.Sound(event, 1F, 1F, 0.5F, 1.7F))));
+            mappings.set("bedrockLevelSoundEventOverrides", Map.of());
+            mappings.set("bedrockToJavaSounds", Map.of(event,
+                    new BedrockMappingData.JavaSound(42, "minecraft:block.amethyst_block.chime", SoundSource.BLOCKS)));
+            packets.when(() -> PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, user)).thenReturn(step);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SOUND, user)).thenReturn(chime);
+
+            for (int tick = 0; tick < 19; tick++) {
+                actor.tick();
+            }
+            actor.position = new Position3f(-2.5F, 80F, 3.5F);
+            actor.tick();
+            verify(step).send(BedrockProtocol.class, false);
+            verify(chime).write(Types.SOUND_EVENT, Holder.of(42));
+            verify(chime).write(Types.INT, -20);
+            verify(chime).write(Types.FLOAT, 0.1F + 0.07F * 1.2F);
+            verify(chime).send(BedrockProtocol.class);
+        }
+    }
 
     @Test
     void walkingStepsOncePerWholeDistanceUnitWithTheDefaultOffset() {
@@ -200,8 +267,7 @@ class ActorStepSoundsTest {
         assertEquals(0.1F + 0.07F * 1.2F, first.volume(), 1E-6F);
         assertEquals(0.5F + 0.07F * 1.2F, first.pitch(), 1E-6F);
         assertNull(sounds.chime(39, false, () -> 1D));
-        final float intensity = (float) (0.07F * Math.pow(0.997D, 20)) + 0.07F;
-        assertEquals(0.1F + intensity * 1.2F, sounds.chime(40, false, () -> 0D).volume(), 1E-6F);
+        assertEquals(0.26310107F, sounds.chime(40, false, () -> 0D).volume(), 1E-6F);
     }
 
     @Test

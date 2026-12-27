@@ -317,12 +317,12 @@ public class Entity {
                         for (int i = 0; i < boxes.size(); i++) {
                             final var box = boxes.get(i);
                             final int base = i * 6;
-                            result[base] = (float) (box.minX() + x + offsetX);
-                            result[base + 1] = (float) (box.minY() + y + offsetY);
-                            result[base + 2] = (float) (box.minZ() + z + offsetZ);
-                            result[base + 3] = (float) (box.maxX() + x + offsetX);
-                            result[base + 4] = (float) (box.maxY() + y + offsetY);
-                            result[base + 5] = (float) (box.maxZ() + z + offsetZ);
+                            result[base] = (float) (box.minX() + offsetX);
+                            result[base + 1] = (float) (box.minY() + offsetY);
+                            result[base + 2] = (float) (box.minZ() + offsetZ);
+                            result[base + 3] = (float) (box.maxX() + offsetX);
+                            result[base + 4] = (float) (box.maxY() + offsetY);
+                            result[base + 5] = (float) (box.maxZ() + offsetZ);
                         }
                         return result;
                     }
@@ -366,7 +366,7 @@ public class Entity {
             this.playMovementSound(ActorStepSounds.LAVA_BLOCKS.contains(identifier) ? "step_lava" : "step", block, flags);
             return;
         }
-        // PlayActorStepSoundSystem (REA: 0x14337d170) plays nothing on a liquid.
+        // PlayActorStepSoundSystem (REA: 0x1441142e0) plays nothing on a liquid.
         if (ActorStepSounds.LIQUID_MATERIAL_BLOCKS.contains(identifier)) {
             return;
         }
@@ -403,7 +403,7 @@ public class Entity {
     /** Plays a level sound with the volume and pitch that the native request carries instead of the definition's range. */
     private void playJavaLevelSound(final String soundEvent, final float volume, final float pitch) {
         final Map<String, SoundEvents.Sound> sounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
-        final SoundEvents.Sound sound = sounds != null ? sounds.get("") : null;
+        final SoundEvents.Sound sound = sounds != null ? sounds.get(null) : null;
         final BedrockMappingData.JavaSound javaSound = sound != null ? BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, sound.name()) : null;
         if (javaSound == null) {
             return;
