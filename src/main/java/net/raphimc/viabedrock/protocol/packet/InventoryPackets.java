@@ -77,6 +77,7 @@ import net.raphimc.viabedrock.protocol.types.InventoryTypes;
 import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -270,6 +271,58 @@ public final class InventoryPackets {
             wrapper.cancel();
         } else if (container.containerId() != container.javaContainerId()) {
             wrapper.set(Types.VAR_INT, 0, Byte.toUnsignedInt(container.javaContainerId()));
+        }
+    }
+
+    static void handlePlayerArmorDamage(final PacketWrapper wrapper) {
+        final UserConnection user = wrapper.user();
+        if (!user.get(GameSessionStorage.class).isInventoryServerAuthoritative()) {
+            wrapper.cancel();
+            return;
+        }
+        final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        if (size <= 0) {
+            wrapper.cancel();
+            return;
+        }
+
+        // Decode the entire update before changing equipment. A rejected packet must not leave a partial prediction.
+        final var updates = new LinkedHashMap<SharedTypes_Legacy_ArmorSlot, Short>();
+        for (int i = 0; i < size; i++) {
+            final int slot = wrapper.read(BedrockTypes.VAR_INT);
+            final SharedTypes_Legacy_ArmorSlot armorSlot = SharedTypes_Legacy_ArmorSlot.getByValue(slot);
+            if (armorSlot == null) {
+                ViaBedrock.getPlatform().getLogger().warning("Unknown SharedTypes_Legacy_ArmorSlot: " + slot);
+                wrapper.cancel();
+                return;
+            }
+            updates.put(armorSlot, wrapper.read(BedrockTypes.SHORT_LE));
+        }
+
+        final Container armor = user.get(InventoryTracker.class).getArmorContainer();
+        wrapper.write(Types.VAR_INT, user.get(EntityTracker.class).getClientPlayer().javaId());
+        int remaining = updates.size();
+        for (final var update : updates.entrySet()) {
+            final int index = update.getKey().getValue();
+            final BedrockItem item = index < armor.size() ? armor.getItem(index).copy() : BedrockItem.empty();
+            if (!item.isEmpty()) {
+                if (item.tag() == null) {
+                    item.setTag(new CompoundTag());
+                }
+                item.tag().putInt("Damage", update.getValue());
+                // A failed click can restore the rest of the armor snapshot. This slot now belongs to the server.
+                armor.setServerItem(index, item);
+            }
+
+            final EquipmentSlot slot = switch (update.getKey()) {
+                case Head -> EquipmentSlot.HEAD;
+                case Torso -> EquipmentSlot.CHEST;
+                case Legs -> EquipmentSlot.LEGS;
+                case Feet -> EquipmentSlot.FEET;
+                case Body -> EquipmentSlot.BODY;
+            };
+            wrapper.write(Types.BYTE, (byte) (slot.ordinal() | (--remaining > 0 ? 0x80 : 0)));
+            wrapper.write(VersionedTypes.V26_4.item, user.get(ItemRewriter.class).javaItem(item));
         }
     }
 
@@ -645,72 +698,7 @@ public final class InventoryPackets {
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_ARMOR_DAMAGE,
                 ClientboundPackets26_4.SET_EQUIPMENT,
-                wrapper -> {
-                    if (!wrapper.user()
-                            .get(GameSessionStorage.class)
-                            .isInventoryServerAuthoritative()) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // size
-                    if (size <= 0) {
-                        wrapper.cancel();
-                        return;
-                    }
-                    final Container armorContainer =
-                            wrapper.user().get(InventoryTracker.class).getArmorContainer();
-
-                    wrapper.write(
-                            Types.VAR_INT,
-                            wrapper.user()
-                                    .get(EntityTracker.class)
-                                    .getClientPlayer()
-                                    .javaId()); // entity id
-                    for (int i = 0; i < size; i++) {
-                        final int rawArmorSlot = wrapper.read(BedrockTypes.VAR_INT); // armor slot
-                        final SharedTypes_Legacy_ArmorSlot armorSlot =
-                                SharedTypes_Legacy_ArmorSlot.getByValue(rawArmorSlot);
-                        if (armorSlot
-                                == null) { // Bedrock client ignores the whole packet if an unknown
-                            // armor slot is sent
-                            ViaBedrock.getPlatform()
-                                    .getLogger()
-                                    .log(
-                                            Level.WARNING,
-                                            "Unknown SharedTypes_Legacy_ArmorSlot: "
-                                                    + rawArmorSlot);
-                            wrapper.cancel();
-                            return;
-                        }
-                        final short damage = wrapper.read(BedrockTypes.SHORT_LE); // damage
-
-                        final BedrockItem item =
-                                armorSlot.getValue() < armorContainer.size()
-                                        ? armorContainer.getItem(armorSlot.getValue())
-                                        : BedrockItem.empty();
-                        if (item.tag() == null) {
-                            item.setTag(new CompoundTag());
-                        }
-                        item.tag().putInt("Damage", damage);
-
-                        final EquipmentSlot equipmentSlot =
-                            switch (armorSlot) {
-                            case Head -> EquipmentSlot.HEAD;
-                            case Torso -> EquipmentSlot.CHEST;
-                            case Legs -> EquipmentSlot.LEGS;
-                            case Feet -> EquipmentSlot.FEET;
-                            case Body -> EquipmentSlot.BODY;
-                        };
-                        wrapper.write(
-                                Types.BYTE,
-                                (byte)
-                                        (equipmentSlot.ordinal()
-                                                | (i < (size - 1) ? Byte.MIN_VALUE : 0))); // slot
-                        wrapper.write(
-                                VersionedTypes.V26_4.item,
-                                wrapper.user().get(ItemRewriter.class).javaItem(item)); // item
-                    }
-                });
+                InventoryPackets::handlePlayerArmorDamage);
 
         protocol.registerServerbound(
                 ServerboundPackets26_3.BUNDLE_ITEM_SELECTED,
