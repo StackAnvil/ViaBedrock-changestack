@@ -836,8 +836,10 @@ public final class ContainerUi {
                 if (action != null && node.has("inventory_slot") && ACTIONS.contains(action)) {
                     mapping.addProperty("to_button_id", action);
                 }
-                if (node.has("inventory_slot") && (ACTIONS.contains(action)
-                        || this.nativeActions && "button.container_auto_place_one".equals(action))) {
+                // Keep global shortcuts in button_mappings. Only a slot press can authorize a count-one click.
+                final boolean countOne = this.nativeActions && "button.container_auto_place_one".equals(action)
+                        && !"global".equals(JsonUiProgram.string(mapping, "mapping_type"));
+                if (node.has("inventory_slot") && (ACTIONS.contains(action) || countOne)) {
                     final JsonObject translated = mapping.deepCopy();
                     translated.addProperty("to_button_id", action);
                     actions.add(translated);

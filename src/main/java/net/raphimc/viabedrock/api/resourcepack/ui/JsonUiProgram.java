@@ -160,7 +160,7 @@ public final class JsonUiProgram {
                 final Map<String, byte[]> files = new LinkedHashMap<>();
                 for (final String path : loadedPaths(pack)) {
                     final byte[] bytes = pack.content().get(path);
-                    if (bytes != null && bytes.length <= MAX_FILE_BYTES) {
+                    if (bytes != null && bytes.length <= UiPreparedLayer.MAX_DOCUMENT_BYTES) {
                         files.put(path, bytes);
                     }
                 }
@@ -758,7 +758,7 @@ public final class JsonUiProgram {
 
     private void loadDocuments(final Map<String, byte[]> documents, final boolean server, final boolean normalize) {
         for (final Map.Entry<String, byte[]> file : documents.entrySet()) {
-            final int limit = normalize ? MAX_FILE_BYTES : UiPreparedLayer.MAX_NORMALIZED_DOCUMENT_BYTES;
+            final int limit = normalize ? UiPreparedLayer.MAX_DOCUMENT_BYTES : UiPreparedLayer.MAX_NORMALIZED_DOCUMENT_BYTES;
             if (!safePath(file.getKey()) || file.getValue().length > limit || !file.getKey().endsWith(".json")) {
                 continue;
             }

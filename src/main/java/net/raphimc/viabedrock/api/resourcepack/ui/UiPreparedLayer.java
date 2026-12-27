@@ -49,11 +49,12 @@ import java.util.function.Supplier;
 /** Reuses resource-only preparation. Translation, provenance, layering and scene state belong to each program. */
 final class UiPreparedLayer {
 
+    // A single screen file can define many menus. Bedrock 1.26.70 loads a 12.8 MiB chest library.
+    static final int MAX_DOCUMENT_BYTES = 16 << 20;
     // Canonical JSON may escape an admitted single-byte character as six ASCII bytes.
-    static final int MAX_NORMALIZED_DOCUMENT_BYTES = 6 << 20;
+    static final int MAX_NORMALIZED_DOCUMENT_BYTES = 6 * MAX_DOCUMENT_BYTES;
     // Advance when declaration normalization, image validation or image format selection changes.
-    private static final int FORMAT = 3;
-    private static final int MAX_DOCUMENT_BYTES = 1 << 20;
+    private static final int FORMAT = 4;
     private static final int MAX_ENTRY_BYTES = 128 << 20;
     private static final Store SHARED = new Store(64L << 20, 512L << 20, 128);
 

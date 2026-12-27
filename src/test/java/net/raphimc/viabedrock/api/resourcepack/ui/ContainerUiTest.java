@@ -793,6 +793,24 @@ class ContainerUiTest {
     }
 
     @Test
+    void globalShortcutsDoNotGrantAdditionalManualSlotClicks() {
+        final String document = """
+                {"namespace":"chest","small_chest_screen":{"type":"grid","collection_name":"container_items",
+                  "grid_dimensions":[9,3],"controls":[
+                    {"button":{"type":"button","grid_position":[1,1],"button_mappings":[
+                      {"from_button_id":"button.slot1","to_button_id":"button.container_auto_place_one","mapping_type":"global"},
+                      {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place_one","mapping_type":"pressed"}]}},
+                    {"shortcut":{"type":"button","grid_position":[2,1],"button_mappings":[
+                      {"from_button_id":"button.slot2","to_button_id":"button.container_auto_place_one","mapping_type":"global"}]}}]}}
+                """;
+        final var program = new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", document.getBytes(StandardCharsets.UTF_8))));
+        final var ui = ContainerUi.forContext(program, null, true);
+        final var view = menu(ContainerUi.Kind.CHEST_3_ROWS, "Custom menu", 1);
+        assertEquals(new ContainerUi.ActionScope(true, Set.of(10), Set.of(10, 11)),
+                ContainerUi.actionScope(ui.resolve(view), view.containerSlots()));
+    }
+
+    @Test
     void manualGridPositionsSelectRealCollectionsBeforeDescendantBindings() {
         final var ui = manualGrid("""
                 [{"back@chest.cell":{"grid_position":[18,0],"collection_index":2}},

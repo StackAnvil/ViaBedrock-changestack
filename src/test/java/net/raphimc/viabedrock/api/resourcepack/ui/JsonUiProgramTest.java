@@ -122,6 +122,25 @@ class JsonUiProgramTest {
     }
 
     @Test
+    void largeScreenLibrariesCanSupplySmallMenus() {
+        final String path = "ui/chest_screen.json";
+        final String library = """
+                {"namespace":"chest","unused":{"type":"label","text":"%s"},
+                 "welcome":{"type":"label","text":"Choose a team"}}
+                """.formatted("x".repeat(1 << 20));
+        final var content = new InMemoryContent();
+        content.putString("manifest.json", """
+                {"format_version":2,"header":{"uuid":"83350a47-46b4-4a05-8419-a78d2d3e9144","version":[1,0,0],"name":"menus"}}
+                """);
+        content.putString(path, library);
+        final var accepted = new ResourcePackStorage(List.of(new ResourcePack(content))).getJsonUiProgram();
+        final var direct = new JsonUiProgram(List.of(Map.of(path, library.getBytes(StandardCharsets.UTF_8))));
+        for (final var program : List.of(accepted, direct)) {
+            assertEquals("Choose a team", program.resolve("chest.welcome", new Bindings()).root().get("text").getAsString());
+        }
+    }
+
+    @Test
     void acceptedPackLoadsAfterLargeNativeDefinitions() {
         // CubeCraft's UI pack added about 2,000 definitions to native's 6,500; its later files were dropped.
         final StringBuilder nativeUi = new StringBuilder("{\"namespace\":\"native\"");
