@@ -30,6 +30,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
+import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -102,6 +103,28 @@ class CreativeCatalogTest {
                 NativeItemStackData.fromItem(nativeStrength).toTag());
         owned.dataContainer().set(StructuredDataKey.CUSTOM_DATA, context);
         assertEquals(11, catalog.creativeEntry(owned).netId());
+    }
+
+    @Test
+    void matchesJavaStewRecipesAndKeepsTheChosenBedrockFlower() throws ReflectiveOperationException {
+        final var catalog = new CreativeCatalog(List.of(), List.of(stew(11, 3), stew(12, 11), stew(13, 5), stew(14, 12)),
+                new ItemRegistry(new ItemEntry[0]));
+        final Item javaStew = javaItem(5);
+        // Java 26.4.1 azure bluet and dandelion recipes.
+        javaStew.dataContainer().set(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS, new SuspiciousStewEffect[]{new SuspiciousStewEffect(14, 220)});
+        assertEquals(11, catalog.creativeEntry(javaStew).netId());
+        javaStew.dataContainer().set(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS, new SuspiciousStewEffect[]{new SuspiciousStewEffect(22, 7)});
+        assertEquals(13, catalog.creativeEntry(javaStew).netId());
+        javaStew.dataContainer().set(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS, new SuspiciousStewEffect[]{new SuspiciousStewEffect(14, 219)});
+        assertNull(catalog.creativeEntry(javaStew));
+        assertEquals(12, catalog.creativeEntry(catalog.entries().get(1).javaItem()).netId());
+    }
+
+    private static CreativeCatalog.Entry stew(final int netId, final int data) throws ReflectiveOperationException {
+        final Item java = javaItem(5);
+        final var nativeItem = new BedrockItem(602, (short) data, (byte) 1);
+        ItemDataRewriter.handleItem(null, "minecraft:suspicious_stew", nativeItem, null, java);
+        return new CreativeCatalog.Entry(netId, 0, nativeItem, java, false, true);
     }
 
     @Test

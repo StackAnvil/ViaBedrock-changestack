@@ -22,9 +22,11 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
 import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
+import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
@@ -185,13 +187,24 @@ public final class CreativeCatalog {
             if (match == null || entry.canonical() && !match.canonical()) {
                 match = entry;
                 ambiguous = false;
-            } else if (entry.canonical() == match.canonical()
-                    && !NativeItemStackData.fromItem(entry.bedrockItem())
-                            .equals(NativeItemStackData.fromItem(match.bedrockItem()))) {
+            } else if (entry.canonical() == match.canonical() && !sameOffering(entry, match)) {
                 ambiguous = true;
             }
         }
         return ambiguous ? null : match;
+    }
+
+    private static boolean sameOffering(final Entry first, final Entry second) {
+        final BedrockItem left = first.bedrockItem();
+        BedrockItem right = second.bedrockItem();
+        // Different flowers can produce identical stews. Only an unmarked request reaches this comparison.
+        final var effects = first.javaItem().dataContainer().get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS);
+        if (left.data() != right.data() && effects != null && effects.length == 1
+                && Arrays.equals(effects, second.javaItem().dataContainer().get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS))) {
+            right = right.copy();
+            right.setData(left.data());
+        }
+        return NativeItemStackData.fromItem(left).equals(NativeItemStackData.fromItem(right));
     }
 
     private static boolean sameVariants(final Item requested, final Item offered) {
@@ -203,8 +216,25 @@ public final class CreativeCatalog {
                 && Objects.equals(left.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5), right.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5))
                 && Objects.equals(Objects.requireNonNullElse(left.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0),
                         Objects.requireNonNullElse(right.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0))
+                && sameStew(left.get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS), right.get(StructuredDataKey.SUSPICIOUS_STEW_EFFECTS))
                 && sameExplosion(left.get(StructuredDataKey.FIREWORK_EXPLOSION), right.get(StructuredDataKey.FIREWORK_EXPLOSION))
                 && sameFireworks(left.get(StructuredDataKey.FIREWORKS), right.get(StructuredDataKey.FIREWORKS));
+    }
+
+    private static boolean sameStew(final SuspiciousStewEffect[] requested, final SuspiciousStewEffect[] offered) {
+        if (Arrays.equals(requested, offered)) {
+            return true;
+        }
+        if (requested == null || offered == null || requested.length != 1 || offered.length != 1
+                || requested[0].mobEffect() != offered[0].mobEffect()) {
+            return false;
+        }
+        // Only these two stock recipes have a different duration on Java 26.4.1.
+        return switch (EnumTypes.MOB_EFFECT.keys()[offered[0].mobEffect()].toString()) {
+            case "minecraft:blindness" -> requested[0].duration() == 220 && offered[0].duration() == 140;
+            case "minecraft:saturation" -> requested[0].duration() == 7 && offered[0].duration() == 6;
+            default -> false;
+        };
     }
 
     private static boolean sameFireworks(final Fireworks requested, final Fireworks offered) {
