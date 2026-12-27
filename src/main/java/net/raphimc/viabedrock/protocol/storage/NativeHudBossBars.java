@@ -29,6 +29,7 @@ public final class NativeHudBossBars implements StorableObject {
 
     private final Map<Long, Bar> bars = new LinkedHashMap<>();
     private String sentRoot;
+    private String sentSidebar;
 
     public boolean add(final long uniqueId, final String name, final float progress, final int color, final int overlay) {
         return this.bars.putIfAbsent(uniqueId, new Bar(uniqueId, name, progress, color, overlay)) == null;
@@ -77,6 +78,15 @@ public final class NativeHudBossBars implements StorableObject {
             return false;
         }
         this.sentRoot = root;
+        return true;
+    }
+
+    /** Boss updates only require a new sidebar packet when they change its presentation. */
+    public boolean retainSidebar(final String sidebar) {
+        if (sidebar.equals(this.sentSidebar)) {
+            return false;
+        }
+        this.sentSidebar = sidebar;
         return true;
     }
 

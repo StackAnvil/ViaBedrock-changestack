@@ -52,6 +52,34 @@ class HudRootUiTest {
     }
 
     @Test
+    void nestedSpacersSizeAnAuthoredHudButNeverCreateOneAlone() {
+        final String document = """
+                {"namespace":"hud","root_panel":{"type":"stack_panel","orientation":"horizontal","controls":[
+                  {"push":{"type":"panel","size":["100%cm","100%"],"controls":[
+                    {"gate":{"type":"stack_panel","size":["100%cm","100%"],"controls":[
+                      {"threshold":{"type":"panel","size":[0,400]}},
+                      {"rest":{"type":"panel","size":["100000%y","fill"],"max_size":[20000,"100%"]}}
+                    ]}}
+                  ]}}$content
+                ]}}
+                """;
+        final var empty = Map.of("ui/hud_screen.json", bytes(document.replace("$content", "")));
+        assertNull(new HudRootUi().resolve(new JsonUiProgram(List.of(empty))));
+        final var withBar = Map.of("ui/hud_screen.json", bytes(document.replace("$content", """
+                ,{"bar":{"type":"image","size":[80,10]}}
+                """)));
+        final var scene = new HudRootUi().resolve(new JsonUiProgram(List.of(withBar)));
+        assertNotNull(scene);
+        final var row = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(2, row.size());
+        assertEquals("bar", row.get(1).getAsJsonObject().get("name").getAsString());
+        final var gate = row.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        final var spaces = gate.getAsJsonArray("children");
+        assertEquals(400, spaces.get(0).getAsJsonObject().getAsJsonArray("size").get(1).getAsInt());
+        assertEquals("fill", spaces.get(1).getAsJsonObject().getAsJsonArray("size").get(1).getAsString());
+    }
+
+    @Test
     void resolvesAcceptedHudNamespaceDefinitionsFromAnotherFile() {
         final var nativeFiles = Map.of("ui/hud_screen.json", bytes("""
                 {"namespace":"hud","root_panel":{"type":"panel","controls":[

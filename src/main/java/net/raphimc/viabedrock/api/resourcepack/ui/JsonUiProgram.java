@@ -274,9 +274,9 @@ public final class JsonUiProgram {
     /** Select accepted-pack visual additions without replaying the native default HUD or its factories. */
     public Resolution resolveHudDecorations(final UiBindings bindings) {
         final Session session = new Session(bindings);
-        final Set<JsonObject> dataControls = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<JsonObject> supportingControls = Collections.newSetFromMap(new IdentityHashMap<>());
         final JsonObject selected = this.hudDecorationBranch("hud.root_panel", new JsonObject(), new JsonObject(),
-                session.initial, bindings, session.requiredDefinitions, dataControls, new int[1], 0);
+                session.initial, bindings, session.requiredDefinitions, supportingControls, new int[1], 0);
         // base_screen draws $screen_bg_content behind the HUD content. Vanilla leaves it as an empty panel, so an
         // accepted pack that assigns it a control owns that whole branch, for example a persistent objective panel.
         final Map<String, JsonElement> screenValues = new HashMap<>(session.initial);
@@ -290,7 +290,7 @@ public final class JsonUiProgram {
         if (!background.isEmpty() && !background.startsWith("$") && !background.equals("common.base_screen_empty_panel")) {
             try {
                 backgroundBranch = this.hudDecorationBranch(background, new JsonObject(), null, screenValues, bindings,
-                        session.requiredDefinitions, dataControls, new int[1], 0);
+                        session.requiredDefinitions, supportingControls, new int[1], 0);
             } catch (final RuntimeException unsupported) {
                 // An unsupported background cannot hide supported root decorations.
             }
@@ -317,7 +317,7 @@ public final class JsonUiProgram {
 
     private JsonObject hudDecorationBranch(final String reference, final JsonObject overrides, final JsonObject nativeOverrides,
                                           final Map<String, JsonElement> inherited, final UiBindings bindings,
-                                          final Set<String> required, final Set<JsonObject> dataControls,
+                                          final Set<String> required, final Set<JsonObject> supportingControls,
                                           final int[] count, final int depth) {
         if (++count[0] > MAX_NODES || depth > 64) {
             throw new IllegalArgumentException("HUD decoration exceeds limits");
@@ -407,12 +407,12 @@ public final class JsonUiProgram {
                 for (final var entry : child.getAsJsonObject().entrySet()) {
                     try {
                         final JsonObject branch = this.hudDecorationBranch(entry.getKey(), entry.getValue().getAsJsonObject(),
-                                originalChildren.get(entry.getKey()), values, bindings, required, dataControls, count, depth + 1);
+                                originalChildren.get(entry.getKey()), values, bindings, required, supportingControls, count, depth + 1);
                         if (branch != null) {
                             final JsonObject declaration = new JsonObject();
                             declaration.add(entry.getKey(), branch);
                             selected.add(declaration);
-                            draws |= !dataControls.contains(branch);
+                            draws |= !supportingControls.contains(branch);
                         }
                     } catch (final RuntimeException unsupported) {
                         // An unsupported decoration cannot hide its independent supported siblings.
@@ -421,19 +421,19 @@ public final class JsonUiProgram {
             }
         }
         if (!draws) {
-            // A childless panel can hold binding state that drawn siblings read through source_control_name.
-            // It is kept only beside another selected decoration, so it never makes a branch a decoration alone.
-            if (type.equals("panel") && !rawChildren.isJsonArray() && control.has("bindings")) {
-                dataControls.add(control);
-                return control;
-            }
             // The client presents native boss bars itself; only an accepted change to a collection grid or to the
             // cells it instantiates is a decoration. A factory over an owned collection exists only in accepted packs.
             if (collectionFactory) {
                 control.add("controls", selected);
                 return control;
             }
-            if (!collectionGrid && !type.equals("label") && !type.equals("image")
+            // Keep binding sources and empty spacers with their ancestors. A nested stack can size a
+            // spacer with %cm, but none of these controls should create a decoration on its own.
+            final boolean leaf = !rawChildren.isJsonArray() || rawChildren.getAsJsonArray().isEmpty();
+            if (depth > 0 && (type.equals("panel") || type.equals("stack_panel"))
+                    && (!selected.isEmpty() || leaf && (control.has("size") || control.has("bindings")))) {
+                supportingControls.add(control);
+            } else if (!collectionGrid && !type.equals("label") && !type.equals("image")
                     || control.equals(original) && !(collectionGrid && this.authoredTemplate(
                         NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
                 return null;

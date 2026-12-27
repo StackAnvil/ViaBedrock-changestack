@@ -33,10 +33,12 @@ import java.util.Map;
  * The native HUD controller publishes active boss bars as the {@code boss_bars} collection, so
  * authored decorations can bind to it as well as the native boss health grid.
  */
-public final class HudRootUi extends HudFactoryUi {
+public sealed class HudRootUi extends HudFactoryUi permits ScoreboardUi {
 
     public static final String BOSS_BARS = "boss_bars";
     public static final String SIDEBAR_PLAYERS = "scoreboard_players";
+    // The native sidebar draws names and scores as two parallel collections over the same rows.
+    private static final String SIDEBAR_SCORES = "scoreboard_scores";
     private static final int MAX_BOSS_BARS = 64;
 
     private final List<Map<String, JsonElement>> bossBars;
@@ -109,17 +111,25 @@ public final class HudRootUi extends HudFactoryUi {
         values.put("#hud_subtitle_text_string", new JsonPrimitive(subtitle));
         // The Java client keeps the HUD visible whenever these decorations are drawn.
         values.put("#hud_visible", new JsonPrimitive(true));
+        // At the default 0.6 text opacity, the 1.26.60.5 sidebar lets 0.52 of the sky through the
+        // body, and 0.21 through the title above it. Without both bindings SunRealms draws opaque black.
+        values.put("#objective_background_opacity", new JsonPrimitive(0.48));
+        values.put("#scoreboard_objective_background_opacity", new JsonPrimitive(0.6));
         values.put("#scoreboard_sidebar_visible", new JsonPrimitive(sidebar != null));
         values.put("#objective_sidebar_name", new JsonPrimitive(sidebar == null ? "" : sidebar.title()));
         values.put("#scoreboard_sidebar_size", new JsonPrimitive(sidebar == null ? 0 : sidebar.rows().size()));
         return values;
     }
 
+    JsonUiProgram.Resolution resolveRoot(final JsonUiProgram program) {
+        return program.resolveHudDecorations(this);
+    }
+
     @Override
-    public JsonObject resolve(final JsonUiProgram program) {
+    public final JsonObject resolve(final JsonUiProgram program) {
         try {
-            final var resolution = program.resolveHudDecorations(this);
-            if (resolution.root() == null || !resolution.missingTemplates().isEmpty()) {
+            final var resolution = this.resolveRoot(program);
+            if (resolution == null || resolution.root() == null || !resolution.missingTemplates().isEmpty()) {
                 return null;
             }
             final var scene = new JsonObject();
@@ -208,7 +218,7 @@ public final class HudRootUi extends HudFactoryUi {
 
     @Override
     public boolean ownsCollection(final String name) {
-        return BOSS_BARS.equals(name) || SIDEBAR_PLAYERS.equals(name);
+        return this.rows(name) != null;
     }
 
     @Override
@@ -229,7 +239,10 @@ public final class HudRootUi extends HudFactoryUi {
     }
 
     private List<Map<String, JsonElement>> rows(final String collection) {
-        return BOSS_BARS.equals(collection) ? this.bossBars : SIDEBAR_PLAYERS.equals(collection) ? this.sidebarRows : null;
+        if (BOSS_BARS.equals(collection)) {
+            return this.bossBars;
+        }
+        return SIDEBAR_PLAYERS.equals(collection) || SIDEBAR_SCORES.equals(collection) ? this.sidebarRows : null;
     }
 
     /** The sidebar objective's display name and rows in display order. */

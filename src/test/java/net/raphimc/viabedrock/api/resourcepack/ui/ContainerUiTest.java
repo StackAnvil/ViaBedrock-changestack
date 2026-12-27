@@ -793,6 +793,37 @@ class ContainerUiTest {
     }
 
     @Test
+    void manualItemDescriptionsCanDriveReadOnlyScreensWithoutGrantingClicks() {
+        final String document = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"data":{"type":"grid","collection_name":"container_items","grid_dimensions":[9,3],"controls":[
+                    {"detail":{"type":"panel","grid_position":[1,1],"bindings":[
+                      {"binding_type":"collection","binding_collection_name":"container_items","binding_name":"#hover_text"}]}}
+                  ]}},
+                  {"close":{"type":"button","button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.menu_exit","mapping_type":"pressed"}]}}
+                ]}}
+                """;
+        final var program = new JsonUiProgram(List.of(Map.of("ui/chest_screen.json", document.getBytes(StandardCharsets.UTF_8))));
+        final var ui = ContainerUi.forContext(program, null, true);
+        final var slots = IntStream.range(0, 63).mapToObj(index -> new ContainerUi.Slot(index,
+                Map.of("#hover_text", new JsonPrimitive(index == 10 ? "12/25" : "")))).toList();
+        final var view = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Progress", slots, Map.of(), List.of());
+        final var scene = ui.resolve(view);
+        final var controls = scene.getAsJsonObject("root").getAsJsonArray("children");
+        final var detail = controls.get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
+        assertEquals("12/25", detail.get("hover_text").getAsString());
+        assertEquals(new ContainerUi.ActionScope(true, Set.of(), Set.of(10)), ContainerUi.actionScope(scene, 27));
+
+        final var close = controls.get(1).getAsJsonObject();
+        close.addProperty("enabled", false);
+        assertFalse(ContainerUi.actionScope(scene, 27).subset());
+        close.addProperty("enabled", true);
+        detail.addProperty("renderer", "inventory_item_renderer");
+        assertFalse(ContainerUi.actionScope(scene, 27).subset());
+    }
+
+    @Test
     void globalShortcutsDoNotGrantAdditionalManualSlotClicks() {
         final String document = """
                 {"namespace":"chest","small_chest_screen":{"type":"grid","collection_name":"container_items",

@@ -190,6 +190,23 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
+    public static JsonObject scoreboard(final HudRootUi.Sidebar sidebar, final List<String> bossNames, final List<Float> progress) {
+        final JsonObject inputs = scoreboard(sidebar.title(), sidebar.rows());
+        if (!bossNames.isEmpty()) {
+            writeBossBars(inputs, bossNames, progress);
+        }
+        return inputs;
+    }
+
+    private static void writeBossBars(final JsonObject inputs, final List<String> bossNames, final List<Float> progress) {
+        final JsonArray names = new JsonArray();
+        bossNames.forEach(names::add);
+        inputs.add("boss_names", names);
+        final JsonArray values = new JsonArray();
+        progress.forEach(values::add);
+        inputs.add("boss_progress", values);
+    }
+
     /** Root inputs carry the retained binding state that the backend's resolution started from. */
     public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                                   final UiRetainedBindings retained) {
@@ -199,12 +216,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                                   final UiRetainedBindings retained, final HudRootUi.Sidebar sidebar) {
         final JsonObject inputs = new JsonObject();
-        final JsonArray names = new JsonArray();
-        bossNames.forEach(names::add);
-        inputs.add("boss_names", names);
-        final JsonArray values = new JsonArray();
-        progress.forEach(values::add);
-        inputs.add("boss_progress", values);
+        writeBossBars(inputs, bossNames, progress);
         inputs.addProperty("title", title);
         inputs.addProperty("subtitle", subtitle);
         if (retained != null) {
@@ -237,7 +249,6 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 }
                 yield new HudChatUi(string(inputs, "text"), instances).resolve(program);
             }
-            case SCOREBOARD -> new ScoreboardUi(string(inputs, "title"), rows(inputs)).resolve(program);
             case TOAST -> inputs.has("item")
                     ? new HudRecipeToastUi(string(inputs, "title"), string(inputs, "longest_text"), string(inputs, "item"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program)
@@ -245,11 +256,18 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case MATCHMAKING -> new HudMatchmakingPopupUi(string(inputs, "title"), string(inputs, "timer"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
-            case ROOT -> {
+            case SCOREBOARD, ROOT -> {
+                // Older sidebar inputs only contain the objective and player rows.
+                if (this.kind == Kind.SCOREBOARD && !inputs.has("boss_names") && !inputs.has("boss_progress")) {
+                    yield new ScoreboardUi(string(inputs, "title"), rows(inputs)).resolve(program);
+                }
                 final List<String> names = new ArrayList<>();
                 array(inputs, "boss_names", 256).forEach(name -> names.add(name.getAsString()));
                 final List<Float> progress = new ArrayList<>();
                 array(inputs, "boss_progress", 256).forEach(value -> progress.add(value.getAsFloat()));
+                if (this.kind == Kind.SCOREBOARD) {
+                    yield new ScoreboardUi(string(inputs, "title"), rows(inputs), names, progress).resolve(program);
+                }
                 final UiRetainedBindings retained = inputs.has("retained") ? UiRetainedBindings.fromJson(inputs.getAsJsonObject("retained")) : null;
                 final HudRootUi.Sidebar sidebar = inputs.has("sidebar") && inputs.get("sidebar").isJsonObject()
                         ? new HudRootUi.Sidebar(string(inputs.getAsJsonObject("sidebar"), "title"), rows(inputs.getAsJsonObject("sidebar"))) : null;

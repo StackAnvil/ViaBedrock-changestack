@@ -182,6 +182,58 @@ final class NativeHudPacketTest {
     }
 
     @Test
+    void bossChangesRefreshOnlyTheSidebarThatUsesThem() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"grid","collection_name":"boss_bars",
+                  "grid_dimensions":[1,6],"grid_item_template":"scoreboard.points"},
+                 "points":{"type":"label","text":"#bossName","bindings":[
+                  {"binding_type":"collection","binding_collection_name":"boss_bars","binding_name":"#bossName"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeHudInputs.CHANNEL));
+        doReturn(channels).when(user).get(ChannelStorage.class);
+        final var resources = mock(ResourcePackStorage.class);
+        when(resources.getUiContextGeneration()).thenReturn(3);
+        when(resources.getJsonUiProgram()).thenReturn(program);
+        doReturn(resources).when(user).get(ResourcePackStorage.class);
+        doReturn(null).when(user).get(NativeHudTitleState.class);
+        final var bars = new NativeHudBossBars();
+        doReturn(bars).when(user).get(NativeHudBossBars.class);
+        final var tracker = new ScoreboardTracker();
+        final var objective = mock(ScoreboardObjective.class);
+        when(objective.sidebarRows()).thenReturn(List.of(new ScoreboardUi.Row("Player", 1)));
+        tracker.addObjective("active", objective);
+        tracker.setSidebar("active", "Standings");
+        doReturn(tracker).when(user).get(ScoreboardTracker.class);
+
+        final var packet = mock(PacketWrapper.class);
+        final List<String> scores = new ArrayList<>();
+        doAnswer(call -> {
+            final NativeHudInputs inputs = call.getArgument(1);
+            if (inputs.kind() == NativeHudInputs.Kind.SCOREBOARD) {
+                final var cells = JsonParser.parseString(inputs.resolve(program).scene()).getAsJsonObject()
+                        .getAsJsonObject("root").getAsJsonArray("children");
+                scores.add(cells.isEmpty() ? "" : cells.get(0).getAsJsonObject().get("text").getAsString());
+            }
+            return null;
+        }).when(packet).write(eq(NativeHudInputs.TYPE), any(NativeHudInputs.class));
+        try (var wrappers = PacketFixtures.customPayload(user, packet)) {
+            HudPackets.sendNativeScoreboard(user);
+            bars.add(4, "120", .6F, 0, 0);
+            HudPackets.presentBossBars(user);
+            bars.get(4).setProgress(.8F);
+            HudPackets.presentBossBars(user);
+            bars.get(4).setName("125");
+            HudPackets.presentBossBars(user);
+            bars.remove(4);
+            HudPackets.presentBossBars(user);
+        }
+        assertEquals(List.of("", "120", "125", ""), scores);
+    }
+
+    @Test
     void sendsActionbarInputsOnlyForConfirmedProgramAndFlattensTextObjectsBeforeNativeDispatch() throws Exception {
         Assumptions.assumeTrue(NativeHudPacketTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var resources = new ResourcePackStorage(List.of());

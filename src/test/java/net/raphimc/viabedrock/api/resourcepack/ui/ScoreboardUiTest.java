@@ -27,6 +27,27 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScoreboardUiTest {
 
     @Test
+    void sidebarReadsBossNamesAndProgressIndependentlyOfPlayerRows() {
+        final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
+                {"namespace":"scoreboard","scoreboard_sidebar":{"type":"grid","collection_name":"boss_bars",
+                  "grid_dimension_binding":"#boss_grid_dimension","grid_item_template":"scoreboard.points"},
+                 "points":{"type":"label","text":"#bossName","bindings":[
+                  {"binding_type":"collection","binding_collection_name":"boss_bars","binding_name":"#bossName"},
+                  {"binding_type":"collection","binding_collection_name":"boss_bars","binding_name":"#progress_percentage",
+                   "binding_name_override":"#alpha"}]}}
+                """.getBytes(StandardCharsets.UTF_8))));
+        final var rows = List.of(new ScoreboardUi.Row("Player", 1));
+        final var scene = new ScoreboardUi("Standings", rows, List.of("First", "Second"), List.of(.25F, .5F)).resolve(program);
+        assertNotNull(scene);
+        final var points = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(2, points.size());
+        assertEquals("Second", points.get(1).getAsJsonObject().get("text").getAsString());
+        assertEquals(.75F, points.get(0).getAsJsonObject().get("alpha").getAsFloat());
+        final var cleared = new ScoreboardUi("Standings", rows).resolve(program);
+        assertTrue(cleared.getAsJsonObject("root").getAsJsonArray("children").isEmpty());
+    }
+
+    @Test
     void rawObjectiveAndRowsReachAuthoredBindingsBeforeFormatting() {
         final var program = new JsonUiProgram(List.of(Map.of("ui/scoreboards.json", """
                 {"namespace":"scoreboard","scoreboard_sidebar":{"type":"panel","controls":[

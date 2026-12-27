@@ -129,19 +129,31 @@ public final class HudPackets {
     }
 
     static void sendNativeScoreboard(final UserConnection user) {
+        sendNativeScoreboard(user, false);
+    }
+
+    private static void sendNativeScoreboard(final UserConnection user, final boolean onlyChanged) {
         final int context = ResourcePackStorage.nativeUiContext(user, hudChannel(user, NativeHudInputs.Kind.SCOREBOARD));
         if (user.getProtocolInfo().getClientState() != State.PLAY || context == 0) {
             return;
         }
-        final ScoreboardTracker tracker = user.get(ScoreboardTracker.class);
-        final ScoreboardObjective sidebar = tracker == null ? null : tracker.sidebar();
-        final var rows = sidebar == null ? List.<ScoreboardUi.Row>of() : sidebar.sidebarRows();
-        final var scene = sidebar == null || rows.size() > ServerFormUi.MAX_BUTTONS ? null : new ScoreboardUi(tracker.sidebarTitle(), rows)
+        final HudRootUi.Sidebar sidebar = hudSidebar(user);
+        if (onlyChanged && sidebar == null) {
+            return;
+        }
+        final NativeHudBossBars bossBars = sidebar == null ? null : user.get(NativeHudBossBars.class);
+        final var bars = bossBars == null ? List.<NativeHudBossBars.Bar>of() : bossBars.bars();
+        final List<String> names = bars.stream().map(NativeHudBossBars.Bar::name).toList();
+        final List<Float> progress = bars.stream().map(NativeHudBossBars.Bar::progress).toList();
+        final var scene = sidebar == null ? null : new ScoreboardUi(sidebar.title(), sidebar.rows(), names, progress)
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
+        if (bossBars != null && !bossBars.retainSidebar(scene == null ? "" : scene.toString()) && onlyChanged) {
+            return;
+        }
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, hudChannel(user, NativeHudInputs.Kind.SCOREBOARD));
         packet.write(NativeHudInputs.TYPE, scene == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.SCOREBOARD)
-                : new NativeHudInputs(context, NativeHudInputs.Kind.SCOREBOARD, NativeHudInputs.scoreboard(tracker.sidebarTitle(), rows).toString(),
+                : new NativeHudInputs(context, NativeHudInputs.Kind.SCOREBOARD, NativeHudInputs.scoreboard(sidebar, names, progress).toString(),
                 true, NativeHudMessage.ANIMATION_LIFETIME));
         packet.send(BedrockProtocol.class);
     }
@@ -196,7 +208,13 @@ public final class HudPackets {
      */
     public static void presentBossBars(final UserConnection user) {
         updateBossBarPresentation(user);
+        bossBarsChanged(user);
+    }
+
+    /** A sidebar can read boss bars even when the objective and all of its scores stayed the same. */
+    private static void bossBarsChanged(final UserConnection user) {
         sendNativeRoot(user, true);
+        sendNativeScoreboard(user, true);
     }
 
     private static void updateBossBarPresentation(final UserConnection user) {
@@ -791,7 +809,7 @@ public final class HudPackets {
                         if (entity.hasBossBar()) {
                             sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_PROGRESS, bar);
                         }
-                        sendNativeRoot(user, true);
+                        bossBarsChanged(user);
                     }
                     return;
                 }
