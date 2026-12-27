@@ -328,8 +328,8 @@
     ]
   },
   "minecraft:firefly_particle": "minecraft:firefly",
-  "minecraft:fish_hook_particle": null,
-  "minecraft:fish_pos_particle": null,
+  "minecraft:fish_hook_particle": "minecraft:bubble",
+  "minecraft:fish_pos_particle": "minecraft:bubble",
   "minecraft:glow_particle": "minecraft:glow",
   "minecraft:green_flame_particle": "minecraft:copper_fire_flame",
   "minecraft:guardian_attack_particle": "minecraft:bubble",
@@ -665,9 +665,9 @@
   "minecraft:geyser_base": "minecraft:geyser_base",
   "minecraft:geyser_plume": "minecraft:geyser_plume",
   "minecraft:geyser_poof": "minecraft:geyser_poof",
-  "minecraft:orange_poplar_leaves_particle": null,
-  "minecraft:red_poplar_leaves_particle": null,
-  "minecraft:yellow_poplar_leaves_particle": null,
+  "minecraft:orange_poplar_leaves_particle": "minecraft:orange_poplar_leaves",
+  "minecraft:red_poplar_leaves_particle": "minecraft:red_poplar_leaves",
+  "minecraft:yellow_poplar_leaves_particle": "minecraft:yellow_poplar_leaves",
   "minecraft:freezing_ambient": "minecraft:snowflake",
   "minecraft:freezing_emitter": "minecraft:snowflake"
 }
