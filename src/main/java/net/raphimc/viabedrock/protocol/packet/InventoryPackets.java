@@ -132,25 +132,39 @@ public final class InventoryPackets {
         }
     }
 
+    static void sendOpeningProgress(final UserConnection user, final Container container) {
+        if (container instanceof FurnaceContainer furnace) {
+            PacketFactory.sendJavaContainerProperties(user, container, (short) 3, (short) furnace.cookingFamily().cookingDuration());
+        } else if (container instanceof BrewingStandContainer) {
+            // Java 26.3 requires both totals. Bedrock supplies the fuel capacity when it opens the stand.
+            PacketFactory.sendJavaContainerProperties(user, container, (short) 2, (short) 400);
+            if (container.getData(2) == null) {
+                PacketFactory.sendJavaContainerProperties(user, container, (short) 3, (short) 20);
+            }
+        }
+        for (int id = 0; id < 3; id++) {
+            final Integer value = container.getData(id);
+            if (value != null) {
+                PacketFactory.sendJavaContainerProperties(user, container, container.translateContainerData(id), value.shortValue());
+            }
+        }
+    }
+
     static void handleContainerData(final PacketWrapper wrapper) {
         final byte containerId = wrapper.read(Types.BYTE);
         final int id = wrapper.read(BedrockTypes.VAR_INT);
         final int value = wrapper.read(BedrockTypes.VAR_INT);
-        final Container container = wrapper.user().get(InventoryTracker.class)
-                .getContainerClientbound(containerId, null, null);
+        final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+        final Container container = inventory.getContainerClientbound(containerId, null, null);
         if (container == null) {
+            inventory.recordOpeningProperty(containerId, id, value);
             wrapper.cancel();
             return;
-        }
-        if (container instanceof BrewingStandContainer && container.serverDataRevision() == 0) {
-            // Java 26.3 added two gauge totals. Bedrock sends the remaining time and can override the fuel capacity.
-            PacketFactory.sendJavaContainerProperties(wrapper.user(), container, (short) 2, (short) 400);
-            PacketFactory.sendJavaContainerProperties(wrapper.user(), container, (short) 3, (short) 20);
         }
         // Preserve the native int32 values before the Java compatibility projection.
         // Progress updates must not change the item revision used for request recovery.
         container.setData(id, value);
-        if (container instanceof BrewingStandContainer && wrapper.user().get(InventoryTracker.class).getCurrentContainer() == container) {
+        if (container instanceof BrewingStandContainer && inventory.getCurrentContainer() == container) {
             final var channels = wrapper.user().get(ChannelStorage.class);
             if (channels.hasChannel(NativeContainerMessage.WORKSTATIONS_CHANNEL) && channels.hasChannel(NativeContainerData.CHANNEL)) {
                 final var update = wrapper.user().get(NativeContainerUiState.class).updateData(

@@ -36,7 +36,6 @@ class FurnaceOutputSlotTest {
         final BedrockItem item = new BedrockItem(1, (short) 0, (byte) 1);
         for (final FurnaceContainer container : containers) {
             assertTrue(container.canPlaceItem(0, item, 1));
-            assertTrue(container.canPlaceItem(1, item, 1));
             assertFalse(container.canPlaceItem(2, item, 1));
             container.setItem(2, item);
             assertTrue(container.canTakeItem(2, 1));

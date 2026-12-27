@@ -175,6 +175,11 @@ public final class ItemRegistry {
         return definition != null ? ((ItemDefinitionProperties) definition.receiver()).armorSlot() : null;
     }
 
+    public boolean hasFuelComponent(final BedrockItem item) {
+        final var definition = this.definition(item);
+        return definition != null && ((ItemDefinitionProperties) definition.receiver()).hasFuelComponent();
+    }
+
     public boolean allowsOffhand(final BedrockItem item) {
         final var definition = this.definition(item);
         return definition != null && ((ItemDefinitionProperties) definition.receiver()).offhand();

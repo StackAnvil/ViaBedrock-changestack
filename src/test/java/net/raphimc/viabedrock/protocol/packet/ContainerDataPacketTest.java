@@ -25,6 +25,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -52,6 +53,7 @@ class ContainerDataPacketTest {
         when(fixture.user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
 
         try (var packets = mockStatic(PacketFactory.class)) {
+            InventoryPackets.sendOpeningProgress(fixture.user, stand);
             final var countdown = fixture.receive(stand.containerId(), 0, 317);
             assertEquals((short) 0, countdown.get(Types.SHORT, 0));
             assertEquals((short) 317, countdown.get(Types.SHORT, 1));
@@ -76,8 +78,8 @@ class ContainerDataPacketTest {
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.CONTAINER_SET_DATA),
                 eq(ClientboundPackets26_4.CONTAINER_SET_DATA), handler.capture());
         final var fixture = new Fixture();
-        final int[] values = {Integer.MIN_VALUE, Integer.MAX_VALUE, Short.MAX_VALUE + 1, 0};
-        final short[] javaProperties = {2, 0, 1, 3};
+        final int[] values = {Integer.MIN_VALUE, Integer.MAX_VALUE, Short.MAX_VALUE + 1};
+        final short[] javaProperties = {2, 0, 1};
         for (int property = 0; property < values.length; property++) {
             final var packet = fixture.receive(fixture.furnace.containerId(), property, values[property], handler.getValue());
             assertFalse(packet.isCancelled());
@@ -86,10 +88,43 @@ class ContainerDataPacketTest {
             assertEquals((short) values[property], packet.get(Types.SHORT, 1));
             assertEquals(Integer.valueOf(values[property]), fixture.furnace.getData(property));
         }
-        assertEquals(4, fixture.furnace.serverDataRevision());
+        assertEquals(3, fixture.furnace.serverDataRevision());
         assertEquals(0, fixture.furnace.serverRevision());
-        fixture.receive(fixture.furnace.containerId(), 3, 0, handler.getValue());
-        assertEquals(4, fixture.furnace.serverDataRevision());
+        fixture.receive(fixture.furnace.containerId(), 2, values[2], handler.getValue());
+        assertEquals(3, fixture.furnace.serverDataRevision());
+    }
+
+    @Test
+    void aReopenedBlastFurnaceReceivesTheProgressSentJustBeforeOpen() throws Exception {
+        final var fixture = new Fixture();
+        fixture.inventory.setCurrentContainerClosed(false);
+        final var furnace = new BlastFurnaceContainer(fixture.user, (byte) 6, null, null);
+        final int[] progress = {5, 496, 800, 0};
+        for (int id = 0; id < progress.length; id++) {
+            assertTrue(fixture.receive(furnace.containerId(), id, progress[id]).isCancelled());
+        }
+        fixture.inventory.setCurrentContainer(furnace);
+        assertEquals(Map.of(0, 5, 1, 496, 2, 800, 3, 0), furnace.getData());
+        assertEquals(0, furnace.serverRevision());
+        try (var packets = mockStatic(PacketFactory.class)) {
+            InventoryPackets.sendOpeningProgress(fixture.user, furnace);
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, furnace, (short) 2, (short) 5));
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, furnace, (short) 0, (short) 496));
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, furnace, (short) 1, (short) 800));
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, furnace, (short) 3, (short) 100));
+            packets.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void storedExperienceCannotOverwriteTheJavaCookDuration() throws Exception {
+        final var fixture = new Fixture();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            InventoryPackets.sendOpeningProgress(fixture.user, fixture.furnace);
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, fixture.furnace, (short) 3, (short) 200));
+        }
+        assertTrue(fixture.receive(fixture.furnace.containerId(), 3, 12).isCancelled());
+        assertEquals(12, fixture.furnace.getData(3));
     }
 
     @Test

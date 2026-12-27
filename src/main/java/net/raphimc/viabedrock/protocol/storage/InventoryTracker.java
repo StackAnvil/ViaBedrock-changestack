@@ -36,7 +36,9 @@ import net.raphimc.viabedrock.api.model.container.VirtualContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.ContainerOpenContext;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
@@ -79,6 +81,9 @@ public class InventoryTracker extends StoredObject {
             new HashMap<>();
 
     private int legacyRequestIdCounter = -2;
+    private final int[] openingProperties = new int[4];
+    private byte openingContainerId;
+    private int openingPropertyCount;
     private Container currentContainer = null;
     private Container pendingCloseContainer = null;
     private long lastContainerGeneration;
@@ -393,6 +398,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     public void tick() {
+        this.openingPropertyCount = 0;
         final var screens = this.user().get(PlayerInventoryScreenTracker.class);
         if (screens != null) {
             screens.tick(System.nanoTime());
@@ -539,6 +545,31 @@ public class InventoryTracker extends StoredObject {
                         includeCursor ? List.of(this.hudContainer.getItem(0)) : List.of()));
     }
 
+    // Bedrock sends a complete, ordered set of gauge properties immediately before ContainerOpen.
+    // Ignore isolated changes for closed IDs and never carry a partial set into the next tick.
+    public void recordOpeningProperty(final byte containerId, final int id, final int value) {
+        if (id == 0) {
+            this.openingContainerId = containerId;
+            this.openingPropertyCount = 0;
+        }
+        if (this.isContainerOpen() || containerId != this.openingContainerId
+                || id != this.openingPropertyCount || id >= this.openingProperties.length) {
+            this.openingPropertyCount = 0;
+            return;
+        }
+        this.openingProperties[this.openingPropertyCount++] = value;
+    }
+
+    private void applyOpeningProperties(final Container container) {
+        final int count = container instanceof FurnaceContainer ? 4 : container instanceof BrewingStandContainer ? 3 : 0;
+        if (container.containerId() == this.openingContainerId && this.openingPropertyCount == count) {
+            for (int id = 0; id < count; id++) {
+                container.setData(id, this.openingProperties[id]);
+            }
+        }
+        this.openingPropertyCount = 0;
+    }
+
     public void setCurrentContainer(final Container container) {
         this.setCurrentContainer(container, null);
     }
@@ -555,6 +586,7 @@ public class InventoryTracker extends StoredObject {
         final long generation = Math.incrementExact(this.lastContainerGeneration);
         this.clearNativeContainerActions();
         this.currentContainer = container;
+        this.applyOpeningProperties(container);
         this.lastContainerGeneration = generation;
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;

@@ -29,6 +29,8 @@ import net.raphimc.viabedrock.api.model.container.CookingRecipeInputs;
 import net.raphimc.viabedrock.api.model.container.FurnaceRecipePlacement;
 import net.raphimc.viabedrock.api.model.container.NativeCookingRecipeSelection;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
@@ -271,9 +273,41 @@ public class FurnaceContainer extends Container {
     }
 
     @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        // One empty bucket can collect water from a wet sponge.
+        if (slot == 1 && "minecraft:bucket".equals(this.user.get(ItemRewriter.class).itemIdentifier(item))) {
+            return 1;
+        }
+        return super.maxStackSize(slot, item);
+    }
+
+    @Override
     public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
-        // Only the Bedrock server fills the result slot. An empty swap still takes the output.
-        return (slot != 2 || item.isEmpty()) && super.canPlaceItem(slot, item, amount);
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
+        }
+        if (item.isEmpty() || slot == 0) {
+            return true;
+        }
+        if (slot != 1) {
+            return false;
+        }
+        final ItemRewriter items = this.user.get(ItemRewriter.class);
+        final String identifier = items.itemIdentifier(item);
+        if ("minecraft:bucket".equals(identifier)) {
+            return amount == 1;
+        }
+        return identifier != null && (BedrockProtocol.MAPPINGS.isBedrockFurnaceFuel(identifier)
+                || items.getItemRegistry().hasFuelComponent(item));
+    }
+
+    public CookingUi.Family cookingFamily() {
+        return switch (this.type()) {
+            case FURNACE -> CookingUi.Family.FURNACE;
+            case BLAST_FURNACE -> CookingUi.Family.BLAST_FURNACE;
+            case SMOKER -> CookingUi.Family.SMOKER;
+            default -> throw new IllegalStateException("Not a cooking menu");
+        };
     }
 
     @Override
@@ -282,7 +316,7 @@ public class FurnaceContainer extends Container {
             case 0 -> 2; // Progress arrow
             case 1 -> 0; // Fuel progress
             case 2 -> 1; // Max fuel progress
-            case 3 -> 3; // Max progress arrow
+            // Bedrock property 3 is stored experience. Java property 3 is the cook duration.
             default -> -1; // Unknown
         };
     }

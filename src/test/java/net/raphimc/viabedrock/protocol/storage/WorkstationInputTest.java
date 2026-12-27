@@ -17,14 +17,20 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -42,10 +49,12 @@ final class WorkstationInputTest {
     private final UserConnection user = mock(UserConnection.class);
     private final InventoryTracker inventory = new InventoryTracker(this.user);
     private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
+    private final MappingOverrides mappings = new MappingOverrides();
     private MockedStatic<PacketFactory> packets;
 
     @BeforeEach
-    void open() {
+    void open() throws ReflectiveOperationException {
+        this.mappings.set("bedrockFurnaceFuels", Set.of("minecraft:pale_oak_log"));
         this.packets = mockStatic(PacketFactory.class);
         final var items = mock(ItemRewriter.class);
         when(this.user.get(InventoryTracker.class)).thenReturn(this.inventory);
@@ -62,6 +71,10 @@ final class WorkstationInputTest {
             case 5 -> "minecraft:blaze_powder";
             case 6 -> "minecraft:potion";
             case 7 -> "minecraft:glass_bottle";
+            case 8 -> "minecraft:pale_oak_log";
+            case 9 -> "minecraft:bucket";
+            case 10 -> "minecraft:warped_planks";
+            case 30011 -> "test:pellet";
             default -> null;
         });
     }
@@ -93,7 +106,8 @@ final class WorkstationInputTest {
     }
 
     @AfterEach
-    void close() {
+    void close() throws ReflectiveOperationException {
+        this.mappings.close();
         this.packets.close();
     }
 
@@ -252,6 +266,85 @@ final class WorkstationInputTest {
         assertFalse(stand.handleClick(0, (short) 4, (byte) 0, ContainerInput.PICKUP));
         assertEquals(18, cursor.getItem(0).amount());
         assertFalse(this.requests.hasPending());
+    }
+
+    private FurnaceContainer openFurnace() {
+        final var fuel = new CompoundTag();
+        fuel.putFloat("duration", 10F);
+        final var components = new CompoundTag();
+        components.put("minecraft:fuel", fuel);
+        final var data = new CompoundTag();
+        data.put("components", components);
+        when(this.user.get(ItemRewriter.class).getItemRegistry()).thenReturn(new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("test:pellet", 30011, true, ItemVersion.DataDriven, data)}));
+        final var furnace = new FurnaceContainer(this.user, (byte) 5, null, null);
+        this.inventory.setCurrentContainer(furnace);
+        return furnace;
+    }
+
+    @Test
+    void shiftingLogsRefillsFuelBeforeTheInputAndLeavesExcessInTheSource() {
+        final var furnace = this.openFurnace();
+        final var player = this.inventory.getInventoryContainer();
+        furnace.setItem(1, stack(8, 13, 40));
+        player.setItem(9, stack(8, 64, 30));
+        assertTrue(furnace.handleClick(0, (short) 3, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(64, furnace.getItem(1).amount());
+        assertTrue(furnace.getItem(0).isEmpty());
+        assertEquals(13, player.getItem(9).amount());
+    }
+
+    @Test
+    void aFullFuelSlotLetsLogsEnterTheEmptyInput() {
+        final var furnace = this.openFurnace();
+        final var player = this.inventory.getInventoryContainer();
+        furnace.setItem(1, stack(8, 64, 40));
+        player.setItem(9, stack(8, 29, 30));
+        assertTrue(furnace.handleClick(0, (short) 3, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(29, furnace.getItem(0).amount());
+        assertTrue(player.getItem(9).isEmpty());
+    }
+
+    @Test
+    void aBlockedInputSendsNonFuelToTheHotbarInsteadOfTheFuelSlot() {
+        final var furnace = this.openFurnace();
+        final var player = this.inventory.getInventoryContainer();
+        furnace.setItem(0, stack(2, 1, 40));
+        player.setItem(9, stack(1, 17, 30));
+        assertTrue(furnace.handleClick(0, (short) 3, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(17, player.getItem(0).amount());
+        assertTrue(furnace.getItem(1).isEmpty());
+    }
+
+    @Test
+    void theFuelSlotKeepsNonBurningPlanksOnTheCursor() {
+        final var furnace = this.openFurnace();
+        final var cursor = this.inventory.getHudContainer();
+        cursor.setItem(0, stack(10, 11, 30));
+        assertFalse(furnace.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
+        assertEquals(11, cursor.getItem(0).amount());
+        assertFalse(this.requests.hasPending());
+    }
+
+    @Test
+    void aServerDefinedFuelCanEnterTheFuelSlotFromTheCursor() {
+        final var furnace = this.openFurnace();
+        final var cursor = this.inventory.getHudContainer();
+        cursor.setItem(0, stack(30011, 3, 30));
+        assertTrue(furnace.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
+        assertTrue(cursor.getItem(0).isEmpty());
+        assertEquals(3, furnace.getItem(1).amount());
+    }
+
+    @Test
+    void shiftingEmptyBucketsPlacesJustOneInTheFuelSlot() {
+        final var furnace = this.openFurnace();
+        final var player = this.inventory.getInventoryContainer();
+        player.setItem(9, stack(9, 7, 30));
+        assertTrue(furnace.handleClick(0, (short) 3, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(1, furnace.getItem(1).amount());
+        assertEquals(6, player.getItem(9).amount());
+        assertTrue(furnace.getItem(0).isEmpty());
     }
 
     private static BedrockItem stack(final int id, final int amount, final int netId) {

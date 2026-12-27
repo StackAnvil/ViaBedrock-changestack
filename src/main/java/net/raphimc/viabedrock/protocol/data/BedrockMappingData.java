@@ -142,6 +142,7 @@ public class BedrockMappingData extends MappingDataBase {
     private BiMap<String, Integer> javaItems;
     private Set<String> bedrockBlockItems;
     private Set<String> bedrockMetaItems;
+    private Set<String> bedrockFurnaceFuels;
     private Map<String, Set<String>> bedrockItemTags;
     private Map<String, String> bedrockCustomItemTags;
     private Map<String, Map<BlockState, JavaItemMapping>> bedrockToJavaBlockItems;
@@ -563,6 +564,14 @@ public class BedrockMappingData extends MappingDataBase {
                     this.bedrockBlockItems.add(identifier);
                 } else {
                     this.bedrockMetaItems.add(identifier);
+                }
+            }
+
+            this.bedrockFurnaceFuels = new HashSet<>();
+            for (final JsonElement element : this.readJson("bedrock/furnace_fuels.json", JsonArray.class)) {
+                final String identifier = element.getAsString();
+                if (!bedrockItems.contains(identifier) || !this.bedrockFurnaceFuels.add(identifier)) {
+                    throw new IllegalStateException("Unknown or duplicate Bedrock furnace fuel: " + identifier);
                 }
             }
 
@@ -1756,6 +1765,10 @@ public class BedrockMappingData extends MappingDataBase {
 
     public Set<String> getBedrockMetaItems() {
         return this.bedrockMetaItems;
+    }
+
+    public boolean isBedrockFurnaceFuel(final String identifier) {
+        return this.bedrockFurnaceFuels.contains(identifier);
     }
 
     public Map<String, Set<String>> getBedrockItemTags() {

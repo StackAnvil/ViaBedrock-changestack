@@ -251,6 +251,10 @@ public final class CookingUi {
             this.host = host;
             this.cookingDuration = cookingDuration;
         }
+
+        public int cookingDuration() {
+            return this.cookingDuration;
+        }
     }
 
     public record Progress(int cooking, int burning, int burnDuration, int storedExperience) {

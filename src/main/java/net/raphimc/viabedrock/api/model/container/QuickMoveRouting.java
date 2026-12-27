@@ -19,7 +19,6 @@ package net.raphimc.viabedrock.api.model.container;
 
 import net.raphimc.viabedrock.api.model.container.Container.QuickMoveRange;
 import net.raphimc.viabedrock.api.model.container.Container.SlotRef;
-import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
@@ -28,17 +27,8 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 final class QuickMoveRouting {
-
-    private static final Set<String> FURNACE_FUEL_ITEMS = Set.of(
-            "minecraft:coal_block", "minecraft:blaze_rod", "minecraft:lava_bucket",
-            "minecraft:dried_kelp_block", "minecraft:stick", "minecraft:bamboo",
-            "minecraft:scaffolding", "minecraft:bamboo_mosaic");
-    private static final Set<String> FURNACE_FUEL_TAGS = Set.of(
-            "minecraft:coals", "minecraft:planks", "minecraft:wooden_slabs",
-            "minecraft:wooden_tier", "minecraft:boats");
 
     private QuickMoveRouting() {
     }
@@ -70,18 +60,7 @@ final class QuickMoveRouting {
         }
 
         return switch (menu.type) {
-            case FURNACE, BLAST_FURNACE, SMOKER -> {
-                final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                final String identifier = menu.user.get(ItemRewriter.class)
-                        .itemIdentifier(item);
-                final Set<String> tags = BedrockProtocol.MAPPINGS.getBedrockItemTags()
-                        .getOrDefault(identifier, Set.of());
-                if (isKnownFurnaceFuel(identifier, tags)) {
-                    yield List.of(new QuickMoveRange(menu, 1, 2));
-                }
-                yield List.of(new QuickMoveRange(menu, 0, 1),
-                        new QuickMoveRange(menu, 1, 2));
-            }
+            case FURNACE, BLAST_FURNACE, SMOKER -> firstAvailable(menu, inventory, source, 1, 0);
             case BREWING_STAND -> firstAvailable(menu, inventory, source, 4, 0, 1, 2, 3);
             case BEACON -> firstAvailable(menu, inventory, source, 0);
             case ENCHANTMENT -> firstAvailable(menu, inventory, source, 1, 0);
@@ -144,11 +123,6 @@ final class QuickMoveRouting {
             }
         }
         return destinations;
-    }
-
-    private static boolean isKnownFurnaceFuel(final String identifier, final Set<String> tags) {
-        return FURNACE_FUEL_ITEMS.contains(identifier)
-                || tags.stream().anyMatch(FURNACE_FUEL_TAGS::contains);
     }
 
     record Destination(Container container, FullContainerName name, List<Integer> slots) { }

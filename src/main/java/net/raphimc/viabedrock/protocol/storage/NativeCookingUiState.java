@@ -589,7 +589,7 @@ public final class NativeCookingUiState extends StoredObject {
         if (!requests.canStartRecipePlacement() || requests.isPredictingClick()) {
             return false;
         }
-        this.queries.put(this.family(), query.text());
+        this.queries.put(this.container.cookingFamily(), query.text());
         this.searchDirty = true;
         this.clearActions();
         this.lastRequestSequence = query.requestSequence();
@@ -693,7 +693,7 @@ public final class NativeCookingUiState extends StoredObject {
                 && Arrays.equals(this.stationItems, this.container.getItems())
                 && Arrays.equals(this.playerItems, inventory.getInventoryContainer().getItems())
                 && Arrays.equals(this.cursorItems, inventory.getHudContainer().getItems())
-                && Objects.equals(this.message.view().book().searchText(), this.queries.getOrDefault(this.family(), ""))
+                && Objects.equals(this.message.view().book().searchText(), this.queries.getOrDefault(this.container.cookingFamily(), ""))
                 && Objects.equals(this.publishedSelection, this.selection)
                 && Objects.equals(this.options, this.preferences())
                 && this.ui == this.user().get(ResourcePackStorage.class).getCookingUi();
@@ -708,7 +708,7 @@ public final class NativeCookingUiState extends StoredObject {
         final var catalog = this.container.recipeCatalog();
         final var ui = this.user().get(ResourcePackStorage.class).getCookingUi();
         final var options = this.preferences();
-        final String query = this.queries.getOrDefault(this.family(), "");
+        final String query = this.queries.getOrDefault(this.container.cookingFamily(), "");
         final var search = new NativeRecipeSearch(query, NativeRecipeSearch.Mode.COOKING);
         final var selectionBefore = this.selection;
         final var gesture = this.gesture;
@@ -740,7 +740,7 @@ public final class NativeCookingUiState extends StoredObject {
         final int food = count(ordered, categories, ItemCookingProperties.Category.FOOD);
         final int ordinary = count(ordered, categories, ItemCookingProperties.Category.ITEMS);
         final int blocks = count(ordered, categories, ItemCookingProperties.Category.BLOCKS);
-        final CookingUi.Family family = this.family();
+        final CookingUi.Family family = this.container.cookingFamily();
         int tab = options == null ? 0 : options.leftTab();
         if (tab == 0) {
             tab = family == CookingUi.Family.FURNACE ? CookingNavigation.tabs(false, food, ordinary, blocks).getFirst() : 4;
@@ -784,7 +784,7 @@ public final class NativeCookingUiState extends StoredObject {
                 || cursorRevision != inventory.getHudContainer().serverRevision()
                 || !Arrays.equals(stationItems, this.container.getItems()) || !Arrays.equals(playerItems, inventory.getInventoryContainer().getItems())
                 || !Arrays.equals(cursorItems, inventory.getHudContainer().getItems()) || !Objects.equals(options, this.preferences())
-                || !query.equals(this.queries.getOrDefault(this.family(), ""))
+                || !query.equals(this.queries.getOrDefault(this.container.cookingFamily(), ""))
                 || gesture != this.gesture || !selectionBefore.equals(this.selection)
                 || ui != this.user().get(ResourcePackStorage.class).getCookingUi()) {
             throw new IllegalStateException("Cooking authority changed during item conversion");
@@ -805,20 +805,11 @@ public final class NativeCookingUiState extends StoredObject {
     }
 
     private FurnaceOptions preferences() {
-        return this.user().get(InventoryOptionsStorage.class).options(switch (this.family()) {
+        return this.user().get(InventoryOptionsStorage.class).options(switch (this.container.cookingFamily()) {
             case FURNACE -> 1;
             case BLAST_FURNACE -> 2;
             case SMOKER -> 3;
         });
-    }
-
-    private CookingUi.Family family() {
-        return switch (this.container.type()) {
-            case FURNACE -> CookingUi.Family.FURNACE;
-            case BLAST_FURNACE -> CookingUi.Family.BLAST_FURNACE;
-            case SMOKER -> CookingUi.Family.SMOKER;
-            default -> throw new IllegalStateException("Not a cooking menu");
-        };
     }
 
     private static BedrockItem[] copy(final BedrockItem[] items) {

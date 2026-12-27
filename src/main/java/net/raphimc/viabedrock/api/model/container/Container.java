@@ -573,10 +573,8 @@ public abstract class Container {
 
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         final List<QuickMoveRouting.Destination> destinations = QuickMoveRouting.destinations(this.quickMoveRanges(javaSlot, source));
-        furnaceMove:
         for (final QuickMoveRouting.Destination destination : destinations) {
             for (boolean mergePass : new boolean[] {true, false}) {
-                final int actionsBeforePass = actions.size();
                 for (final int bedrockDestSlot : destination.slots()) {
                     if (sourceItem.isEmpty()) {
                         break;
@@ -635,10 +633,6 @@ public abstract class Container {
                         destination.container().setItem(bedrockDestSlot, newDestinationItem);
                     }
                     sourceItem = newSourceItem;
-                }
-                if (this.isFurnace() && destination.container() == this
-                        && actions.size() > actionsBeforePass) {
-                    break furnaceMove;
                 }
             }
         }
@@ -1222,12 +1216,6 @@ public abstract class Container {
 
     protected List<QuickMoveRange> quickMoveRanges(final short javaSlot, final SlotRef source) {
         return QuickMoveRouting.ranges(this, javaSlot, source);
-    }
-
-    private boolean isFurnace() {
-        return this.type == ContainerType.FURNACE
-                || this.type == ContainerType.BLAST_FURNACE
-                || this.type == ContainerType.SMOKER;
     }
 
     SlotRef resolveJavaSlot(final InventoryTracker inventoryTracker, final short javaSlot) {

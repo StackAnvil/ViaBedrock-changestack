@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
@@ -55,6 +56,7 @@ final class ItemDefinitionProperties {
     private Integer storagePolicyVersion;
     private boolean storagePolicyAttempted;
     private ItemCookingProperties cooking;
+    private boolean fuel;
     private ItemFoodProperties food = ItemFoodProperties.NONE;
     private ItemBlockPlacer blockPlacer;
     private Integer wearableSlot;
@@ -98,6 +100,9 @@ final class ItemDefinitionProperties {
         this.cooking = this.component() ? this.cooking.withComponentItemData(components, this.identifier, resolveBlock)
                 : this.cooking.withLegacyItemData(components, resolveBlock);
         if (this.component()) {
+            if (components.get("minecraft:fuel") instanceof CompoundTag fuelComponent) {
+                this.fuel = fuelComponent.get("duration") instanceof NumberTag duration && duration.asFloat() > 0;
+            }
             if (components.get("item_tags") instanceof ListTag<?> values) {
                 final List<String> tags = new ArrayList<>();
                 for (final var value : values) {
@@ -195,6 +200,10 @@ final class ItemDefinitionProperties {
 
     ItemFoodProperties food() {
         return this.food;
+    }
+
+    boolean hasFuelComponent() {
+        return this.fuel;
     }
 
     ItemCookingProperties cooking() {

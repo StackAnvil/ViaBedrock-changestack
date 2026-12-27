@@ -408,6 +408,14 @@ final class ContainerPackets {
                     ? ContainerUi.Kind.LOGICAL_CHEST
                     : ContainerPresentation.nativeContainerKind(screenType, blockTag, container.size()), openingTitle.presentation());
         }
+        if (container instanceof FurnaceContainer || container instanceof BrewingStandContainer) {
+            // Send progress after the Java menu, including when a native presentation already sent it.
+            if (!wrapper.isCancelled()) {
+                wrapper.send(BedrockProtocol.class);
+                wrapper.cancel();
+            }
+            InventoryPackets.sendOpeningProgress(wrapper.user(), container);
+        }
     }
 
     static void handleClick(final PacketWrapper wrapper) throws InformativeException {
