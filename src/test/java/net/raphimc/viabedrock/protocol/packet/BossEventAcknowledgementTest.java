@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import org.junit.jupiter.api.Test;
@@ -108,6 +109,29 @@ final class BossEventAcknowledgementTest {
         assertEquals(2, bar.color());
         assertEquals(0, bar.overlay());
         assertEquals(1, fixture.sent.size());
+    }
+
+    @Test
+    void filtersDisplayedNamesButAcknowledgesBothOriginalNames() throws Exception {
+        final var fixture = new Fixture(LOCAL_PLAYER);
+        final var settings = mock(ClientSettingsStorage.class);
+        doReturn(settings).when(fixture.user).get(ClientSettingsStorage.class);
+        when(settings.textFiltering()).thenReturn(true);
+        final String actor = "a899caa2b9d4958101";
+        final var bars = fixture.user.get(NativeHudBossBars.class);
+
+        fixture.receive(actor + "00014101420000003f0300");
+        assertEquals(List.of("B"), bars.names());
+        assertEquals(List.of(actor + "0101410142000000000100"), fixture.sent);
+
+        fixture.receive(actor + "0501430144000000000000");
+        assertEquals(List.of("D"), bars.names());
+        fixture.receive(actor + "05014500000000000000");
+        assertEquals(List.of("E"), bars.names());
+
+        when(settings.textFiltering()).thenReturn(false);
+        fixture.receive(actor + "0501460147000000000000");
+        assertEquals(List.of("F"), bars.names());
     }
 
     private static final class Fixture {

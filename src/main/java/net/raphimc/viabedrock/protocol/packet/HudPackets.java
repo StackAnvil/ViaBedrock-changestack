@@ -752,9 +752,12 @@ public final class HudPackets {
             }
             final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
             final NativeHudBossBars.Bar bar = bossBars.get(bossEntityUniqueId);
+            final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
+            final boolean useFiltered = !filteredBossName.isEmpty() && settings != null && settings.textFiltering();
+            final String displayName = useFiltered ? filteredBossName : bossName;
             switch (updateType) {
                 case Add -> {
-                    if (!bossBars.add(bossEntityUniqueId, bossName, healthPercent, color, overlay)) {
+                    if (!bossBars.add(bossEntityUniqueId, displayName, healthPercent, color, overlay)) {
                         return;
                     }
                     acknowledgeBossEvent(user, bossEntityUniqueId, BossEventUpdateType.PlayerAdded, bossName, filteredBossName);
@@ -784,7 +787,7 @@ public final class HudPackets {
                     if (bar == null) {
                         return;
                     }
-                    bar.setName(bossName);
+                    bar.setName(displayName);
                 }
                 case Update_Style -> {
                     if (bar != null) {
