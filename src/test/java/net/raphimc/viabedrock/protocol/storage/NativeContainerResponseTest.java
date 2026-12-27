@@ -17,11 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -30,17 +32,20 @@ import net.raphimc.viabedrock.api.model.container.NativeContainerAutoPlacement;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
@@ -52,6 +57,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
+import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.packet.InteractionPackets;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -71,6 +77,62 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class NativeContainerResponseTest {
+
+    @Test
+    void enchantingKeepsTheOfferedResultOnlyAfterTheServerConfirmsIt() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        final var requests = new InventoryRequestTracker(user);
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+        when(user.get(CraftingDataTracker.class)).thenReturn(mock(CraftingDataTracker.class));
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(player.javaGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(items.itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:book");
+        when(items.getItems()).thenReturn(Map.of("minecraft:book", 1, "minecraft:enchanted_book", 7));
+
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketFactory.class)) {
+            mappings.set("bedrockToJavaEnchantments", Map.of(Enchant_Type.ProjectileProtection, "minecraft:projectile_protection"));
+            mappings.set("javaRegistries", new CompoundTag(Map.of("minecraft:enchantment",
+                    new CompoundTag(Map.of("minecraft:projectile_protection", new CompoundTag())))));
+            final var table = new EnchantmentContainer(user, (byte) 6, null, null);
+            inventory.setCurrentContainer(table);
+            table.setItem(14, item(1, 21));
+            table.setItem(15, item(3, 22));
+            table.setEnchantData(List.of(new EnchantData(5, List.of(
+                    new EnchantData.Enchantment(4, 4), new EnchantData.Enchantment(19, 4)), 4825)));
+
+            assertTrue(table.handleButtonClick(0));
+            final var rejected = requests.getRequest(-3);
+            rejected.capturePrediction(inventory);
+            requests.removeRequest(-3);
+            requests.restoreRejectedRequest(rejected);
+            assertEquals(1, table.getItem(14).identifier());
+            assertNull(table.getItem(14).tag());
+            assertEquals(3, table.getItem(15).amount());
+
+            assertTrue(table.handleButtonClick(0));
+            final var accepted = requests.getRequest(-5);
+            accepted.capturePrediction(inventory);
+            requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -5, List.of(
+                    ack(ContainerEnumName.EnchantingInputContainer, 14, 1, 31),
+                    ack(ContainerEnumName.EnchantingMaterialContainer, 15, 2, 22))), accepted);
+            final var result = table.getItem(14);
+            assertEquals(7, result.identifier());
+            assertEquals(31, result.netId());
+            final var enchants = result.tag().getListTag("ench", CompoundTag.class);
+            assertEquals(2, enchants.size());
+            assertEquals(4, enchants.get(0).getShortTag("id").asInt());
+            assertEquals(19, enchants.get(1).getShortTag("id").asInt());
+            assertEquals(2, table.getItem(15).amount());
+        }
+    }
 
     @Test
     void mismatchCorrectionsSurviveRejectedPickupAndSupplyTheNextStackId() throws Exception {

@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -121,32 +122,39 @@ public class EnchantmentContainer extends InputContainer {
         final EntityTracker entityTracker = user.get(EntityTracker.class);
         final GameMode gameMode = entityTracker.getClientPlayer().javaGameMode();
         final boolean consumesLapis = gameMode == GameMode.SURVIVAL || gameMode == GameMode.ADVENTURE;
-        if (inventoryRequestTracker.hasPending()
-                || !canEnchant(this.data.get(button), this.getItem(14), this.getItem(15),
-                        button + 1, consumesLapis)) {
+        final EnchantData option = this.data.get(button);
+        final BedrockItem input = this.getItem(14);
+        final BedrockItem material = this.getItem(15);
+        final int lapisCost = button + 1;
+        if (inventoryRequestTracker.hasPending() || !canEnchant(option, input, material, lapisCost, consumesLapis)) {
             return false;
         }
 
-        final List<Container> prevContainers = new ArrayList<>();
-        final Container prevCursorContainer = inventoryTracker.getHudContainer().copy();
-
-        prevContainers.add(this.copy());
+        final BedrockItem result = resultItem(input, option);
+        final ItemRewriter items = this.user.get(ItemRewriter.class);
+        if ("minecraft:book".equals(items.itemIdentifier(input))) {
+            final Integer enchantedBook = items.getItems().get("minecraft:enchanted_book");
+            if (enchantedBook == null) {
+                return false;
+            }
+            result.setIdentifier(enchantedBook);
+        }
 
         final int reqId = inventoryRequestTracker.nextRequestId();
-
-        final List<ItemStackRequestAction> actions = this.requestActions(
-                this.data.get(button), button + 1, consumesLapis, reqId);
-
+        final List<ItemStackRequestAction> actions = this.requestActions(option, result, lapisCost, consumesLapis, reqId);
         final ItemStackRequestInfo request =
                 new ItemStackRequestInfo(
                         reqId, actions, List.of(), TextProcessingEventOrigin.unknown);
 
-        inventoryRequestTracker.addRequest(
-                new InventoryRequestStorage(
-                        request,
-                        0,
-                        prevCursorContainer,
-                        prevContainers)); // Store the request to track it later
+        final Container previous = this.copy();
+        inventoryRequestTracker.addRequest(new InventoryRequestStorage(
+                request, 0, inventoryTracker.getHudContainer().copy(), List.of(previous)));
+
+        // A successful response supplies the new network ID and counts, but no enchantment tags.
+        this.setItem(14, result);
+        if (consumesLapis) {
+            this.setItem(15, this.itemAfterRemovingAmount(material, lapisCost));
+        }
         PacketFactory.sendBedrockInventoryRequest(user, new ItemStackRequestInfo[] {request});
 
         return true;
@@ -224,12 +232,12 @@ public class EnchantmentContainer extends InputContainer {
         return result;
     }
 
-    List<ItemStackRequestAction> requestActions(final EnchantData option, final int lapisCost,
-            final boolean consumesLapis, final int requestId) {
+    List<ItemStackRequestAction> requestActions(final EnchantData option, final BedrockItem result,
+            final int lapisCost, final boolean consumesLapis, final int requestId) {
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.CraftRecipeAction(option.netId(), 1));
         actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(
-                List.of(resultItem(this.getItem(14), option)), 1));
+                List.of(result), 1));
         actions.add(new ItemStackRequestAction.ConsumeAction(1,
                 new ItemStackRequestSlotInfo(this.getFullContainerName(14), (byte) 14,
                         this.getItem(14).netId())));

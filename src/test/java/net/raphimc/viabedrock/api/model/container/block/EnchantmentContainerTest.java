@@ -53,7 +53,8 @@ class EnchantmentContainerTest {
         final EnchantData option = new EnchantData(7,
                 List.of(new EnchantData.Enchantment(9, 1)), 42);
 
-        final List<ItemStackRequestAction> actions = table.requestActions(option, 2, true, -15);
+        final BedrockItem result = EnchantmentContainer.resultItem(sword, option);
+        final List<ItemStackRequestAction> actions = table.requestActions(option, result, 2, true, -15);
         assertEquals(5, actions.size());
         assertInstanceOf(ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
         final ItemStackRequestAction.CraftResultsDeprecatedAction results =
@@ -76,7 +77,7 @@ class EnchantmentContainerTest {
         assertEquals(ContainerEnumName.EnchantingMaterialContainer, lapisConsume.item().container().name());
         assertEquals(12, lapisConsume.item().stackNetworkId());
         assertEquals(2, lapisConsume.count());
-        assertEquals(4, table.requestActions(option, 2, false, -15).size());
+        assertEquals(4, table.requestActions(option, result, 2, false, -15).size());
     }
 
     @Test
