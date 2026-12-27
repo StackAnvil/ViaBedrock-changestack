@@ -23,7 +23,6 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GameProfile;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -53,6 +52,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective.Display;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ServerFormUi;
@@ -635,35 +635,39 @@ public final class HudPackets {
                     return;
                 }
             }
-            wrapper.write(Types.STRING, displaySlot.equals("sidebar") && hidesSidebar(wrapper.user()) ? "" : objectiveName); // objective name
-
-            if (displaySlot.equals("sidebar")) {
+            final boolean sidebar = displaySlot.equals("sidebar");
+            if (sidebar) {
                 scoreboardTracker.setSidebar(objectiveName, displayName);
             }
             if (objectiveName.isEmpty()) {
+                wrapper.write(Types.STRING, "");
                 sidebarChanged(wrapper.user());
                 return;
             }
 
-            final boolean newObjective = !scoreboardTracker.hasObjective(objectiveName);
-            if (newObjective) {
+            if (!scoreboardTracker.hasObjective(objectiveName)) {
                 scoreboardTracker.addObjective(objectiveName, new ScoreboardObjective(objectiveName, sortOrder));
             }
+            final ScoreboardObjective objective = scoreboardTracker.getObjective(objectiveName);
+            final Display display = sidebar ? Display.SIDEBAR : Display.PLAYERS;
+            final String javaName = objective.javaName(display);
+            wrapper.write(Types.STRING, sidebar && hidesSidebar(wrapper.user()) ? "" : javaName);
 
             final ResourcePackStorage resourcePacks = wrapper.user().get(ResourcePackStorage.class);
-            scoreboardTracker.getObjective(objectiveName).setFormattingColors(wrapper.user(),
-                    displaySlot.equals("sidebar") ? resourcePacks.getTextFormatting().colors() : Map.of());
+            final boolean hideNumbers = sidebar && !resourcePacks.getScoreboardUi().showsNumbers();
+            if (sidebar) {
+                objective.setFormattingColors(wrapper.user(), resourcePacks.getTextFormatting().colors());
+                objective.setPresentation(wrapper.user(), sortOrder, !hideNumbers);
+            }
             final String translatedTitle = resourcePacks.getTexts().translate(displayName);
-            final Tag title = displaySlot.equals("sidebar")
-                    ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)
+            final Tag title = sidebar ? resourcePacks.getScoreboardUi().titleComponent(displayName, translatedTitle)
                     : TextUtil.stringToNbt(translatedTitle);
             final PacketWrapper scoreboardObjective = PacketWrapper.create(ClientboundPackets26_4.SET_OBJECTIVE, wrapper.user());
-            final boolean hideNumbers = displaySlot.equals("sidebar") && !resourcePacks.getScoreboardUi().showsNumbers();
-            scoreboardTracker.getObjective(objectiveName).setPresentation(wrapper.user(), sortOrder, !hideNumbers);
-            writeObjectivePresentation(scoreboardObjective, objectiveName,
-                    newObjective ? ObjectiveAction.ADD : ObjectiveAction.CHANGE,
+            writeObjectivePresentation(scoreboardObjective, javaName,
+                    objective.hasDisplay(display) ? ObjectiveAction.CHANGE : ObjectiveAction.ADD,
                     title, hideNumbers);
             scoreboardObjective.send(BedrockProtocol.class);
+            objective.addDisplay(wrapper.user(), display);
             sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCORE, null, wrapper -> {
@@ -718,16 +722,24 @@ public final class HudPackets {
             updateScoreboardIdentities(wrapper);
             sidebarChanged(wrapper.user());
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, ClientboundPackets26_4.SET_OBJECTIVE, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(BedrockTypes.STRING, Types.STRING); // objective name
-                create(Types.BYTE, (byte) ObjectiveAction.REMOVE.ordinal()); // mode
-                handler(wrapper -> {
-                    wrapper.user().get(ScoreboardTracker.class).removeObjective(wrapper.get(Types.STRING, 0));
-                    sidebarChanged(wrapper.user());
-                });
+        protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, null, wrapper -> {
+            wrapper.cancel();
+            final String name = wrapper.read(BedrockTypes.STRING);
+            final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
+            final ScoreboardObjective objective = tracker.getObjective(name);
+            if (objective == null) {
+                return;
             }
+            for (final Display display : Display.values()) {
+                if (objective.hasDisplay(display)) {
+                    final PacketWrapper remove = PacketWrapper.create(ClientboundPackets26_4.SET_OBJECTIVE, wrapper.user());
+                    remove.write(Types.STRING, objective.javaName(display));
+                    remove.write(Types.BYTE, (byte) ObjectiveAction.REMOVE.ordinal());
+                    remove.send(BedrockProtocol.class);
+                }
+            }
+            tracker.removeObjective(name);
+            sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BOSS_EVENT, null, wrapper -> {
             wrapper.cancel();

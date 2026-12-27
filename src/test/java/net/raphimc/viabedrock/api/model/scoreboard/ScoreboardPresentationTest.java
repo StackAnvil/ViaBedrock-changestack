@@ -23,17 +23,67 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective.Display;
+import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
+import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ScoreboardPresentationTest {
+
+    @Test
+    void listScoresFollowTheJavaProfileWhileSidebarLabelsKeepTheBedrockName() {
+        final var user = mock(UserConnection.class);
+        final var players = new PlayerListStorage();
+        when(user.get(PlayerListStorage.class)).thenReturn(players);
+        final UUID first = UUID.randomUUID();
+        final UUID second = UUID.randomUUID();
+        players.addPlayer(first, 11, "Alex");
+        final var objective = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var added = mock(PacketWrapper.class);
+            final var sidebar = mock(PacketWrapper.class);
+            final var rebound = mock(PacketWrapper.class);
+            final var removed = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(added, sidebar, rebound);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(removed);
+
+            objective.addDisplay(user, Display.PLAYERS);
+            objective.addEntry(user, 7L, new ScoreboardEntry(37, IdentityDefinition_Type.Player, 11L, null));
+            verify(added).write(Types.STRING, StringUtil.encodeUuid(first));
+            verify(added).write(Types.STRING, "p:points");
+            verify(added).write(Types.VAR_INT, 37);
+
+            // A later ascending sidebar must not add another team prefix or restyle the list.
+            objective.setPresentation(user, ObjectiveSortOrder.Ascending, true);
+            objective.addDisplay(user, Display.SIDEBAR);
+            verify(sidebar).write(Types.STRING, "Alex");
+            verify(sidebar).write(Types.STRING, "s:points");
+            verify(sidebar).write(Types.VAR_INT, -38);
+            verify(sidebar).write(Types.OPTIONAL_TAG, TextUtil.stringToNbt("Alex"));
+            verifyNoInteractions(rebound);
+            assertEquals("Alex", objective.sidebarRows().getFirst().name());
+
+            // A replacement profile can have the same visible name and actor ID.
+            players.removePlayer(first);
+            players.addPlayer(second, 11, "Alex");
+            assertTrue(objective.refreshPlayers(user, Set.of(11L)));
+            verify(removed).write(Types.STRING, StringUtil.encodeUuid(first));
+            verify(rebound).write(Types.STRING, StringUtil.encodeUuid(second));
+            objective.removeEntry(user, 7L);
+            verify(removed).write(Types.STRING, StringUtil.encodeUuid(second));
+            verify(removed).write(Types.STRING, "Alex");
+        }
+    }
 
     @Test
     void minimumScoreRanksFirstWhenAscendingAndKeepsItsDisplayedValue() {
@@ -57,6 +107,7 @@ class ScoreboardPresentationTest {
             final var ascending = mock(PacketWrapper.class);
             final var descending = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(added, ascending, descending);
+            objective.addDisplay(user, Display.SIDEBAR);
             objective.addEntry(user, 7L, entry);
             objective.setPresentation(user, ObjectiveSortOrder.Ascending, true);
             objective.setPresentation(user, ObjectiveSortOrder.Descending, true);
@@ -81,7 +132,7 @@ class ScoreboardPresentationTest {
                 packet.writeToBuffer(buffer);
                 assertEquals(ClientboundPackets26_4.SET_SCORE.getId(), Types.VAR_INT.read(buffer));
                 assertEquals(rawName, Types.STRING.read(buffer));
-                assertEquals("ranking", Types.STRING.read(buffer));
+                assertEquals("s:ranking", Types.STRING.read(buffer));
                 assertEquals(order == ObjectiveSortOrder.Ascending ? -18 : 17, Types.VAR_INT.read(buffer));
                 assertEquals(TextUtil.stringToNbt(rawName), Types.OPTIONAL_TAG.read(buffer));
                 assertFalse(Types.BOOLEAN.read(buffer));

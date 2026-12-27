@@ -36,6 +36,7 @@ public class ScoreboardEntry {
     private Long mappedPlayerId;
     private int score;
     private String javaName;
+    private String profileName;
 
     public ScoreboardEntry(final int score, final IdentityDefinition_Type type, final Long entityUniqueId, final String fakePlayerName) {
         this.score = score;
@@ -84,12 +85,19 @@ public class ScoreboardEntry {
         return this.javaName;
     }
 
+    /** Tab and below-name scores exist only for registered player profiles. */
+    public String profileName() {
+        return this.profileName;
+    }
+
     public void updateJavaName(final UserConnection user) {
+        this.profileName = null;
         switch (this.type()) {
             case Player -> {
                 final PlayerListStorage playerList = user.get(PlayerListStorage.class);
                 final Pair<UUID, String> player = playerList.getPlayer(this.entityUniqueId());
                 if (player != null) {
+                    this.profileName = StringUtil.encodeUuid(player.key());
                     this.javaName = player.value();
                 } else {
                     this.javaName = StringUtil.encodeLong(this.entityUniqueId()) + user.get(ResourcePackStorage.class).getTexts().get("commands.scoreboard.players.offlinePlayerName");
