@@ -227,10 +227,8 @@ public class InventoryContainer extends Container {
 
     private boolean handleCraftingOutput(final int revision, final byte button,
             final ContainerInput action) {
-        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) {
-            return false;
-        }
-        if (action == ContainerInput.PICKUP && (button < 0 || button > 1)) {
+        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE
+                && action != ContainerInput.SWAP && action != ContainerInput.THROW) {
             return false;
         }
         final CraftingDataTracker.RecipeMatch match = this.user.get(CraftingDataTracker.class)

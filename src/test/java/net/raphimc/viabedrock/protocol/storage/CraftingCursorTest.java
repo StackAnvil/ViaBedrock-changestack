@@ -55,6 +55,55 @@ class CraftingCursorTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void numberKeyMovesOneWholeResultToTheChosenHotbarSlotOrLeavesTheGridAlone(final boolean table) {
+        final var fixture = new Fixture(table);
+        final var player = fixture.inventory.getInventoryContainer();
+        player.setItem(3, item(2, 61, 43));
+        try (var packets = mockStatic(PacketFactory.class)) {
+            final var sent = new ArrayList<ItemStackRequestInfo>();
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
+            assertFalse(fixture.output.handleClick(0, (short) 0, (byte) 3, ContainerInput.SWAP));
+            assertTrue(sent.isEmpty());
+            assertEquals(2, fixture.ingredient().amount());
+
+            player.setItem(3, item(2, 60, 44));
+            assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 3, ContainerInput.SWAP));
+            assertEquals(1, sent.size());
+            final var request = sent.getFirst();
+            final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, request.actions().getLast());
+            assertEquals(player.takeSlotInfo(3, 44), take.destination());
+            assertEquals(4, take.count());
+            assertEquals(64, player.getItem(3).amount());
+            assertTrue(fixture.cursor().isEmpty());
+            assertEquals(1, fixture.ingredient().amount());
+
+            fixture.requests.restoreRejectedRequest(fixture.requests.getRequest(request.requestId()));
+            assertEquals(60, player.getItem(3).amount());
+            assertEquals(2, fixture.ingredient().amount());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void droppingTheOutputConsumesOneRecipeAndLeavesTheCursorEmpty(final boolean table) {
+        final var fixture = new Fixture(table);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            final var sent = new ArrayList<ItemStackRequestInfo>();
+            PacketFixtures.onInventoryRequest(packets, fixture.user, batch -> sent.addAll(Arrays.asList(batch)));
+            assertTrue(fixture.output.handleClick(0, (short) 0, (byte) 0, ContainerInput.THROW));
+            assertEquals(1, sent.size());
+            final var request = sent.getFirst();
+            final var drop = assertInstanceOf(ItemStackRequestAction.DropAction.class, request.actions().getLast());
+            assertEquals(ContainerEnumName.CreatedOutputContainer, drop.item().container().name());
+            assertEquals(request.requestId(), drop.item().stackNetworkId());
+            assertEquals(4, drop.count());
+            assertTrue(fixture.cursor().isEmpty());
+            assertEquals(1, fixture.ingredient().amount());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void repeatedPickupMergesResultsUsingConfirmedCursorIdentityAndRollsBack(final boolean table) {
         final Fixture fixture = new Fixture(table);
         final List<ItemStackRequestInfo> sent = new ArrayList<>();

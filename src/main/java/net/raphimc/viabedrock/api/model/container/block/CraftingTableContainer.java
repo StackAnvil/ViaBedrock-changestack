@@ -113,10 +113,8 @@ public final class CraftingTableContainer extends InputContainer {
             }
             return handled;
         }
-        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) {
-            return false;
-        }
-        if (action == ContainerInput.PICKUP && (button < 0 || button > 1)) {
+        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE
+                && action != ContainerInput.SWAP && action != ContainerInput.THROW) {
             return false;
         }
 
