@@ -65,8 +65,16 @@ public class ScoreboardEntry {
         return this.mappedPlayerId;
     }
 
-    public void setMappedPlayerId(final Long playerId) {
+    /** A binding consumes an unassigned fake identity until the server removes it. */
+    public boolean updatePlayerMapping(final Long playerId) {
+        if (this.type != IdentityDefinition_Type.FakePlayer || (playerId != null && this.mappedPlayerId != null)) {
+            return false;
+        }
+        if (Objects.equals(this.mappedPlayerId, playerId)) {
+            return false;
+        }
         this.mappedPlayerId = playerId;
+        return true;
     }
 
     public String fakePlayerName() {

@@ -91,6 +91,38 @@ class ScoreboardIdentityPacketTest {
         }
     }
 
+    @Test
+    void identityUpdatesOnlyBindUnassignedAliases() {
+        final var user = mock(UserConnection.class);
+        final var tracker = new ScoreboardTracker();
+        final var players = new PlayerListStorage();
+        when(user.get(ScoreboardTracker.class)).thenReturn(tracker);
+        when(user.get(PlayerListStorage.class)).thenReturn(players);
+        players.addPlayer(UUID.randomUUID(), 11, "River");
+        players.addPlayer(UUID.randomUUID(), 12, "Lake");
+        final var board = new ScoreboardObjective("round", ObjectiveSortOrder.Descending);
+        tracker.addObjective("round", board);
+
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var packet = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(packet);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(packet);
+            HudPackets.changeScore(tracker, user, 1, "round", new ScoreboardEntry(37, IdentityDefinition_Type.Player, 11L, null));
+            HudPackets.changeScore(tracker, user, 2, "round", new ScoreboardEntry(22, IdentityDefinition_Type.Entity, -101L, null));
+            identities(user, 0, 2, 2, 1, 24, 4, 1, 22);
+            assertEquals("River", board.getEntry(1).javaName());
+            assertEquals("-101", board.getEntry(2).javaName());
+
+            HudPackets.changeScore(tracker, user, 3, "round", fake(73, "Camp"));
+            identities(user, 0, 2, 6, 1, 24, 6, 1, 22);
+            assertEquals("Lake", board.getEntry(3).javaName());
+            identities(user, 0, 1, 6, 1, 22);
+            assertEquals("Lake", board.getEntry(3).javaName());
+            HudPackets.changeScore(tracker, user, 3, "round", new ScoreboardEntry(15, IdentityDefinition_Type.Entity, -23L, null));
+            assertEquals("-23", board.getEntry(3).javaName());
+        }
+    }
+
     private static ScoreboardEntry fake(final int score, final String name) {
         return new ScoreboardEntry(score, IdentityDefinition_Type.FakePlayer, null, name);
     }

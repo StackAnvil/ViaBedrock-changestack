@@ -848,7 +848,7 @@ public final class HudPackets {
         // A score belongs to one objective, but the player mapping belongs to the ID.
         final Pair<ScoreboardObjective, ScoreboardEntry> shared = tracker.getEntry(scoreId);
         if (shared != null) {
-            entry.setMappedPlayerId(shared.value().mappedPlayerId());
+            entry.updatePlayerMapping(shared.value().mappedPlayerId());
         }
         if (previous != null) {
             objective.removeEntry(user, scoreId);
@@ -880,7 +880,7 @@ public final class HudPackets {
             if (present && playerId == -1) {
                 throw new IllegalArgumentException("Invalid scoreboard player ID");
             }
-            changes.put(scoreId, playerId);
+            changes.putIfAbsent(scoreId, playerId);
         }
 
         final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
@@ -888,8 +888,7 @@ public final class HudPackets {
             final List<ScoreboardEntry> changed = new ArrayList<>();
             changes.forEach((id, player) -> {
                 final ScoreboardEntry entry = objective.getEntry(id);
-                if (entry != null) {
-                    entry.setMappedPlayerId(player);
+                if (entry != null && entry.updatePlayerMapping(player)) {
                     changed.add(entry);
                 }
             });
