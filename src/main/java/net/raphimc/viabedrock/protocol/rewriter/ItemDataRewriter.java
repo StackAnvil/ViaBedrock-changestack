@@ -110,7 +110,7 @@ public final class ItemDataRewriter {
             final CompoundTag instrumentRegistry = registries.getCompoundTag("minecraft:instrument");
             final int instrumentId = registryIndex(instrumentRegistry, instrument.getValue());
             if (instrumentId >= 0) {
-                data.set(StructuredDataKey.INSTRUMENT26_1, Holder.<Instrument1_21_2>of(instrumentId));
+                data.set(StructuredDataKey.INSTRUMENT26_3, Holder.<Instrument1_21_2>of(instrumentId));
             }
         }
     }

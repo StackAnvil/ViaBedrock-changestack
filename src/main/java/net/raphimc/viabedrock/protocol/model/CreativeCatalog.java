@@ -214,7 +214,7 @@ public final class CreativeCatalog {
         return samePotion(left.get(StructuredDataKey.POTION_CONTENTS1_21_2), right.get(StructuredDataKey.POTION_CONTENTS1_21_2))
                 && sameBanner(left.get(StructuredDataKey.BANNER_PATTERNS), right.get(StructuredDataKey.BANNER_PATTERNS))
                 && Objects.equals(left.get(StructuredDataKey.BLOCK_STATE), right.get(StructuredDataKey.BLOCK_STATE))
-                && Objects.equals(left.get(StructuredDataKey.INSTRUMENT26_1), right.get(StructuredDataKey.INSTRUMENT26_1))
+                && Objects.equals(left.get(StructuredDataKey.INSTRUMENT26_3), right.get(StructuredDataKey.INSTRUMENT26_3))
                 && Objects.equals(left.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5), right.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5))
                 && Objects.equals(Objects.requireNonNullElse(left.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0),
                         Objects.requireNonNullElse(right.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0))

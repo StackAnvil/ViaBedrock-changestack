@@ -152,6 +152,21 @@ class CreativeCatalogTest {
     }
 
     @Test
+    void matchesUnmarkedJavaHornsByInstrument() throws ReflectiveOperationException {
+        final Item ponder = javaItem(5);
+        ponder.dataContainer().set(StructuredDataKey.INSTRUMENT26_3, Holder.of(0));
+        final Item sing = javaItem(5);
+        sing.dataContainer().set(StructuredDataKey.INSTRUMENT26_3, Holder.of(1));
+        final var catalog = variants(ponder, sing);
+
+        final Item requested = javaItem(5);
+        requested.dataContainer().set(StructuredDataKey.INSTRUMENT26_3, Holder.of(1));
+        assertEquals(12, catalog.creativeEntry(requested).netId());
+        requested.dataContainer().set(StructuredDataKey.INSTRUMENT26_3, Holder.of(2));
+        assertNull(catalog.creativeEntry(requested));
+    }
+
+    @Test
     void matchesStoredBookLevelsWithoutCatalogMarkers() throws ReflectiveOperationException {
         final var catalog = variants(enchantedBook(2), enchantedBook(4));
         assertEquals(12, catalog.creativeEntry(enchantedBook(4)).netId());

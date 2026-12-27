@@ -262,13 +262,23 @@ class ItemDataRewriterTest {
     }
 
     @Test
-    void resolvesInstrumentFromOrderedJavaRegistry() {
-        final CompoundTag instruments = new CompoundTag();
+    void goatHornUsesTheNegotiatedInstrumentRegistryAndOmitsUnknownInstruments() throws ReflectiveOperationException {
+        final var registries = new CompoundTag();
+        final var instruments = new CompoundTag();
         instruments.put("minecraft:ponder_goat_horn", new CompoundTag());
         instruments.put("minecraft:sing_goat_horn", new CompoundTag());
+        registries.put("minecraft:instrument", instruments);
 
-        assertEquals(1, ItemDataRewriter.registryIndex(instruments, "minecraft:sing_goat_horn"));
-        assertEquals(-1, ItemDataRewriter.registryIndex(instruments, "minecraft:missing"));
+        final var override = new CompoundTag();
+        override.putString("instrument", "minecraft:sing_goat_horn");
+        final var sing = ComponentFixtures.components();
+        ItemDataRewriter.applyJavaOverride(override, sing, registries);
+        assertEquals(1, sing.get(StructuredDataKey.INSTRUMENT26_3).id());
+
+        override.putString("instrument", "minecraft:missing");
+        final var unknown = ComponentFixtures.components();
+        ItemDataRewriter.applyJavaOverride(override, unknown, registries);
+        assertNull(unknown.get(StructuredDataKey.INSTRUMENT26_3));
     }
 
     @Test
