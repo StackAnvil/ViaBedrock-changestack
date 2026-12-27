@@ -63,6 +63,26 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void keepsMirroredFacesAndBoundsAtlasCoordinatesForTheJavaBaker() {
+        final ResourcePack pack = pack("example:actor", false);
+        pack.content().putString("models/entity/test.json", """
+                {"format_version":"1.12.0","minecraft:geometry":[{
+                  "description":{"identifier":"geometry.test","texture_width":32,"texture_height":16},
+                  "bones":[{"name":"root","cubes":[{"origin":[0,0,0],"size":[4,8,2],"uv":{
+                    "north":{"uv":[30,-2],"uv_size":[4,8]},
+                    "east":{"uv":[16,18],"uv_size":[-20,-20]},
+                    "south":{"uv":[12,6],"uv_size":[-4,2]}}}]}]}]}
+                """);
+        final var storage = new ResourcePackStorage(List.of(pack));
+        final Content result = convert(storage, new CustomEntityResourceRewriter());
+        final var parent = result.getJson(result.files("assets/viabedrock/models/geometry/", ".json").getFirst());
+        final var faces = parent.getAsJsonArray("elements").get(0).getAsJsonObject().getAsJsonObject("faces");
+        assertEquals(List.of(15F, 0F, 16F, 6F), floats(faces.getAsJsonObject("north").getAsJsonArray("uv")));
+        assertEquals(List.of(8F, 16F, 0F, 0F), floats(faces.getAsJsonObject("east").getAsJsonArray("uv")));
+        assertEquals(List.of(6F, 6F, 4F, 8F), floats(faces.getAsJsonObject("south").getAsJsonArray("uv")));
+    }
+
+    @Test
     void preservesGeometryAndScaleAcrossTextureVariantsAndRepeatedConversions() {
         final ResourcePack pack = pack("example:actor", false);
         pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));

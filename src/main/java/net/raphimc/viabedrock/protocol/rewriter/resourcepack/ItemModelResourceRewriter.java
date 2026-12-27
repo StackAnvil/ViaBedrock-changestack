@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 import com.viaversion.viaversion.api.minecraft.item.data.CustomModelData1_21_4;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.GsonUtil;
 import net.pistonmaster.cubeconverter.converter.ItemExportOptions;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
@@ -140,6 +141,22 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             }
             if (!Float.isFinite(converted.scale())) {
                 return null;
+            }
+            // CubeConverter preserves authored UVs. Java 26.4 checks every face against its atlas sprite
+            // while baking transparency and rejects the whole model if even one endpoint is outside it.
+            for (final var element : model.getAsJsonArray("elements")) {
+                for (final var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
+                    final JsonArray uv = face.getValue().getAsJsonObject().getAsJsonArray("uv");
+                    if (uv == null) {
+                        continue;
+                    }
+                    for (int i = 0; i < uv.size(); i++) {
+                        final float value = uv.get(i).getAsFloat();
+                        if (value < 0F || value > 16F) {
+                            uv.set(i, new JsonPrimitive(Math.clamp(value, 0F, 16F)));
+                        }
+                    }
+                }
             }
             final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
             model.remove("textures");
