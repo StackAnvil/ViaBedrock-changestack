@@ -470,8 +470,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
         if (!isEmpty(bedrockItem.canBreak()) || !isEmpty(bedrockItem.canPlace())) {
             final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
-            AdventureModeBlocks.addPredicates(bedrockItem, javaItem.dataContainer(), blocks::restrictionBlocks, blocks::javaBlockIds,
-                    Boolean.TRUE.equals(this.user().get(GameRulesStorage.class).getGameRule("showTags")));
+            AdventureModeBlocks.addPredicates(bedrockItem, javaItem.dataContainer(), blocks::restrictionBlocks, blocks::javaBlockIds, this.showTags());
         }
         // Only project the outer box. Never expand a tree of saved containers into nested Java components.
         if (this.javaItemDepth == 1 && bedrockTag != null && bedrockTag.contains("Items") && this.registry.isShulkerBox(bedrockItem)) {
@@ -508,7 +507,11 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putBoolean(ItemDataRewriter.BEDROCK_BLOCK_PLACER_TAG, true);
         }
         javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).remove(NativeItemHoverText.RETAINED_TEXT_TAG);
-        final String hover = this.itemHoverText(bedrockItem);
+        final List<String> restrictions = this.itemRestrictions(bedrockItem);
+        if (!restrictions.isEmpty()) {
+            appendJavaRestrictions(javaItem.dataContainer(), restrictions);
+        }
+        final String hover = this.itemHoverText(bedrockItem, restrictions);
         if (hover != null) {
             javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putString(NativeItemHoverText.RETAINED_TEXT_TAG, hover);
         }
@@ -625,11 +628,58 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
                 (key, arguments) -> this.user().get(ResourcePackStorage.class).getTexts().translate(key, arguments.toArray()));
     }
 
-    /** Resolve retained hover text once, before Java tooltip conversion changes its contents. */
-    public String itemHoverText(final BedrockItem item) {
-        if (item.isEmpty()) {
-            return "";
+    private boolean showTags() {
+        final GameRulesStorage rules = this.user().get(GameRulesStorage.class);
+        return rules != null && Boolean.TRUE.equals(rules.getGameRule("showTags"));
+    }
+
+    private List<String> itemRestrictions(final BedrockItem item) {
+        final int lock = item.itemLockMode();
+        final boolean keep = item.keepOnDeath();
+        final boolean locked = lock == 1 || lock == 2;
+        if ((!locked && !keep) || !this.showTags()) {
+            return List.of();
         }
+
+        final var texts = this.user().get(ResourcePackStorage.class).getTexts();
+        final List<String> lines = new ArrayList<>();
+        if (locked) {
+            lines.add("§f" + texts.translate(lock == 1 ? "item.itemLock.cantMove" : "item.itemLock.cantDrop"));
+            if (lock == 1) {
+                lines.add("    - " + texts.translate("item.itemLock.hoverText.cantBe.moved"));
+            }
+            lines.add("    - " + texts.translate("item.itemLock.hoverText.cantBe.dropped"));
+            lines.add("    - " + texts.translate("item.itemLock.hoverText.cantBe.removed"));
+            lines.add("    - " + texts.translate("item.itemLock.hoverText.cantBe.craftedWith"));
+        }
+        if (keep) {
+            lines.add(texts.translate("item.itemLock.keepOnDeath"));
+        }
+        return lines;
+    }
+
+    static void appendJavaRestrictions(final StructuredDataContainer data, final List<String> restrictions) {
+        final Tag[] lore = data.get(StructuredDataKey.LORE);
+        final int offset = lore == null ? 0 : lore.length;
+        final int size = offset + restrictions.size();
+        // Never displace authored lines with generated ones or show an incomplete warning.
+        if (size > ItemDataRewriter.MAX_LORE_LINES) {
+            return;
+        }
+        final Tag[] result = lore == null ? new Tag[size] : Arrays.copyOf(lore, size);
+        for (int i = 0; i < restrictions.size(); i++) {
+            // Java has no Bedrock inline icon resolver and displays ordinary lore in purple italics.
+            final String line = restrictions.get(i).replace(":solid_star:", "★").replace(":hollow_star:", "☆");
+            result[offset + i] = TextUtil.stringToNbt("§r§f" + line);
+        }
+        data.set(StructuredDataKey.LORE, result);
+    }
+
+    public String itemHoverText(final BedrockItem item) {
+        return item.isEmpty() ? "" : this.itemHoverText(item, this.itemRestrictions(item));
+    }
+
+    private String itemHoverText(final BedrockItem item, final List<String> restrictions) {
         final String identifier = this.itemIdentifier(item);
         final String text;
         if (identifier == null) {
@@ -638,16 +688,19 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             text = this.builtinHoverText(item, identifier);
         }
         // The native builder adds these sections only while the showTags game rule is a true Bool.
-        if (text == null || text.isEmpty() || isEmpty(item.canBreak()) && isEmpty(item.canPlace())
-                || !Boolean.TRUE.equals(this.user().get(GameRulesStorage.class).getGameRule("showTags"))) {
+        if (text == null || text.isEmpty()) {
             return text;
+        }
+        final String details = restrictions.isEmpty() ? text : text + "\n" + String.join("\n", restrictions);
+        if (isEmpty(item.canBreak()) && isEmpty(item.canPlace()) || !this.showTags()) {
+            return details;
         }
         final List<String> canBreak = this.blockNameKeys(item.canBreak());
         final List<String> canPlace = this.blockNameKeys(item.canPlace());
         if (canBreak == null || canPlace == null) {
             return null;
         }
-        return NativeItemHoverText.withBlockLists(text, canBreak, canPlace,
+        return NativeItemHoverText.withBlockLists(details, canBreak, canPlace,
                 key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
     }
 

@@ -99,6 +99,46 @@ final class NativeEquipmentHoverTextTest {
     }
 
     @Test
+    void lockDetailsAndRetentionFollowAuthoredLoreAndTheShowTagsRule() {
+        final var user = mock(UserConnection.class);
+        final var rules = mock(GameRulesStorage.class);
+        final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
+        when(user.get(GameRulesStorage.class)).thenReturn(rules);
+        when(user.get(ResourcePackStorage.class)).thenReturn(resources);
+        final var strings = Map.of(
+                "item.itemLock.cantMove", "Fixed slot",
+                "item.itemLock.cantDrop", "Backpack only",
+                "item.itemLock.hoverText.cantBe.moved", "move",
+                "item.itemLock.hoverText.cantBe.dropped", "drop",
+                "item.itemLock.hoverText.cantBe.removed", "remove",
+                "item.itemLock.hoverText.cantBe.craftedWith", "craft",
+                "item.itemLock.keepOnDeath", "Retained");
+        when(resources.getTexts().translate(anyString())).thenAnswer(call -> strings.get(call.<String>getArgument(0)));
+        final var rewriter = mock(ItemRewriter.class, CALLS_REAL_METHODS);
+        doReturn(user).when(rewriter).user();
+        final CompoundTag data = stack(9, 2);
+        data.remove("ench");
+        data.putByte("minecraft:item_lock", (byte) 1);
+        data.putBoolean("minecraft:keep_on_death", true);
+        final BedrockItem item = new BedrockItem(306, (short) 0, (byte) 7, data);
+        doReturn(null).when(rewriter).itemIdentifier(item);
+        final String lore = "§o§fTitle§r\n§5§oDetails";
+        final String common = "\n    - drop\n    - remove\n    - craft";
+        when(rules.getGameRule("showTags")).thenReturn(true);
+        assertEquals(lore + "\n§fFixed slot\n    - move" + common + "\nRetained", rewriter.itemHoverText(item));
+
+        when(rules.getGameRule("showTags")).thenReturn(false);
+        assertEquals(lore, rewriter.itemHoverText(item));
+        when(rules.getGameRule("showTags")).thenReturn(true);
+        data.putByte("minecraft:item_lock", (byte) 2);
+        assertEquals(lore + "\n§fBackpack only" + common + "\nRetained", rewriter.itemHoverText(item));
+        data.putInt("minecraft:item_lock", 1);
+        assertEquals(lore + "\nRetained", rewriter.itemHoverText(item));
+        data.putBoolean("minecraft:keep_on_death", false);
+        assertEquals(lore, rewriter.itemHoverText(item));
+    }
+
+    @Test
     void keepsEnchantmentAndDamageBeforeTheAuthoredLore() {
         final var data = stack(9, 2);
         assertEquals("§o§bTitle§r\n§r§9Sharpness II§r\n§9+6 Attack Damage§r\n§5§oDetails",

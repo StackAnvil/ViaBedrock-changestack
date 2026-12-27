@@ -26,10 +26,12 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -60,6 +62,28 @@ class ItemLoreTest {
         } finally {
             buffer.release();
         }
+    }
+
+    @Test
+    void restrictionNoticesFollowTheAuthoredLoreAndFitTheJavaWireLimit() throws Exception {
+        final var data = ComponentFixtures.components();
+        final Tag authored = new StringTag("An authored clue");
+        final Tag[] lore = new Tag[254];
+        Arrays.fill(lore, authored);
+        data.set(StructuredDataKey.LORE, lore);
+
+        ItemRewriter.appendJavaRestrictions(data, List.of("§f:hollow_star: Backpack only", "Retained"));
+        final Tag[] visible = data.get(StructuredDataKey.LORE);
+        assertEquals(256, visible.length);
+        assertEquals(authored, visible[253]);
+        assertEquals("☆ Backpack only", component(visible[254]).asUnformattedString());
+        assertEquals("Retained", component(visible[255]).asUnformattedString());
+
+        // Preserve the full authored text if only part of the warning would fit.
+        final Tag[] longLore = Arrays.copyOf(visible, 255);
+        data.set(StructuredDataKey.LORE, longLore);
+        ItemRewriter.appendJavaRestrictions(data, List.of("§f:solid_star: Fixed slot", "    - move"));
+        assertArrayEquals(longLore, data.get(StructuredDataKey.LORE));
     }
 
     @Test

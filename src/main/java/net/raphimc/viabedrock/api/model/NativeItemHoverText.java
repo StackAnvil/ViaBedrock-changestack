@@ -51,7 +51,7 @@ public final class NativeItemHoverText {
             return null;
         }
         for (final String key : data.keySet()) {
-            if (!key.equals("display") && !key.equals("minecraft:item_lock")
+            if (!key.equals("display") && !key.equals("minecraft:item_lock") && !key.equals("minecraft:keep_on_death")
                     && !(description != null && (key.equals("ench") || key.equals("customColor")))) {
                 return null;
             }
