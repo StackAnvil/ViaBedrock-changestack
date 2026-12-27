@@ -659,8 +659,13 @@ public final class JoinPackets {
         updateAttributes.write(Types.VAR_INT, clientPlayer.javaId()); // entity id
         updateAttributes.write(Types.VAR_INT, 1); // attribute count
         updateAttributes.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEntityAttributes().get(Attributes.ATTACK_SPEED)); // attribute id
-        updateAttributes.write(Types.DOUBLE, 20D); // base value
-        updateAttributes.write(Types.VAR_INT, 0); // modifier count
+        // Java adds weapon modifiers to the base value in tooltips. Keep the one-tick Bedrock
+        // attack delay in the effective value without adding 16 to every weapon's displayed speed.
+        updateAttributes.write(Types.DOUBLE, 4D); // base value
+        updateAttributes.write(Types.VAR_INT, 1); // modifier count
+        updateAttributes.write(Types.STRING, "viabedrock:attack_speed"); // modifier id
+        updateAttributes.write(Types.DOUBLE, 16D); // amount
+        updateAttributes.write(Types.BYTE, (byte) 0); // add value
         updateAttributes.send(BedrockProtocol.class);
 
         final PacketWrapper serverDifficulty = PacketWrapper.create(ClientboundPackets26_4.CHANGE_DIFFICULTY, user);
