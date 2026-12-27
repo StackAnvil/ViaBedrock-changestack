@@ -163,6 +163,12 @@ public abstract class Container {
                         inventoryTracker,
                         inventoryRequestTracker);
 
+        if (LegacyStorageClick.applies(this.user, this)) {
+            if (this instanceof InventoryContainer && javaSlot >= 0 && javaSlot < 5) {
+                return false;
+            }
+            clickContext.legacy = new LegacyStorageClick(inventoryTracker, clickContext.prevCursorContainer);
+        }
         clickContext.snapshot(this);
 
         final List<ItemStackRequestAction> itemActions;
@@ -181,10 +187,30 @@ public abstract class Container {
                 case PICKUP_ALL -> this.handlePickupAllClick(clickContext, javaSlot);
                 default -> List.of();
             };
+            if (clickContext.legacy != null) {
+                final boolean drop = action == ContainerInput.THROW || action == ContainerInput.PICKUP && javaSlot == -999;
+                if (!clickContext.legacy.send(this.user, drop)) {
+                    return false;
+                }
+            }
         } finally {
-            inventoryRequestTracker.setPredictingClick(false);
+            try {
+                if (clickContext.legacy != null) {
+                    clickContext.legacy.rollbackUnlessSent();
+                }
+            } finally {
+                inventoryRequestTracker.setPredictingClick(false);
+            }
         }
 
+        if (clickContext.legacy != null) {
+            // Normal transactions have no ItemStackResponse. Show the prediction until an authoritative slot update arrives.
+            PacketFactory.sendJavaContainerSetContent(this.user, this);
+            if (!(this instanceof InventoryContainer)) {
+                PacketFactory.sendJavaContainerSetContent(this.user, inventoryTracker.getInventoryContainer());
+            }
+            return true;
+        }
         return this.sendClickRequest(clickContext, revision, itemActions);
     }
 
@@ -290,7 +316,7 @@ public abstract class Container {
             final ClickContext clickContext, final short javaSlot, final byte button) {
         final BedrockItem cursorItem = clickContext.inventoryTracker.getHudContainer().getItem(0);
         if (javaSlot == -999) {
-            return this.singletonAction(this.dropCursorItem(clickContext.inventoryTracker, button));
+            return this.singletonAction(this.dropCursorItem(clickContext, button));
         }
         final SlotRef destination = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
         if (destination == null) {
@@ -316,6 +342,9 @@ public abstract class Container {
             return this.singletonAction(this.handlePickupTake(clickContext, container, bedrockSlot, item.amount(), item));
         }
         if (cursorBundle != null && ((button == 0 && !item.isEmpty()) || (button == 1 && item.isEmpty()))) {
+            if (clickContext.legacy != null) {
+                return List.of(); // Dynamic bundle contents have no physical source.
+            }
             clickContext.snapshot(cursorBundle);
             if (button == 0) {
                 return cursorBundle.insert(container, bedrockSlot, cursorItem);
@@ -326,6 +355,9 @@ public abstract class Container {
         }
         final BundleContainer slotBundle = BundleContainer.fromItem(this.user, item);
         if (slotBundle != null) {
+            if (clickContext.legacy != null && (button == 0 && !cursorItem.isEmpty() || button == 1 && cursorItem.isEmpty())) {
+                return List.of();
+            }
             if (button == 0 && !cursorItem.isEmpty()) {
                 clickContext.snapshot(slotBundle);
                 return slotBundle.insert(clickContext.inventoryTracker.getHudContainer(), 0, item);
@@ -370,7 +402,7 @@ public abstract class Container {
             final ClickContext clickContext, final Container container, final int bedrockSlot,
             final int amountToTake, final BedrockItem item) {
         // A request must name the source stack. Leave stacks without a known identity untouched.
-        if (item.netId() == null || !container.canTakeItem(bedrockSlot, amountToTake)) {
+        if (clickContext.lacksNetworkId(item) || !container.canTakeItem(bedrockSlot, amountToTake)) {
             return null;
         }
 
@@ -384,6 +416,9 @@ public abstract class Container {
         final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToTake);
         container.setItem(bedrockSlot, finalContainerItem);
 
+        if (clickContext.legacy != null) {
+            return null;
+        }
         return new ItemStackRequestAction.TakeAction(
                 amountToTake,
                 container.takeSlotInfo(bedrockSlot, item.netId()),
@@ -404,13 +439,12 @@ public abstract class Container {
                         : Math.min(
                                 container.maxStackSize(bedrockSlot, item) - item.amount(),
                                 amt);
-        if (amountToPlace <= 0 || cursorItem.netId() == null || lacksNetworkId(item)
+        if (amountToPlace <= 0 || clickContext.lacksNetworkId(cursorItem) || clickContext.lacksNetworkId(item)
                 || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
                 || !clickContext.inventoryTracker.getHudContainer().canTakeItem(0, amountToPlace)) {
             return null;
         }
 
-        final int containerNetId = item.isEmpty() ? 0 : item.netId();
         BedrockItem finalContainerItem = item.copy();
         if (item.isEmpty()) {
             finalContainerItem = cursorItem.copy();
@@ -420,14 +454,16 @@ public abstract class Container {
         }
         container.setItem(bedrockSlot, finalContainerItem);
 
-        final int cursorNetId = cursorItem.netId();
         final BedrockItem finalCursorItem = this.itemAfterRemovingAmount(cursorItem, amountToPlace);
         clickContext.inventoryTracker.getHudContainer().setItem(0, finalCursorItem);
 
+        if (clickContext.legacy != null) {
+            return null;
+        }
         return new ItemStackRequestAction.PlaceAction(
                 amountToPlace,
-                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorNetId),
-                container.requestSlotInfo(bedrockSlot, containerNetId));
+                clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
+                container.requestSlotInfo(bedrockSlot, item.isEmpty() ? 0 : item.netId()));
     }
 
     private ItemStackRequestAction handlePickupSwap(
@@ -437,7 +473,7 @@ public abstract class Container {
             final BedrockItem cursorItem,
             final BedrockItem item) {
         final Container cursor = clickContext.inventoryTracker.getHudContainer();
-        if (cursorItem.netId() == null || item.netId() == null
+        if (clickContext.lacksNetworkId(cursorItem) || clickContext.lacksNetworkId(item)
                 || !container.canPlaceItem(bedrockSlot, cursorItem, cursorItem.amount())
                 || !cursor.canPlaceItem(0, item, item.amount())
                 || !container.canTakeItem(bedrockSlot, item.amount())
@@ -450,6 +486,9 @@ public abstract class Container {
         container.setItem(bedrockSlot, cursorCopy);
         clickContext.inventoryTracker.getHudContainer().setItem(0, itemCopy);
 
+        if (clickContext.legacy != null) {
+            return null;
+        }
         return new ItemStackRequestAction.SwapAction(
                 clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
                 container.requestSlotInfo(bedrockSlot, item.netId()));
@@ -479,7 +518,7 @@ public abstract class Container {
         final BedrockItem item = container.getItem(sourceSlot).copy();
         final BedrockItem targetItem = targetContainer.getItem(targetSlot).copy();
 
-        if ((item.isEmpty() && targetItem.isEmpty()) || lacksNetworkId(item) || lacksNetworkId(targetItem)) {
+        if ((item.isEmpty() && targetItem.isEmpty()) || clickContext.lacksNetworkId(item) || clickContext.lacksNetworkId(targetItem)) {
             return null;
         }
 
@@ -492,6 +531,9 @@ public abstract class Container {
         container.setItem(sourceSlot, targetItem);
         targetContainer.setItem(targetSlot, item);
 
+        if (clickContext.legacy != null) {
+            return null;
+        }
         return swapAction(container, sourceSlot, item, targetContainer, targetSlot, targetItem);
     }
 
@@ -523,7 +565,7 @@ public abstract class Container {
         }
 
         BedrockItem sourceItem = source.container().getItem(source.bedrockSlot());
-        if (sourceItem.netId() == null || !source.container().canTakeItem(source.bedrockSlot(), sourceItem.amount())) {
+        if (clickContext.lacksNetworkId(sourceItem) || !source.container().canTakeItem(source.bedrockSlot(), sourceItem.amount())) {
             return List.of();
         }
 
@@ -548,7 +590,7 @@ public abstract class Container {
                     if (mergePass) {
                         if (destinationItem == null
                                 || destinationItem.isEmpty()
-                                || destinationItem.netId() == null
+                                || clickContext.lacksNetworkId(destinationItem)
                                 || !itemRewriter.canMerge(sourceItem, destinationItem)
                                 || destinationItem.amount() >= slotMaxStackSize) {
                             continue;
@@ -567,19 +609,19 @@ public abstract class Container {
                         continue;
                     }
 
-                    final int destNetId =
-                            destinationItem != null && !destinationItem.isEmpty()
-                                    ? destinationItem.netId()
-                                    : 0;
-
                     clickContext.snapshot(source.container());
                     clickContext.snapshot(destination.container());
-                    actions.add(
-                            new ItemStackRequestAction.PlaceAction(
-                                    amountToMove,
-                                    source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId()),
-                                    destination.container().requestSlotInfo(bedrockDestSlot, destNetId)));
-
+                    if (clickContext.legacy == null) {
+                        final int destNetId =
+                                destinationItem != null && !destinationItem.isEmpty()
+                                        ? destinationItem.netId()
+                                        : 0;
+                        actions.add(
+                                new ItemStackRequestAction.PlaceAction(
+                                        amountToMove,
+                                        source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId()),
+                                        destination.container().requestSlotInfo(bedrockDestSlot, destNetId)));
+                    }
                     final BedrockItem newSourceItem =
                             this.itemAfterRemovingAmount(sourceItem, amountToMove);
                     source.container().setItem(source.bedrockSlot(), newSourceItem);
@@ -607,7 +649,7 @@ public abstract class Container {
     private ItemStackRequestAction handleThrowClick(
             final ClickContext clickContext, final short javaSlot, final byte button) {
         if (javaSlot == -999) {
-            return this.dropCursorItem(clickContext.inventoryTracker, button);
+            return this.dropCursorItem(clickContext, button);
         }
 
         final SlotRef source = this.resolveJavaSlot(clickContext.inventoryTracker, javaSlot);
@@ -622,17 +664,17 @@ public abstract class Container {
             return null;
         }
 
-        return this.dropItem(container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
+        return this.dropItem(clickContext, container, source.bedrockSlot(), button == 0 ? 1 : item.amount());
     }
 
     /**
-     * Close after retained input is reconciled. Temporary input containers return items first. The native client
-     * returns a held cursor stack to the inventory before it closes any container, so it is not left on the server's
-     * cursor where the player can no longer reach it.
+     * Return a held stack before closing a server-authoritative menu. Legacy storage closes without a stack
+     * request. The server sends the resulting cursor and inventory slots.
      */
     public void beginClose() {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        if (!inventory.getHudContainer().getItem(0).isEmpty() && this.returnToInventory(inventory.getHudContainer(), 0) == null) {
+        if (!inventory.getHudContainer().getItem(0).isEmpty() && !LegacyStorageClick.applies(this.user, this)
+                && this.returnToInventory(inventory.getHudContainer(), 0) == null) {
             return;
         }
         inventory.markPendingClose(this);
@@ -991,7 +1033,7 @@ public abstract class Container {
 
         final Container cursorContainer = clickContext.inventoryTracker.getHudContainer();
         BedrockItem cursor = cursorContainer.getItem(0);
-        if (cursor.isEmpty() || cursor.netId() == null) {
+        if (cursor.isEmpty() || clickContext.lacksNetworkId(cursor)) {
             return List.of();
         }
         final List<SlotRef> destinations = new ArrayList<>();
@@ -1026,10 +1068,12 @@ public abstract class Container {
             }
 
             clickContext.snapshot(container);
-            actions.add(new ItemStackRequestAction.PlaceAction(
-                    amount,
-                    cursorContainer.requestSlotInfo(0, cursor.netId()),
-                    container.requestSlotInfo(slot, existing.isEmpty() ? 0 : existing.netId())));
+            if (clickContext.legacy == null) {
+                actions.add(new ItemStackRequestAction.PlaceAction(
+                        amount,
+                        cursorContainer.requestSlotInfo(0, cursor.netId()),
+                        container.requestSlotInfo(slot, existing.isEmpty() ? 0 : existing.netId())));
+            }
             final BedrockItem placed = existing.isEmpty() ? cursor.copy() : existing.copy();
             placed.setAmount(existing.amount() + amount);
             container.setItem(slot, placed);
@@ -1046,7 +1090,7 @@ public abstract class Container {
             final ClickContext clickContext, final short javaSlot) {
         final Container cursorContainer = clickContext.inventoryTracker.getHudContainer();
         BedrockItem cursor = cursorContainer.getItem(0);
-        if (cursor.isEmpty() || cursor.netId() == null || javaSlot < 0) {
+        if (cursor.isEmpty() || clickContext.lacksNetworkId(cursor) || javaSlot < 0) {
             return List.of();
         }
 
@@ -1061,7 +1105,7 @@ public abstract class Container {
             final Container container = source.container();
             final int slot = source.bedrockSlot();
             final BedrockItem item = container.getItem(slot);
-            if (item.netId() == null) {
+            if (clickContext.lacksNetworkId(item)) {
                 continue;
             }
             final int amount = Math.min(item.amount(),
@@ -1074,10 +1118,12 @@ public abstract class Container {
                 continue;
             }
             clickContext.snapshot(container);
-            actions.add(new ItemStackRequestAction.TakeAction(
-                    amount,
-                    container.takeSlotInfo(slot, item.netId()),
-                    cursorContainer.requestSlotInfo(0, cursor.netId())));
+            if (clickContext.legacy == null) {
+                actions.add(new ItemStackRequestAction.TakeAction(
+                        amount,
+                        container.takeSlotInfo(slot, item.netId()),
+                        cursorContainer.requestSlotInfo(0, cursor.netId())));
+            }
             container.setItem(slot, this.itemAfterRemovingAmount(item, amount));
             final BedrockItem collected = cursor.copy();
             collected.setAmount(cursor.amount() + amount);
@@ -1096,7 +1142,7 @@ public abstract class Container {
             return false;
         }
         final BedrockItem item = container.getItem(destination.bedrockSlot());
-        if (!item.isEmpty() && item.netId() == null) {
+        if (clickContext.lacksNetworkId(item)) {
             return false;
         }
         return container.canPlaceItem(destination.bedrockSlot(), cursor, 1)
@@ -1117,7 +1163,8 @@ public abstract class Container {
             final ClickContext clickContext, final SlotRef slot) {
         final Container container = slot.container();
         if (container == clickContext.inventoryTracker.getArmorContainer()
-                || container == clickContext.inventoryTracker.getOffhandContainer()) {
+                || container == clickContext.inventoryTracker.getOffhandContainer()
+                || clickContext.legacy != null && container == clickContext.inventoryTracker.getHudContainer()) {
             return false;
         }
         try {
@@ -1138,36 +1185,35 @@ public abstract class Container {
     }
 
     private ItemStackRequestAction dropCursorItem(
-            final InventoryTracker inventoryTracker, final byte button) {
+            final ClickContext clickContext, final byte button) {
+        final InventoryTracker inventoryTracker = clickContext.inventoryTracker;
         final BedrockItem cursorItem = inventoryTracker.getHudContainer().getItem(0);
         if (cursorItem.isEmpty()) {
             return null;
         }
 
-        return this.dropItem(inventoryTracker.getHudContainer(), 0, button == 0 ? cursorItem.amount() : 1);
+        return this.dropItem(clickContext, inventoryTracker.getHudContainer(), 0, button == 0 ? cursorItem.amount() : 1);
     }
 
-    protected ItemStackRequestAction dropItem(
-            final Container container, final int bedrockSlot, final int amountToDrop) {
+    private ItemStackRequestAction dropItem(
+            final ClickContext clickContext, final Container container, final int bedrockSlot, final int amountToDrop) {
         if (amountToDrop <= 0 || !container.canDiscardItem(bedrockSlot, amountToDrop)) {
             return null;
         }
         final BedrockItem item = container.getItem(bedrockSlot);
-        if (item.netId() == null) {
+        if (clickContext.lacksNetworkId(item)) {
             return null;
         }
         final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToDrop);
         container.setItem(bedrockSlot, finalContainerItem);
 
+        if (clickContext.legacy != null) {
+            return null;
+        }
         return new ItemStackRequestAction.DropAction(
                 amountToDrop,
                 container.requestSlotInfo(bedrockSlot, item.netId()),
                 false);
-    }
-
-    // A request can use zero for an empty slot, but needs an identity for every occupied slot.
-    private static boolean lacksNetworkId(final BedrockItem item) {
-        return !item.isEmpty() && item.netId() == null;
     }
 
     private List<ItemStackRequestAction> singletonAction(final ItemStackRequestAction action) {
@@ -1683,6 +1729,7 @@ public abstract class Container {
     }
 
     private static final class ClickContext {
+        private LegacyStorageClick legacy;
         private Container container;
         private int bedrockSlot;
         private final InventoryTracker inventoryTracker;
@@ -1703,8 +1750,15 @@ public abstract class Container {
             this.prevCursorContainer = inventoryTracker.getHudContainer().copy();
         }
 
+        // An authoritative request can name an empty slot with zero. A normal transaction carries both stacks.
+        private boolean lacksNetworkId(final BedrockItem item) {
+            return this.legacy == null && !item.isEmpty() && item.netId() == null;
+        }
+
         private void snapshot(final Container container) {
-            if (this.snapshottedContainers.add(container)) {
+            if (this.legacy != null) {
+                this.legacy.snapshot(container);
+            } else if (this.snapshottedContainers.add(container)) {
                 this.prevContainers.add(container.copy());
             }
         }

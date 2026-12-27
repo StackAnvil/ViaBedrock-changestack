@@ -204,6 +204,7 @@ class InputContainerCloseTest {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
         ConnectionFixtures.mockMissingStorage(user, storage);
+        when(user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);
@@ -238,6 +239,7 @@ class InputContainerCloseTest {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
         ConnectionFixtures.mockMissingStorage(user, storage);
+        when(user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
         try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
             final InventoryTracker inventory = new InventoryTracker(user);
             final InventoryRequestTracker requests = new InventoryRequestTracker(user);

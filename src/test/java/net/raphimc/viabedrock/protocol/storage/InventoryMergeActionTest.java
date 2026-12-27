@@ -941,6 +941,7 @@ final class InventoryMergeActionTest {
             when(this.entities.getClientPlayer()).thenReturn(this.player);
             when(this.player.gameType()).thenReturn(GameType.Survival);
             when(this.game.getLevelGameType()).thenReturn(GameType.Survival);
+            when(this.game.isInventoryServerAuthoritative()).thenReturn(true);
             final var info = mock(ProtocolInfo.class);
             when(this.user.getProtocolInfo()).thenReturn(info);
             // Attribute transport is independent of the permission and prediction paths.
