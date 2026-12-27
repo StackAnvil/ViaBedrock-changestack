@@ -28,6 +28,9 @@ import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
 import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.HorseContainer;
+import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
@@ -52,6 +55,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Logger;
 
@@ -76,6 +80,36 @@ class IncrementalInventoryDragTest {
             f.accept();
             assertEquals(1, f.menu.getItem(9).amount());
             assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void drawingOrQuickMovingOntoTheLlamaBodyPlacesOneCarpetInTheOnlyEquipmentSlot(final boolean quickMove) {
+        try (var f = new Fixture(user -> HorseContainer.create(user, (byte) 6,
+                new Entity(user, 33, 45, "minecraft:llama", 47, new UUID(0, 1), null)))) {
+            final var items = f.user.get(ItemRewriter.class);
+            when(items.itemIdentifier(any())).thenReturn("minecraft:red_carpet");
+            when(items.matchesRecipeItem(eq("minecraft:carpet"), eq((int) Short.MAX_VALUE), any())).thenReturn(true);
+            if (quickMove) {
+                f.inventory.getInventoryContainer().setSelectedHotbarSlot(8);
+                f.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+                f.inventory.getInventoryContainer().setItem(0, item(9, 12));
+                assertTrue(f.menu.handleClick(0, (short) 29, (byte) 0, ContainerInput.QUICK_MOVE));
+            } else {
+                assertTrue(f.click(-999, 0));
+                assertTrue(f.click(1, 1));
+            }
+            assertEquals(1, f.sent.size());
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class,
+                    f.batch.getFirst().actions().getFirst());
+            assertEquals(1, place.count());
+            assertEquals(ContainerEnumName.HorseEquipContainer, place.destination().container().name());
+            assertEquals(0, place.destination().slot());
+            f.accept();
+            assertEquals(1, f.menu.getItem(0).amount());
+            final Container source = quickMove ? f.inventory.getInventoryContainer() : f.inventory.getHudContainer();
+            assertEquals(8, source.getItem(0).amount());
         }
     }
 

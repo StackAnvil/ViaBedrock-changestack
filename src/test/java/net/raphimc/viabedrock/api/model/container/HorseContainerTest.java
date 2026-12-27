@@ -32,9 +32,12 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Proxy;
 import java.util.UUID;
@@ -47,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class HorseContainerTest {
 
@@ -147,9 +152,52 @@ class HorseContainerTest {
     }
 
     @Test
+    void llamaCarpetAndCargoKeepTheirNativeSlotsAndPlayerInventoryStartsAfterVisibleColumns() {
+        for (final int strength : new int[]{1, 2, 5}) {
+            final Entity llama = entity(null, "minecraft:llama", true, 16);
+            llama.entityData().put(ActorDataIds.STRENGTH, new EntityData(75, EntityDataTypesBedrock.INT, strength));
+            final HorseContainer mount = HorseContainer.create(null, (byte) 8, llama);
+            final int cargo = strength * 3;
+            final BedrockItem[] contents = BedrockItem.emptyArray(1 + cargo);
+            contents[0] = new BedrockItem(7);
+            contents[cargo] = new BedrockItem(8);
+            assertTrue(mount.setItems(contents));
+            final var mapped = mount.itemsInJavaOrder(mount.getItems());
+            assertEquals(2 + cargo, mapped.length);
+            assertTrue(mapped[0].isEmpty());
+            assertSame(contents[0], mapped[1]);
+            assertSame(contents[cargo], mapped[1 + cargo]);
+            assertEquals(-1, mount.bedrockSlot(0));
+            assertEquals(0, mount.bedrockSlot(1));
+            assertEquals(cargo, mount.bedrockSlot(1 + cargo));
+            assertEquals(-1, mount.javaSlot(1 + cargo));
+            final InventoryTracker tracker = new InventoryTracker(null);
+            final var slot = ((Container) mount).resolveJavaSlot(tracker, (short) (2 + cargo));
+            assertSame(tracker.getInventoryContainer(), slot.container());
+            assertEquals(9, slot.bedrockSlot());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"camel,5,-1", "camel_husk,5,-1", "nautilus,5,1", "zombie_nautilus,5,1", "zombie_horse,2,1", "trader_llama,16,0"})
+    void hiddenMountCapacityNeverBecomesJavaStorageOrShiftsTheHotbar(final String type, final int capacity, final int bodySlot) {
+        final HorseContainer mount = HorseContainer.create(null, (byte) 8, entity(null, "minecraft:" + type, false, capacity));
+        assertEquals(2, mount.javaSize());
+        assertEquals(-1, mount.javaSlot(2));
+        assertEquals(bodySlot, mount.bedrockSlot(1));
+        final InventoryTracker tracker = new InventoryTracker(null);
+        final var slot = ((Container) mount).resolveJavaSlot(tracker, (short) 29);
+        assertSame(tracker.getInventoryContainer(), slot.container());
+        assertEquals(0, slot.bedrockSlot());
+    }
+
+    @Test
     void equipmentRestrictionsHonorServerItemNamesAuxAndEmptyAcceptedLists() {
-        final HorseContainer horse = HorseContainer.create(null, (byte) 8,
-                entity(null, "minecraft:horse", false, 2));
+        final UserConnection user = mock(UserConnection.class);
+        final ItemRewriter items = mock(ItemRewriter.class);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        final HorseContainer horse = HorseContainer.create(user, (byte) 8,
+                entity(user, "minecraft:horse", false, 2));
         final CompoundTag item = new CompoundTag();
         item.putString("Name", "example:armor");
         item.putShort("Aux", (short) 4);
@@ -164,13 +212,25 @@ class HorseContainerTest {
         final CompoundTag tag = new CompoundTag();
         tag.put("slots", new ListTag<>(List.of(saddle, armor)));
         horse.updateEquipment(tag);
-        assertTrue(horse.acceptsEquipment(1, "example:armor", (short) 4));
-        assertFalse(horse.acceptsEquipment(1, "example:armor", (short) 5));
-        assertFalse(horse.acceptsEquipment(1, "minecraft:horsearmoriron", (short) 4));
-        assertFalse(horse.acceptsEquipment(0, "minecraft:saddle", (short) 0));
+        final BedrockItem stack = new BedrockItem(1);
+        stack.setAmount(1);
+        stack.setData(4);
+        when(items.itemIdentifier(stack)).thenReturn("example:armor");
+        assertTrue(horse.canPlaceItem(1, stack, 1));
+        stack.setData(5);
+        assertFalse(horse.canPlaceItem(1, stack, 1));
         item.putShort("Aux", Short.MAX_VALUE);
         horse.updateEquipment(tag);
-        assertTrue(horse.acceptsEquipment(1, "example:armor", (short) 5));
+        assertTrue(horse.canPlaceItem(1, stack, 1));
+        when(items.itemIdentifier(stack)).thenReturn("minecraft:iron_horse_armor");
+        assertFalse(horse.canPlaceItem(1, stack, 1));
+        when(items.itemIdentifier(stack)).thenReturn("minecraft:saddle");
+        assertFalse(horse.canPlaceItem(0, stack, 1));
+        item.putString("Name", "minecraft:horsearmordiamond");
+        horse.updateEquipment(tag);
+        when(items.itemIdentifier(stack)).thenReturn("minecraft:diamond_horse_armor");
+        when(items.matchesRecipeItem("minecraft:horsearmordiamond", Short.MAX_VALUE, stack)).thenReturn(true);
+        assertTrue(horse.canPlaceItem(1, stack, 1));
     }
 
     @Test
@@ -178,6 +238,10 @@ class HorseContainerTest {
         assertNull(HorseContainer.create(null, (byte) 8, entity(null, "minecraft:pig", false, 16)));
         assertNull(HorseContainer.create(null, (byte) 8, entity(null, "minecraft:mule", true, 2)));
         assertNull(HorseContainer.create(null, (byte) 8, entity(null, "minecraft:horse", false, 16)));
+        final Entity llama = entity(null, "minecraft:llama", true, 16);
+        assertNull(HorseContainer.create(null, (byte) 8, llama));
+        llama.entityData().put(ActorDataIds.STRENGTH, new EntityData(75, EntityDataTypesBedrock.INT, 6));
+        assertNull(HorseContainer.create(null, (byte) 8, llama));
         assertNull(HorseContainer.create(null, (byte) 8, null));
     }
 

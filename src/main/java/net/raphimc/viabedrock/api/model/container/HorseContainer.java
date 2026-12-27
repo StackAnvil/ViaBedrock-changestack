@@ -43,17 +43,17 @@ public final class HorseContainer extends Container {
 
     private final long entityUniqueId;
     private final int javaEntityId;
-    private final int equipmentSlots;
+    private final List<EquipmentSlot> equipment;
     private final int storageColumns;
     private final Map<Integer, List<EquipmentItem>> acceptedItems = new HashMap<>();
 
     private HorseContainer(final UserConnection user, final byte containerId, final Entity entity,
-                           final int equipmentSlots, final int storageColumns, final int nativeSize) {
+                           final List<EquipmentSlot> equipment, final int storageColumns, final int nativeSize) {
         super(user, containerId, ContainerType.HORSE,
                 new TranslationComponent("container.horse"), null, nativeSize);
         this.entityUniqueId = entity.uniqueId();
         this.javaEntityId = entity.javaId();
-        this.equipmentSlots = equipmentSlots;
+        this.equipment = equipment;
         this.storageColumns = storageColumns;
     }
 
@@ -61,18 +61,41 @@ public final class HorseContainer extends Container {
         if (entity == null || entity.type() == null) {
             return null;
         }
-        final int equipmentSlots;
+        final List<EquipmentSlot> equipment;
         final int storageColumns;
         final int defaultSize;
         switch (entity.type()) {
-            case "minecraft:horse" -> {
-                equipmentSlots = 2;
+            case "minecraft:horse", "minecraft:zombie_horse" -> {
+                equipment = List.of(EquipmentSlot.SADDLE, EquipmentSlot.HORSE_ARMOR);
                 storageColumns = 0;
                 defaultSize = 2;
             }
+            case "minecraft:camel", "minecraft:camel_husk" -> {
+                equipment = List.of(EquipmentSlot.SADDLE);
+                storageColumns = 0;
+                defaultSize = 5;
+            }
+            case "minecraft:nautilus", "minecraft:zombie_nautilus" -> {
+                equipment = List.of(EquipmentSlot.SADDLE, EquipmentSlot.NAUTILUS_ARMOR);
+                storageColumns = 0;
+                defaultSize = 5;
+            }
             case "minecraft:donkey", "minecraft:mule" -> {
-                equipmentSlots = 1;
+                equipment = List.of(EquipmentSlot.SADDLE);
                 storageColumns = entity.entityFlags().contains(ActorFlags.CHESTED) ? 5 : 0;
+                defaultSize = 16;
+            }
+            case "minecraft:llama", "minecraft:trader_llama" -> {
+                equipment = List.of(EquipmentSlot.CARPET);
+                if (entity.entityFlags().contains(ActorFlags.CHESTED)) {
+                    final var strength = entity.entityData().get(ActorDataIds.STRENGTH);
+                    if (strength == null || !(strength.value() instanceof Number value) || value.intValue() < 1 || value.intValue() > 5) {
+                        return null;
+                    }
+                    storageColumns = value.intValue();
+                } else {
+                    storageColumns = 0;
+                }
                 defaultSize = 16;
             }
             default -> {
@@ -82,15 +105,15 @@ public final class HorseContainer extends Container {
         final var sizeData = entity.entityData().get(ActorDataIds.CONTAINER_SIZE);
         final int nativeSize = sizeData != null && sizeData.value() instanceof Number size
                 && size.intValue() > 0 ? size.intValue() : defaultSize;
-        if (nativeSize < equipmentSlots + storageColumns * 3 || nativeSize > defaultSize) {
+        if (nativeSize < equipment.size() + storageColumns * 3 || nativeSize > defaultSize) {
             return null;
         }
-        return new HorseContainer(user, containerId, entity, equipmentSlots, storageColumns, nativeSize);
+        return new HorseContainer(user, containerId, entity, equipment, storageColumns, nativeSize);
     }
 
     @Override
     public boolean setItems(final BedrockItem[] items) {
-        if (items.length == this.equipmentSlots + this.storageColumns * 3 && items.length != this.size()) {
+        if (items.length == this.equipment.size() + this.storageColumns * 3 && items.length != this.size()) {
             final BedrockItem[] complete = BedrockItem.emptyArray(this.size());
             System.arraycopy(items, 0, complete, 0, items.length);
             return super.setItems(complete);
@@ -105,8 +128,9 @@ public final class HorseContainer extends Container {
         }
         this.acceptedItems.clear();
         for (final CompoundTag slot : slots) {
-            final int slotNumber = slot.getInt("slotNumber", -1);
-            if (slotNumber < 0 || slotNumber >= this.equipmentSlots) {
+            // A llama has only the body slot. UpdateEquip numbers it 1, but its stack is first in the inventory.
+            final int slotNumber = this.bedrockSlot(slot.getInt("slotNumber", -1));
+            if (slotNumber < 0 || slotNumber >= this.equipment.size()) {
                 continue;
             }
             final List<EquipmentItem> accepted = new ArrayList<>();
@@ -144,11 +168,11 @@ public final class HorseContainer extends Container {
         if (slot < 0 || slot >= this.size()) {
             return -1;
         }
-        if (slot < this.equipmentSlots) {
-            return slot;
+        if (slot < this.equipment.size()) {
+            return this.equipment.get(slot).index;
         }
-        return slot < this.equipmentSlots + this.storageColumns * 3
-                ? 2 + slot - this.equipmentSlots : -1;
+        return slot < this.equipment.size() + this.storageColumns * 3
+                ? 2 + slot - this.equipment.size() : -1;
     }
 
     @Override
@@ -157,9 +181,14 @@ public final class HorseContainer extends Container {
             return -1;
         }
         if (javaSlot < 2) {
-            return javaSlot < this.equipmentSlots ? javaSlot : -1;
+            for (int slot = 0; slot < this.equipment.size(); slot++) {
+                if (this.equipment.get(slot).index == javaSlot) {
+                    return slot;
+                }
+            }
+            return -1;
         }
-        return this.equipmentSlots + javaSlot - 2;
+        return this.equipment.size() + javaSlot - 2;
     }
 
     @Override
@@ -179,8 +208,13 @@ public final class HorseContainer extends Container {
         if (slot < 0 || slot >= this.size()) {
             throw new IllegalArgumentException("Invalid mount inventory slot: " + slot);
         }
-        return new FullContainerName(slot < this.equipmentSlots
+        return new FullContainerName(slot < this.equipment.size()
                 ? ContainerEnumName.HorseEquipContainer : ContainerEnumName.LevelEntityContainer, null);
+    }
+
+    @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return slot < this.equipment.size() ? 1 : super.maxStackSize(slot, item);
     }
 
     @Override
@@ -188,26 +222,32 @@ public final class HorseContainer extends Container {
         if (amount < 0 || amount > item.amount() || this.javaSlot(slot) < 0) {
             return false;
         }
-        if (item.isEmpty()) {
+        if (item.isEmpty() || slot >= this.equipment.size()) {
             return true;
         }
-        if (slot >= this.equipmentSlots) {
-            return true;
+        if (amount > 1) {
+            return false;
         }
-        final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
-        return this.acceptsEquipment(slot, identifier, item.data());
-    }
-
-    boolean acceptsEquipment(final int slot, final String identifier, final short aux) {
+        final ItemRewriter items = this.user.get(ItemRewriter.class);
+        final String identifier = items.itemIdentifier(item);
+        if (identifier == null) {
+            return false;
+        }
         final List<EquipmentItem> accepted = this.acceptedItems.get(slot);
         if (accepted != null) {
+            // UpdateEquip can name the old horse armor items or the shared carpet alias.
             return accepted.stream().anyMatch(candidate -> candidate.identifier().equals(identifier)
-                    && (candidate.aux() == Short.MAX_VALUE || candidate.aux() == aux));
+                    ? candidate.aux() == Short.MAX_VALUE || candidate.aux() == item.data()
+                    : items.matchesRecipeItem(candidate.identifier(), candidate.aux(), item));
         }
         // A ContainerOpen may precede UpdateEquip. Vanilla rules remain safe until it arrives.
-        return slot == 0 ? "minecraft:saddle".equals(identifier)
-                : identifier != null && identifier.startsWith("minecraft:")
-                && (identifier.startsWith("minecraft:horsearmor") || identifier.endsWith("_horse_armor"));
+        return switch (this.equipment.get(slot)) {
+            case SADDLE -> identifier.equals("minecraft:saddle");
+            case HORSE_ARMOR -> identifier.startsWith("minecraft:horsearmor")
+                    || identifier.startsWith("minecraft:") && identifier.endsWith("_horse_armor");
+            case NAUTILUS_ARMOR -> identifier.startsWith("minecraft:") && identifier.endsWith("_nautilus_armor");
+            case CARPET -> items.matchesRecipeItem("minecraft:carpet", Short.MAX_VALUE, item);
+        };
     }
 
     @Override
@@ -218,9 +258,10 @@ public final class HorseContainer extends Container {
         }
         final List<QuickMoveRange> ranges = new ArrayList<>();
         final BedrockItem item = source.container().getItem(source.bedrockSlot());
-        for (int slot = 0; slot < this.equipmentSlots; slot++) {
+        for (int slot = 0; slot < this.equipment.size(); slot++) {
             if (this.getItem(slot).isEmpty() && this.canPlaceItem(slot, item, Math.min(item.amount(), this.maxStackSize(slot, item)))) {
-                ranges.add(new QuickMoveRange(this, slot, slot + 1));
+                final int target = this.javaSlot(slot);
+                ranges.add(new QuickMoveRange(this, target, target + 1));
                 break;
             }
         }
@@ -232,6 +273,16 @@ public final class HorseContainer extends Container {
                     javaSlot < this.javaSize() + 27 ? 45 : 36));
         }
         return ranges;
+    }
+
+    private enum EquipmentSlot {
+        SADDLE(0), HORSE_ARMOR(1), NAUTILUS_ARMOR(1), CARPET(1);
+
+        private final int index;
+
+        EquipmentSlot(final int index) {
+            this.index = index;
+        }
     }
 
     private record EquipmentItem(String identifier, short aux) { }

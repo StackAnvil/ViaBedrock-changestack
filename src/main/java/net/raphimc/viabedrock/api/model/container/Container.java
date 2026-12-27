@@ -1088,7 +1088,8 @@ public abstract class Container {
     private boolean canDistributeTo(
             final ClickContext clickContext, final SlotRef destination, final BedrockItem cursor) {
         final Container container = destination.container();
-        if (container != clickContext.inventoryTracker.getArmorContainer()
+        // A single left-click on an empty equipment slot can arrive as a one-slot Java drag.
+        if (container != clickContext.inventoryTracker.getArmorContainer() && !(container instanceof HorseContainer)
                 && !this.isOrdinaryItemSlot(clickContext, destination)) {
             return false;
         }
