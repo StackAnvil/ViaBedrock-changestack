@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
+import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -33,12 +34,11 @@ import org.mockito.MockedStatic;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-final class BeaconRequestTest {
+final class WorkstationInputTest {
 
     private final UserConnection user = mock(UserConnection.class);
     private final InventoryTracker inventory = new InventoryTracker(this.user);
     private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
-    private BeaconContainer menu;
     private MockedStatic<PacketFactory> packets;
 
     @BeforeEach
@@ -54,15 +54,27 @@ final class BeaconRequestTest {
         when(items.itemIdentifier(any())).thenAnswer(call -> switch (call.getArgument(0, BedrockItem.class).identifier()) {
             case 1 -> "minecraft:iron_ingot";
             case 2 -> "minecraft:copper_ingot";
+            case 3 -> "minecraft:lapis_lazuli";
+            case 4 -> "minecraft:book";
             default -> null;
         });
-        this.menu = new BeaconContainer(this.user, (byte) 2, null, new BlockPosition(2, 70, 5)) {
+    }
+
+    private BeaconContainer openBeacon() {
+        final var menu = new BeaconContainer(this.user, (byte) 2, null, new BlockPosition(2, 70, 5)) {
             @Override
             public void refreshPowerLevel() {
                 // The fixture only models the payment slot.
             }
         };
-        this.inventory.setCurrentContainer(this.menu);
+        this.inventory.setCurrentContainer(menu);
+        return menu;
+    }
+
+    private EnchantmentContainer openTable() {
+        final var menu = new EnchantmentContainer(this.user, (byte) 3, null, null);
+        this.inventory.setCurrentContainer(menu);
+        return menu;
     }
 
     @AfterEach
@@ -72,47 +84,107 @@ final class BeaconRequestTest {
 
     @Test
     void shiftingIronPaysOneIngotAndLeavesTheRestInTheSourceSlot() {
+        final var menu = this.openBeacon();
         final var player = this.inventory.getInventoryContainer();
         player.setItem(9, stack(1, 18, 30));
-        assertTrue(this.menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
         assertEquals(17, player.getItem(9).amount());
-        assertEquals(1, this.menu.getItem(27).amount());
+        assertEquals(1, menu.getItem(27).amount());
         final var request = this.requests.getRequest(-3).requestInfo();
         assertEquals(new ItemStackRequestAction.PlaceAction(1, player.requestSlotInfo(9, 30),
-                this.menu.requestSlotInfo(27, 0)), request.actions().getFirst());
+                menu.requestSlotInfo(27, 0)), request.actions().getFirst());
     }
 
     @Test
     void anotherPaymentMovesToTheHotbarInsteadOfGrowingThePaymentStack() {
+        final var menu = this.openBeacon();
         final var player = this.inventory.getInventoryContainer();
-        this.menu.setItem(27, stack(1, 1, 41));
+        menu.setItem(27, stack(1, 1, 41));
         player.setItem(9, stack(1, 3, 32));
-        assertTrue(this.menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
-        assertEquals(1, this.menu.getItem(27).amount());
+        assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(1, menu.getItem(27).amount());
         assertEquals(3, player.getItem(0).amount());
         assertTrue(player.getItem(9).isEmpty());
     }
 
     @Test
     void copperShiftsOutOfTheHotbarButCannotPayEvenFromTheCursor() {
+        final var menu = this.openBeacon();
         final var player = this.inventory.getInventoryContainer();
         player.setItem(3, stack(2, 10, 32));
-        assertTrue(this.menu.handleClick(0, (short) 31, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertTrue(menu.handleClick(0, (short) 31, (byte) 0, ContainerInput.QUICK_MOVE));
         assertEquals(10, player.getItem(9).amount());
         assertTrue(player.getItem(3).isEmpty());
-        assertTrue(this.menu.getItem(27).isEmpty());
+        assertTrue(menu.getItem(27).isEmpty());
         this.inventory.getHudContainer().setItem(0, stack(2, 1, 33));
-        assertFalse(this.menu.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
+        assertFalse(menu.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
         assertEquals(1, this.inventory.getHudContainer().getItem(0).amount());
     }
 
     @Test
     void aCursorStackCannotReplaceTheSinglePayment() {
-        this.menu.setItem(27, stack(1, 1, 41));
+        final var menu = this.openBeacon();
+        menu.setItem(27, stack(1, 1, 41));
         this.inventory.getHudContainer().setItem(0, stack(1, 12, 33));
-        assertFalse(this.menu.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
-        assertEquals(1, this.menu.getItem(27).amount());
+        assertFalse(menu.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
+        assertEquals(1, menu.getItem(27).amount());
         assertEquals(12, this.inventory.getHudContainer().getItem(0).amount());
+        assertFalse(this.requests.hasPending());
+    }
+
+    @Test
+    void shiftingLapisFillsTheMaterialSlotFirstAndLeavesExcessInTheSource() {
+        final var menu = this.openTable();
+        final var player = this.inventory.getInventoryContainer();
+        menu.setItem(15, stack(3, 10, 40));
+        player.setItem(9, stack(3, 64, 30));
+        assertTrue(menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(64, menu.getItem(15).amount());
+        assertTrue(menu.getItem(14).isEmpty());
+        assertEquals(10, player.getItem(9).amount());
+    }
+
+    @Test
+    void shiftingBooksMovesOnlyOneToTheTableAndNeverUsesTheLapisSlot() {
+        final var menu = this.openTable();
+        final var player = this.inventory.getInventoryContainer();
+        player.setItem(9, stack(4, 10, 30));
+        assertTrue(menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(1, menu.getItem(14).amount());
+        assertEquals(9, player.getItem(9).amount());
+        assertTrue(menu.getItem(15).isEmpty());
+    }
+
+    @Test
+    void aFullLapisSlotLetsOnePieceEnterTheEmptyInput() {
+        final var menu = this.openTable();
+        final var player = this.inventory.getInventoryContainer();
+        menu.setItem(15, stack(3, 64, 40));
+        player.setItem(9, stack(3, 10, 30));
+        assertTrue(menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(1, menu.getItem(14).amount());
+        assertEquals(9, player.getItem(9).amount());
+    }
+
+    @Test
+    void anOccupiedEnchantingInputRoutesOtherItemsToTheOppositeInventorySection() {
+        final var menu = this.openTable();
+        final var player = this.inventory.getInventoryContainer();
+        menu.setItem(14, stack(1, 1, 41));
+        player.setItem(3, stack(4, 10, 30));
+        assertTrue(menu.handleClick(0, (short) 32, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertTrue(menu.getItem(15).isEmpty());
+        assertEquals(10, player.getItem(9).amount());
+        assertTrue(player.getItem(3).isEmpty());
+    }
+
+    @Test
+    void rejectedMaterialStaysOnTheCursor() {
+        final var menu = this.openTable();
+        this.inventory.getHudContainer().setItem(0, stack(1, 18, 30));
+        assertFalse(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
+        assertTrue(menu.getItem(15).isEmpty());
+        assertEquals(18, this.inventory.getHudContainer().getItem(0).amount());
         assertFalse(this.requests.hasPending());
     }
 

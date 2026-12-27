@@ -107,6 +107,20 @@ public class EnchantmentContainer extends InputContainer {
     }
 
     @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return slot == 14 ? 1 : super.maxStackSize(slot, item);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
+        }
+        return item.isEmpty() || (slot == 14 ? amount == 1
+                : "minecraft:lapis_lazuli".equals(this.user.get(ItemRewriter.class).itemIdentifier(item)));
+    }
+
+    @Override
     public boolean handleButtonClick(final int button) {
         if (button < 0 || button > 2 || button >= this.data.size()) {
             ViaBedrock.getPlatform()
@@ -126,18 +140,22 @@ public class EnchantmentContainer extends InputContainer {
         final BedrockItem input = this.getItem(14);
         final BedrockItem material = this.getItem(15);
         final int lapisCost = button + 1;
-        if (inventoryRequestTracker.hasPending() || !canEnchant(option, input, material, lapisCost, consumesLapis)) {
+        if (inventoryRequestTracker.hasPending() || !canEnchant(option, input, material, lapisCost, consumesLapis)
+                || consumesLapis && !this.canPlaceItem(15, material, lapisCost)) {
             return false;
         }
 
-        final BedrockItem result = resultItem(input, option);
+        final BedrockItem result;
         final ItemRewriter items = this.user.get(ItemRewriter.class);
         if ("minecraft:book".equals(items.itemIdentifier(input))) {
             final Integer enchantedBook = items.getItems().get("minecraft:enchanted_book");
             if (enchantedBook == null) {
                 return false;
             }
-            result.setIdentifier(enchantedBook);
+            // The table creates a new enchanted book. A tool keeps the original stack's name and wear.
+            result = resultItem(new BedrockItem(enchantedBook), option);
+        } else {
+            result = resultItem(input, option);
         }
 
         final int reqId = inventoryRequestTracker.nextRequestId();
@@ -214,9 +232,6 @@ public class EnchantmentContainer extends InputContainer {
         final BedrockItem result = input.copy();
         result.setNetId(null);
         final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
-        if (tag.get("Damage") == null) {
-            tag.putInt("Damage", 0);
-        }
         ListTag<CompoundTag> enchantments = tag.getListTag("ench", CompoundTag.class);
         if (enchantments == null) {
             enchantments = new ListTag<>(CompoundTag.class);
@@ -257,9 +272,12 @@ public class EnchantmentContainer extends InputContainer {
     static boolean canEnchant(final EnchantData option, final BedrockItem input,
             final BedrockItem material, final int requiredLapis, final boolean consumesLapis) {
         return option.netId() > 0
-                && !input.isEmpty() && input.netId() != null
-                && (!consumesLapis || (!material.isEmpty() && material.netId() != null
-                        && material.amount() >= requiredLapis));
+                && input.amount() == 1 && canSpend(input)
+                && (!consumesLapis || material.amount() >= requiredLapis && canSpend(material));
+    }
+
+    private static boolean canSpend(final BedrockItem item) {
+        return !item.isEmpty() && item.netId() != null && item.netId() != 0 && item.itemLockMode() == 0;
     }
 
 }

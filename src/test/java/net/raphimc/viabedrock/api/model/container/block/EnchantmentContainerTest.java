@@ -59,7 +59,7 @@ class EnchantmentContainerTest {
         assertInstanceOf(ItemStackRequestAction.CraftRecipeAction.class, actions.get(0));
         final ItemStackRequestAction.CraftResultsDeprecatedAction results =
                 assertInstanceOf(ItemStackRequestAction.CraftResultsDeprecatedAction.class, actions.get(1));
-        assertEquals(0, results.resultItems().get(0).tag().getInt("Damage", -1));
+        assertNull(results.resultItems().getFirst().tag().get("Damage"));
         assertNull(results.resultItems().get(0).netId());
         final ItemStackRequestAction.ConsumeAction swordConsume =
                 assertInstanceOf(ItemStackRequestAction.ConsumeAction.class, actions.get(2));
@@ -90,9 +90,13 @@ class EnchantmentContainerTest {
 
         assertTrue(EnchantmentContainer.canEnchant(option, input, lapis, 2, true));
         assertFalse(EnchantmentContainer.canEnchant(option, input, lapis, 3, true));
+        lapis.setNetId(0);
+        assertFalse(EnchantmentContainer.canEnchant(option, input, lapis, 1, true));
         lapis.setNetId(null);
         assertFalse(EnchantmentContainer.canEnchant(option, input, lapis, 1, true));
         assertTrue(EnchantmentContainer.canEnchant(option, input, lapis, 1, false));
+        input.setNetId(0);
+        assertFalse(EnchantmentContainer.canEnchant(option, input, lapis, 1, false));
         input.setNetId(null);
         assertFalse(EnchantmentContainer.canEnchant(option, input, lapis, 1, false));
     }
@@ -119,11 +123,6 @@ class EnchantmentContainerTest {
         assertNull(result.netId());
         assertNull(input.tag().get("ench"));
         assertEquals(42, input.netId());
-
-        final BedrockItem pristine = new BedrockItem(1);
-        final BedrockItem pristineResult = EnchantmentContainer.resultItem(pristine, option);
-        assertEquals(0, pristineResult.tag().getInt("Damage", -1));
-        assertNull(pristine.tag());
     }
 
 }

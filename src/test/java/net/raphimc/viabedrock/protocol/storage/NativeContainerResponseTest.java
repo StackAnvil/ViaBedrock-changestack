@@ -93,7 +93,8 @@ final class NativeContainerResponseTest {
         when(user.get(ItemRewriter.class)).thenReturn(items);
         when(entities.getClientPlayer()).thenReturn(player);
         when(player.javaGameMode()).thenReturn(GameMode.SURVIVAL);
-        when(items.itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:book");
+        when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call ->
+                call.getArgument(0, BedrockItem.class).identifier() == 1 ? "minecraft:book" : "minecraft:lapis_lazuli");
         when(items.getItems()).thenReturn(Map.of("minecraft:book", 1, "minecraft:enchanted_book", 7));
 
         try (var mappings = new MappingOverrides();
@@ -103,18 +104,27 @@ final class NativeContainerResponseTest {
                     new CompoundTag(Map.of("minecraft:projectile_protection", new CompoundTag())))));
             final var table = new EnchantmentContainer(user, (byte) 6, null, null);
             inventory.setCurrentContainer(table);
-            table.setItem(14, item(1, 21));
+            final var book = item(1, 21);
+            final var display = new CompoundTag();
+            display.putString("Name", "West");
+            book.setTag(new CompoundTag(Map.of("display", display)));
+            table.setItem(14, book);
             table.setItem(15, item(3, 22));
             table.setEnchantData(List.of(new EnchantData(5, List.of(
                     new EnchantData.Enchantment(4, 4), new EnchantData.Enchantment(19, 4)), 4825)));
 
+            assertFalse(table.handleButtonClick(0));
+            assertFalse(requests.hasPending());
+            final var lapis = item(3, 23);
+            lapis.setIdentifier(2);
+            table.setItem(15, lapis);
             assertTrue(table.handleButtonClick(0));
             final var rejected = requests.getRequest(-3);
             rejected.capturePrediction(inventory);
             requests.removeRequest(-3);
             requests.restoreRejectedRequest(rejected);
             assertEquals(1, table.getItem(14).identifier());
-            assertNull(table.getItem(14).tag());
+            assertEquals("West", table.getItem(14).tag().getCompoundTag("display").getString("Name"));
             assertEquals(3, table.getItem(15).amount());
 
             assertTrue(table.handleButtonClick(0));
@@ -122,10 +132,12 @@ final class NativeContainerResponseTest {
             accepted.capturePrediction(inventory);
             requests.applySuccessfulResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, -5, List.of(
                     ack(ContainerEnumName.EnchantingInputContainer, 14, 1, 31),
-                    ack(ContainerEnumName.EnchantingMaterialContainer, 15, 2, 22))), accepted);
+                    ack(ContainerEnumName.EnchantingMaterialContainer, 15, 2, 23))), accepted);
             final var result = table.getItem(14);
             assertEquals(7, result.identifier());
             assertEquals(31, result.netId());
+            assertNull(result.tag().get("display"));
+            assertNull(result.tag().get("Damage"));
             final var enchants = result.tag().getListTag("ench", CompoundTag.class);
             assertEquals(2, enchants.size());
             assertEquals(4, enchants.get(0).getShortTag("id").asInt());

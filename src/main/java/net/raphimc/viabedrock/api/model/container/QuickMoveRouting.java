@@ -21,6 +21,7 @@ import net.raphimc.viabedrock.api.model.container.Container.QuickMoveRange;
 import net.raphimc.viabedrock.api.model.container.Container.SlotRef;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -95,15 +96,16 @@ final class QuickMoveRouting {
                             : oppositeInventoryRange(inventory, source);
                 };
             }
-            case BEACON -> {
-                final int payment = menu.bedrockSlot(0);
+            case BEACON, ENCHANTMENT -> {
                 final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                yield menu.getItem(payment).isEmpty() && menu.canPlaceItem(payment, item, 1)
-                        ? List.of(new QuickMoveRange(menu, 0, 1))
+                // Try one destination at a time. A partial lapis merge leaves the remainder in the inventory.
+                if (menu.type == ContainerType.ENCHANTMENT && accepts(menu, 1, item)) {
+                    yield List.of(new QuickMoveRange(menu, 1, 2));
+                }
+                yield accepts(menu, 0, item) ? List.of(new QuickMoveRange(menu, 0, 1))
                         : oppositeInventoryRange(inventory, source);
             }
             case ANVIL -> List.of(new QuickMoveRange(menu, 0, 2));
-            case ENCHANTMENT -> List.of(new QuickMoveRange(menu, 0, 2));
             case SMITHING_TABLE -> List.of(new QuickMoveRange(menu, 0, 3));
             case STONECUTTER -> List.of(new QuickMoveRange(menu, 0, 1));
             case LOOM -> List.of(new QuickMoveRange(menu, 0, 3));
@@ -113,6 +115,16 @@ final class QuickMoveRouting {
             case CRAFTER -> List.of(new QuickMoveRange(menu, 0, 9));
             default -> List.of(new QuickMoveRange(menu, 0, menu.javaSize()));
         };
+    }
+
+    private static boolean accepts(final Container menu, final int javaSlot, final BedrockItem item) {
+        final int slot = menu.bedrockSlot(javaSlot);
+        if (!menu.canPlaceItem(slot, item, 1)) {
+            return false;
+        }
+        final BedrockItem current = menu.getItem(slot);
+        return current.isEmpty() || current.amount() < menu.maxStackSize(slot, item)
+                && menu.user.get(ItemRewriter.class).canMerge(item, current);
     }
 
     private static List<QuickMoveRange> oppositeInventoryRange(final InventoryContainer inventory, final SlotRef source) {
