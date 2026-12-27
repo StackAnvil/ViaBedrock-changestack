@@ -175,12 +175,24 @@ public class InventoryRequestTracker extends StoredObject {
 
     private static boolean craftingRequest(final ItemStackRequestInfo request) {
         final var actions = request.actions();
+        if (actions.size() >= 5 && actions.getFirst() instanceof ItemStackRequestAction.CraftLoomAction loom) {
+            return actions.get(1) instanceof ItemStackRequestAction.CraftResultsDeprecatedAction results
+                    && results.timesCrafted() == 1 && results.resultItems().size() == 1
+                    && results.resultItems().getFirst().amount() == loom.timesCrafted()
+                    && actions.get(2) instanceof ItemStackRequestAction.ConsumeAction banner
+                    && banner.item().container().name() == ContainerEnumName.LoomInputContainer
+                    && banner.item().slot() == 9 && banner.count() == loom.timesCrafted()
+                    && actions.get(3) instanceof ItemStackRequestAction.ConsumeAction dye
+                    && dye.item().container().name() == ContainerEnumName.LoomDyeContainer
+                    && dye.item().slot() == 10 && dye.count() == loom.timesCrafted()
+                    && workstationTransfers(request, 4);
+        }
         if (actions.size() < 3 || !(actions.getFirst() instanceof ItemStackRequestAction.CraftRecipeAction)) {
             return false;
         }
         if (actions.get(1) instanceof ItemStackRequestAction.ConsumeAction consume) {
             return consume.item().container().name() == ContainerEnumName.StonecutterInputContainer
-                    && consume.item().slot() == 3 && stonecutterTransfers(request);
+                    && consume.item().slot() == 3 && workstationTransfers(request, 2);
         }
         if (actions.size() < 4 || !(actions.get(1) instanceof ItemStackRequestAction.CraftResultsDeprecatedAction results)
                 || results.resultItems().isEmpty()) {
@@ -227,18 +239,18 @@ public class InventoryRequestTracker extends StoredObject {
         return consumed && transferred;
     }
 
-    private static boolean stonecutterTransfers(final ItemStackRequestInfo request) {
+    private static boolean workstationTransfers(final ItemStackRequestInfo request, final int firstTransfer) {
         final var actions = request.actions();
-        for (int index = 2; index < actions.size(); index++) {
+        for (int index = firstTransfer; index < actions.size(); index++) {
             final ItemStackRequestSlotInfo source;
             if (actions.get(index) instanceof ItemStackRequestAction.PlaceAction place
                     && place.destination().container().name() == ContainerEnumName.CombinedHotbarAndInventoryContainer) {
                 source = place.source();
-            } else if (actions.size() == 3 && actions.get(index) instanceof ItemStackRequestAction.TakeAction take
+            } else if (actions.size() == firstTransfer + 1 && actions.get(index) instanceof ItemStackRequestAction.TakeAction take
                     && (take.destination().container().name() == ContainerEnumName.CursorContainer
                     || take.destination().container().name() == ContainerEnumName.HotbarContainer)) {
                 source = take.source();
-            } else if (actions.size() == 3 && actions.get(index) instanceof ItemStackRequestAction.DropAction drop) {
+            } else if (actions.size() == firstTransfer + 1 && actions.get(index) instanceof ItemStackRequestAction.DropAction drop) {
                 source = drop.item();
             } else {
                 return false;

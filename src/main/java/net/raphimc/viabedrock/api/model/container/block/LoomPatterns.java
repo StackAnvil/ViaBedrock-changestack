@@ -45,7 +45,7 @@ final class LoomPatterns {
     }
 
     static String material(final String identifier) {
-        return MATERIALS.get(identifier);
+        return identifier == null ? null : MATERIALS.get(identifier);
     }
 
     static String button(final int button, final CompoundTag registry, final IntArrayTag choices,
@@ -86,11 +86,10 @@ final class LoomPatterns {
         }
         final ListTag<CompoundTag> patterns = existing == null ? new ListTag<>(CompoundTag.class) : existing;
         final CompoundTag layer = new CompoundTag();
-        layer.putString("Pattern", pattern);
         layer.putInt("Color", color.bedrockId());
+        layer.putString("Pattern", pattern);
         patterns.add(layer);
         tag.put("Patterns", patterns);
-        tag.putInt("Type", 0);
         final BedrockItem result = banner.copy();
         result.setAmount(1);
         result.setNetId(null);

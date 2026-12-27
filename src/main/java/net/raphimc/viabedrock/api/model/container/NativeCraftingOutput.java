@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -48,24 +49,47 @@ public final class NativeCraftingOutput {
     public static boolean handle(final UserConnection user, final Container owner, final Container grid,
                                  final int firstGridSlot, final RecipeMatch match, final int revision,
                                  final ContainerInput action, final int button, final Runnable updateOutput, final Runnable refreshOutput) {
-        if (button < 0 || button > (action == ContainerInput.SWAP ? 8 : 1)
-                || action != ContainerInput.QUICK_MOVE && action != ContainerInput.PICKUP
-                && action != ContainerInput.SWAP && action != ContainerInput.THROW) {
-            return false;
-        }
-        final boolean stonecutter = owner.type() == ContainerType.STONECUTTER;
-        final var requests = user.get(InventoryRequestTracker.class);
-        if (!requests.canStartRecipePlacement()) {
-            return false;
-        }
         final List<BedrockItem> results = switch (match.data().recipe()) {
             case ShapedRecipe shaped -> shaped.getResults();
             case ShapelessRecipe shapeless -> shapeless.getResults();
             default -> List.of();
         };
+        return handle(user, owner, grid, firstGridSlot, match.amounts(), results, revision, action, button, updateOutput, refreshOutput, crafts -> {
+            final var recipe = new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts);
+            if (owner.type() == ContainerType.STONECUTTER) {
+                return List.of(recipe);
+            }
+            return List.of(recipe, new ItemStackRequestAction.CraftResultsDeprecatedAction(results.stream().map(BedrockItem::copy).toList(), 1));
+        });
+    }
+
+    public static boolean handleLoom(final UserConnection user, final Container loom, final String pattern, final BedrockItem result,
+                                     final int revision, final ContainerInput action, final int button, final Runnable refreshOutput) {
+        // A pattern item stays in the loom. Bedrock reports the full output stack once, even when dyeing several banners.
+        return handle(user, loom, loom, 9, new int[]{1, 1}, List.of(result), revision, action, button, refreshOutput, refreshOutput, crafts -> {
+            final var stack = result.copy();
+            stack.setAmount(crafts);
+            return List.of(new ItemStackRequestAction.CraftLoomAction(pattern, crafts),
+                    new ItemStackRequestAction.CraftResultsDeprecatedAction(List.of(stack), 1));
+        });
+    }
+
+    private static boolean handle(final UserConnection user, final Container owner, final Container grid,
+                                  final int firstGridSlot, final int[] amounts, final List<BedrockItem> results,
+                                  final int revision, final ContainerInput action, final int button, final Runnable updateOutput,
+                                  final Runnable refreshOutput, final IntFunction<List<ItemStackRequestAction>> craftActions) {
+        if (button < 0 || button > (action == ContainerInput.SWAP ? 8 : 1)
+                || action != ContainerInput.QUICK_MOVE && action != ContainerInput.PICKUP
+                && action != ContainerInput.SWAP && action != ContainerInput.THROW) {
+            return false;
+        }
+        final var requests = user.get(InventoryRequestTracker.class);
+        if (!requests.canStartRecipePlacement()) {
+            return false;
+        }
         final var inventory = user.get(InventoryTracker.class);
         final var items = user.get(ItemRewriter.class);
-        var step = plan(results, grid, firstGridSlot, match.amounts(), inventory, items, action, button);
+        var step = plan(results, grid, firstGridSlot, amounts, inventory, items, action, button);
         if (step == null) {
             return false;
         }
@@ -80,7 +104,7 @@ public final class NativeCraftingOutput {
         try {
             do {
                 final int id = requests.nextRequestId();
-                final var request = new ItemStackRequestInfo(id, step.actions(match.data().networkId(), results, id, stonecutter),
+                final var request = new ItemStackRequestInfo(id, step.actions(craftActions.apply(step.crafts()), results.size(), id),
                         List.of(), TextProcessingEventOrigin.unknown);
                 final var storage = new InventoryRequestStorage(request, revision, hud.copy(),
                         owner == player ? List.of(player.copy()) : List.of(owner.copy(), player.copy()));
@@ -90,7 +114,7 @@ public final class NativeCraftingOutput {
                 batch.add(storage);
                 // Native 1.26.60 queues the remaining stack-sized crafts before sending any response.
                 step = action == ContainerInput.QUICK_MOVE
-                        ? plan(results, grid, firstGridSlot, match.amounts(), inventory, items, action, button) : null;
+                        ? plan(results, grid, firstGridSlot, amounts, inventory, items, action, button) : null;
             } while (step != null);
             requests.sendCraftingBatch(batch);
             refreshOutput.run();
@@ -259,21 +283,16 @@ public final class NativeCraftingOutput {
     private record Step(int crafts, List<Transfer> consumption, List<Output> outputs,
                         Map<Slot, BedrockItem> changes) {
 
-        List<ItemStackRequestAction> actions(final int recipeId, final List<BedrockItem> results, final int id, final boolean stonecutter) {
-            final var actions = new ArrayList<ItemStackRequestAction>();
+        List<ItemStackRequestAction> actions(final List<ItemStackRequestAction> craftActions, final int outputCount, final int id) {
+            final var actions = new ArrayList<>(craftActions);
             final var mutated = new HashSet<Slot>();
-            actions.add(new ItemStackRequestAction.CraftRecipeAction(recipeId, this.crafts));
-            // A stonecutter uses the server recipe directly. Grid crafting also supplies one copy of each result.
-            if (!stonecutter) {
-                actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(results.stream().map(BedrockItem::copy).toList(), 1));
-            }
             for (final var transfer : this.consumption) {
                 actions.add(new ItemStackRequestAction.ConsumeAction(transfer.count, transfer.slot.reference(transfer.slot.item().netId())));
                 mutated.add(transfer.slot);
             }
             final var created = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, id);
             for (final var output : this.outputs) {
-                if (results.size() > 1) {
+                if (outputCount > 1) {
                     actions.add(new ItemStackRequestAction.CreateAction(output.resultSlot));
                 }
                 for (final var transfer : output.placements) {

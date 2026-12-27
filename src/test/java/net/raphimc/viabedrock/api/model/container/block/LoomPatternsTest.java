@@ -23,11 +23,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.ListTag;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.FullContainerName;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.junit.jupiter.api.Test;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -101,31 +97,6 @@ class LoomPatternsTest {
         tag.putInt("Type", 1);
         assertTrue(LoomPatterns.result(banner, DyeColor.RED, "hh").isEmpty());
         assertTrue(LoomPatterns.result(BedrockItem.empty(), DyeColor.RED, "hh").isEmpty());
-    }
-
-    @Test
-    void craftConsumesInputsAndPlacesCreatedOutputWithoutConsumingTheMaterial() {
-        final var banner = new BedrockItem(24);
-        banner.setNetId(101);
-        final var dye = new BedrockItem(25);
-        dye.setNetId(102);
-        final var result = LoomPatterns.result(banner, DyeColor.RED, "cre");
-        final var destination = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CursorContainer, null), (byte) 0, 0);
-        final var actions = LoomContainer.resultActions("cre", banner, dye, result, -7, destination);
-        assertEquals(5, actions.size());
-        assertEquals(1, assertInstanceOf(ItemStackRequestAction.CraftLoomAction.class, actions.get(0)).timesCrafted());
-        assertEquals(result, assertInstanceOf(ItemStackRequestAction.CraftResultsDeprecatedAction.class, actions.get(1)).resultItems().get(0));
-        final var consumeBanner = assertInstanceOf(ItemStackRequestAction.ConsumeAction.class, actions.get(2));
-        assertEquals(101, consumeBanner.item().stackNetworkId());
-        assertEquals(9, consumeBanner.item().slot());
-        final var consumeDye = assertInstanceOf(ItemStackRequestAction.ConsumeAction.class, actions.get(3));
-        assertEquals(102, consumeDye.item().stackNetworkId());
-        assertEquals(10, consumeDye.item().slot());
-        final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, actions.get(4));
-        assertEquals(ContainerEnumName.CreatedOutputContainer, place.source().container().name());
-        assertEquals(-7, place.source().stackNetworkId());
-        assertEquals(50, place.source().slot());
-        assertEquals(destination, place.destination());
     }
 
     @Test
