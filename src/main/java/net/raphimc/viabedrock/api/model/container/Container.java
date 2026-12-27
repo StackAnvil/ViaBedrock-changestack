@@ -404,12 +404,13 @@ public abstract class Container {
                         : Math.min(
                                 container.maxStackSize(bedrockSlot, item) - item.amount(),
                                 amt);
-        if (amountToPlace <= 0 || cursorItem.netId() == null || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
+        if (amountToPlace <= 0 || cursorItem.netId() == null || lacksNetworkId(item)
+                || !container.canPlaceItem(bedrockSlot, cursorItem, amountToPlace)
                 || !clickContext.inventoryTracker.getHudContainer().canTakeItem(0, amountToPlace)) {
             return null;
         }
 
-        final int containerNetId = item.netId() != null ? item.netId() : 0;
+        final int containerNetId = item.isEmpty() ? 0 : item.netId();
         BedrockItem finalContainerItem = item.copy();
         if (item.isEmpty()) {
             finalContainerItem = cursorItem.copy();
@@ -478,7 +479,7 @@ public abstract class Container {
         final BedrockItem item = container.getItem(sourceSlot).copy();
         final BedrockItem targetItem = targetContainer.getItem(targetSlot).copy();
 
-        if (item.isEmpty() && targetItem.isEmpty()) {
+        if ((item.isEmpty() && targetItem.isEmpty()) || lacksNetworkId(item) || lacksNetworkId(targetItem)) {
             return null;
         }
 
@@ -522,7 +523,7 @@ public abstract class Container {
         }
 
         BedrockItem sourceItem = source.container().getItem(source.bedrockSlot());
-        if (!source.container().canTakeItem(source.bedrockSlot(), sourceItem.amount())) {
+        if (sourceItem.netId() == null || !source.container().canTakeItem(source.bedrockSlot(), sourceItem.amount())) {
             return List.of();
         }
 
@@ -547,6 +548,7 @@ public abstract class Container {
                     if (mergePass) {
                         if (destinationItem == null
                                 || destinationItem.isEmpty()
+                                || destinationItem.netId() == null
                                 || !itemRewriter.canMerge(sourceItem, destinationItem)
                                 || destinationItem.amount() >= slotMaxStackSize) {
                             continue;
@@ -1151,7 +1153,9 @@ public abstract class Container {
             return null;
         }
         final BedrockItem item = container.getItem(bedrockSlot);
-
+        if (item.netId() == null) {
+            return null;
+        }
         final BedrockItem finalContainerItem = this.itemAfterRemovingAmount(item, amountToDrop);
         container.setItem(bedrockSlot, finalContainerItem);
 
@@ -1159,6 +1163,11 @@ public abstract class Container {
                 amountToDrop,
                 container.requestSlotInfo(bedrockSlot, item.netId()),
                 false);
+    }
+
+    // A request can use zero for an empty slot, but needs an identity for every occupied slot.
+    private static boolean lacksNetworkId(final BedrockItem item) {
+        return !item.isEmpty() && item.netId() == null;
     }
 
     private List<ItemStackRequestAction> singletonAction(final ItemStackRequestAction action) {

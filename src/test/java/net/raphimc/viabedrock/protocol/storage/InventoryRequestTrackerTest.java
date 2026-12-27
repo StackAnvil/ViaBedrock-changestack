@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.packet.OffhandPackets;
@@ -53,6 +54,55 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.*;
 
 class InventoryRequestTrackerTest {
+
+    @Test
+    void unidentifiedChestItemsCannotBeDroppedMovedOrSwappedFromEitherSide() {
+        final UserConnection user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        final var requests = new InventoryRequestTracker(user);
+        final var game = mock(GameSessionStorage.class);
+        when(game.isInventoryServerAuthoritative()).thenReturn(true);
+        when(user.get(GameSessionStorage.class)).thenReturn(game);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(InventoryRequestTracker.class)).thenReturn(requests);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.maxStackSize(any())).thenReturn(64);
+        when(items.canMerge(any(), any())).thenReturn(true);
+        final var chest = new ChestContainer(user, (byte) 6, null, null, 27);
+        inventory.setCurrentContainer(chest);
+        final BedrockItem stack = new BedrockItem(417);
+        stack.setAmount(7);
+        chest.setItem(6, stack);
+
+        try (var packets = mockStatic(PacketFactory.class)) {
+            for (final var action : List.of(ContainerInput.THROW, ContainerInput.SWAP, ContainerInput.QUICK_MOVE)) {
+                assertFalse(chest.handleClick(0, (short) 6, (byte) 0, action));
+                assertEquals(7, chest.getItem(6).amount());
+                assertTrue(inventory.getInventoryContainer().getItem(0).isEmpty());
+            }
+            final var cursor = stack.copy();
+            cursor.setNetId(17);
+            inventory.getHudContainer().setItem(0, cursor);
+            assertFalse(chest.handleClick(0, (short) 6, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(7, inventory.getHudContainer().getItem(0).amount());
+            assertEquals(7, chest.getItem(6).amount());
+            inventory.getHudContainer().setItem(0, BedrockItem.empty());
+
+            inventory.getInventoryContainer().setItem(1, stack);
+            assertFalse(chest.handleClick(0, (short) 7, (byte) 1, ContainerInput.SWAP));
+            assertTrue(chest.getItem(7).isEmpty());
+            assertEquals(7, inventory.getInventoryContainer().getItem(1).amount());
+            assertFalse(requests.hasPending());
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), any()), never());
+
+            inventory.getInventoryContainer().setItem(1, cursor);
+            assertTrue(chest.handleClick(0, (short) 55, (byte) 0, ContainerInput.QUICK_MOVE));
+            assertEquals(7, chest.getItem(6).amount());
+            assertEquals(7, chest.getItem(0).amount());
+            assertTrue(inventory.getInventoryContainer().getItem(1).isEmpty());
+        }
+    }
 
     @Test
     void recipePlacementWaitsForLegacyOffhandConfirmationAndCursorPlacement() {
