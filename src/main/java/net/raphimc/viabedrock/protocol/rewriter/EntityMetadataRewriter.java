@@ -316,11 +316,7 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_DANCING), VersionedTypes.V26_4.entityDataTypes().booleanType, isDancing));
                 }
 
-                if (entity.javaType().is(EntityTypes26_4.PILLAGER) || entity.javaType().is(EntityTypes26_4.PIGLIN)) {
-                    // The native pillager controller reads is_charging (CHARGING) for the crossbow charge pose.
-                    final boolean charging = bedrockFlags.contains(ActorFlags.CHARGING);
-                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING_CROSSBOW), VersionedTypes.V26_4.entityDataTypes().booleanType, charging));
-                }
+                updateCrossbowPose(entity, javaEntityData);
 
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.SPELLCASTER_ILLAGER)) {
                     javaEntityData.add(spellCasting(entity));
@@ -350,6 +346,7 @@ public final class EntityMetadataRewriter {
                 }
 
             }
+            case CHARGE_AMOUNT -> updateCrossbowPose(entity, javaEntityData);
             case VARIANT, MARK_VARIANT, TRADE_TIER -> {
                 // Legacy Bedrock villagers use different profession IDs.
                 if (entity.type().equals("minecraft:villager_v2") || entity.type().equals("minecraft:zombie_villager_v2")) {
@@ -375,6 +372,7 @@ public final class EntityMetadataRewriter {
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.MAIN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
                         javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.HIDDEN_GENE), VersionedTypes.V26_4.entityDataTypes().byteType, gene));
                     }
+                    case PIGLIN -> updateCrossbowPose(entity, javaEntityData);
                     case CUSHION -> {
                         final int color = cushionColor(variant);
                         if (color >= 0) {
@@ -984,6 +982,22 @@ public final class EntityMetadataRewriter {
         // Several Bedrock fields can change in the same packet. Send only the latest combined value.
         javaEntityData.removeIf(data -> data.id() == index);
         javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().villagerDataType, new VillagerData(type, profession, level)));
+    }
+
+    private static void updateCrossbowPose(final Entity entity, final List<EntityData> javaEntityData) {
+        final boolean piglin = entity.javaType().is(EntityTypes26_4.PIGLIN);
+        if (!piglin && !entity.javaType().is(EntityTypes26_4.PILLAGER)) {
+            return;
+        }
+
+        // Bedrock's attack_state selects the loaded pose before the last positive charge sample clears.
+        final Set<ActorFlags> flags = entity.entityFlags();
+        final EntityData amount = entity.entityData().get(ActorDataIds.CHARGE_AMOUNT);
+        final boolean drawing = !flags.contains(ActorFlags.CHARGED) && amount != null && readNumber(amount).byteValue() > 0;
+        final boolean charging = drawing && (!piglin || (getIntEntityData(entity, ActorDataIds.VARIANT) == 0 && !flags.contains(ActorFlags.ADMIRING)));
+        final int index = entity.getJavaEntityDataIndex(EntityDataFields.IS_CHARGING_CROSSBOW);
+        javaEntityData.removeIf(data -> data.id() == index);
+        javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().booleanType, charging));
     }
 
     private static int getIntEntityData(final Entity entity, final ActorDataIds id) {

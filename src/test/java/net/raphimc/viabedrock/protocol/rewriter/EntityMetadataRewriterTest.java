@@ -211,6 +211,45 @@ class EntityMetadataRewriterTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"PILLAGER", "PIGLIN"})
+    void drawsTheCrossbowOnlyWhileTheSignedChargeIsPositiveAndTheBoltIsNotLoaded(final EntityTypes26_4 type) throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final List<String> fields = List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS,
+                EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY,
+                EntityDataFields.IS_CELEBRATING, EntityDataFields.IMMUNE_TO_ZOMBIFICATION, EntityDataFields.IS_DANCING,
+                EntityDataFields.IS_CHARGING_CROSSBOW);
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockEntityDataTypes", Map.of());
+            mappings.set("javaEntityDataFields", Map.of(type, fields));
+            final Entity mob = new Entity(user, 1, 1, type.identifier(), 1, null, type);
+            final int charge = fields.indexOf(EntityDataFields.IS_CHARGING_CROSSBOW);
+            final long using = 1L << ActorFlags.USINGITEM.getValue();
+            final long loaded = 1L << ActorFlags.CHARGED.getValue();
+
+            assertCrossbowPose(mob, charge, true, new EntityData(0, EntityDataTypesBedrock.LONG, using),
+                    new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 5));
+            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 127),
+                    new EntityData(0, EntityDataTypesBedrock.LONG, using | loaded));
+            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 0));
+            assertCrossbowPose(mob, charge, true, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) 64),
+                    new EntityData(0, EntityDataTypesBedrock.LONG, using));
+            if (type == EntityTypes26_4.PIGLIN) {
+                assertCrossbowPose(mob, charge, false, new EntityData(2, EntityDataTypesBedrock.INT, 1));
+                assertCrossbowPose(mob, charge, true, new EntityData(2, EntityDataTypesBedrock.INT, 0));
+            }
+            assertCrossbowPose(mob, charge, false, new EntityData(22, EntityDataTypesBedrock.BYTE, (byte) -1));
+        }
+    }
+
+    private static void assertCrossbowPose(final Entity entity, final int index, final boolean expected, final EntityData... update) {
+        final List<EntityData> translated = new ArrayList<>();
+        entity.updateEntityData(update, translated);
+        assertEquals(List.of(expected), translated.stream().filter(data -> data.id() == index).map(data -> (boolean) data.value()).toList());
+    }
+
     @Test
     void combinedAndSparseFlagWordsPublishOnlyTheFinalActiveHand() throws Exception {
         try (var mappings = new MappingOverrides()) {
