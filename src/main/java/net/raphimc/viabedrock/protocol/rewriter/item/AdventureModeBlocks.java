@@ -20,11 +20,14 @@ package net.raphimc.viabedrock.protocol.rewriter.item;
 import com.viaversion.viaversion.api.minecraft.HolderSet;
 import com.viaversion.viaversion.api.minecraft.data.StructuredData;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.data.predicate.DataComponentMatchers;
 import com.viaversion.viaversion.api.minecraft.data.predicate.DataComponentPredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockPredicate;
+import com.viaversion.viaversion.api.minecraft.item.data.TooltipDisplay;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.libs.fastutil.ints.IntLinkedOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.ints.IntCollection;
 import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
@@ -52,7 +55,7 @@ public final class AdventureModeBlocks {
     }
 
     public static void addPredicates(final BedrockItem item, final StructuredDataContainer data, final Function<String[], Set<String>> resolve,
-                                     final Function<String, IntCollection> javaBlocksOf) {
+                                     final Function<String, IntCollection> javaBlocksOf, final boolean showTags) {
         final var keys = VersionedTypes.V26_4.structuredDataKeys();
         final AdventureModePredicate canPlaceOn = predicate(item.canPlace(), resolve, javaBlocksOf);
         if (canPlaceOn != null) {
@@ -61,6 +64,19 @@ public final class AdventureModeBlocks {
         final AdventureModePredicate canBreak = predicate(item.canBreak(), resolve, javaBlocksOf);
         if (canBreak != null) {
             data.set(keys.canBreak, canBreak);
+        }
+        if (!showTags && (canPlaceOn != null || canBreak != null)) {
+            // Hide the descriptions without changing what the item can place or break.
+            final TooltipDisplay display = data.get(StructuredDataKey.TOOLTIP_DISPLAY26_4);
+            final var hidden = display == null ? new IntLinkedOpenHashSet() : new IntLinkedOpenHashSet(display.hiddenComponents());
+            if (canPlaceOn != null) {
+                hidden.add(data.getData(keys.canPlaceOn).id());
+            }
+            if (canBreak != null) {
+                hidden.add(data.getData(keys.canBreak).id());
+            }
+            data.set(StructuredDataKey.TOOLTIP_DISPLAY26_4, new TooltipDisplay(
+                    display == null || display.splitLines(), display != null && display.hideTooltip(), hidden));
         }
     }
 

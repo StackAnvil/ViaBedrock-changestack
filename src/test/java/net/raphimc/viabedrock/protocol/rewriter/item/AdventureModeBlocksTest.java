@@ -17,9 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.item;
 
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.data.TooltipDisplay;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.fastutil.ints.IntCollection;
 import com.viaversion.viaversion.libs.fastutil.ints.IntList;
+import com.viaversion.viaversion.libs.fastutil.ints.IntSortedSets;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
@@ -51,7 +54,8 @@ class AdventureModeBlocksTest {
         item.setCanPlace(new String[]{"STONE"});
         item.setCanBreak(new String[]{"log", "STONE"});
         final var data = ComponentFixtures.components();
-        AdventureModeBlocks.addPredicates(item, data, NAMES::restrictionBlocks, JAVA_BLOCKS_OF);
+        AdventureModeBlocks.addPredicates(item, data, NAMES::restrictionBlocks, JAVA_BLOCKS_OF, true);
+        assertNull(data.get(StructuredDataKey.TOOLTIP_DISPLAY26_4));
 
         final var keys = VersionedTypes.V26_4.structuredDataKeys();
         final var buffer = Unpooled.buffer();
@@ -64,6 +68,25 @@ class AdventureModeBlocksTest {
         } finally {
             buffer.release();
         }
+    }
+
+    @Test
+    void hiddenAdventureListsStillConstrainBothActionsAndPreserveOtherTooltipRules() throws ReflectiveOperationException {
+        final var item = new BedrockItem(1);
+        item.setCanPlace(new String[]{"STONE"});
+        item.setCanBreak(new String[]{"log"});
+        final var data = ComponentFixtures.components();
+        final var keys = VersionedTypes.V26_4.structuredDataKeys();
+        data.set(StructuredDataKey.TOOLTIP_DISPLAY26_4, new TooltipDisplay(false, false, IntSortedSets.singleton(501)));
+        AdventureModeBlocks.addPredicates(item, data, NAMES::restrictionBlocks, JAVA_BLOCKS_OF, false);
+
+        final var display = data.get(StructuredDataKey.TOOLTIP_DISPLAY26_4);
+        assertFalse(display.splitLines());
+        assertTrue(display.hiddenComponents().contains(501));
+        assertTrue(display.hiddenComponents().contains(data.getData(keys.canPlaceOn).id()));
+        assertTrue(display.hiddenComponents().contains(data.getData(keys.canBreak).id()));
+        assertArrayEquals(new int[]{1, 2}, data.get(keys.canPlaceOn).predicates()[0].holderSet().ids());
+        assertArrayEquals(new int[]{40, 41}, data.get(keys.canBreak).predicates()[0].holderSet().ids());
     }
 
     @Test

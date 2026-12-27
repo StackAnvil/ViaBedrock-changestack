@@ -467,10 +467,12 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             }
         }
 
-        final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
-        AdventureModeBlocks.addPredicates(bedrockItem, javaItem.dataContainer(), blocks::restrictionBlocks, blocks::javaBlockIds);
-
         ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
+        if (!isEmpty(bedrockItem.canBreak()) || !isEmpty(bedrockItem.canPlace())) {
+            final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
+            AdventureModeBlocks.addPredicates(bedrockItem, javaItem.dataContainer(), blocks::restrictionBlocks, blocks::javaBlockIds,
+                    Boolean.TRUE.equals(this.user().get(GameRulesStorage.class).getGameRule("showTags")));
+        }
         // Only project the outer box. Never expand a tree of saved containers into nested Java components.
         if (this.javaItemDepth == 1 && bedrockTag != null && bedrockTag.contains("Items") && this.registry.isShulkerBox(bedrockItem)) {
             ItemDataRewriter.handleShulkerBox(bedrockTag, javaItem, this::javaItemStack);

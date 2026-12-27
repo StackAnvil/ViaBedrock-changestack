@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -59,7 +60,9 @@ public class GameRulesStorage extends StoredObject {
                 }
 
                 if (previousValue != gameRule.value() && state == State.PLAY) {
-                    if (gameRule.name().equalsIgnoreCase("showCoordinates") && ViaBedrock.getConfig().shouldTranslateShowCoordinatesGameRule()) {
+                    if (gameRule.name().equalsIgnoreCase("showTags")) {
+                        this.refreshItemDescriptions();
+                    } else if (gameRule.name().equalsIgnoreCase("showCoordinates") && ViaBedrock.getConfig().shouldTranslateShowCoordinatesGameRule()) {
                         final ClientPlayerEntity clientPlayer = this.user().get(EntityTracker.class).getClientPlayer();
                         PacketFactory.sendJavaEntityEvent(this.user(), clientPlayer, (boolean) gameRule.value() ? EntityEvent.FULL_DEBUG_INFO : EntityEvent.REDUCED_DEBUG_INFO);
                     } else if (gameRule.name().equalsIgnoreCase("doImmediateRespawn")) {
@@ -73,6 +76,19 @@ public class GameRulesStorage extends StoredObject {
                     }
                 }
             }
+        }
+    }
+
+    private void refreshItemDescriptions() {
+        // The server can change what tooltips show without sending replacement stacks.
+        final InventoryTracker inventory = this.user().get(InventoryTracker.class);
+        if (inventory == null) {
+            return;
+        }
+        PacketFactory.sendJavaContainerSetContent(this.user(), inventory.getInventoryContainer());
+        final var menu = inventory.getCurrentContainer();
+        if (menu != null && !(menu instanceof InventoryContainer)) {
+            PacketFactory.sendJavaContainerSetContent(this.user(), menu);
         }
     }
 
