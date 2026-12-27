@@ -61,6 +61,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
+import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
@@ -99,6 +100,7 @@ class EntityReferenceMetadataTest {
     private final List<NativeProjectileOwnerMessage> owners = new ArrayList<>();
     private final List<Spawn> spawns = new ArrayList<>();
     private final List<Link> links = new ArrayList<>();
+    private final List<EntityEvent> events = new ArrayList<>();
 
     @BeforeAll
     static void initializeTypes() throws Exception {
@@ -191,6 +193,10 @@ class EntityReferenceMetadataTest {
                                     } finally {
                                         buffer.release();
                                     }
+                                } else if (this.getPacketType() == ClientboundPackets26_4.ENTITY_EVENT) {
+                                    this.resetReader();
+                                    this.read(Types.INT);
+                                    EntityReferenceMetadataTest.this.events.add(EntityEvent.getByValue(this.read(Types.BYTE)));
                                 } else if (this.getPacketType() == ClientboundPackets26_4.SET_ENTITY_LINK) {
                                     this.resetReader();
                                     EntityReferenceMetadataTest.this.links.add(new Link(this.read(Types.INT), this.read(Types.INT)));
@@ -234,6 +240,65 @@ class EntityReferenceMetadataTest {
             assertEquals(0L, (long) guardian.entityData().get(ActorDataIds.TARGET).value());
             assertEquals(target.javaId(), this.value(this.update(guardian, ActorDataIds.TARGET, target.uniqueId()), 0));
         }
+    }
+
+    @Test
+    void frogTongueFollowsOnlyTheCurrentPreyAndDetachesWhenEatingEnds() throws Exception {
+        final List<String> fields = actionFields();
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.FROG, fields));
+        final Entity frog = this.tracker.addEntity(this.actor(EntityTypes26_4.FROG), false);
+        final Entity prey = this.target(-4294967277L, 41);
+        final int tongue = fields.indexOf(EntityDataFields.TONGUE_TARGET);
+        final int pose = fields.indexOf(EntityDataFields.POSE);
+        assertTrue(this.update(frog, ActorDataIds.TARGET, prey.uniqueId()).isEmpty());
+        final long eating = 1L << (ActorFlags.EAT_MOB.getValue() - Long.SIZE);
+        final List<EntityData> eatingData = this.update(frog, ActorDataIds.RESERVED_092, eating);
+        assertEquals(9, this.actionField(eatingData, pose).<Integer>value());
+        assertEquals(41, this.actionField(eatingData, tongue).<Integer>value());
+        assertSame(VersionedTypes.V26_4.entityDataTypes().optionalVarIntType, this.actionField(eatingData, tongue).dataType());
+        this.tracker.removeEntity(prey);
+        assertNull(this.singleUpdate(frog, tongue));
+        final Entity replacement = this.target(prey.uniqueId(), 56);
+        this.tracker.entitySpawned(replacement);
+        assertEquals(56, this.singleUpdate(frog, tongue));
+        final List<EntityData> croaking = this.update(frog, ActorDataIds.RESERVED_092, 1L << (ActorFlags.CROAKING.getValue() - Long.SIZE));
+        assertNull(this.actionField(croaking, tongue).value());
+        assertEquals(8, this.actionField(croaking, pose).<Integer>value());
+        this.tracker.removeEntity(replacement);
+        assertTrue(this.sent.isEmpty());
+        assertEquals(0, this.actionField(this.update(frog, ActorDataIds.RESERVED_092, 0L), pose).<Integer>value());
+    }
+
+    @Test
+    void sustainedActionsStartOnceAndGoatRamsEndWhenTheirFlagClears() throws Exception {
+        final List<String> fields = actionFields();
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.GOAT, fields, EntityTypes26_4.RAVAGER, fields, EntityTypes26_4.WARDEN, fields));
+        final Entity goat = this.actor(EntityTypes26_4.GOAT);
+        final Entity ravager = this.actor(EntityTypes26_4.RAVAGER);
+        final Entity warden = this.actor(EntityTypes26_4.WARDEN);
+        for (final boolean unrelated : new boolean[]{false, true}) {
+            final long extra = unrelated ? 1L << (ActorFlags.SNIFFING.getValue() - Long.SIZE) : 0L;
+            this.update(goat, ActorDataIds.RESERVED_092, extra | 1L << (ActorFlags.RAM_ATTACK.getValue() - Long.SIZE));
+            this.update(ravager, ActorDataIds.RESERVED_092, extra | 1L << (ActorFlags.STUNNED.getValue() - Long.SIZE));
+            this.update(warden, ActorDataIds.RESERVED_092, extra | 1L << (ActorFlags.SONIC_BOOM.getValue() - Long.SIZE));
+        }
+        this.update(goat, ActorDataIds.RESERVED_092, 0L);
+        this.update(ravager, ActorDataIds.RESERVED_092, 1L << (ActorFlags.ROARING.getValue() - Long.SIZE));
+        final var roaring = this.update(warden, ActorDataIds.RESERVED_092, 1L << (ActorFlags.ROARING.getValue() - Long.SIZE));
+        assertEquals(11, this.actionField(roaring, fields.indexOf(EntityDataFields.POSE)).<Integer>value());
+        assertEquals(List.of(EntityEvent.START_RAM, EntityEvent.RAVAGER_STUNNED, EntityEvent.SONIC_CHARGE, EntityEvent.END_RAM), this.events);
+    }
+
+    private static List<String> actionFields() {
+        return List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.SILENT,
+                EntityDataFields.NO_GRAVITY, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY, EntityDataFields.IS_CELEBRATING,
+                EntityDataFields.POSE, EntityDataFields.TONGUE_TARGET);
+    }
+
+    private EntityData actionField(final List<EntityData> data, final int index) {
+        final var matching = data.stream().filter(field -> field.id() == index).toList();
+        assertEquals(1, matching.size());
+        return matching.getFirst();
     }
 
     @Test

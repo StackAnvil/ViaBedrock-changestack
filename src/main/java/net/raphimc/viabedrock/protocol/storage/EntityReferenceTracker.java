@@ -221,6 +221,10 @@ public final class EntityReferenceTracker {
     }
 
     private static EntityData metadata(final Entity source, final Kind kind, final Entity target) {
+        if (kind == Kind.FROG_TONGUE) {
+            return new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_4.entityDataTypes().optionalVarIntType,
+                    target == null ? null : target.javaId());
+        }
         return kind.uuid
                 ? new EntityData(source.getJavaEntityDataIndex(kind.field), VersionedTypes.V26_4.entityDataTypes().optionalUUIDType,
                 target == null ? null : target.javaUuid())
@@ -238,6 +242,7 @@ public final class EntityReferenceTracker {
         OWNER(EntityDataFields.OWNERUUID, -1L, true),
         GUARDIAN_TARGET(EntityDataFields.ATTACK_TARGET, 0L, false),
         FISHING_TARGET(EntityDataFields.HOOKED_ENTITY, 0L, false),
+        FROG_TONGUE(EntityDataFields.TONGUE_TARGET, 0L, false),
         WITHER_TARGET_A(EntityDataFields.TARGET_A, -1L, false),
         WITHER_TARGET_B(EntityDataFields.TARGET_B, -1L, false),
         WITHER_TARGET_C(EntityDataFields.TARGET_C, -1L, false),

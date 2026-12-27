@@ -841,7 +841,8 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.FISHING_TARGET, targetId));
                 } else if (showsTargetPose(entity)) {
                     updateMobFlags(entity, javaEntityData);
-                } else if (targetId != 0) {
+                } else if (targetId != 0 && !entity.javaType().isOrHasParent(EntityTypes26_4.MOB)) {
+                    // Mobs can acquire a target without a Java target field. A frog uses it only while eating.
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received TARGET for unsupported entity " + entity.type() + " with non-zero value " + targetId);
                 }
             }

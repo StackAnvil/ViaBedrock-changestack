@@ -60,6 +60,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.MobActionRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
@@ -464,6 +465,8 @@ public class Entity {
 
     public final void updateEntityData(final EntityData[] entityData, final List<EntityData> javaEntityData) {
         final boolean wasSaddled = this.isSaddled();
+        final EntityData previousActions = this.entityData.get(ActorDataIds.RESERVED_092);
+        final EntityData previousTarget = this.entityData.get(ActorDataIds.TARGET);
         for (EntityData data : entityData) {
             final ActorDataIds dataId = ActorDataIds.getByValue(data.id());
             if (dataId == null) {
@@ -491,6 +494,8 @@ public class Entity {
                     : StructuredItem.empty());
             equipment.send(BedrockProtocol.class);
         }
+        // The target and action can change in either order in the same packet.
+        MobActionRewriter.update(this, previousActions, previousTarget, javaEntityData);
         this.finishEntityDataUpdate(javaEntityData);
         this.onEntityDataChanged();
     }
