@@ -30,7 +30,6 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
 import net.lenni0451.mcstructs_bedrock.text.serializer.BedrockComponentSerializer;
-import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTranslator;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
@@ -53,7 +52,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.logging.Level;
 
 public final class ChatPackets {
@@ -274,7 +272,7 @@ public final class ChatPackets {
                 return;
             }
 
-            final Function<String, String> translator = wrapper.user().get(ResourcePackStorage.class).getTexts().lookup();
+            final LanguageTable texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
             final StringBuilder message = new StringBuilder();
             final int messageCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // message count
             for (int i = 0; i < messageCount; i++) {
@@ -284,14 +282,18 @@ public final class ChatPackets {
                 final String rawMessage = wrapper.read(BedrockTypes.OPTIONAL_STRING);
 
                 message.append(successful ? "§r" : "§c");
-                message.append(rawMessage == null ? BedrockTranslator.translate(messageId, translator, parameters)
-                        : TextUtil.resolveRawText(rawMessage, translator));
+                message.append(rawMessage == null ? texts.translate(messageId, List.of(parameters))
+                        : TextUtil.resolveRawText(rawMessage, texts.lookup()));
                 if (i != messageCount - 1) {
                     message.append("\n");
                 }
             }
             wrapper.read(BedrockTypes.OPTIONAL_STRING); // data set
 
+            if (messageCount == 0) {
+                wrapper.cancel();
+                return;
+            }
             writeChat(wrapper, message.toString(), false);
         });
         protocol.registerClientboundTransition(ClientboundBedrockPackets.AVAILABLE_COMMANDS,

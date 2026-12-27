@@ -28,13 +28,17 @@ import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOutputType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextPacketType;
+import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.JukeboxPopupQueue;
@@ -96,6 +100,42 @@ final class BedrockTextTest {
     void leavesUnknownPercentArgumentsIntactInServerTranslations() throws Exception {
         final var packet = this.send(2, TextPacketType.translate, "key", null, false, "%not.a.key");
         assertEquals(TextUtil.stringToNbt("Safe %not.a.key"), packet.get(Types.TAG, 0));
+    }
+
+    @Test
+    void commandDataWithoutMessagesDoesNotAddAnEmptyChatLine() throws Exception {
+        assertTrue(this.commandOutput().isCancelled());
+    }
+
+    @Test
+    void preservesUnknownKeysAndPerLineColorsInTranslatedCommandOutput() throws Exception {
+        final var packet = this.commandOutput("%item.apple.name", "%missing");
+        assertEquals(TextUtil.stringToNbt("§rSafe Apple\n§cSafe %missing"), packet.get(Types.TAG, 0));
+    }
+
+    private PacketWrapper commandOutput(final String... arguments) throws Exception {
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.COMMAND_ORIGIN_DATA.write(input, new CommandOriginData(CommandOriginType.Player, UUID.randomUUID(), ""));
+            BedrockTypes.STRING.write(input, CommandOutputType.DataSet.name());
+            BedrockTypes.UNSIGNED_INT_LE.write(input, 1L);
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, arguments.length);
+            for (int i = 0; i < arguments.length; i++) {
+                BedrockTypes.STRING.write(input, "key");
+                input.writeBoolean(i == 0);
+                BedrockTypes.STRING_ARRAY.write(input, new String[]{arguments[i]});
+                BedrockTypes.OPTIONAL_STRING.write(input, null);
+            }
+            BedrockTypes.OPTIONAL_STRING.write(input, "unrelated data");
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMMAND_OUTPUT, input, this.user);
+            final PacketMapping mapping = this.protocol.mapping(packet);
+            mapping.applyType(packet);
+            mapping.handler().handle(packet);
+            assertFalse(input.isReadable());
+            return packet;
+        } finally {
+            input.release();
+        }
     }
 
     @Test
