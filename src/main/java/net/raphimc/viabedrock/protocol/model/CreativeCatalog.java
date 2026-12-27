@@ -22,6 +22,8 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
+import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
@@ -192,13 +194,43 @@ public final class CreativeCatalog {
         return ambiguous ? null : match;
     }
 
-    private static boolean sameVariants(final Item left, final Item right) {
-        return samePotion(left.dataContainer().get(StructuredDataKey.POTION_CONTENTS1_21_2),
-                        right.dataContainer().get(StructuredDataKey.POTION_CONTENTS1_21_2))
-                && Objects.equals(left.dataContainer().get(StructuredDataKey.BLOCK_STATE),
-                        right.dataContainer().get(StructuredDataKey.BLOCK_STATE))
-                && Objects.equals(left.dataContainer().get(StructuredDataKey.INSTRUMENT26_1),
-                        right.dataContainer().get(StructuredDataKey.INSTRUMENT26_1));
+    private static boolean sameVariants(final Item requested, final Item offered) {
+        final var left = requested.dataContainer();
+        final var right = offered.dataContainer();
+        return samePotion(left.get(StructuredDataKey.POTION_CONTENTS1_21_2), right.get(StructuredDataKey.POTION_CONTENTS1_21_2))
+                && Objects.equals(left.get(StructuredDataKey.BLOCK_STATE), right.get(StructuredDataKey.BLOCK_STATE))
+                && Objects.equals(left.get(StructuredDataKey.INSTRUMENT26_1), right.get(StructuredDataKey.INSTRUMENT26_1))
+                && Objects.equals(left.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5), right.get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5))
+                && Objects.equals(Objects.requireNonNullElse(left.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0),
+                        Objects.requireNonNullElse(right.get(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER), 0))
+                && sameExplosion(left.get(StructuredDataKey.FIREWORK_EXPLOSION), right.get(StructuredDataKey.FIREWORK_EXPLOSION))
+                && sameFireworks(left.get(StructuredDataKey.FIREWORKS), right.get(StructuredDataKey.FIREWORKS));
+    }
+
+    private static boolean sameFireworks(final Fireworks requested, final Fireworks offered) {
+        if (requested == offered) {
+            return true;
+        }
+        // Java can omit the component on an ordinary one-gunpowder rocket.
+        if (requested == null) {
+            return offered.flightDuration() == 1 && offered.explosions().length == 0;
+        }
+        if (offered == null || requested.flightDuration() != offered.flightDuration()
+                || requested.explosions().length != offered.explosions().length) {
+            return false;
+        }
+        for (int i = 0; i < requested.explosions().length; i++) {
+            if (!sameExplosion(requested.explosions()[i], offered.explosions()[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameExplosion(final FireworkExplosion left, final FireworkExplosion right) {
+        return left == right || left != null && right != null
+                && left.shape() == right.shape() && left.hasTrail() == right.hasTrail() && left.hasTwinkle() == right.hasTwinkle()
+                && Arrays.equals(left.colors(), right.colors()) && Arrays.equals(left.fadeColors(), right.fadeColors());
     }
 
     private static boolean samePotion(final PotionContents left, final PotionContents right) {

@@ -25,6 +25,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItem
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.data.Enchantments;
+import com.viaversion.viaversion.api.minecraft.item.data.FireworkExplosion;
+import com.viaversion.viaversion.api.minecraft.item.data.Fireworks;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionContents;
 import com.viaversion.viaversion.api.minecraft.item.data.PotionEffect;
 import java.util.ArrayList;
@@ -99,6 +102,56 @@ class CreativeCatalogTest {
                 NativeItemStackData.fromItem(nativeStrength).toTag());
         owned.dataContainer().set(StructuredDataKey.CUSTOM_DATA, context);
         assertEquals(11, catalog.creativeEntry(owned).netId());
+    }
+
+    @Test
+    void matchesStoredBookLevelsWithoutCatalogMarkers() throws ReflectiveOperationException {
+        final var catalog = variants(enchantedBook(2), enchantedBook(4));
+        assertEquals(12, catalog.creativeEntry(enchantedBook(4)).netId());
+        assertNull(catalog.creativeEntry(enchantedBook(3)));
+        assertNull(catalog.creativeEntry(javaItem(5)));
+    }
+
+    @Test
+    void omittedBottleAmplifierSelectsOnlyTheFirstPotency() throws ReflectiveOperationException {
+        final Item first = javaItem(5);
+        first.dataContainer().set(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER, 0);
+        final Item last = javaItem(5);
+        last.dataContainer().set(StructuredDataKey.OMINOUS_BOTTLE_AMPLIFIER, 4);
+        final var catalog = variants(first, last);
+        assertEquals(11, catalog.creativeEntry(javaItem(5)).netId());
+        assertEquals(12, catalog.creativeEntry(last.copy()).netId());
+    }
+
+    @Test
+    void matchesRocketPayloadsByColorValuesAndKeepsPlainRocketsSeparate() throws ReflectiveOperationException {
+        final Item plain = javaItem(5);
+        plain.dataContainer().set(StructuredDataKey.FIREWORKS, new Fireworks(1, new FireworkExplosion[0]));
+        final var catalog = variants(plain, rocket(0x169C9C));
+        assertEquals(11, catalog.creativeEntry(javaItem(5)).netId());
+        assertEquals(12, catalog.creativeEntry(rocket(0x169C9C)).netId());
+        assertNull(catalog.creativeEntry(rocket(0xF0F0F0)));
+    }
+
+    private static Item rocket(final int color) throws ReflectiveOperationException {
+        final Item rocket = javaItem(5);
+        final var burst = new FireworkExplosion(0, new int[]{color}, new int[0], false, false);
+        rocket.dataContainer().set(StructuredDataKey.FIREWORKS, new Fireworks(1, new FireworkExplosion[]{burst}));
+        return rocket;
+    }
+
+    private static Item enchantedBook(final int level) throws ReflectiveOperationException {
+        final Item book = javaItem(5);
+        final var enchantments = new Enchantments(true);
+        enchantments.add(3, level);
+        book.dataContainer().set(StructuredDataKey.STORED_ENCHANTMENTS1_21_5, enchantments);
+        return book;
+    }
+
+    private static CreativeCatalog variants(final Item first, final Item second) {
+        return new CreativeCatalog(List.of(), List.of(
+                new CreativeCatalog.Entry(11, 0, new BedrockItem(100, (short) 0, (byte) 1), first, false, true),
+                new CreativeCatalog.Entry(12, 0, new BedrockItem(100, (short) 1, (byte) 1), second, false, true)), new ItemRegistry(new ItemEntry[0]));
     }
 
     @Test
