@@ -777,6 +777,17 @@ public final class EntityMetadataRewriter {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received DATA_WAITING for non-AREA_EFFECT_CLOUD entity " + entity.type());
                 }
             }
+            case VISIBLE_MOB_EFFECTS -> {
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
+                    final GameSessionStorage session = user.get(GameSessionStorage.class);
+                    final VisibleMobEffects effects = VisibleMobEffects.decode(readNumber(entityData).longValue(),
+                            session == null ? null : session.getBedrockBaseGameVersion());
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.EFFECT_PARTICLES),
+                            VersionedTypes.V26_4.entityDataTypes().particlesType, effects.particles()));
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.EFFECT_AMBIENCE),
+                            VersionedTypes.V26_4.entityDataTypes().booleanType, effects.ambient()));
+                }
+            }
             case DATA_PARTICLE, EFFECT_COLOR -> {
                 if (entity.javaType().is(EntityTypes26_4.AREA_EFFECT_CLOUD)) {
                     final Particle particle = cloudParticle(entity);
