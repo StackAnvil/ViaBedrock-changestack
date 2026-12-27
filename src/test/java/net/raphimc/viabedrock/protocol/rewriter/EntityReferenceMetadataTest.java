@@ -592,6 +592,18 @@ class EntityReferenceMetadataTest {
     }
 
     @Test
+    void spawnsDangerousWitherSkullsWithTheBlueVariantEvenWithoutActorData() throws Exception {
+        final EntityTypes26_4 type = EntityTypes26_4.WITHER_SKULL;
+        this.mappings.set("javaEntityDataFields", Map.of(type, List.of(EntityDataFields.DANGEROUS)));
+        this.spawnActor(101, "minecraft:wither_skull_dangerous", type, new EntityData[0]);
+        assertEquals(true, this.singleUpdate(this.tracker.getEntityByUid(101), 0));
+
+        this.tracker.removeEntity(this.tracker.getEntityByUid(101));
+        this.spawnActor(102, type, new EntityData[0]);
+        assertTrue(this.sent.isEmpty());
+    }
+
+    @Test
     void deliversSpawnAndLateReferenceMetadataInOneJavaBundle() throws Exception {
         final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         final long targetId = -231928233983L;
@@ -771,7 +783,11 @@ class EntityReferenceMetadataTest {
     }
 
     private void spawnActor(final long uniqueId, final EntityTypes26_4 type, final EntityData[] data) throws Exception {
-        this.mappings.set("bedrockToJavaEntities", Map.of(type.identifier(), type));
+        this.spawnActor(uniqueId, type.identifier(), type, data);
+    }
+
+    private void spawnActor(final long uniqueId, final String identifier, final EntityTypes26_4 type, final EntityData[] data) throws Exception {
+        this.mappings.set("bedrockToJavaEntities", Map.of(identifier, type));
         final Field typeId = EntityTypes26_4.class.getDeclaredField("id");
         typeId.setAccessible(true);
         final int previousId = typeId.getInt(type);
@@ -780,7 +796,7 @@ class EntityReferenceMetadataTest {
         try {
             BedrockTypes.VAR_LONG.write(input, uniqueId);
             BedrockTypes.UNSIGNED_VAR_LONG.write(input, 20L + type.ordinal());
-            BedrockTypes.STRING.write(input, type.identifier());
+            BedrockTypes.STRING.write(input, identifier);
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 64F, 0F));
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 0F, 0F));
             BedrockTypes.POSITION_3F.write(input, new Position3f(0F, 0F, 0F));

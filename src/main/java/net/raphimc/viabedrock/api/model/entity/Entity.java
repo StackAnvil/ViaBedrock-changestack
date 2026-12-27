@@ -57,6 +57,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DataItemType
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.BossEventOperationType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
+import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.EntityMetadataRewriter;
@@ -457,6 +458,10 @@ public class Entity {
     public final void updateEntityData(final EntityData[] entityData, final EntityProperties properties) {
         final List<EntityData> javaEntityData = new ArrayList<>();
         this.updateEntityData(entityData, javaEntityData);
+        // Bedrock identifies a blue wither skull by its spawn type, even with no metadata.
+        if (this.javaType == EntityTypes26_4.WITHER_SKULL && "minecraft:wither_skull_dangerous".equals(this.type)) {
+            javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.DANGEROUS), VersionedTypes.V26_4.entityDataTypes().booleanType, true));
+        }
         this.translateEntityProperties(properties, javaEntityData);
         if (!javaEntityData.isEmpty()) {
             this.sendEntityData(javaEntityData);
