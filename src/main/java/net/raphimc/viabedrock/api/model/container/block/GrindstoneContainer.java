@@ -21,7 +21,6 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -33,7 +32,6 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -128,12 +126,7 @@ public class GrindstoneContainer extends InputContainer {
             return super.handleClick(revision, javaSlot, button, action);
         }
 
-        final boolean supported = switch (action) {
-            case PICKUP, QUICK_MOVE, THROW -> button == 0 || button == 1;
-            case SWAP -> button >= 0 && button < 9;
-            default -> false;
-        };
-        if (!supported || this.items[2].isEmpty() || !this.canConsume(16) || !this.canConsume(17)) {
+        if (this.items[2].isEmpty() || !this.canConsume(16) || !this.canConsume(17)) {
             return false;
         }
 
@@ -145,21 +138,8 @@ public class GrindstoneContainer extends InputContainer {
         if (result.isEmpty() || result.isDifferent(this.items[2])) {
             return false;
         }
-        final boolean toInventory = action == ContainerInput.QUICK_MOVE || action == ContainerInput.SWAP;
-        final boolean drop = action == ContainerInput.THROW;
-        final Container target = toInventory ? inventory.getInventoryContainer() : inventory.getHudContainer();
-        final int maximum = items.maxStackSize(result);
-        final int destination = switch (action) {
-            case QUICK_MOVE -> destination(target, result, maximum);
-            case SWAP -> button;
-            default -> 0;
-        };
-        if (destination < 0) {
-            return false;
-        }
-        final BedrockItem current = target.getItem(destination);
-        if (!current.isEmpty() && (drop || current.netId() == null || current.netId() == 0
-                || current.isDifferent(result) || current.amount() >= maximum)) {
+        final var destination = ResultDestination.find(inventory, result, items.maxStackSize(result), button, action);
+        if (destination == null) {
             return false;
         }
 
@@ -176,28 +156,11 @@ public class GrindstoneContainer extends InputContainer {
         if (!second.isEmpty()) {
             actions.add(new ItemStackRequestAction.ConsumeAction(1, this.requestSlotInfo(17, second.netId())));
         }
-        final var source = new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.CreatedOutputContainer, null), (byte) 50, id);
-        if (drop) {
-            actions.add(new ItemStackRequestAction.DropAction(1, source, false));
-        } else {
-            final var to = target.requestSlotInfo(destination, current.isEmpty() ? 0 : current.netId());
-            actions.add(toInventory ? new ItemStackRequestAction.PlaceAction(1, source, to) : new ItemStackRequestAction.TakeAction(1, source, to));
-        }
+        actions.add(destination.transfer(id, 1));
         final var request = new ItemStackRequestInfo(id, actions, List.of(), TextProcessingEventOrigin.unknown);
-        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(),
-                toInventory ? List.of(this.copy(), target.copy()) : List.of(this.copy())));
-        final boolean wasPredicting = requests.isPredictingClick();
-        requests.setPredictingClick(true);
-        try {
-            this.setItems(new BedrockItem[]{BedrockItem.empty(), BedrockItem.empty(), BedrockItem.empty()});
-            if (!drop) {
-                final BedrockItem placed = current.isEmpty() ? result.copy() : current.copy();
-                placed.setAmount(current.amount() + 1);
-                target.setItem(destination, placed);
-            }
-        } finally {
-            requests.setPredictingClick(wasPredicting);
-        }
+        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(), destination.snapshots(this)));
+        this.setItems(new BedrockItem[]{BedrockItem.empty(), BedrockItem.empty(), BedrockItem.empty()});
+        destination.predict(result, requests);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
         return true;
     }
@@ -205,21 +168,6 @@ public class GrindstoneContainer extends InputContainer {
     private boolean canConsume(final int slot) {
         final BedrockItem item = this.getItem(slot);
         return item.isEmpty() || item.amount() == 1 && item.netId() != null && item.netId() != 0 && this.canDiscardItem(slot, 1);
-    }
-
-    private static int destination(final Container inventory, final BedrockItem result, final int maximum) {
-        int empty = -1;
-        for (int slot = 0; slot < inventory.size(); slot++) {
-            final BedrockItem item = inventory.getItem(slot);
-            if (item.isEmpty()) {
-                if (empty == -1) {
-                    empty = slot;
-                }
-            } else if (item.netId() != null && item.netId() != 0 && !item.isDifferent(result) && item.amount() < maximum) {
-                return slot;
-            }
-        }
-        return empty;
     }
 
 }

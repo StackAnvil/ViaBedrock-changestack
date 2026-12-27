@@ -145,6 +145,14 @@ class AnvilRulesTest {
     }
 
     @Test
+    void renamingAgainCostsTheSameWithAndWithoutPriorRepairs() {
+        final var plain = preview(item(7, 4, 0, 0), BedrockItem.empty(), "pages");
+        final var repaired = preview(item(1, 1, 0, 1), BedrockItem.empty(), "north");
+        assertEquals(1, preview(plain.result(), BedrockItem.empty(), "notes").cost());
+        assertEquals(2, preview(repaired.result(), BedrockItem.empty(), "north2").cost());
+    }
+
+    @Test
     void priorWorkDoublesPlusOneAndRenamesAreClamped() {
         // Native repaired one sword three times for 1, 2 and 4 levels.
         var sword = item(1, 1, 240, 0);

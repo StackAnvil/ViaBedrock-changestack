@@ -32,7 +32,6 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
@@ -103,6 +102,16 @@ public class AnvilContainer extends InputContainer {
     }
 
     @Override
+    public boolean canTakeItem(final int slot, final int amount) {
+        return slot != 50 && super.canTakeItem(slot, amount);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        return slot != 50 && super.canPlaceItem(slot, item, amount);
+    }
+
+    @Override
     public boolean handleClick(
             final int revision,
             final short javaSlot,
@@ -111,73 +120,48 @@ public class AnvilContainer extends InputContainer {
         if (javaSlot != 2) {
             return super.handleClick(revision, javaSlot, button, action);
         }
-        if (action != ContainerInput.PICKUP || button != 0) {
-            return false;
-        }
-
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final BedrockItem input = this.getItem(1);
         final BedrockItem material = this.getItem(2);
         final BedrockItem result = this.getItem(50);
-        if (input.isEmpty()
-                || result.isEmpty()
-                || !inventory.getHudContainer().getItem(0).isEmpty()) {
+        final int materialCount = this.consumedMaterial;
+        if (input.isEmpty() || result.isEmpty() || !this.canConsume(1, input.amount())
+                || !material.isEmpty() && !this.canConsume(2, materialCount)) {
             return false;
         }
-        if (input.netId() == null || (!material.isEmpty() && material.netId() == null)) {
+        final var destination = ResultDestination.find(inventory, result, this.user.get(ItemRewriter.class).maxStackSize(result), button, action);
+        if (destination == null) {
             return false;
         }
 
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final int requestId = requests.nextRequestId();
-        final int materialCount = Math.max(1, this.consumedMaterial);
         final List<ItemStackRequestAction> actions = new ArrayList<>();
         actions.add(new ItemStackRequestAction.CraftRecipeOptionalAction(0, 0));
         if (!material.isEmpty()) {
-            actions.add(
-                    new ItemStackRequestAction.ConsumeAction(
-                            materialCount,
-                            new ItemStackRequestSlotInfo(
-                                    this.getFullContainerName(2), (byte) 2, material.netId())));
+            actions.add(new ItemStackRequestAction.ConsumeAction(materialCount, this.requestSlotInfo(2, material.netId())));
         }
-        actions.add(
-                new ItemStackRequestAction.ConsumeAction(
-                        input.amount(),
-                        new ItemStackRequestSlotInfo(
-                                this.getFullContainerName(1), (byte) 1, input.netId())));
-        actions.add(
-                new ItemStackRequestAction.PlaceAction(
-                        result.amount(),
-                        new ItemStackRequestSlotInfo(
-                                new FullContainerName(
-                                        ContainerEnumName.CreatedOutputContainer, null),
-                                (byte) 50,
-                                requestId),
-                        new ItemStackRequestSlotInfo(
-                                inventory.getHudContainer().getFullContainerName(0), (byte) 0, 0)));
+        actions.add(new ItemStackRequestAction.ConsumeAction(input.amount(), this.requestSlotInfo(1, input.netId())));
+        actions.add(destination.transfer(requestId, result.amount()));
 
-        final boolean rename = this.renameText != null;
-        final ItemStackRequestInfo request =
-                new ItemStackRequestInfo(
-                        requestId,
-                        actions,
-                        rename ? List.of(this.renameText) : List.of(),
-                        rename
-                                ? TextProcessingEventOrigin.AnvilText
-                                : TextProcessingEventOrigin.unknown);
-        requests.addRequest(
-                new InventoryRequestStorage(
-                        request,
-                        revision,
-                        inventory.getHudContainer().copy(),
-                        List.of(this.copy())));
+        // With no filter string Bedrock clears an existing name and charges for a rename, even during a repair.
+        final String name = this.renameText != null ? this.renameText : AnvilRules.customName(input);
+        final boolean filter = this.renameText != null || !name.isEmpty();
+        final var request = new ItemStackRequestInfo(requestId, actions, filter ? List.of(name) : List.of(),
+                filter ? TextProcessingEventOrigin.AnvilText : TextProcessingEventOrigin.unknown);
+        requests.addRequest(new InventoryRequestStorage(request, revision, inventory.getHudContainer().copy(), destination.snapshots(this)));
         this.setItem(1, BedrockItem.empty());
         if (!material.isEmpty()) {
             this.setItem(2, this.itemAfterRemovingAmount(material, materialCount));
         }
-        inventory.getHudContainer().setItem(0, result.copy());
+        destination.predict(result, requests);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
         return true;
+    }
+
+    private boolean canConsume(final int slot, final int amount) {
+        final Integer id = this.getItem(slot).netId();
+        return id != null && id != 0 && amount > 0 && this.canDiscardItem(slot, amount);
     }
 
     public String getRenameText() {

@@ -50,8 +50,8 @@ import java.util.Set;
  *     the cap; book and item multipliers differ;</li>
  *     <li>enchantments that the item cannot take or that conflict with its own are skipped without a penalty;</li>
  *     <li>a combination that changes nothing has no result;</li>
- *     <li>renaming costs 1, both inputs' prior work (RepairCost) is added, and the result's prior work doubles plus one;</li>
- *     <li>a rename alone is clamped to 39 levels.</li>
+ *     <li>repairs add both prior work costs and set the next penalty to twice the larger one plus one;</li>
+ *     <li>renaming costs 1. A rename alone keeps the prior work penalty and costs at most 39 levels.</li>
  * </ul>
  */
 public final class AnvilRules {
@@ -173,9 +173,11 @@ public final class AnvilRules {
         int total = cost + leftPrior + rightPrior;
         if (right.isEmpty()) {
             total = Math.min(total, 39);
+        } else {
+            tag.putInt("RepairCost", Math.max(leftPrior, rightPrior) * 2 + 1);
         }
-        tag.putInt("RepairCost", Math.max(leftPrior, rightPrior) * 2 + 1);
         final BedrockItem result = left.copy();
+        result.setNetId(null);
         result.setTag(tag);
         return new Preview(result, total, consumed);
     }
@@ -207,11 +209,11 @@ public final class AnvilRules {
     }
 
     static boolean changesName(final BedrockItem item, final String name) {
-        if (name == null || item.isEmpty()) {
-            return false;
-        }
-        final String current = item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
-        return !name.equals(current);
+        return name != null && !item.isEmpty() && !name.equals(customName(item));
+    }
+
+    static String customName(final BedrockItem item) {
+        return item.tag() != null && item.tag().get("display") instanceof CompoundTag display ? display.getString("Name", "") : "";
     }
 
     static Map<Integer, Integer> enchantments(final CompoundTag tag) {
