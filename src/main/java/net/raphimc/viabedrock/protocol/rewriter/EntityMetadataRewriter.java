@@ -73,6 +73,7 @@ import java.util.logging.Level;
 public final class EntityMetadataRewriter {
 
     private static final int VEHICLE_FULL_STRUCTURAL_INTEGRITY = 40;
+    private static final int JAVA_PLAYER_AIR_SUPPLY = 300;
 
     public static boolean rewrite(final UserConnection user, final Entity entity, final ActorDataIds id, final EntityData entityData, final List<EntityData> javaEntityData) {
         final EntityTracker entityTracker = user.get(EntityTracker.class);
@@ -598,9 +599,24 @@ public final class EntityMetadataRewriter {
                     //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received FUSE_TIME for non-TNT entity " + entity.type());
                 }
             }
-            case AIR_SUPPLY -> { // Air supply is stored as a short in Bedrock, but an int in Java (Bedrock also has a max air supply value we ignore for now)
-                final int airSupply = readNumber(entityData).intValue();
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.AIR_SUPPLY), VersionedTypes.V26_4.entityDataTypes().varIntType, airSupply));
+            case AIR_SUPPLY, AIR_SUPPLY_MAX -> {
+                final boolean player = entity.javaType().is(EntityTypes26_4.PLAYER);
+                final EntityData current = entity.entityData().get(ActorDataIds.AIR_SUPPLY);
+                if (current == null || !player && id == ActorDataIds.AIR_SUPPLY_MAX) {
+                    break;
+                }
+                int ticks = readNumber(current).intValue();
+                final EntityData maximum = entity.entityData().get(ActorDataIds.AIR_SUPPLY_MAX);
+                if (player && maximum != null && ticks > 0) {
+                    // Scale only the Java bubble bar. Negative ticks count down to the next drowning hit.
+                    final int capacity = readNumber(maximum).intValue();
+                    if (capacity > 0 && capacity != JAVA_PLAYER_AIR_SUPPLY) {
+                        ticks = Math.ceilDiv(Math.min(ticks, capacity) * JAVA_PLAYER_AIR_SUPPLY, capacity);
+                    }
+                }
+                final int index = entity.getJavaEntityDataIndex(EntityDataFields.AIR_SUPPLY);
+                javaEntityData.removeIf(data -> data.id() == index);
+                javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().varIntType, ticks));
             }
             case POSE_INDEX -> {
                 if (!entity.javaType().is(EntityTypes26_4.ARMOR_STAND)) {
