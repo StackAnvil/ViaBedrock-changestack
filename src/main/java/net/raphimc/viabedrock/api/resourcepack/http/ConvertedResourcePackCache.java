@@ -381,6 +381,9 @@ public class ConvertedResourcePackCache {
                     .append(':').append(textureIdentity(visual.textureRenderMethods()));
         });
         identity.append("\nactor-models:2");
+        if (!storage.getPresentation().usesStockBedrock()) {
+            identity.append("\nserver-sounds:1");
+        }
         return HexFormat.of().formatHex(digest("SHA-256").digest(identity.toString().getBytes(StandardCharsets.UTF_8)));
     }
 

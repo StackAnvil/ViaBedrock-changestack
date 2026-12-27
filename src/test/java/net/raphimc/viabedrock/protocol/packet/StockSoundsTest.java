@@ -29,6 +29,8 @@ import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.SoundSource;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
@@ -45,6 +47,30 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class StockSoundsTest {
+
+    @Test
+    void javaClientsHearCustomCuesWithoutReplacingMappedSounds() {
+        final var pack = pack();
+        pack.content().putString("sounds/sound_definitions.json", """
+                {"sound_definitions":{"server.ding":{"category":"ui","sounds":["sounds/ding"]},
+                 "random.click":{"category":"ui","sounds":["sounds/ding"]}}}
+                """);
+        pack.content().put("sounds/ding.ogg", header("vorbis", 1));
+        final var click = new BedrockMappingData.JavaSound(1, "minecraft:ui.button.click", SoundSource.MASTER);
+        final var user = mock(UserConnection.class);
+        for (Presentation presentation : List.of(Presentation.JAVA, Presentation.NATIVE)) {
+            final var storage = new ResourcePackStorage(List.of(pack), List.of(), BaseGameVersion.CURRENT, presentation);
+            when(user.get(ResourcePackStorage.class)).thenReturn(storage);
+            assertNull(WorldEffectPackets.stockEvent(user, "server.ding", null));
+            storage.setLoadedOnJavaClient();
+            final String event = WorldEffectPackets.stockEvent(user, "server.ding", null);
+            assertNotNull(event);
+            final var output = new InMemoryContent();
+            storage.stockSounds().write(output);
+            assertTrue(output.getJson("assets/viabedrock/sounds.json").has(event.substring("viabedrock:".length())));
+            assertNull(WorldEffectPackets.stockEvent(user, "random.click", click));
+        }
+    }
 
     @Test
     void acceptedPackPlaysOnlyTheWinningVorbisSampleThroughItsPublishedEvent() {
@@ -66,9 +92,9 @@ final class StockSoundsTest {
         when(user.get(ResourcePackStorage.class)).thenReturn(storage);
         final var output = new InMemoryContent();
         storage.stockSounds().write(output);
-        assertNull(WorldEffectPackets.stockEvent(user, "Map:Bell"));
+        assertNull(WorldEffectPackets.stockEvent(user, "Map:Bell", null));
         storage.setLoadedOnJavaClient();
-        final String event = WorldEffectPackets.stockEvent(user, "Map:Bell");
+        final String event = WorldEffectPackets.stockEvent(user, "Map:Bell", null);
         assertNotNull(event);
         final var samples = output.getJson("assets/viabedrock/sounds.json").getAsJsonObject(event.substring("viabedrock:".length())).getAsJsonArray("sounds");
         assertEquals(1, samples.size());

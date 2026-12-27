@@ -106,7 +106,7 @@ public final class WorldEffectPackets {
                     javaSound == null ? "" : javaSound.identifier(), javaSound == null ? 0 : javaSound.category().ordinal()))) {
                 return;
             }
-            final String event = stockEvent(wrapper.user(), sound.name());
+            final String event = stockEvent(wrapper.user(), sound.name(), javaSound);
             if (event != null) {
                 writePlaySound(wrapper, sound, Holder.of(new SoundEvent(event, null)), stockCategory(wrapper.user(), sound.name()), ThreadLocalRandom.current().nextLong());
                 return;
@@ -137,13 +137,13 @@ public final class WorldEffectPackets {
             } else if (stock && stopMusic && name.isEmpty()) {
                 wrapper.cancel();
             } else {
-                final String event = stockEvent(wrapper.user(), name);
+                final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(name);
+                final String event = stockEvent(wrapper.user(), name, javaSound);
                 if (event != null) {
                     wrapper.write(Types.BYTE, (byte) 2);
                     wrapper.write(Types.STRING, event);
                     return;
                 }
-                final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getBedrockToJavaSounds().get(name);
                 if (javaSound == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + name);
                     wrapper.cancel();
@@ -270,7 +270,7 @@ public final class WorldEffectPackets {
                 }
             }
             final BedrockMappingData.JavaSound javaSound = BedrockProtocol.MAPPINGS.getJavaSoundForLevelSoundEvent(soundEvent, configuredSound.name());
-            final String event = stockEvent(wrapper.user(), configuredSound.name());
+            final String event = stockEvent(wrapper.user(), configuredSound.name(), javaSound);
             if (javaSound == null && event == null) {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock sound: " + configuredSound.name());
                 wrapper.cancel();
@@ -977,9 +977,13 @@ public final class WorldEffectPackets {
         return configuredSound;
     }
 
-    static String stockEvent(final UserConnection user, final String name) {
+    static String stockEvent(final UserConnection user, final String name, final BedrockMappingData.JavaSound mapped) {
         final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
-        return packs != null && packs.isLoadedOnJavaClient() && packs.getPresentation().usesStockBedrock() ? packs.stockSounds().event(name) : null;
+        if (packs == null || !packs.isLoadedOnJavaClient()) {
+            return null;
+        }
+        // Keep Java sounds for mapped events. Custom server cues still need the accepted pack.
+        return mapped == null || packs.getPresentation().usesStockBedrock() ? packs.stockSounds().event(name) : null;
     }
 
     private static int stockCategory(final UserConnection user, final String name) {

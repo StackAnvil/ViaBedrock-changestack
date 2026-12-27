@@ -42,7 +42,7 @@ public final class StockSounds {
 
     public StockSounds(final ResourcePackStorage storage) {
         final List<ResourcePack> packs = storage.getPackStackTopToBottom().stream().filter(storage::isServerPack).toList();
-        if (packs.isEmpty() || !storage.getPresentation().usesStockBedrock()) {
+        if (packs.isEmpty()) {
             return;
         }
         final Map<String, Double> seconds = new HashMap<>();
