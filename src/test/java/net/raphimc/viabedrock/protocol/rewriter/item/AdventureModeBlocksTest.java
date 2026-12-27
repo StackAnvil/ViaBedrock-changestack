@@ -17,10 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.item;
 
-import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.fastutil.ints.IntCollection;
 import com.viaversion.viaversion.libs.fastutil.ints.IntList;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.ComponentFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -28,7 +31,6 @@ import java.util.Map;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,12 +46,24 @@ class AdventureModeBlocksTest {
     private static final Function<String, IntCollection> JAVA_BLOCKS_OF = JAVA_BLOCKS::get;
 
     @Test
-    void legacyGroupsAndPlainNamesAllowEveryMappedJavaBlock() {
-        final AdventureModePredicate predicate = AdventureModeBlocks.predicate(new String[]{"log", "STONE"},
-                NAMES::restrictionBlocks, JAVA_BLOCKS_OF);
+    void javaDecodesPlacementAndBreakingRestrictionsWithEveryMappedBlock() throws ReflectiveOperationException {
+        final var item = new BedrockItem(1);
+        item.setCanPlace(new String[]{"STONE"});
+        item.setCanBreak(new String[]{"log", "STONE"});
+        final var data = ComponentFixtures.components();
+        AdventureModeBlocks.addPredicates(item, data, NAMES::restrictionBlocks, JAVA_BLOCKS_OF);
 
-        assertEquals(1, predicate.predicates().length);
-        assertArrayEquals(new int[]{1, 2, 40, 41}, predicate.predicates()[0].holderSet().ids());
+        final var keys = VersionedTypes.V26_4.structuredDataKeys();
+        final var buffer = Unpooled.buffer();
+        try {
+            data.getData(keys.canPlaceOn).write(buffer);
+            data.getData(keys.canBreak).write(buffer);
+            assertArrayEquals(new int[]{1, 2}, keys.canPlaceOn.type().read(buffer).predicates()[0].holderSet().ids());
+            assertArrayEquals(new int[]{1, 2, 40, 41}, keys.canBreak.type().read(buffer).predicates()[0].holderSet().ids());
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test

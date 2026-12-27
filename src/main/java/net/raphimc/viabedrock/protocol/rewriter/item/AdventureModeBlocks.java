@@ -19,13 +19,16 @@ package net.raphimc.viabedrock.protocol.rewriter.item;
 
 import com.viaversion.viaversion.api.minecraft.HolderSet;
 import com.viaversion.viaversion.api.minecraft.data.StructuredData;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.predicate.DataComponentMatchers;
 import com.viaversion.viaversion.api.minecraft.data.predicate.DataComponentPredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockPredicate;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.fastutil.ints.IntCollection;
 import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.ints.IntSet;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 
 import java.util.Arrays;
 import java.util.Set;
@@ -48,6 +51,19 @@ public final class AdventureModeBlocks {
         return names.length != 0 && blockIdentifier != null && resolve.apply(names).contains(blockIdentifier);
     }
 
+    public static void addPredicates(final BedrockItem item, final StructuredDataContainer data, final Function<String[], Set<String>> resolve,
+                                     final Function<String, IntCollection> javaBlocksOf) {
+        final var keys = VersionedTypes.V26_4.structuredDataKeys();
+        final AdventureModePredicate canPlaceOn = predicate(item.canPlace(), resolve, javaBlocksOf);
+        if (canPlaceOn != null) {
+            data.set(keys.canPlaceOn, canPlaceOn);
+        }
+        final AdventureModePredicate canBreak = predicate(item.canBreak(), resolve, javaBlocksOf);
+        if (canBreak != null) {
+            data.set(keys.canBreak, canBreak);
+        }
+    }
+
     /**
      * Returns null when no listed name resolves to a Java block. The native hover text omits the section for
      * an empty list, and Java adventure mode restricts an item without the component in the same way.
@@ -56,7 +72,7 @@ public final class AdventureModeBlocks {
      * @param resolve       native Block lookup, including legacy groups and name normalization
      * @param javaBlocksOf  Java Block registry IDs of every state of one registered Bedrock block
      */
-    public static AdventureModePredicate predicate(final String[] names, final Function<String[], Set<String>> resolve,
+    static AdventureModePredicate predicate(final String[] names, final Function<String[], Set<String>> resolve,
                                                    final Function<String, IntCollection> javaBlocksOf) {
         if (names.length == 0) {
             return null;

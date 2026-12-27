@@ -29,7 +29,6 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
-import com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate;
 import com.viaversion.viaversion.api.minecraft.item.data.LodestoneTracker;
 import com.viaversion.viaversion.api.type.OptionalType;
 import com.viaversion.viaversion.api.type.Type;
@@ -469,14 +468,7 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         }
 
         final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
-        final AdventureModePredicate canPlaceOn = AdventureModeBlocks.predicate(bedrockItem.canPlace(), blocks::restrictionBlocks, blocks::javaBlockIds);
-        if (canPlaceOn != null) {
-            javaItem.dataContainer().set(StructuredDataKey.CAN_PLACE_ON1_20_5, canPlaceOn);
-        }
-        final AdventureModePredicate canBreak = AdventureModeBlocks.predicate(bedrockItem.canBreak(), blocks::restrictionBlocks, blocks::javaBlockIds);
-        if (canBreak != null) {
-            javaItem.dataContainer().set(StructuredDataKey.CAN_BREAK1_20_5, canBreak);
-        }
+        AdventureModeBlocks.addPredicates(bedrockItem, javaItem.dataContainer(), blocks::restrictionBlocks, blocks::javaBlockIds);
 
         ItemDataRewriter.handleItem(this.user(), identifier, bedrockItem, bedrockTag, javaItem);
         // Only project the outer box. Never expand a tree of saved containers into nested Java components.
