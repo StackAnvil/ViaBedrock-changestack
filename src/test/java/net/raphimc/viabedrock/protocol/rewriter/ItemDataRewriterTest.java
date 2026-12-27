@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -106,6 +107,23 @@ class ItemDataRewriterTest {
             ItemDataRewriter.handleItem(null, "minecraft:diamond_sword", new BedrockItem(2, (short) 0, (byte) 1, tag), tag, sword);
             assertEquals(expected, sword.dataContainer().get(StructuredDataKey.ENCHANTMENTS1_21_5));
             assertNull(sword.dataContainer().get(StructuredDataKey.STORED_ENCHANTMENTS1_21_5));
+        }
+    }
+
+    @Test
+    void inventoryPotsKeepTheFrontPatternAfterPlainAndUnknownSides() throws Exception {
+        final CompoundTag tag = SNBT.deserializeCompoundTag("{sherds:['minecraft:angler_pottery_sherd','minecraft:brick','pack:missing','minecraft:heart_pottery_sherd','minecraft:brick']}");
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockToJavaMetaItems", Map.of());
+            mappings.set("javaItems", ImmutableBiMap.of("minecraft:angler_pottery_sherd", 7, "minecraft:brick", 8, "minecraft:heart_pottery_sherd", 9));
+            final var pot = new StructuredItem(1, 1, ComponentFixtures.components());
+            ItemDataRewriter.handleItem(null, "minecraft:decorated_pot", new BedrockItem(-551, (short) 0, (byte) 1, tag), tag, pot);
+
+            final var decorations = pot.dataContainer().get(VersionedTypes.V26_4.structuredDataKeys().potDecorations);
+            assertEquals(7, decorations.back().identifier());
+            assertNull(decorations.left());
+            assertNull(decorations.right());
+            assertEquals(9, decorations.front().identifier());
         }
     }
 

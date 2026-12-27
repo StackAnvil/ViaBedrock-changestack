@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 class DecoratedPotBlockEntityRewriterTest {
 
@@ -45,11 +44,14 @@ class DecoratedPotBlockEntityRewriterTest {
     }
 
     @Test
-    void ignoresIncompleteSherdData() {
+    void keepsTheKnownSidesOfAnIncompletePot() {
         final ListTag<StringTag> bedrockSherds = new ListTag<>(StringTag.class);
         bedrockSherds.add(new StringTag("minecraft:angler_pottery_sherd"));
 
-        assertNull(DecoratedPotBlockEntityRewriter.rewriteSherds(bedrockSherds, identifier -> identifier));
+        final CompoundTag result = DecoratedPotBlockEntityRewriter.rewriteSherds(bedrockSherds, identifier -> identifier);
+
+        assertEquals("minecraft:angler_pottery_sherd", result.getCompoundTag("back").getString("id"));
+        assertEquals(1, result.size());
     }
 
 }

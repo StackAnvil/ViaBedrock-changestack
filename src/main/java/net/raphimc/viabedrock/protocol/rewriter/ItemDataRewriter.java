@@ -54,6 +54,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type
 import net.raphimc.viabedrock.protocol.model.BannerPatterns;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FireworkData;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.DecoratedPotBlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
@@ -356,6 +357,13 @@ public final class ItemDataRewriter {
         }
 
         if (bedrockTag != null) {
+            if (identifier.equals("minecraft:decorated_pot") && bedrockTag.get("sherds") instanceof ListTag<?> sherds) {
+                final var decorations = DecoratedPotBlockEntityRewriter.itemDecorations(sherds);
+                if (decorations != null) {
+                    javaItem.dataContainer().set(VersionedTypes.V26_4.structuredDataKeys().potDecorations, decorations);
+                }
+            }
+
             if (bedrockTag.get("display") instanceof CompoundTag display) {
                 final Tag[] lore = itemLore(display, user.get(ResourcePackStorage.class).getTexts().lookup());
                 if (lore != null) {

@@ -19,6 +19,7 @@ package net.raphimc.viabedrock;
 
 import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -29,6 +30,8 @@ public final class ComponentFixtures {
     }
 
     public static StructuredDataContainer components() throws ReflectiveOperationException {
+        // Load the shared keys before the versioned types when a component test runs alone.
+        Class.forName(StructuredDataKey.class.getName());
         final var data = new StructuredDataContainer();
         final Field lookup = StructuredDataContainer.class.getDeclaredField("lookup");
         lookup.setAccessible(true);
