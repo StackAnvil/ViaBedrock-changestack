@@ -91,7 +91,8 @@ public class ScoreboardObjective {
         if (this.sortOrder != ObjectiveSortOrder.Ascending) {
             order = order.reversed();
         }
-        return this.entries.values().stream().sorted(order.thenComparing(ScoreboardEntry::javaName))
+        return this.entries.values().stream().filter(ScoreboardEntry::visibleOnSidebar)
+                .sorted(order.thenComparing(ScoreboardEntry::javaName))
                 .map(entry -> new ScoreboardUi.Row(entry.javaName(), entry.score())).toList();
     }
 
@@ -142,6 +143,9 @@ public class ScoreboardObjective {
                 this.resetScore(user, previousProfile, Display.PLAYERS);
             }
             if (labelChanged || profileChanged) {
+                if (!entry.visibleOnSidebar()) {
+                    this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR);
+                }
                 changed.add(entry);
             }
         }
@@ -173,7 +177,7 @@ public class ScoreboardObjective {
     }
 
     private void sendScore(final UserConnection user, final ScoreboardEntry entry, final Display display) {
-        if (display == Display.PLAYERS && entry.profileName() == null) {
+        if (display == Display.SIDEBAR ? !entry.visibleOnSidebar() : entry.profileName() == null) {
             return;
         }
         final PacketWrapper setScore = PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user);
@@ -204,7 +208,9 @@ public class ScoreboardObjective {
     }
 
     private void removeEntry0(final UserConnection user, final ScoreboardEntry entry) {
-        this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR);
+        if (entry.visibleOnSidebar()) {
+            this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR);
+        }
         this.resetScore(user, entry.profileName(), Display.PLAYERS);
     }
 

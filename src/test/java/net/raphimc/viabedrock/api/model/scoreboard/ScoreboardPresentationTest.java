@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.*;
 class ScoreboardPresentationTest {
 
     @Test
-    void keepsNumberedRowsAndPlayersWithMatchingLabelsSeparateOnTheJavaSidebar() {
+    void keepsFormattedNumbersAndPlayersWithMatchingLabelsSeparateOnTheSidebar() {
         final var user = mock(UserConnection.class);
         final var packs = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
         when(user.get(ResourcePackStorage.class)).thenReturn(packs);
@@ -52,12 +53,12 @@ class ScoreboardPresentationTest {
         players.addPlayer(UUID.randomUUID(), 12, "");
         when(packs.getTexts().get("commands.scoreboard.players.offlinePlayerName")).thenReturn("Player Offline");
 
-        final var numbered = sidebarScore(user, new ScoreboardEntry(1L, 43, IdentityDefinition_Type.FakePlayer, null, "#1 Race"));
+        final var numbered = sidebarScore(user, new ScoreboardEntry(1L, 43, IdentityDefinition_Type.FakePlayer, null, "§a#1 Race"));
         final var label = sidebarScore(user, new ScoreboardEntry(2L, 24, IdentityDefinition_Type.FakePlayer, null, "Lake"));
         final var player = sidebarScore(user, new ScoreboardEntry(3L, 17, IdentityDefinition_Type.Player, 11L, null));
         final var unnamed = sidebarScore(user, new ScoreboardEntry(4L, 10, IdentityDefinition_Type.Player, 12L, null));
         assertFalse(numbered.get(Types.STRING, 0).startsWith("#"));
-        assertEquals(TextUtil.stringToNbt("#1 Race"), numbered.get(Types.OPTIONAL_TAG, 0));
+        assertEquals(TextUtil.stringToNbt("§a#1 Race"), numbered.get(Types.OPTIONAL_TAG, 0));
         assertNotEquals(label.get(Types.STRING, 0), player.get(Types.STRING, 0));
         assertEquals(label.get(Types.OPTIONAL_TAG, 0), player.get(Types.OPTIONAL_TAG, 0));
         assertEquals(TextUtil.stringToNbt("Player Offline"), unnamed.get(Types.OPTIONAL_TAG, 0));
@@ -69,6 +70,38 @@ class ScoreboardPresentationTest {
         entry.updateJavaName(user);
         objective.writeJavaScore(packet, entry);
         return packet;
+    }
+
+    @Test
+    void hiddenScoresAppearOnlyWhileBoundToTheVisiblePlayer() {
+        final var user = mock(UserConnection.class);
+        final var players = new PlayerListStorage();
+        when(user.get(PlayerListStorage.class)).thenReturn(players);
+        players.addPlayer(UUID.randomUUID(), 11, "Lake");
+        final var objective = new ScoreboardObjective("round", ObjectiveSortOrder.Descending);
+        final var entry = new ScoreboardEntry(42L, 56, IdentityDefinition_Type.FakePlayer, null, "#2 Race");
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var added = mock(PacketWrapper.class);
+            final var removed = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_SCORE, user)).thenReturn(added);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.RESET_SCORE, user)).thenReturn(removed);
+            objective.addDisplay(user, Display.SIDEBAR);
+            objective.addEntry(user, entry);
+            assertTrue(objective.sidebarRows().isEmpty());
+            verifyNoInteractions(added, removed);
+
+            entry.updatePlayerMapping(11L);
+            objective.refreshEntries(user, List.of(entry));
+            verify(added).write(Types.OPTIONAL_TAG, TextUtil.stringToNbt("Lake"));
+            verify(added).write(Types.VAR_INT, 56);
+            assertEquals("Lake", objective.sidebarRows().getFirst().name());
+
+            entry.updatePlayerMapping(null);
+            objective.refreshEntries(user, List.of(entry));
+            verify(removed).write(Types.STRING, "row:42");
+            verify(added, never()).write(Types.OPTIONAL_TAG, TextUtil.stringToNbt("#2 Race"));
+            assertTrue(objective.sidebarRows().isEmpty());
+        }
     }
 
     @Test

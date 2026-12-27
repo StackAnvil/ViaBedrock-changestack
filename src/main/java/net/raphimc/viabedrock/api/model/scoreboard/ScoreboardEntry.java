@@ -87,7 +87,12 @@ public class ScoreboardEntry {
         return this.scoreboardId;
     }
 
-    /** Java hides owners starting with # and merges rows that share a visible name. */
+    /** Bedrock can send updates for hidden scores even though it omits them from the initial sidebar. */
+    public boolean visibleOnSidebar() {
+        return this.type() != IdentityDefinition_Type.FakePlayer || !this.fakePlayerName.startsWith("#");
+    }
+
+    /** Java merges rows with equal owners, even if they represent different Bedrock identities. */
     public String sidebarOwner() {
         return "row:" + this.scoreboardId;
     }
