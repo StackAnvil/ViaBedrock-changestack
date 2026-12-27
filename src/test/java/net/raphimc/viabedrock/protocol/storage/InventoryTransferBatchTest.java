@@ -398,6 +398,12 @@ class InventoryTransferBatchTest {
             assertThrows(IllegalArgumentException.class, () -> fixture.requests.addTransferBatch(batch));
             final var original = batch.getLast();
             final var actions = new ArrayList<>(original.requestInfo().actions());
+            actions.remove(1);
+            final var missingResults = new InventoryRequestStorage(new ItemStackRequestInfo(original.requestInfo().requestId(),
+                    List.copyOf(actions), List.of(), TextProcessingEventOrigin.unknown), 0, original.prevCursorContainer(), original.prevContainers());
+            missingResults.capturePrediction(fixture.inventory);
+            assertThrows(IllegalArgumentException.class, () -> fixture.requests.addCraftingBatch(List.of(missingResults)));
+            actions.add(1, original.requestInfo().actions().get(1));
             actions.add(new ItemStackRequestAction.DestroyAction(1, fixture.inventory.getInventoryContainer().requestSlotInfo(0, 208)));
             final var invalid = new InventoryRequestStorage(new ItemStackRequestInfo(original.requestInfo().requestId(),
                     actions, List.of(), TextProcessingEventOrigin.unknown), 0, original.prevCursorContainer(), original.prevContainers());

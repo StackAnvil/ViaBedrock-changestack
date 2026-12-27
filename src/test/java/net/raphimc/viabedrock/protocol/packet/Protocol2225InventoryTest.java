@@ -137,6 +137,149 @@ class Protocol2225InventoryTest {
     }
 
     @Test
+    void shiftCutMergesAllSevenStoneIntoTheExistingCobblestoneStack() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            menu.setItem(3, Fixture.item(1, 7));
+            final var player = fixture.inventory.getInventoryContainer();
+            final var stack = Fixture.item(11, 8);
+            stack.setNetId(29);
+            player.setItem(10, stack);
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+            assertEquals(List.of("request"), fixture.events);
+            final var request = fixture.requestsSent.getFirst();
+            assertEquals(new ItemStackRequestAction.CraftRecipeAction(111, 7), request.actions().getFirst());
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getLast());
+            assertEquals(player.requestSlotInfo(10, 29), place.destination());
+            assertEquals(7, place.count());
+            assertTrue(menu.getItem(3).isEmpty());
+            assertTrue(menu.getItem(50).isEmpty());
+            assertTrue(player.getItem(0).isEmpty());
+            assertEquals(15, player.getItem(10).amount());
+        }
+    }
+
+    @Test
+    void cuttingFiftyStoneIntoSlabsUsesTwoLinkedRequestsInOnePacket() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            menu.setItem(3, Fixture.item(1, 50));
+            assertTrue(menu.handleButtonClick(1));
+            fixture.events.clear();
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+            assertEquals(List.of("request"), fixture.events);
+            assertEquals(2, fixture.requestsSent.size());
+            final var first = fixture.requestsSent.getFirst();
+            final var second = fixture.requestsSent.getLast();
+            assertEquals(new ItemStackRequestAction.CraftRecipeAction(112, 32), first.actions().getFirst());
+            assertEquals(new ItemStackRequestAction.ConsumeAction(32, menu.requestSlotInfo(3, 19)), first.actions().get(1));
+            assertEquals(new ItemStackRequestAction.CraftRecipeAction(112, 18), second.actions().getFirst());
+            assertEquals(new ItemStackRequestAction.ConsumeAction(18, menu.requestSlotInfo(3, first.requestId())), second.actions().get(1));
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, second.actions().getLast());
+            assertEquals(second.requestId(), place.source().stackNetworkId());
+            assertEquals(36, place.count());
+            final var player = fixture.inventory.getInventoryContainer();
+            assertEquals(player.requestSlotInfo(1, 0), place.destination());
+            assertEquals(64, player.getItem(0).amount());
+            assertEquals(36, player.getItem(1).amount());
+            assertTrue(menu.getItem(3).isEmpty());
+        }
+    }
+
+    @Test
+    void shiftCutSplitsSlabsAcrossSlotsAndRefillsThePredictedStack() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            menu.setItem(3, Fixture.item(1, 50));
+            assertTrue(menu.handleButtonClick(1));
+            final var player = fixture.inventory.getInventoryContainer();
+            final var existing = Fixture.item(12, 63);
+            existing.setNetId(29);
+            player.setItem(10, existing);
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+            final var first = fixture.requestsSent.getFirst();
+            final var second = fixture.requestsSent.getLast();
+            final var merge = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, first.actions().get(2));
+            assertEquals(1, merge.count());
+            assertEquals(player.requestSlotInfo(10, 29), merge.destination());
+            final var refill = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, second.actions().get(2));
+            assertEquals(1, refill.count());
+            assertEquals(player.requestSlotInfo(0, first.requestId()), refill.destination());
+            assertEquals(64, player.getItem(10).amount());
+            assertEquals(64, player.getItem(0).amount());
+            assertEquals(35, player.getItem(1).amount());
+        }
+    }
+
+    @Test
+    void shiftCutLeavesUnspentStoneWhenOnlyOnePairOfSlabsFits() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            assertTrue(menu.handleButtonClick(1));
+            final var player = fixture.inventory.getInventoryContainer();
+            fixture.requests.setPredictingClick(true);
+            try {
+                for (int slot = 0; slot < player.size(); slot++) {
+                    player.setItem(slot, Fixture.item(12, slot == 1 ? 61 : 64));
+                }
+            } finally {
+                fixture.requests.setPredictingClick(false);
+            }
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.QUICK_MOVE));
+            assertEquals(3, menu.getItem(3).amount());
+            assertEquals(2, menu.getItem(50).amount());
+            assertEquals(63, player.getItem(1).amount());
+            assertEquals(1, fixture.requestsSent.size());
+        }
+    }
+
+    @Test
+    void cuttingOntoTheCursorKeepsAnExistingStackAndRefusesAnIncompleteCraft() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            assertTrue(menu.handleButtonClick(1));
+            final var hud = fixture.inventory.getHudContainer();
+            hud.setItem(0, Fixture.item(12, 63));
+            assertFalse(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
+            assertFalse(menu.canTakeItem(50, 1));
+            assertTrue(fixture.requestsSent.isEmpty());
+            assertEquals(4, menu.getItem(3).amount());
+            hud.setItem(0, Fixture.item(12, 2));
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
+            final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, fixture.requestsSent.getFirst().actions().getLast());
+            assertEquals(hud.requestSlotInfo(0, 19), take.destination());
+            assertEquals(2, take.count());
+            assertEquals(4, hud.getItem(0).amount());
+            assertEquals(3, menu.getItem(3).amount());
+        }
+    }
+
+    @Test
+    void numberKeyTakesStonecutterOutputIntoTheRequestedHotbarSlot() {
+        try (var fixture = new Fixture()) {
+            final var menu = fixture.stonecutter();
+            final var player = fixture.inventory.getInventoryContainer();
+            fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
+            player.setItem(2, Fixture.item(13, 1));
+            assertFalse(menu.handleClick(0, (short) 1, (byte) 2, ContainerInput.SWAP));
+            assertTrue(fixture.requestsSent.isEmpty());
+            assertTrue(menu.handleClick(0, (short) 1, (byte) 4, ContainerInput.SWAP));
+            final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, fixture.requestsSent.getFirst().actions().getLast());
+            assertEquals(player.takeSlotInfo(4, 0), take.destination());
+            assertEquals(11, player.getItem(4).identifier());
+            assertTrue(fixture.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @Test
     void stonecutterReportsTheFirstRecipeTwiceBeforeAnInputChangeRequest() {
         try (var fixture = new Fixture()) {
             final var stonecutter = fixture.stonecutter();
@@ -248,11 +391,15 @@ class Protocol2225InventoryTest {
             when(this.user.get(CraftingDataTracker.class)).thenReturn(recipes);
             final var ingredient = mock(ItemDescriptor.class);
             when(ingredient.matchesItem(eq(this.user), any())).thenReturn(true);
+            when(ingredient.amount()).thenReturn(1);
+            when(this.user.get(ItemRewriter.class).canMerge(any(), any())).thenAnswer(invocation ->
+                    !invocation.getArgument(0, BedrockItem.class).isDifferent(invocation.getArgument(1)));
             final List<CraftingDataStorage> available = new ArrayList<>();
             for (final int id : new int[]{11, 12}) {
                 final var data = mock(CraftingDataStorage.class);
+                when(data.networkId()).thenReturn(id + 100);
                 when(data.recipe()).thenReturn(new ShapelessRecipe("recipe" + id, UUID.randomUUID(), "stonecutter", 0,
-                        List.of(ingredient), List.of(item(id, 1))));
+                        List.of(ingredient), List.of(item(id, id == 12 ? 2 : 1))));
                 available.add(data);
             }
             when(recipes.getCraftingDataList()).thenReturn(available);

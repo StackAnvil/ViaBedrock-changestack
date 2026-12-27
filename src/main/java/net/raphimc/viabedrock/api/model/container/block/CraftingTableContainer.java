@@ -126,7 +126,7 @@ public final class CraftingTableContainer extends InputContainer {
             return false;
         }
         return NativeCraftingOutput.handle(this.user, this, this, 32, match,
-                revision, action == ContainerInput.QUICK_MOVE, this::updateOutput, this::refreshOutput);
+                revision, action, button, this::updateOutput, this::refreshOutput);
     }
 
     public boolean handleRecipePlacement(final CraftingDataStorage recipe,

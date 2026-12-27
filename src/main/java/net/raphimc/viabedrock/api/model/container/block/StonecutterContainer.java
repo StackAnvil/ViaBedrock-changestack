@@ -21,13 +21,11 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 
-import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
-import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.container.NativeCraftingOutput;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
@@ -37,9 +35,6 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
-import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
-import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
-import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -111,6 +106,16 @@ public final class StonecutterContainer extends InputContainer {
     }
 
     @Override
+    public boolean canTakeItem(final int slot, final int amount) {
+        return slot != 50 && super.canTakeItem(slot, amount);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        return slot != 50 && super.canPlaceItem(slot, item, amount);
+    }
+
+    @Override
     public boolean handleClick(
             final int revision,
             final short javaSlot,
@@ -123,74 +128,19 @@ public final class StonecutterContainer extends InputContainer {
             }
             return handled;
         }
-        if (action != ContainerInput.PICKUP && action != ContainerInput.QUICK_MOVE) {
-            return false;
-        }
-        if (action == ContainerInput.PICKUP && button != 0) {
-            return false;
-        }
         this.updateRecipes();
         if (this.selectedRecipe < 0 || this.selectedRecipe >= this.availableRecipes.size()) {
             return false;
         }
-
-        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final InventoryContainer player = inventory.getInventoryContainer();
-        final boolean toInventory = action == ContainerInput.QUICK_MOVE;
-        if (!toInventory && !inventory.getHudContainer().getItem(0).isEmpty()) {
-            return false;
-        }
-        final int destination = toInventory ? firstEmptySlot(player) : 0;
-        if (destination < 0) {
-            return false;
-        }
         final CraftingDataStorage recipe = this.availableRecipes.get(this.selectedRecipe);
         final ShapelessRecipe shapeless = (ShapelessRecipe) recipe.recipe();
-        final BedrockItem input = this.getItem(3);
-        final BedrockItem result = shapeless.getResults().get(0);
-        final int amount = shapeless.getIngredients().get(0).amount();
-        if (input.netId() == null || input.amount() < amount || result.isEmpty()) {
+        final int amount = shapeless.getIngredients().getFirst().amount();
+        if (amount <= 0 || shapeless.getResults().size() != 1) {
             return false;
         }
-
-        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
-        final int requestId = requests.nextRequestId();
-        final FullContainerName targetName =
-                toInventory
-                        ? player.getFullContainerName(destination)
-                        : inventory.getHudContainer().getFullContainerName(0);
-        final List<ItemStackRequestAction> actions =
-                List.of(
-                        new ItemStackRequestAction.CraftRecipeAction(recipe.networkId(), 1),
-                        new ItemStackRequestAction.ConsumeAction(
-                                amount,
-                                new ItemStackRequestSlotInfo(
-                                        this.getFullContainerName(3), (byte) 3, input.netId())),
-                        new ItemStackRequestAction.PlaceAction(
-                                result.amount(),
-                                new ItemStackRequestSlotInfo(
-                                        new FullContainerName(
-                                                ContainerEnumName.CreatedOutputContainer, null),
-                                        (byte) 50,
-                                        requestId),
-                                new ItemStackRequestSlotInfo(targetName, (byte) destination, 0)));
-        final ItemStackRequestInfo request =
-                new ItemStackRequestInfo(
-                        requestId, actions, List.of(), TextProcessingEventOrigin.unknown);
-        final List<Container> snapshots =
-                toInventory ? List.of(this.copy(), player.copy()) : List.of(this.copy());
-        requests.addRequest(
-                new InventoryRequestStorage(
-                        request, revision, inventory.getHudContainer().copy(), snapshots));
-        this.setItem(3, this.itemAfterRemovingAmount(input, amount));
-        if (toInventory) {
-            player.setItem(destination, result.copy());
-        } else {
-            inventory.getHudContainer().setItem(0, result.copy());
-        }
-        this.refreshInput();
-        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
-        return true;
+        final var match = new CraftingDataTracker.RecipeMatch(recipe, new int[]{amount});
+        return NativeCraftingOutput.handle(this.user, this, this, 3, match,
+                revision, action, button, this::updateOutput, this::refreshInput);
     }
 
     @Override
@@ -279,27 +229,17 @@ public final class StonecutterContainer extends InputContainer {
     }
 
     private void refreshOutput() {
+        this.updateOutput();
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+    }
+
+    private void updateOutput() {
         final BedrockItem input = this.getItem(3);
         final ShapelessRecipe recipe = this.selectedRecipe < 0 || this.selectedRecipe >= this.availableRecipes.size() ? null
                 : (ShapelessRecipe) this.availableRecipes.get(this.selectedRecipe).recipe();
         final BedrockItem result = recipe == null || input.amount() < recipe.getIngredients().get(0).amount()
                 ? BedrockItem.empty() : recipe.getResults().get(0).copy();
         this.setItem(50, result);
-        PacketFactory.sendJavaContainerSetContent(this.user, this);
-    }
-
-    private static int firstEmptySlot(final InventoryContainer inventory) {
-        for (int slot = 9; slot < inventory.size(); slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 0; slot < 9; slot++) {
-            if (inventory.getItem(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        return -1;
     }
 
 }

@@ -240,7 +240,7 @@ public class InventoryContainer extends Container {
         }
         final var hud = this.user.get(InventoryTracker.class).getHudContainer();
         return NativeCraftingOutput.handle(this.user, this, hud, 28, match,
-                revision, action == ContainerInput.QUICK_MOVE, this::updateCraftingOutput, this::refreshCraftingOutput);
+                revision, action, button, this::updateCraftingOutput, this::refreshCraftingOutput);
     }
 
     private static BedrockItem craftingResult(final CraftingDataStorage data) {

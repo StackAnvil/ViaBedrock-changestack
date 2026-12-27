@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
@@ -45,7 +47,13 @@ public final class NativeCraftingOutput {
 
     public static boolean handle(final UserConnection user, final Container owner, final Container grid,
                                  final int firstGridSlot, final RecipeMatch match, final int revision,
-                                 final boolean toInventory, final Runnable updateOutput, final Runnable refreshOutput) {
+                                 final ContainerInput action, final int button, final Runnable updateOutput, final Runnable refreshOutput) {
+        if (button < 0 || button > (action == ContainerInput.SWAP ? 8 : 1)
+                || action != ContainerInput.QUICK_MOVE && action != ContainerInput.PICKUP
+                && action != ContainerInput.SWAP && action != ContainerInput.THROW) {
+            return false;
+        }
+        final boolean stonecutter = owner.type() == ContainerType.STONECUTTER;
         final var requests = user.get(InventoryRequestTracker.class);
         if (!requests.canStartRecipePlacement()) {
             return false;
@@ -57,7 +65,7 @@ public final class NativeCraftingOutput {
         };
         final var inventory = user.get(InventoryTracker.class);
         final var items = user.get(ItemRewriter.class);
-        var step = plan(results, grid, firstGridSlot, match.amounts(), inventory, items, toInventory);
+        var step = plan(results, grid, firstGridSlot, match.amounts(), inventory, items, action, button);
         if (step == null) {
             return false;
         }
@@ -72,7 +80,7 @@ public final class NativeCraftingOutput {
         try {
             do {
                 final int id = requests.nextRequestId();
-                final var request = new ItemStackRequestInfo(id, step.actions(match.data().networkId(), results, id),
+                final var request = new ItemStackRequestInfo(id, step.actions(match.data().networkId(), results, id, stonecutter),
                         List.of(), TextProcessingEventOrigin.unknown);
                 final var storage = new InventoryRequestStorage(request, revision, hud.copy(),
                         owner == player ? List.of(player.copy()) : List.of(owner.copy(), player.copy()));
@@ -81,7 +89,8 @@ public final class NativeCraftingOutput {
                 storage.capturePrediction(inventory);
                 batch.add(storage);
                 // Native 1.26.60 queues the remaining stack-sized crafts before sending any response.
-                step = toInventory ? plan(results, grid, firstGridSlot, match.amounts(), inventory, items, true) : null;
+                step = action == ContainerInput.QUICK_MOVE
+                        ? plan(results, grid, firstGridSlot, match.amounts(), inventory, items, action, button) : null;
             } while (step != null);
             requests.sendCraftingBatch(batch);
             refreshOutput.run();
@@ -101,7 +110,8 @@ public final class NativeCraftingOutput {
 
     private static Step plan(final List<BedrockItem> results, final Container grid, final int firstGridSlot,
                              final int[] amounts, final InventoryTracker inventory, final ItemRewriter items,
-                             final boolean toInventory) {
+                             final ContainerInput action, final int button) {
+        final boolean toInventory = action == ContainerInput.QUICK_MOVE;
         if (results.isEmpty() || results.size() > 256 || amounts.length == 0) {
             return null;
         }
@@ -125,7 +135,7 @@ public final class NativeCraftingOutput {
             if (required != 0) {
                 ingredient = true;
                 final var item = grid.getItem(firstGridSlot + index);
-                if (item.isEmpty() || item.netId() == null) {
+                if (item.isEmpty() || item.netId() == null || item.netId() == 0) {
                     return null;
                 }
                 crafts = Math.min(crafts, item.amount() / required);
@@ -137,13 +147,13 @@ public final class NativeCraftingOutput {
         final var player = inventory.getInventoryContainer();
         final var primaryStack = primary.copy();
         primaryStack.setAmount(maximum);
-        final var cursor = new Slot(inventory.getHudContainer(), 0);
+        final var target = action == ContainerInput.SWAP ? new Slot(player, button) : new Slot(inventory.getHudContainer(), 0);
         if (toInventory) {
             int capacity = 0;
             for (int index = 0; index < player.size(); index++) {
                 final var previous = player.getItem(index);
                 final int room = previous.isEmpty() ? maximum
-                        : previous.netId() != null && items.canMerge(primary, previous) ? maximum - previous.amount() : 0;
+                        : previous.netId() != null && previous.netId() != 0 && items.canMerge(primary, previous) ? maximum - previous.amount() : 0;
                 if (room > 0 && player.canPlaceItem(index, primaryStack, room)) {
                     capacity += room;
                 }
@@ -152,11 +162,15 @@ public final class NativeCraftingOutput {
             if (crafts == 0) {
                 return null;
             }
+        } else if (action == ContainerInput.THROW) {
+            if (!target.item().isEmpty()) {
+                return null;
+            }
         } else {
-            final var previous = cursor.item();
+            final var previous = target.item();
             if (primary.amount() > maximum - previous.amount() || !previous.isEmpty()
-                    && (previous.netId() == null || !items.canMerge(primary, previous))
-                    || !cursor.container.canPlaceItem(0, primary, primary.amount())) {
+                    && (previous.netId() == null || previous.netId() == 0 || !items.canMerge(primary, previous))
+                    || !target.container.canPlaceItem(target.index, primary, primary.amount())) {
                 return null;
             }
         }
@@ -180,11 +194,15 @@ public final class NativeCraftingOutput {
         for (int resultSlot = 0; resultSlot < results.size(); resultSlot++) {
             final var result = results.get(resultSlot);
             if (resultSlot == 0 && !toInventory) {
-                final var previous = cursor.item();
+                if (action == ContainerInput.THROW) {
+                    outputs.add(new Output(0, List.of(), false, result.amount()));
+                    continue;
+                }
+                final var previous = target.item();
                 final var next = previous.isEmpty() ? result.copy() : previous.copy();
                 next.setAmount(previous.amount() + result.amount());
-                changes.put(cursor, next);
-                outputs.add(new Output(0, List.of(new Transfer(cursor, result.amount())), true, 0));
+                changes.put(target, next);
+                outputs.add(new Output(0, List.of(new Transfer(target, result.amount())), true, 0));
                 continue;
             }
             final int resultMaximum = Math.min(255, items.maxStackSize(result));
@@ -199,7 +217,7 @@ public final class NativeCraftingOutput {
                     for (int index = 0; index < player.size() && remaining > 0; index++) {
                         final var slot = new Slot(player, index);
                         final var previous = changes.getOrDefault(slot, slot.item());
-                        if (merge ? previous.isEmpty() || previous.netId() == null && !changes.containsKey(slot)
+                        if (merge ? previous.isEmpty() || (previous.netId() == null || previous.netId() == 0) && !changes.containsKey(slot)
                                 || !items.canMerge(result, previous) : !previous.isEmpty()) {
                             continue;
                         }
@@ -236,17 +254,19 @@ public final class NativeCraftingOutput {
 
     private record Transfer(Slot slot, int count) { }
 
-    private record Output(int resultSlot, List<Transfer> placements, boolean cursor, int dropped) { }
+    private record Output(int resultSlot, List<Transfer> placements, boolean take, int dropped) { }
 
     private record Step(int crafts, List<Transfer> consumption, List<Output> outputs,
                         Map<Slot, BedrockItem> changes) {
 
-        List<ItemStackRequestAction> actions(final int recipeId, final List<BedrockItem> results, final int id) {
+        List<ItemStackRequestAction> actions(final int recipeId, final List<BedrockItem> results, final int id, final boolean stonecutter) {
             final var actions = new ArrayList<ItemStackRequestAction>();
             final var mutated = new HashSet<Slot>();
             actions.add(new ItemStackRequestAction.CraftRecipeAction(recipeId, this.crafts));
-            // Unlike catalog CraftRecipeAuto, manual CraftRecipe retains one here for a batch.
-            actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(results.stream().map(BedrockItem::copy).toList(), 1));
+            // A stonecutter uses the server recipe directly. Grid crafting also supplies one copy of each result.
+            if (!stonecutter) {
+                actions.add(new ItemStackRequestAction.CraftResultsDeprecatedAction(results.stream().map(BedrockItem::copy).toList(), 1));
+            }
             for (final var transfer : this.consumption) {
                 actions.add(new ItemStackRequestAction.ConsumeAction(transfer.count, transfer.slot.reference(transfer.slot.item().netId())));
                 mutated.add(transfer.slot);
@@ -258,9 +278,10 @@ public final class NativeCraftingOutput {
                 }
                 for (final var transfer : output.placements) {
                     final var slot = transfer.slot;
-                    final var destination = slot.reference(mutated.contains(slot) ? id : slot.item().isEmpty() ? 0 : slot.item().netId());
-                    actions.add(output.cursor ? new ItemStackRequestAction.TakeAction(transfer.count, created, destination)
-                            : new ItemStackRequestAction.PlaceAction(transfer.count, created, destination));
+                    final int netId = mutated.contains(slot) ? id : slot.item().isEmpty() ? 0 : slot.item().netId();
+                    actions.add(output.take
+                            ? new ItemStackRequestAction.TakeAction(transfer.count, created, slot.container.takeSlotInfo(slot.index, netId))
+                            : new ItemStackRequestAction.PlaceAction(transfer.count, created, slot.reference(netId)));
                     mutated.add(slot);
                 }
                 if (output.dropped != 0) {

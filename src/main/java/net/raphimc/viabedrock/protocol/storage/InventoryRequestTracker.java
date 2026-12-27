@@ -175,8 +175,14 @@ public class InventoryRequestTracker extends StoredObject {
 
     private static boolean craftingRequest(final ItemStackRequestInfo request) {
         final var actions = request.actions();
-        if (actions.size() < 4 || !(actions.getFirst() instanceof ItemStackRequestAction.CraftRecipeAction)
-                || !(actions.get(1) instanceof ItemStackRequestAction.CraftResultsDeprecatedAction results)
+        if (actions.size() < 3 || !(actions.getFirst() instanceof ItemStackRequestAction.CraftRecipeAction)) {
+            return false;
+        }
+        if (actions.get(1) instanceof ItemStackRequestAction.ConsumeAction consume) {
+            return consume.item().container().name() == ContainerEnumName.StonecutterInputContainer
+                    && consume.item().slot() == 3 && stonecutterTransfers(request);
+        }
+        if (actions.size() < 4 || !(actions.get(1) instanceof ItemStackRequestAction.CraftResultsDeprecatedAction results)
                 || results.resultItems().isEmpty()) {
             return false;
         }
@@ -219,6 +225,30 @@ public class InventoryRequestTracker extends StoredObject {
             transferred = true;
         }
         return consumed && transferred;
+    }
+
+    private static boolean stonecutterTransfers(final ItemStackRequestInfo request) {
+        final var actions = request.actions();
+        for (int index = 2; index < actions.size(); index++) {
+            final ItemStackRequestSlotInfo source;
+            if (actions.get(index) instanceof ItemStackRequestAction.PlaceAction place
+                    && place.destination().container().name() == ContainerEnumName.CombinedHotbarAndInventoryContainer) {
+                source = place.source();
+            } else if (actions.size() == 3 && actions.get(index) instanceof ItemStackRequestAction.TakeAction take
+                    && (take.destination().container().name() == ContainerEnumName.CursorContainer
+                    || take.destination().container().name() == ContainerEnumName.HotbarContainer)) {
+                source = take.source();
+            } else if (actions.size() == 3 && actions.get(index) instanceof ItemStackRequestAction.DropAction drop) {
+                source = drop.item();
+            } else {
+                return false;
+            }
+            if (source.container().name() != ContainerEnumName.CreatedOutputContainer || source.slot() != 50
+                    || source.stackNetworkId() != request.requestId()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean ordinaryTransfer(final ItemStackRequestAction action) {
