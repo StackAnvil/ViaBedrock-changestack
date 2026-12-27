@@ -52,8 +52,54 @@ record VisibleMobEffects(Particle[] particles, boolean ambient) {
         return new VisibleMobEffects(particles.toArray(Particle[]::new), !particles.isEmpty() && allAmbient);
     }
 
-    private static Particle particle(final String effect, final boolean ambient, final boolean legacy) {
-        final int color = switch (effect) {
+    static int arrowColor(final int arrow, final BaseGameVersion version) {
+        final boolean legacy = version != null && version.isLowerThan(CURRENT_COLORS);
+        // Arrow metadata stores the potion ID plus one. Extended and stronger
+        // potions share a color unless the ratio of their effects changes.
+        final int color = switch (arrow) {
+            case 1, 2, 3, 4, 5 -> 0x385DC6;
+            case 6, 7 -> spellColor("minecraft:night_vision", legacy);
+            case 8, 9 -> spellColor("minecraft:invisibility", legacy);
+            case 10, 11, 12 -> spellColor("minecraft:jump_boost", legacy);
+            case 13, 14 -> spellColor("minecraft:fire_resistance", legacy);
+            case 15, 16, 17 -> spellColor("minecraft:speed", legacy);
+            case 18, 19, 43 -> spellColor("minecraft:slowness", legacy);
+            case 20, 21 -> spellColor("minecraft:water_breathing", legacy);
+            case 22, 23 -> spellColor("minecraft:instant_health", legacy);
+            case 24, 25 -> spellColor("minecraft:instant_damage", legacy);
+            case 26, 27, 28 -> spellColor("minecraft:poison", legacy);
+            case 29, 30, 31 -> spellColor("minecraft:regeneration", legacy);
+            case 32, 33, 34 -> spellColor("minecraft:strength", legacy);
+            case 35, 36 -> spellColor("minecraft:weakness", legacy);
+            case 37 -> spellColor("minecraft:wither", legacy);
+            case 38, 39 -> turtleMasterColor(legacy, 4, 3);
+            case 40 -> turtleMasterColor(legacy, 6, 4);
+            case 41, 42 -> spellColor("minecraft:slow_falling", legacy);
+            // These effects have dedicated emitters on mobs, but arrows use their spell colors.
+            case 44 -> 0xBDC9FF;
+            case 45 -> 0x78695A;
+            case 46 -> 0x99FFA3;
+            case 47 -> 0x8C9B8C;
+            case 48, 49 -> 0x9FFFFF;
+            default -> -1;
+        };
+        return 0xFF000000 | color;
+    }
+
+    private static int turtleMasterColor(final boolean legacy, final int slowness, final int resistance) {
+        final int slowColor = spellColor("minecraft:slowness", legacy);
+        final int resistColor = spellColor("minecraft:resistance", legacy);
+        int color = 0;
+        for (int shift = 0; shift < 24; shift += 8) {
+            final int slow = slowColor >> shift & 0xFF;
+            final int resist = resistColor >> shift & 0xFF;
+            color |= (slow * slowness + resist * resistance) / (slowness + resistance) << shift;
+        }
+        return color;
+    }
+
+    private static int spellColor(final String effect, final boolean legacy) {
+        return switch (effect) {
             case "minecraft:speed" -> legacy ? 0x7CAFC6 : 0x33EBFF;
             case "minecraft:slowness" -> legacy ? 0x5A6C81 : 0x8BAFE0;
             case "minecraft:haste" -> 0xD9C043;
@@ -85,6 +131,10 @@ record VisibleMobEffects(Particle[] particles, boolean ambient) {
             case "minecraft:breath_of_the_nautilus" -> 0x00FFEE;
             default -> -1;
         };
+    }
+
+    private static Particle particle(final String effect, final boolean ambient, final boolean legacy) {
+        final int color = spellColor(effect, legacy);
         if (color == -1) {
             // Trial effects and freezing use dedicated emitters instead of a colored spell.
             final var mapping = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effect + (ambient ? "_ambient" : "_emitter"));

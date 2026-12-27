@@ -579,6 +579,11 @@ public final class EntityMetadataRewriter {
                         javaEntityData.removeIf(data -> data.id() == index);
                         javaEntityData.add(new EntityData(index, VersionedTypes.V26_4.entityDataTypes().varIntType, minecartDisplayOffset(entity)));
                     }
+                } else if (id == ActorDataIds.CUSTOM_DISPLAY && entity.javaType().is(EntityTypes26_4.ARROW) && entityData.dataType() == EntityDataTypesBedrock.BYTE) {
+                    final GameSessionStorage session = user.get(GameSessionStorage.class);
+                    final int color = VisibleMobEffects.arrowColor(entityData.<Byte>value(), session == null ? null : session.getBedrockBaseGameVersion());
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.EFFECT_COLOR),
+                            VersionedTypes.V26_4.entityDataTypes().varIntType, color));
                 } else if (id == ActorDataIds.DISPLAY_TILE_RUNTIME_ID && entity.javaType().is(EntityTypes26_4.FIREWORK_ROCKET)) {
                     final Item rocket = fireworkDisplayItem(entityData, user.get(ItemRewriter.class)::javaItemStack);
                     if (rocket != null) {
