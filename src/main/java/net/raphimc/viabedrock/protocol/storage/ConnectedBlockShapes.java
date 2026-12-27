@@ -39,7 +39,7 @@ final class ConnectedBlockShapes {
     }
 
     static boolean isConnected(final BlockState state) {
-        return connectsHorizontally(state) || plantBody(state) != null || isGrassBlock(state);
+        return connectsHorizontally(state) || plantBody(state) != null || isGrassBlock(state) || isCampfire(state);
     }
 
     static boolean connectsHorizontally(final BlockState state) {
@@ -80,6 +80,11 @@ final class ConnectedBlockShapes {
                     "east", Boolean.toString(connectsFence(state, stateAt(position, Direction.EAST, blockAt), Direction.EAST, fullBlock)),
                     "south", Boolean.toString(connectsFence(state, stateAt(position, Direction.SOUTH, blockAt), Direction.SOUTH, fullBlock)),
                     "west", Boolean.toString(connectsFence(state, stateAt(position, Direction.WEST, blockAt), Direction.WEST, fullBlock))));
+        }
+        if (isCampfire(state)) {
+            final BlockState below = blockAt.apply(new BlockPosition(position.x(), position.y() - 1, position.z()));
+            final String value = Boolean.toString(below != null && "minecraft:hay_block".equals(below.namespacedIdentifier()));
+            return state.hasProperty("signal_fire", value) ? state : state.withProperty("signal_fire", value);
         }
         if (isGrassBlock(state)) {
             final BlockState above = blockAt.apply(new BlockPosition(position.x(), position.y() + 1, position.z()));
@@ -123,6 +128,13 @@ final class ConnectedBlockShapes {
 
     static boolean isFence(final BlockState state) {
         return state != null && state.identifier().endsWith("_fence");
+    }
+
+    private static boolean isCampfire(final BlockState state) {
+        return state != null && "minecraft".equals(state.namespace()) && switch (state.identifier()) {
+            case "campfire", "soul_campfire" -> true;
+            default -> false;
+        };
     }
 
     private static boolean isGrassBlock(final BlockState state) {

@@ -136,6 +136,27 @@ class ConnectedBlockShapesTest {
     }
 
     @Test
+    void campfiresUseTallSmokeOnlyWhileHayIsDirectlyBelow() {
+        final BlockPosition below = new BlockPosition(0, 63, 0);
+        final BlockState hay = BlockState.fromString("minecraft:hay_block[axis=x]");
+        this.blocks.put(new BlockPosition(1, 64, 0), hay);
+        for (final String type : List.of("campfire", "soul_campfire")) {
+            final BlockState ordinary = BlockState.fromString("minecraft:" + type
+                    + "[facing=west,lit=true,signal_fire=false,waterlogged=false]");
+            final BlockState signal = ordinary.withProperty("signal_fire", "true");
+            assertTrue(ConnectedBlockShapes.isConnected(ordinary));
+            assertEquals(ordinary, this.shape(ordinary));
+
+            this.blocks.put(below, hay);
+            assertEquals(signal, this.shape(ordinary));
+            this.blocks.put(below, BlockState.fromString("minecraft:stone"));
+            assertEquals(ordinary, this.shape(signal));
+            this.blocks.remove(below);
+            assertEquals(ordinary, this.shape(signal));
+        }
+    }
+
+    @Test
     void stairRotationsRefreshOnlyTheConnectingFenceFace() {
         final Map<String, BlockPosition> neighbors = Map.of(
                 "north", new BlockPosition(0, 64, -1), "east", new BlockPosition(1, 64, 0),
