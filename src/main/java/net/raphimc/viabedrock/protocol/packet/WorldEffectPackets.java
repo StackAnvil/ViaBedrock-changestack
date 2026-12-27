@@ -71,6 +71,7 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.SimulationTimer;
 import net.raphimc.viabedrock.protocol.storage.StockMusic;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -412,19 +413,18 @@ public final class WorldEffectPackets {
                     PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.THUNDER_LEVEL_CHANGE, 0F);
                     wrapper.cancel();
                 }
-                case GlobalPause -> {
-                    if (data != 0) {
-                        ViaBedrock.getPlatform().getLogger().log(Level.SEVERE, "Server paused the game. This is not supported by ViaBedrock.");
+                case GlobalPause, SimTimeStep, SimTimeScale -> {
+                    final SimulationTimer timer = wrapper.user().get(SimulationTimer.class);
+                    final int clientTick = WorldPackets.currentClientTick(wrapper.user());
+                    if (levelEvent == LevelEvent.SimTimeScale) {
+                        timer.scale(position.x(), clientTick);
+                    } else {
+                        // GlobalPause and SimTimeStep both pass a boolean to the simulation timer.
+                        timer.setPaused(data != 0, clientTick);
                     }
-                    wrapper.cancel();
-                }
-                case SimTimeStep -> {
-                    ViaBedrock.getPlatform().getLogger().log(Level.SEVERE, "Server tick stepped the game. This is not supported by ViaBedrock.");
-                    wrapper.cancel();
-                }
-                case SimTimeScale -> {
-                    ViaBedrock.getPlatform().getLogger().log(Level.SEVERE, "Server sped up the game. This is not supported by ViaBedrock.");
-                    wrapper.cancel();
+                    wrapper.setPacketType(ClientboundPackets26_4.TICKING_STATE);
+                    wrapper.write(Types.FLOAT, timer.tickRate());
+                    wrapper.write(Types.BOOLEAN, timer.isFrozen());
                 }
                 case StartBlockCracking, UpdateBlockCracking -> {
                     wrapper.cancel();

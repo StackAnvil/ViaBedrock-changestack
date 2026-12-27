@@ -613,10 +613,10 @@ public final class WorldPackets {
         protocol.registerClientboundTransition(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
-                wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentClientTick(wrapper.user()));
+                wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentSimulationTick(wrapper.user()));
             }, State.PLAY, (PacketHandler) wrapper -> {
                 wrapper.setPacketType(ClientboundPackets26_4.SET_TIME);
-                final List<WorldClockTracker.ClockUpdate> bedrockUpdates = wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentClientTick(wrapper.user()));
+                final List<WorldClockTracker.ClockUpdate> bedrockUpdates = wrapper.user().get(WorldClockTracker.class).readUpdates(wrapper, currentSimulationTick(wrapper.user()));
                 final CompoundTag javaClocks = wrapper.user().get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
                 final List<JavaClockUpdate> javaUpdates = new ArrayList<>();
                 for (WorldClockTracker.ClockUpdate update : bedrockUpdates) {
@@ -782,7 +782,7 @@ public final class WorldPackets {
         final UserConnection user = wrapper.user();
         final WorldClockTracker tracker = user.get(WorldClockTracker.class);
         final CompoundTag registry = user.get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
-        writeJavaTime(wrapper, gameTime, initialClockUpdates(tracker, registry, currentClientTick(user), gameTime, legacyTime, legacyRunning));
+        writeJavaTime(wrapper, gameTime, initialClockUpdates(tracker, registry, currentSimulationTick(user), gameTime, legacyTime, legacyRunning));
     }
 
     static List<JavaClockUpdate> initialClockUpdates(final WorldClockTracker tracker, final CompoundTag registry,
@@ -803,6 +803,10 @@ public final class WorldPackets {
         return updates;
     }
 
+    private static int currentSimulationTick(final UserConnection user) {
+        return user.get(SimulationTimer.class).simulationTick(currentClientTick(user));
+    }
+
     static int currentClientTick(final UserConnection user) {
         final EntityTracker tracker = user.get(EntityTracker.class);
         final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
@@ -811,7 +815,7 @@ public final class WorldPackets {
 
     public static void updateDayCycle(final UserConnection user, final boolean running) {
         final long gameTime = currentJavaGameTime(user);
-        user.get(WorldClockTracker.class).updateDayCycle(gameTime, currentClientTick(user), running).ifPresent(update -> {
+        user.get(WorldClockTracker.class).updateDayCycle(gameTime, currentSimulationTick(user), running).ifPresent(update -> {
             final CompoundTag registry = user.get(GameSessionStorage.class).getJavaRegistries().getCompoundTag(RegistryKeys.WORLD_CLOCK);
             final int id = javaWorldClockId(registry, update.name());
             if (id < 0) {
@@ -825,13 +829,12 @@ public final class WorldPackets {
 
     public static OptionalLong overworldTime(final UserConnection user) {
         final WorldClockTracker tracker = user.get(WorldClockTracker.class);
-        return tracker != null ? tracker.overworldTime(currentJavaGameTime(user), currentClientTick(user)) : OptionalLong.empty();
+        return tracker != null ? tracker.overworldTime(currentJavaGameTime(user), currentSimulationTick(user)) : OptionalLong.empty();
     }
 
     static long currentJavaGameTime(final UserConnection user) {
         final long levelTime = user.get(GameSessionStorage.class).getLevelTime();
-        final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
-        return javaGameTime(levelTime, player != null ? player.age() : 0);
+        return javaGameTime(levelTime, currentSimulationTick(user));
     }
 
     static long javaGameTime(final long levelTime, final int clientTicks) {
