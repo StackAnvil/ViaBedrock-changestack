@@ -25,13 +25,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Native equipment values, indexed in Bedrock's head, chest, legs, feet order. */
-public record ItemArmorData(int slot, int protection, float toughness) {
+public record ItemArmorData(int slot, int protection, float toughness, int maxDurability, boolean fireResistant) {
 
-    public static final ItemArmorData NONE = new ItemArmorData(-1, 0, 0F);
+    public static final ItemArmorData NONE = new ItemArmorData(-1, 0, 0F, 0, false);
     private static final Map<String, ItemArmorData> VANILLA = createVanilla();
 
     public ItemArmorData {
-        if (slot < -1 || slot > 3 || protection < 0 || !Float.isFinite(toughness) || toughness < 0F) {
+        if (slot < -1 || slot > 3 || protection < 0 || maxDurability < 0 || !Float.isFinite(toughness) || toughness < 0F) {
             throw new IllegalArgumentException("Invalid item armor properties");
         }
     }
@@ -56,7 +56,7 @@ public record ItemArmorData(int slot, int protection, float toughness) {
             return NONE;
         }
         final int protection = wearable.get("protection") instanceof NumberTag value ? Math.max(0, value.asInt()) : 0;
-        return new ItemArmorData(index, protection, 0F);
+        return new ItemArmorData(index, protection, 0F, 0, false);
     }
 
     public static Totals total(final ItemArmorData[] equipment) {
@@ -76,23 +76,27 @@ public record ItemArmorData(int slot, int protection, float toughness) {
     }
 
     private static Map<String, ItemArmorData> createVanilla() {
-        // BDS 1.26.51.1 equippable totals establish these values; vanilla registry entries omit components.
+        // Vanilla registry entries omit components. BDS 1.26.51.1 supplies the equippable totals. The 1.26.71.1
+        // durability component reports these limits on protocol 2259, including one last use at the limit.
         final Map<String, ItemArmorData> items = new HashMap<>();
-        addMaterial(items, "leather", new int[]{1, 3, 2, 1}, 0F);
-        addMaterial(items, "chainmail", new int[]{2, 5, 4, 1}, 0F);
-        addMaterial(items, "copper", new int[]{2, 4, 3, 1}, 0F);
-        addMaterial(items, "iron", new int[]{2, 6, 5, 2}, 0F);
-        addMaterial(items, "golden", new int[]{2, 5, 3, 1}, 0F);
-        addMaterial(items, "diamond", new int[]{3, 8, 6, 3}, 2F);
-        addMaterial(items, "netherite", new int[]{3, 8, 6, 3}, 3F);
-        items.put("minecraft:turtle_helmet", new ItemArmorData(0, 2, 0F));
+        addMaterial(items, "leather", new int[]{1, 3, 2, 1}, 0F, 5);
+        addMaterial(items, "chainmail", new int[]{2, 5, 4, 1}, 0F, 15);
+        addMaterial(items, "copper", new int[]{2, 4, 3, 1}, 0F, 11);
+        addMaterial(items, "iron", new int[]{2, 6, 5, 2}, 0F, 15);
+        addMaterial(items, "golden", new int[]{2, 5, 3, 1}, 0F, 7);
+        addMaterial(items, "diamond", new int[]{3, 8, 6, 3}, 2F, 33);
+        addMaterial(items, "netherite", new int[]{3, 8, 6, 3}, 3F, 37);
+        items.put("minecraft:turtle_helmet", new ItemArmorData(0, 2, 0F, 275, false));
         return Map.copyOf(items);
     }
 
-    private static void addMaterial(final Map<String, ItemArmorData> items, final String material, final int[] protection, final float toughness) {
+    private static void addMaterial(final Map<String, ItemArmorData> items, final String material,
+                                    final int[] protection, final float toughness, final int durabilityFactor) {
+        final int[] baseDurability = {11, 16, 15, 13};
         final String[] names = {"helmet", "chestplate", "leggings", "boots"};
         for (int slot = 0; slot < names.length; slot++) {
-            items.put("minecraft:" + material + '_' + names[slot], new ItemArmorData(slot, protection[slot], toughness));
+            items.put("minecraft:" + material + '_' + names[slot], new ItemArmorData(slot, protection[slot],
+                    toughness, baseDurability[slot] * durabilityFactor, "netherite".equals(material)));
         }
     }
 

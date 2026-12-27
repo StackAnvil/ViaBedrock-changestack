@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -29,8 +30,10 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemArmorData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -40,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.logging.Logger;
+import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -48,6 +52,8 @@ final class PlayerArmorDamageTest {
 
     private final UserConnection user = mock(UserConnection.class);
     private final InventoryTracker inventory = new InventoryTracker(this.user);
+    private final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+    private final RandomGenerator random = mock(RandomGenerator.class);
     private final GameSessionStorage game = mock(GameSessionStorage.class);
 
     @BeforeEach
@@ -58,11 +64,19 @@ final class PlayerArmorDamageTest {
         when(this.game.isInventoryServerAuthoritative()).thenReturn(true);
         final var entities = mock(EntityTracker.class);
         when(this.user.get(EntityTracker.class)).thenReturn(entities);
-        final var player = mock(ClientPlayerEntity.class);
-        when(entities.getClientPlayer()).thenReturn(player);
-        when(player.javaId()).thenReturn(42);
+        when(entities.getClientPlayer()).thenReturn(this.player);
+        when(this.player.javaId()).thenReturn(42);
+        when(this.player.gameType()).thenReturn(GameType.Survival);
         final var items = mock(ItemRewriter.class);
         when(this.user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.armorData(any())).thenAnswer(call -> ItemArmorData.vanilla(switch (call.<BedrockItem>getArgument(0).identifier()) {
+            case 346 -> "minecraft:iron_helmet";
+            case 347 -> "minecraft:iron_chestplate";
+            case 348 -> "minecraft:iron_leggings";
+            case 349 -> "minecraft:iron_boots";
+            case 625 -> "minecraft:netherite_helmet";
+            default -> "minecraft:elytra";
+        }));
         when(items.javaItem(any(BedrockItem.class))).thenReturn(new StructuredItem(1, 1, new StructuredDataContainer()));
     }
 
@@ -116,6 +130,94 @@ final class PlayerArmorDamageTest {
             assertTrue(this.damage(0, 163, 99, 2).isCancelled());
         }
         assertEquals(162, armor.getItem(0).tag().getInt("Damage"));
+    }
+
+    @Test
+    void clientManagedHitsWearEveryPieceAndBreakOnlyBeyondTheBedrockLimit() {
+        when(this.game.isInventoryServerAuthoritative()).thenReturn(false);
+        final var armor = this.inventory.getArmorContainer();
+        armor.setItem(0, armor(346, 51, 164));
+        armor.setItem(1, armor(347, 52, 7));
+
+        // Contact reports only the head in its bitset. Native 2259 still wears the chestplate.
+        final PacketWrapper hit = this.hurt(1, 1, 1);
+        assertFalse(hit.isCancelled());
+        assertEquals(165, armor.getItem(0).tag().getInt("Damage"));
+        assertEquals(8, armor.getItem(1).tag().getInt("Damage"));
+        assertEquals((byte) (EquipmentSlot.HEAD.ordinal() | 0x80), hit.get(Types.BYTE, 0));
+        assertEquals((byte) EquipmentSlot.CHEST.ordinal(), hit.get(Types.BYTE, 1));
+
+        this.hurt(2, 8, 0);
+        assertTrue(armor.getItem(0).isEmpty());
+        assertEquals(10, armor.getItem(1).tag().getInt("Damage"));
+        assertEquals(52, armor.getItem(1).netId());
+    }
+
+    @Test
+    void fireResistantArmorAndGlidersSkipLavaWear() {
+        when(this.game.isInventoryServerAuthoritative()).thenReturn(false);
+        final var armor = this.inventory.getArmorContainer();
+        armor.setItem(0, armor(625, 51, 4));
+        armor.setItem(1, armor(574, 52, 2));
+        final var leggings = armor(348, 53, 10);
+        leggings.tag().putByte("Unbreakable", (byte) 1);
+        armor.setItem(2, leggings);
+        armor.setItem(3, armor(349, 54, 7));
+
+        final PacketWrapper hit = this.hurt(8, 12, 31);
+        assertEquals((byte) EquipmentSlot.FEET.ordinal(), hit.get(Types.BYTE, 0));
+        assertEquals(4, armor.getItem(0).tag().getInt("Damage"));
+        assertEquals(2, armor.getItem(1).tag().getInt("Damage"));
+        assertEquals(10, armor.getItem(2).tag().getInt("Damage"));
+        assertEquals(10, armor.getItem(3).tag().getInt("Damage"));
+    }
+
+    @Test
+    void serverManagedGearAndDamageThatBypassesArmorDoNotWearTwice() {
+        final var armor = this.inventory.getArmorContainer();
+        armor.setItem(0, armor(346, 51, 44));
+        assertTrue(this.hurt(2, 8, 31).isCancelled());
+        when(this.game.isInventoryServerAuthoritative()).thenReturn(false);
+        assertTrue(this.hurt(5, 12, 31).isCancelled()); // Fall
+        assertTrue(this.hurt(7, 12, 31).isCancelled()); // FireTick
+        assertTrue(this.hurt(9, 12, 31).isCancelled()); // Drowning
+        when(this.player.gameType()).thenReturn(GameType.Creative);
+        assertTrue(this.hurt(2, 8, 31).isCancelled());
+        assertEquals(44, armor.getItem(0).tag().getInt("Damage"));
+    }
+
+    @Test
+    void unbreakingRollAppliesOnceToTheWholeHitForEachPiece() {
+        when(this.game.isInventoryServerAuthoritative()).thenReturn(false);
+        final var armor = this.inventory.getArmorContainer();
+        for (int slot = 0; slot < 2; slot++) {
+            final BedrockItem item = armor(346 + slot, 51 + slot, 1);
+            final var enchants = new ListTag<>(CompoundTag.class);
+            final var enchant = new CompoundTag();
+            enchant.putShort("id", (short) 17);
+            enchant.putShort("lvl", (short) 3);
+            enchants.add(enchant);
+            item.tag().put("ench", enchants);
+            armor.setItem(slot, item);
+        }
+        when(this.random.nextInt(100)).thenReturn(69, 70);
+        this.hurt(2, 12, 31);
+        assertEquals(4, armor.getItem(0).tag().getInt("Damage"));
+        assertEquals(1, armor.getItem(1).tag().getInt("Damage"));
+    }
+
+    private PacketWrapper hurt(final int cause, final int amount, final long mask) {
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_INT.write(input, cause);
+            BedrockTypes.VAR_INT.write(input, amount);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, mask);
+            final var packet = new PacketWrapperImpl(0, input, this.user);
+            InventoryPackets.handleHurtArmor(packet, this.random);
+            return packet;
+        } finally {
+            input.release();
+        }
     }
 
     private PacketWrapper damage(final int... pairs) {

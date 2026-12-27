@@ -79,9 +79,12 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
+import java.util.random.RandomGenerator;
 
 public final class InventoryPackets {
 
@@ -287,7 +290,8 @@ public final class InventoryPackets {
         }
 
         // Decode the entire update before changing equipment. A rejected packet must not leave a partial prediction.
-        final var updates = new LinkedHashMap<SharedTypes_Legacy_ArmorSlot, Short>();
+        final Container armor = user.get(InventoryTracker.class).getArmorContainer();
+        final var updates = new LinkedHashMap<SharedTypes_Legacy_ArmorSlot, BedrockItem>();
         for (int i = 0; i < size; i++) {
             final int slot = wrapper.read(BedrockTypes.VAR_INT);
             final SharedTypes_Legacy_ArmorSlot armorSlot = SharedTypes_Legacy_ArmorSlot.getByValue(slot);
@@ -296,20 +300,95 @@ public final class InventoryPackets {
                 wrapper.cancel();
                 return;
             }
-            updates.put(armorSlot, wrapper.read(BedrockTypes.SHORT_LE));
+            final short damage = wrapper.read(BedrockTypes.SHORT_LE);
+            final BedrockItem current = slot < armor.size() ? armor.getItem(slot) : BedrockItem.empty();
+            updates.put(armorSlot, current.isEmpty() ? current : damagedArmor(current, damage));
+        }
+        applyArmorChanges(wrapper, armor, updates);
+    }
+
+    static void handleHurtArmor(final PacketWrapper wrapper, final RandomGenerator random) {
+        final UserConnection user = wrapper.user();
+        final GameSessionStorage game = user.get(GameSessionStorage.class);
+        if (game.isInventoryServerAuthoritative()) {
+            wrapper.cancel();
+            return;
         }
 
-        final Container armor = user.get(InventoryTracker.class).getArmorContainer();
+        final var cause = SharedTypes_Legacy_ActorDamageCause.getByValue(wrapper.read(BedrockTypes.VAR_INT));
+        final int damage = wrapper.read(BedrockTypes.VAR_INT);
+        // The 2259 client consumes this field but sends every armor slot to the wear calculation.
+        wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        if (cause == null || !damagesArmor(cause) || player.gameType() == GameType.Spectator
+                || GameTypeRewriter.isCreativeMode(player.gameType(), game.getLevelGameType())) {
+            wrapper.cancel();
+            return;
+        }
+
+        final boolean fire = switch (cause) {
+            case Fire, FireTick, Lava, Magma -> true;
+            default -> false;
+        };
+        final int wear = Math.max(1, damage / 4);
+        final var items = user.get(ItemRewriter.class);
+        final var armor = user.get(InventoryTracker.class).getArmorContainer();
+        final var updates = new LinkedHashMap<SharedTypes_Legacy_ArmorSlot, BedrockItem>();
+        for (int slot = 0; slot < armor.size(); slot++) {
+            final BedrockItem current = armor.getItem(slot);
+            if (current.isEmpty() || current.tag() != null && current.tag().getByte("Unbreakable") != 0) {
+                continue;
+            }
+
+            final var properties = items.armorData(current);
+            if (properties.maxDurability() == 0 || fire && properties.fireResistant()) {
+                continue;
+            }
+            // One damage roll per piece and hit, regardless of how many durability points the hit costs.
+            final int level = current.enchantmentLevel(Enchant_Type.Unbreaking);
+            if (level > 0 && random.nextInt(100) >= 60 + 40 / (level + 1)) {
+                continue;
+            }
+
+            final int previous = current.tag() != null ? current.tag().getInt("Damage") : 0;
+            final int next = previous + wear;
+            final var armorSlot = SharedTypes_Legacy_ArmorSlot.getByValue(slot);
+            updates.put(armorSlot, next > properties.maxDurability() ? BedrockItem.empty() : damagedArmor(current, next));
+        }
+        applyArmorChanges(wrapper, armor, updates);
+    }
+
+    private static boolean damagesArmor(final SharedTypes_Legacy_ActorDamageCause cause) {
+        return switch (cause) {
+            case Override, Suffocation, Fall, FireTick, Drowning, Void, SelfDestruct, Magic, Wither, Starve,
+                    FlyIntoWall, Freezing, Stalagmite, SonicBoom -> false;
+            default -> true;
+        };
+    }
+
+    private static BedrockItem damagedArmor(final BedrockItem current, final int damage) {
+        final BedrockItem copy = current.copy();
+        if (copy.tag() == null) {
+            copy.setTag(new CompoundTag());
+        }
+        copy.tag().putInt("Damage", damage);
+        return copy;
+    }
+
+    private static void applyArmorChanges(final PacketWrapper wrapper, final Container armor,
+                                          final Map<SharedTypes_Legacy_ArmorSlot, BedrockItem> updates) {
+        if (updates.isEmpty()) {
+            wrapper.cancel();
+            return;
+        }
+
+        final UserConnection user = wrapper.user();
         wrapper.write(Types.VAR_INT, user.get(EntityTracker.class).getClientPlayer().javaId());
         int remaining = updates.size();
         for (final var update : updates.entrySet()) {
             final int index = update.getKey().getValue();
-            final BedrockItem item = index < armor.size() ? armor.getItem(index).copy() : BedrockItem.empty();
-            if (!item.isEmpty()) {
-                if (item.tag() == null) {
-                    item.setTag(new CompoundTag());
-                }
-                item.tag().putInt("Damage", update.getValue());
+            final BedrockItem item = update.getValue();
+            if (index < armor.size() && !armor.getItem(index).isEmpty()) {
                 // A failed click can restore the rest of the armor snapshot. This slot now belongs to the server.
                 armor.setServerItem(index, item);
             }
@@ -695,6 +774,10 @@ public final class InventoryPackets {
                         tracker.handleResponse(response);
                     }
                 });
+        protocol.registerClientbound(
+                ClientboundBedrockPackets.HURT_ARMOR,
+                ClientboundPackets26_4.SET_EQUIPMENT,
+                wrapper -> handleHurtArmor(wrapper, ThreadLocalRandom.current()));
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_ARMOR_DAMAGE,
                 ClientboundPackets26_4.SET_EQUIPMENT,

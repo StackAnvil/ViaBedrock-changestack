@@ -48,11 +48,11 @@ class ItemArmorDataTest {
         assertEquals(ItemArmorData.NONE, ItemArmorData.fromNetworkComponents(new CompoundTag()));
         final ItemArmorData[] equipped = new ItemArmorData[4];
         for (int slot = 0; slot < equipped.length; slot++) {
-            equipped[slot] = new ItemArmorData(slot, Integer.MAX_VALUE, 0F);
+            equipped[slot] = new ItemArmorData(slot, Integer.MAX_VALUE, 0F, 0, false);
         }
         assertEquals(4D * Integer.MAX_VALUE, ItemArmorData.total(equipped).protection());
         assertThrows(IllegalArgumentException.class, () -> ItemArmorData.total(new ItemArmorData[5]));
-        assertThrows(IllegalArgumentException.class, () -> new ItemArmorData(0, 1, Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> new ItemArmorData(0, 1, Float.NaN, 0, false));
     }
 
     private static ItemArmorData custom(final String slot, final int protection) {
