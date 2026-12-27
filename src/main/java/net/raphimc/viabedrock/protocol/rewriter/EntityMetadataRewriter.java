@@ -610,8 +610,11 @@ public final class EntityMetadataRewriter {
                 final int fuseTime = readNumber(entityData).intValue();
                 if (entity.javaType().is(EntityTypes26_4.TNT)) {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.FUSE), VersionedTypes.V26_4.entityDataTypes().varIntType, fuseTime));
-                } else {
-                    //ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received FUSE_TIME for non-TNT entity " + entity.type());
+                } else if (entity.javaType() == EntityTypes26_4.SULFUR_CUBE) {
+                    // Bedrock transmits the first tick after decrementing, including a final tick at zero.
+                    final int duration = fuseTime < 0 ? -1 : Math.min(fuseTime, Integer.MAX_VALUE - 1) + 1;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.MAX_FUSE),
+                            VersionedTypes.V26_4.entityDataTypes().varIntType, duration));
                 }
             }
             case AIR_SUPPLY, AIR_SUPPLY_MAX -> {

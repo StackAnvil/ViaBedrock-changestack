@@ -1066,10 +1066,14 @@ public final class EntityPackets {
             wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(legs)); // item
             wrapper.write(Types.BYTE, (byte) (EquipmentSlot.CHEST.ordinal() | Byte.MIN_VALUE)); // slot
             wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(chest)); // item
-            wrapper.write(Types.BYTE, (byte) (EquipmentSlot.HEAD.ordinal() | Byte.MIN_VALUE)); // slot
+            // A sulfur cube's body slot mirrors its absorbed block, independent of armor updates.
+            final boolean cube = entity.javaType() == EntityTypes26_4.SULFUR_CUBE;
+            wrapper.write(Types.BYTE, (byte) (EquipmentSlot.HEAD.ordinal() | (cube ? 0 : Byte.MIN_VALUE))); // slot
             wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(head)); // item
-            wrapper.write(Types.BYTE, (byte) EquipmentSlot.BODY.ordinal()); // slot
-            wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(body)); // item
+            if (!cube) {
+                wrapper.write(Types.BYTE, (byte) EquipmentSlot.BODY.ordinal()); // slot
+                wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(body)); // item
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOB_EQUIPMENT, ClientboundPackets26_4.SET_EQUIPMENT, wrapper -> {
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
@@ -1098,8 +1102,15 @@ public final class EntityPackets {
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue() && slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0)) {
-                wrapper.write(Types.BYTE, (byte) EquipmentSlot.MAINHAND.ordinal()); // slot
-                wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(item)); // item
+                final var stack = itemRewriter.javaItem(item);
+                final boolean cube = entity.javaType() == EntityTypes26_4.SULFUR_CUBE;
+                wrapper.write(Types.BYTE, (byte) (EquipmentSlot.MAINHAND.ordinal() | (cube ? Byte.MIN_VALUE : 0))); // slot
+                wrapper.write(VersionedTypes.V26_4.item, stack); // item
+                if (cube) {
+                    // Bedrock queries the hand. Java draws the absorbed block from body equipment.
+                    wrapper.write(Types.BYTE, (byte) EquipmentSlot.BODY.ordinal());
+                    wrapper.write(VersionedTypes.V26_4.item, stack.copy());
+                }
                 final boolean mainhandShield = item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
                 if (entity.isMainhandShield() != mainhandShield) {
                     entity.setMainhandShield(mainhandShield);

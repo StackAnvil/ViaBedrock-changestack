@@ -94,6 +94,21 @@ class PotionActorMetadataTest {
     }
 
     @Test
+    void startsTheSulfurCubeFuseOnceAndAllowsAnotherCountdownAfterDisarming() throws Exception {
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockEntityDataTypes", Map.of());
+            mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.SULFUR_CUBE, List.of(EntityDataFields.MAX_FUSE)));
+            final Entity cube = new Entity(USER, 1, 1, "minecraft:sulfur_cube", 1, null, EntityTypes26_4.SULFUR_CUBE);
+            final List<EntityData> output = new ArrayList<>();
+            for (int ticks : new int[]{119, 118, 117, 0, -1, 37}) {
+                final EntityData fuse = new EntityData(ActorDataIds.FUSE_TIME.getValue(), EntityDataTypesBedrock.INT, ticks);
+                cube.updateEntityData(new EntityData[]{fuse}, output);
+            }
+            assertEquals(List.of(120, -1, 38), output.stream().map(EntityData::getValue).toList());
+        }
+    }
+
+    @Test
     void appliesLateCloudColorsAndPreservesCachedParticleTemplates() throws Exception {
         final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("bedrockToJavaLevelEventParticles");
         mappings.setAccessible(true);

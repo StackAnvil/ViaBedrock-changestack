@@ -484,7 +484,12 @@ public class Entity {
                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Discarding entity data " + dataId + " for entity type " + this.type + " due to unexpected data type: " + data.dataType());
                 continue;
             }
-            this.entityData.put(dataId, data);
+            final EntityData previous = this.entityData.put(dataId, data);
+            // Java counts down from MAX_FUSE. Keep the Bedrock ticks without rearming the cube on every update.
+            if (dataId == ActorDataIds.FUSE_TIME && this.javaType == EntityTypes26_4.SULFUR_CUBE && previous != null
+                    && data.<Integer>value() >= 0 && data.<Integer>value() <= previous.<Integer>value()) {
+                continue;
+            }
             if (!this.translateEntityData(dataId, data, javaEntityData)) {
                 // TODO: Log warning when entity data translation is fully implemented
                 // ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown entity data: " + dataId + " for entity type: " + this.type);

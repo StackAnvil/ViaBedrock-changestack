@@ -20,10 +20,13 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
@@ -35,6 +38,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -48,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyShort;
@@ -93,6 +98,33 @@ final class LocalEquipmentSelectionTest {
         assertEquals(1, fixture.inventory.getSelectedHotbarSlot());
     }
 
+    @Test
+    void sulfurCubeShowsTheHeldBlockInsideItsBodyEvenAfterAnArmorRefresh() throws Exception {
+        final var fixture = new Fixture();
+        final var cube = fixture.user.get(EntityTracker.class).getEntityByRid(2);
+        when(cube.javaType()).thenReturn(EntityTypes26_4.SULFUR_CUBE);
+        final var items = fixture.user.get(ItemRewriter.class);
+        final var block = new StructuredItem(46, 1);
+        when(items.javaItem(any(BedrockItem.class))).thenReturn(block);
+
+        final var equipment = fixture.receive(2, 0, 0, 0);
+        assertEquals((byte) (EquipmentSlot.MAINHAND.ordinal() | Byte.MIN_VALUE), equipment.get(Types.BYTE, 0));
+        assertEquals((byte) EquipmentSlot.BODY.ordinal(), equipment.get(Types.BYTE, 1));
+        assertEquals(block, equipment.get(VersionedTypes.V26_4.item, 1));
+
+        final ByteBuf armor = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(armor, 2);
+            for (int slot = 0; slot < 5; slot++) {
+                items.newItemType().write(armor, BedrockItem.empty());
+            }
+            final var packet = fixture.decode(ClientboundBedrockPackets.MOB_ARMOR_EQUIPMENT, armor);
+            assertEquals((byte) EquipmentSlot.HEAD.ordinal(), packet.get(Types.BYTE, 3));
+        } finally {
+            armor.release();
+        }
+    }
+
     private static final class Fixture {
         private final UserConnection user = mock(UserConnection.class);
         private final InventoryContainer inventory = new InventoryContainer(this.user);
@@ -131,15 +163,19 @@ final class LocalEquipmentSelectionTest {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 10);
                 input.writeZero(10);
                 input.writeByte(slot).writeByte(selected).writeByte(container);
-                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.MOB_EQUIPMENT, input, this.user);
-                final var mapping = this.protocol.mapping(packet);
-                mapping.applyType(packet);
-                mapping.handler().handle(packet);
-                assertFalse(input.isReadable());
-                return packet;
+                return this.decode(ClientboundBedrockPackets.MOB_EQUIPMENT, input);
             } finally {
                 input.release();
             }
+        }
+
+        private PacketWrapper decode(final ClientboundBedrockPackets type, final ByteBuf input) throws Exception {
+            final var packet = new PacketWrapperImpl(type, input, this.user);
+            final var mapping = this.protocol.mapping(packet);
+            mapping.applyType(packet);
+            mapping.handler().handle(packet);
+            assertFalse(input.isReadable());
+            return packet;
         }
 
     }
