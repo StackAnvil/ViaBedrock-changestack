@@ -51,6 +51,8 @@ class BeaconContainerTest {
         final BedrockItem payment = new BedrockItem(1, (short) 0, (byte) 1);
         beacon.setItem(27, payment);
         beacon.updateEffects(0, -1);
+        payment.setNetId(0);
+        beacon.updateEffects(0, -1);
 
         assertSame(payment, beacon.getItem(27));
         assertEquals(1, payment.amount());

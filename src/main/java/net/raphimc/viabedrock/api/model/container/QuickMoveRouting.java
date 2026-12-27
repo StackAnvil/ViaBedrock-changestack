@@ -95,7 +95,13 @@ final class QuickMoveRouting {
                             : oppositeInventoryRange(inventory, source);
                 };
             }
-            case BEACON -> List.of(new QuickMoveRange(menu, 0, 1));
+            case BEACON -> {
+                final int payment = menu.bedrockSlot(0);
+                final BedrockItem item = source.container().getItem(source.bedrockSlot());
+                yield menu.getItem(payment).isEmpty() && menu.canPlaceItem(payment, item, 1)
+                        ? List.of(new QuickMoveRange(menu, 0, 1))
+                        : oppositeInventoryRange(inventory, source);
+            }
             case ANVIL -> List.of(new QuickMoveRange(menu, 0, 2));
             case ENCHANTMENT -> List.of(new QuickMoveRange(menu, 0, 2));
             case SMITHING_TABLE -> List.of(new QuickMoveRange(menu, 0, 3));

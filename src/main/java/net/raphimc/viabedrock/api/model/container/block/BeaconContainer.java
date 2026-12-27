@@ -26,7 +26,6 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
 
-import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.container.Container;
@@ -40,13 +39,12 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -55,6 +53,9 @@ public class BeaconContainer extends Container {
 
     private static final Set<String> BEACON_BASE = Set.of("minecraft:iron_block", "minecraft:gold_block", "minecraft:diamond_block",
             "minecraft:emerald_block", "minecraft:netherite_block");
+    private static final Set<String> PAYMENTS = Set.of("minecraft:iron_ingot", "minecraft:gold_ingot",
+            "minecraft:diamond", "minecraft:emerald", "minecraft:netherite_ingot");
+
     private int powerLevel = -1;
 
     public BeaconContainer(
@@ -65,58 +66,25 @@ public class BeaconContainer extends Container {
         final BedrockBlockEntity bedrockBlockEntity = chunkTracker.getBlockEntity(position);
         this.refreshPowerLevel();
         if (bedrockBlockEntity != null) {
-            final int primaryEffect = bedrockBlockEntity.tag().getInt("primary", 0);
-            final int secondaryEffect = bedrockBlockEntity.tag().getInt("secondary", 0);
-
-            // TODO: This is kinda cooked, refactor later
-            final String bedrockIdentifierPrimary =
-                    BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(primaryEffect);
-            final String bedrockIdentifierSecondary =
-                    BedrockProtocol.MAPPINGS.getBedrockEffects().inverse().get(secondaryEffect);
-
-            final String javaIdentifierPrimary =
-                    BedrockProtocol.MAPPINGS
-                            .getBedrockToJavaEffects()
-                            .get(bedrockIdentifierPrimary);
-            final String javaIdentifierSecondary =
-                    BedrockProtocol.MAPPINGS
-                            .getBedrockToJavaEffects()
-                            .get(bedrockIdentifierSecondary);
-
-            final int javaIdPrimary =
-                    javaIdentifierPrimary == null
-                            ? -1
-                            : BedrockProtocol.MAPPINGS.getJavaEffects().get(javaIdentifierPrimary);
-            final int javaIdSecondary =
-                    javaIdentifierSecondary == null
-                            ? -1
-                            : BedrockProtocol.MAPPINGS
-                                    .getJavaEffects()
-                                    .get(javaIdentifierSecondary);
-
-            ViaBedrock.getPlatform()
-                    .getLogger()
-                    .info(
-                            "Beacon effects - Primary: "
-                                    + javaIdPrimary
-                                    + " Secondary: "
-                                    + javaIdSecondary);
-
-            final PacketWrapper propertiesPacket2 =
-                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
-            propertiesPacket2.write(Types.VAR_INT, (int) containerId);
-            propertiesPacket2.write(Types.SHORT, (short) 1); // Property ID (First potion effect )
-            // Java's BeaconMenu stores an effect as its registry ID plus one, with 0 for none.
-            propertiesPacket2.write(Types.SHORT, (short) (javaIdPrimary + 1)); // Property Value
-            propertiesPacket2.scheduleSend(BedrockProtocol.class);
-
-            final PacketWrapper propertiesPacket3 =
-                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
-            propertiesPacket3.write(Types.VAR_INT, (int) containerId);
-            propertiesPacket3.write(Types.SHORT, (short) 2); // Property ID (Second potion effect )
-            propertiesPacket3.write(Types.SHORT, (short) (javaIdSecondary + 1)); // Property Value
-            propertiesPacket3.scheduleSend(BedrockProtocol.class);
+            this.sendProperty(1, javaEffect(bedrockBlockEntity.tag().getInt("primary", 0)));
+            this.sendProperty(2, javaEffect(bedrockBlockEntity.tag().getInt("secondary", 0)));
         }
+    }
+
+    private void sendProperty(final int property, final int value) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, this.user);
+        packet.write(Types.VAR_INT, (int) this.javaContainerId());
+        packet.write(Types.SHORT, (short) property);
+        packet.write(Types.SHORT, (short) value);
+        packet.scheduleSend(BedrockProtocol.class);
+    }
+
+    // BeaconMenu uses the effect registry ID plus one, with zero for no selection.
+    private static int javaEffect(final int bedrockId) {
+        final var mappings = BedrockProtocol.MAPPINGS;
+        final String identifier = mappings.getBedrockEffects().inverse().get(bedrockId);
+        final String effect = identifier == null ? null : mappings.getBedrockToJavaEffects().get(identifier);
+        return effect == null ? 0 : mappings.getJavaEffects().getOrDefault(effect, -1) + 1;
     }
 
     public void refreshPowerLevel() {
@@ -128,13 +96,7 @@ public class BeaconContainer extends Container {
             return;
         }
         this.powerLevel = nextLevel;
-
-        final PacketWrapper propertiesPacket =
-                PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, this.user);
-        propertiesPacket.write(Types.VAR_INT, (int) this.javaContainerId());
-        propertiesPacket.write(Types.SHORT, (short) 0);
-        propertiesPacket.write(Types.SHORT, (short) nextLevel);
-        propertiesPacket.scheduleSend(BedrockProtocol.class);
+        this.sendProperty(0, nextLevel);
     }
 
     /**
@@ -199,74 +161,59 @@ public class BeaconContainer extends Container {
         return slot - 27;
     }
 
-    private static String bedrockEffect(final String javaIdentifier) {
-        if (javaIdentifier == null) {
-            return null;
+    @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return 1;
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
         }
-        for (var mapping : BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().entrySet()) {
-            if (javaIdentifier.equals(mapping.getValue())) {
-                return mapping.getKey();
+        if (item.isEmpty()) {
+            return true;
+        }
+        final String identifier = this.user.get(ItemRewriter.class).itemIdentifier(item);
+        return amount == 1 && identifier != null && PAYMENTS.contains(identifier);
+    }
+
+    private static int bedrockEffect(final int javaId) {
+        final var mappings = BedrockProtocol.MAPPINGS;
+        final String identifier = mappings.getJavaEffects().inverse().get(javaId);
+        if (identifier != null) {
+            for (final var mapping : mappings.getBedrockToJavaEffects().entrySet()) {
+                if (identifier.equals(mapping.getValue())) {
+                    return mappings.getBedrockEffects().getOrDefault(mapping.getKey(), 0);
+                }
             }
         }
-        return null;
+        return 0;
     }
 
     public void updateEffects(final int primaryEffect, final int secondaryEffect) {
         final BedrockItem paymentItem = this.getItem(27);
-        if (!this.canDiscardItem(27, 1) || paymentItem.netId() == null) {
+        if (!this.canDiscardItem(27, 1) || paymentItem.netId() == null || paymentItem.netId() == 0) {
             return;
         }
 
-        final InventoryRequestTracker inventoryRequestTracker =
-                this.user.get(InventoryRequestTracker.class);
-        final InventoryTracker inventoryTracker = this.user.get(InventoryTracker.class);
+        final int primary = bedrockEffect(primaryEffect);
+        if (primary == 0) {
+            return;
+        }
+        final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final ItemStackRequestInfo request = new ItemStackRequestInfo(
+                requests.nextRequestId(),
+                List.of(new ItemStackRequestAction.BeaconPaymentAction(primary, bedrockEffect(secondaryEffect)),
+                        new ItemStackRequestAction.DestroyAction(1, this.requestSlotInfo(27, paymentItem.netId()))),
+                List.of(),
+                TextProcessingEventOrigin.unknown);
 
-        // TODO: This is kinda cooked, refactor later
-        final String javaIdentifierPrimary =
-                BedrockProtocol.MAPPINGS.getJavaEffects().inverse().get(primaryEffect);
-        final String javaIdentifierSecondary =
-                BedrockProtocol.MAPPINGS.getJavaEffects().inverse().get(secondaryEffect);
-
-        final String bedrockIdentifierPrimary = bedrockEffect(javaIdentifierPrimary);
-        final String bedrockIdentifierSecondary = bedrockEffect(javaIdentifierSecondary);
-
-        final int bedrockIdPrimary =
-                bedrockIdentifierPrimary == null
-                        ? 0
-                        : BedrockProtocol.MAPPINGS
-                                .getBedrockEffects()
-                                .get(bedrockIdentifierPrimary);
-        final int bedrockIdSecondary =
-                bedrockIdentifierSecondary == null
-                        ? 0
-                        : BedrockProtocol.MAPPINGS
-                                .getBedrockEffects()
-                                .get(bedrockIdentifierSecondary);
-
-        final ItemStackRequestInfo requestInfo =
-                new ItemStackRequestInfo(
-                        inventoryRequestTracker.nextRequestId(),
-                        List.of(
-                                new ItemStackRequestAction.BeaconPaymentAction(
-                                        bedrockIdPrimary, bedrockIdSecondary),
-                                new ItemStackRequestAction.DestroyAction(
-                                        1,
-                                        new ItemStackRequestSlotInfo(
-                                                this.getFullContainerName(27),
-                                                (byte) 27,
-                                                paymentItem.netId()))),
-                        List.of(),
-                        TextProcessingEventOrigin.unknown);
-
-        final List<Container> prevContainers = new ArrayList<>();
-        prevContainers.add(this.copy());
-        final Container prevCursorContainer = inventoryTracker.getHudContainer().copy();
-
-        this.setItem(27, this.itemAfterRemovingAmount(paymentItem, 1)); // Clear the payment slot
-
-        inventoryRequestTracker.addRequest(
-                new InventoryRequestStorage(requestInfo, 0, prevCursorContainer, prevContainers));
-        PacketFactory.sendBedrockInventoryRequest(user, new ItemStackRequestInfo[] {requestInfo});
+        final var previous = this.copy();
+        this.setItem(27, this.itemAfterRemovingAmount(paymentItem, 1));
+        requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), List.of(previous)));
+        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[] {request});
     }
 
 }
