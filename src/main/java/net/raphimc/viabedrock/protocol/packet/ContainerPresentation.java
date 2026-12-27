@@ -149,7 +149,11 @@ final class ContainerPresentation {
     static void sendNativeContainerPresentation(final PacketWrapper wrapper, final ContainerUi.Kind kind, final ContainerUi.Title title) {
         final var channels = wrapper.user().get(ChannelStorage.class);
         final boolean workstations = kind != null && kind.workstation();
-        final boolean families = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+        final boolean allFamilies = channels.hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
+        final boolean oversized = !allFamilies && kind == ContainerUi.Kind.LOGICAL_CHEST
+                && channels.hasChannel(NativeContainerMessage.OVERSIZED_CHANNEL)
+                && NativeContainerMessage.exceedsJavaMenu(kind, wrapper.user().get(InventoryTracker.class).getCurrentContainer().size());
+        final boolean families = allFamilies || oversized;
         final boolean virtual = kind == ContainerUi.Kind.VIRTUAL_CONTAINER;
         if (virtual && !channels.hasChannel(NativeContainerMessage.VIRTUAL_CHANNEL)) {
             return;
@@ -158,7 +162,7 @@ final class ContainerPresentation {
                 || !channels.hasChannel(NativeContainerData.CHANNEL)) || !workstations && !families && !kind.legacy()) {
             return;
         }
-        final boolean nativeActions = !workstations && channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL)
+        final boolean nativeActions = !workstations && (oversized || channels.hasChannel(NativeContainerMessage.CURRENT_CHANNEL))
                 && channels.hasChannel(NativeContainerStatus.CHANNEL)
                 && NativeStorageContainers.matches(wrapper.user().get(InventoryTracker.class).getCurrentContainer(), kind);
         // A logical container presents its high slots only through the item channel and count-one actions.
@@ -198,7 +202,8 @@ final class ContainerPresentation {
         wrapper.cancel();
         final PacketWrapper presentation = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
         presentation.write(Types.STRING, virtual ? NativeContainerMessage.VIRTUAL_CHANNEL
-                : workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
+                : workstations ? NativeContainerMessage.WORKSTATIONS_CHANNEL
+                : oversized ? NativeContainerMessage.OVERSIZED_CHANNEL : families ? NativeContainerMessage.FAMILIES_CHANNEL
                 : nativeActions ? NativeContainerMessage.CURRENT_CHANNEL : NativeContainerMessage.CHANNEL);
         presentation.write(workstations ? NativeContainerMessage.WORKSTATIONS_TYPE : families ? NativeContainerMessage.FAMILIES_TYPE
                 : nativeActions ? NativeContainerMessage.CURRENT_TYPE : NativeContainerMessage.TYPE, message);

@@ -144,14 +144,13 @@ public final class ContainerUi {
         }
         final Set<Integer> slots = new HashSet<>();
         final Set<Integer> referenced = new HashSet<>();
-        final boolean[] manual = new boolean[1];
-        collectActions(scene.getAsJsonObject("root"), true, true, false, containerSize, slots, referenced, manual);
-        return new ActionScope(manual[0] && !slots.isEmpty(), Set.copyOf(slots), Set.copyOf(referenced));
+        final boolean countOne = collectActions(scene.getAsJsonObject("root"), true, true, false, containerSize, slots, referenced);
+        return new ActionScope(countOne, Set.copyOf(slots), Set.copyOf(referenced));
     }
 
-    private static void collectActions(final JsonObject node, final boolean parentVisible, final boolean parentEnabled,
-                                       final boolean parentManual, final int containerSize,
-                                       final Set<Integer> slots, final Set<Integer> referenced, final boolean[] manualSeen) {
+    private static boolean collectActions(final JsonObject node, final boolean parentVisible, final boolean parentEnabled,
+                                          final boolean parentManual, final int containerSize,
+                                          final Set<Integer> slots, final Set<Integer> referenced) {
         final boolean visible = parentVisible && stateFlag(node, "visible", true);
         final boolean enabled = parentEnabled && stateFlag(node, "enabled", true);
         final boolean manual = parentManual || stateFlag(node, "inventory_manual", false);
@@ -165,15 +164,16 @@ public final class ContainerUi {
             referenced.add(slot);
         }
         if (!visible) {
-            return;
+            return false;
         }
-        manualSeen[0] |= manual;
-        if (node.has("inventory_actions") && enabled) {
+        // A visible shop with only disabled buttons still owns input. Never turn it back into a chest.
+        boolean countOne = false;
+        if (node.has("inventory_actions") && (enabled || manual)) {
             for (final var value : node.getAsJsonArray("inventory_actions")) {
                 final var action = value.getAsJsonObject();
                 final String target = action.get("to_button_id").getAsString();
                 if (!"button.container_auto_place_one".equals(target)) {
-                    if (manual && !"button.container_slot_hovered".equals(target)) {
+                    if (enabled && manual && !"button.container_slot_hovered".equals(target)) {
                         throw new IllegalArgumentException("Unsupported native manual inventory action");
                     }
                     continue;
@@ -186,14 +186,18 @@ public final class ContainerUi {
                 if (slot < 0 || slot >= containerSize) {
                     throw new IllegalArgumentException("Invalid native action slot");
                 }
-                slots.add(slot);
+                countOne = true;
+                if (enabled) {
+                    slots.add(slot);
+                }
             }
         }
         if (node.has("children")) {
             for (final var child : node.getAsJsonArray("children")) {
-                collectActions(child.getAsJsonObject(), visible, enabled, manual, containerSize, slots, referenced, manualSeen);
+                countOne |= collectActions(child.getAsJsonObject(), visible, enabled, manual, containerSize, slots, referenced);
             }
         }
+        return countOne;
     }
 
     private static boolean stateFlag(final JsonObject node, final String key, final boolean fallback) {

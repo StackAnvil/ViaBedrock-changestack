@@ -548,6 +548,37 @@ class NativeContainerOpeningPacketTest {
         }
     }
 
+    @Test
+    void oversizedReceiverKeepsFittingMenusInJavaAndDeliversHighSlotsOnlyWithItemAuthority() throws Exception {
+        for (final int size : new int[] {36, 54, 126}) {
+            try (var fixture = new OpeningFixture()) {
+                final var channels = fixture.user.get(ChannelStorage.class);
+                channels.removeChannels(List.of(NativeContainerMessage.CHANNEL));
+                channels.addChannels(List.of(NativeContainerMessage.OVERSIZED_CHANNEL, NativeContainerStatus.CHANNEL, NativeContainerItems.CHANNEL));
+                final var game = mock(GameSessionStorage.class);
+                when(game.isInventoryServerAuthoritative()).thenReturn(true);
+                fixture.storage.put(GameSessionStorage.class, game);
+                final Entity actor = fixture.actor("Quests", EntityDataTypesBedrock.STRING);
+                actor.entityData().put(ActorDataIds.CONTAINER_SIZE, new EntityData(45, EntityDataTypesBedrock.INT, size));
+                if (size != 126) {
+                    fixture.open(123, 0);
+                    assertEquals(size, fixture.inventory.getCurrentContainer().javaSize());
+                    continue;
+                }
+                fixture.open(123, 3);
+                final var message = fixture.message(NativeContainerMessage.OVERSIZED_CHANNEL);
+                assertTrue(message.nativeActions());
+                assertEquals(126, message.containerSlots());
+                final var menu = fixture.inventory.getCurrentContainer();
+                final var last = new BedrockItem(2);
+                last.setAmount(1);
+                assertTrue(menu.setItem(125, last));
+                PacketFactory.sendNativeContainerItems(fixture.user, menu);
+                assertEquals(125, fixture.items(3).entries().getFirst().slot());
+            }
+        }
+    }
+
     /** The recorded CubeCraft Profile actor advertises 36 slots and sends all 36 items. */
     @Test
     void actorMetadataWithinJavaChestRangeKeepsItemsAndUsesMatchingRows() throws Exception {
@@ -833,9 +864,13 @@ class NativeContainerOpeningPacketTest {
                     return null;
                 }).when(packet).send(BedrockProtocol.class);
                 this.protocol.translate(packet);
-                assertTrue(packet.isCancelled());
                 assertEquals(0, input.readableBytes());
                 assertEquals(packets, this.sent.size());
+                if (packets == 0) {
+                    assertFalse(packet.isCancelled());
+                    return;
+                }
+                assertTrue(packet.isCancelled());
                 final var open = Unpooled.wrappedBuffer(this.sent.getFirst());
                 try {
                     assertEquals(ClientboundPackets26_4.OPEN_SCREEN.getId(), Types.VAR_INT.readPrimitive(open));
@@ -853,11 +888,16 @@ class NativeContainerOpeningPacketTest {
         }
 
         private NativeContainerMessage message() {
+            return this.message(this.user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL)
+                    ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL);
+        }
+
+        private NativeContainerMessage message(final String channel) {
             final var payload = Unpooled.wrappedBuffer(this.sent.get(1));
             try {
                 assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(payload));
-                final boolean families = this.user.get(ChannelStorage.class).hasChannel(NativeContainerMessage.FAMILIES_CHANNEL);
-                assertEquals(families ? NativeContainerMessage.FAMILIES_CHANNEL : NativeContainerMessage.CHANNEL, Types.STRING.read(payload));
+                final boolean families = !channel.equals(NativeContainerMessage.CHANNEL);
+                assertEquals(channel, Types.STRING.read(payload));
                 final var message = (families ? NativeContainerMessage.FAMILIES_TYPE : NativeContainerMessage.TYPE).read(payload);
                 assertFalse(payload.isReadable());
                 return message;

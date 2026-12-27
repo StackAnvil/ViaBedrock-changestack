@@ -105,6 +105,10 @@ public final class NativeContainerUiState implements StorableObject {
         return sequence > 0 && this.virtualSequence(menuId) == sequence;
     }
 
+    public boolean oversized() {
+        return this.actions != null && NativeContainerMessage.exceedsJavaMenu(this.kind, this.containerSlots);
+    }
+
     public boolean handleAction(final NativeContainerAction action) {
         if (this.actions == null || this.menuId != action.menuId() || this.sequence != action.sequence()) {
             return false;

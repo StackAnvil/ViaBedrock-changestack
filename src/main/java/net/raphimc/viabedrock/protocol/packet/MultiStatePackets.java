@@ -53,6 +53,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingActionResult;
 import net.raphimc.viabedrock.api.model.NativeFurnaceOptions;
 import net.raphimc.viabedrock.protocol.storage.InventoryOptionsStorage;
 import net.raphimc.viabedrock.api.model.NativeContainerStatus;
+import net.raphimc.viabedrock.api.model.NativeContainerItems;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -474,9 +475,11 @@ public final class MultiStatePackets {
             return;
         }
         if (channel.equals(NativeContainerMessage.CURRENT_CHANNEL)) {
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
-                    && wrapper.user().get(ChannelStorage.class).hasChannel(channel)
-                    && wrapper.user().get(ChannelStorage.class).hasChannel(NativeContainerStatus.CHANNEL)) {
+                    && channels.hasChannel(NativeContainerStatus.CHANNEL)
+                    && (channels.hasChannel(channel) || channels.hasChannel(NativeContainerMessage.OVERSIZED_CHANNEL)
+                        && channels.hasChannel(NativeContainerItems.CHANNEL) && wrapper.user().get(NativeContainerUiState.class).oversized())) {
                 try {
                     final var action = wrapper.read(NativeContainerAction.TYPE);
                     final var state = wrapper.user().get(NativeContainerUiState.class);
@@ -548,6 +551,8 @@ public final class MultiStatePackets {
             }
             if ((channels.contains(NativeContainerMessage.CURRENT_CHANNEL)
                     || channels.contains(NativeContainerMessage.FAMILIES_CHANNEL)
+                    || channels.contains(NativeContainerMessage.OVERSIZED_CHANNEL)
+                    || channels.contains(NativeContainerItems.CHANNEL)
                     || channels.contains(NativeContainerStatus.CHANNEL))
                     && wrapper.user().has(NativeContainerUiState.class)) {
                 wrapper.user().get(NativeContainerUiState.class).clearActions();

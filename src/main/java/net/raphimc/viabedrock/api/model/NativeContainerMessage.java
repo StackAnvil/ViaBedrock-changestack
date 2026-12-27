@@ -37,6 +37,8 @@ public record NativeContainerMessage(int context, int menuId, long sequence, Con
                                      boolean localizeTitle, boolean nativeActions, boolean awaitingContents,
                                      List<Integer> data, int containerSlots) {
 
+    /** Format 3 with actions, restricted to actor menus that exceed the largest Java chest. */
+    public static final String OVERSIZED_CHANNEL = "viabedrock:oversized_container_v1";
     public static final String CHANNEL = "viabedrock:native_container_inputs_v1";
     public static final String CURRENT_CHANNEL = "viabedrock:native_container_inputs_v2";
     public static final String FAMILIES_CHANNEL = "viabedrock:native_container_inputs_v3";
@@ -113,6 +115,10 @@ public record NativeContainerMessage(int context, int menuId, long sequence, Con
         if (conditionTitle.getBytes(StandardCharsets.UTF_8).length > MAX_TITLE_BYTES) {
             throw new IllegalArgumentException("Native container title exceeds the payload limit");
         }
+    }
+
+    public static boolean exceedsJavaMenu(final ContainerUi.Kind kind, final int slots) {
+        return kind == ContainerUi.Kind.LOGICAL_CHEST && slots > kind.javaContainerSlots(slots);
     }
 
     /** The container view that a confirmed program resolves for this message. */
