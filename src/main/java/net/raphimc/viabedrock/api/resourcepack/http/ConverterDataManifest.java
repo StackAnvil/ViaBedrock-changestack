@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
@@ -33,7 +34,7 @@ import java.util.regex.Pattern;
 final class ConverterDataManifest {
 
     static final String SUFFIX = ".converter.json";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
 
     private ConverterDataManifest() {
@@ -62,12 +63,15 @@ final class ConverterDataManifest {
         manifest.addProperty("version", VERSION);
         final JsonObject scales = new JsonObject();
         final JsonObject attachables = new JsonObject();
+        final JsonArray itemVariants = new JsonArray();
         final JsonObject missing = new JsonObject();
         data.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             if (entry.getKey().startsWith("ce_") && entry.getKey().endsWith("_scale") && entry.getValue() instanceof Number scale && Float.isFinite(scale.floatValue())) {
                 scales.addProperty(entry.getKey(), scale.doubleValue());
             } else if (entry.getKey().startsWith("ca_") && entry.getValue() instanceof Boolean ready) {
                 attachables.addProperty(entry.getKey(), ready);
+            } else if (entry.getKey().startsWith("it_") && Boolean.TRUE.equals(entry.getValue())) {
+                itemVariants.add(entry.getKey());
             } else if (entry.getKey().startsWith("model_missing_") && entry.getValue() instanceof String reason) {
                 missing.addProperty(entry.getKey(), reason);
             } else {
@@ -76,6 +80,7 @@ final class ConverterDataManifest {
         });
         manifest.add("entity_scales", scales);
         manifest.add("attachable_models", attachables);
+        manifest.add("item_variants", itemVariants);
         manifest.add("unresolved_models", missing);
         return manifest;
     }
@@ -97,6 +102,12 @@ final class ConverterDataManifest {
                 throw new IllegalArgumentException("Invalid converted attachable readiness");
             }
             data.put(entry.getKey(), entry.getValue().getAsBoolean());
+        }
+        for (JsonElement variant : manifest.getAsJsonArray("item_variants")) {
+            if (!variant.getAsJsonPrimitive().isString() || !variant.getAsString().startsWith("it_")) {
+                throw new IllegalArgumentException("Invalid converted item variant");
+            }
+            data.put(variant.getAsString(), true);
         }
         for (Map.Entry<String, JsonElement> entry : manifest.getAsJsonObject("unresolved_models").entrySet()) {
             if (!entry.getKey().startsWith("model_missing_") || !entry.getValue().getAsJsonPrimitive().isString()) {

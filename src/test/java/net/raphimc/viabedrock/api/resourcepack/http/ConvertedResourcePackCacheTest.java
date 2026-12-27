@@ -385,6 +385,7 @@ class ConvertedResourcePackCacheTest {
     @Test
     void restoresConverterMetadataAcrossMissesAndSharedMemoryAndDiskHits() throws Exception {
         final Map<String, Object> expected = Map.of("ce_example:actor_default_scale", 2.5F, "ca_example:armor_default", true,
+                "it_0_acacia_door", true, "it_2_example:icon", true,
                 "model_missing_entities/example:actor/default_unused", "missing texture textures/unused",
                 "model_missing_item_textures/example:icon/0", "missing texture textures/absent_icon");
         for (ViaBedrockConfig.PackCacheMode mode : List.of(ViaBedrockConfig.PackCacheMode.MEMORY, ViaBedrockConfig.PackCacheMode.DISK)) {
@@ -473,6 +474,10 @@ class ConvertedResourcePackCacheTest {
         manifest.getAsJsonObject("entity_scales").addProperty("ce_example_scale", Double.MAX_VALUE);
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.decode(manifest));
         assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("arbitrary_key", true)));
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.encode(Map.of("it_1_example:icon", false)));
+        final var invalidVariant = ConverterDataManifest.encode(Map.of());
+        invalidVariant.getAsJsonArray("item_variants").add("ca_example:armor_default");
+        assertThrows(IllegalArgumentException.class, () -> ConverterDataManifest.decode(invalidVariant));
     }
 
     @Test
