@@ -174,14 +174,14 @@ public final class WorldEffectPackets {
             final boolean nativePlayback = NativeParticlePlaybackMessage.supports(wrapper.user());
             if (javaParticle == null && !nativePlayback) {
                 final var packs = wrapper.user().get(ResourcePackStorage.class);
-                if (packs != null && packs.getPresentation().usesStockBedrock() && packs.isLoadedOnJavaClient()) {
+                if (packs != null && packs.isLoadedOnJavaClient()) {
                     final var definition = packs.getParticles().get(effectIdentifier);
                     final var burst = definition == null ? null : definition.burst();
                     if (burst != null) {
                         final Particle dust = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust"));
                         dust.add(Types.INT, burst.color());
                         dust.add(Types.FLOAT, 1F);
-                        PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(dust, 0, 0, 0, 0, burst.count()));
+                        PacketFactory.writeJavaLevelParticles(wrapper, position.add(burst.offset()), new BedrockMappingData.JavaParticle(dust, 0, 0, 0, 0, burst.count()));
                         return;
                     }
                 }
