@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,6 +59,9 @@ final class WorkstationInputTest {
             case 2 -> "minecraft:copper_ingot";
             case 3 -> "minecraft:lapis_lazuli";
             case 4 -> "minecraft:book";
+            case 5 -> "minecraft:blaze_powder";
+            case 6 -> "minecraft:potion";
+            case 7 -> "minecraft:glass_bottle";
             default -> null;
         });
     }
@@ -75,6 +81,15 @@ final class WorkstationInputTest {
         final var menu = new EnchantmentContainer(this.user, (byte) 3, null, null);
         this.inventory.setCurrentContainer(menu);
         return menu;
+    }
+
+    private BrewingStandContainer openStand() {
+        final var recipes = new CraftingDataTracker(this.user);
+        recipes.updateBrewingReagents(List.of(new BedrockItem(5)), true);
+        when(this.user.get(CraftingDataTracker.class)).thenReturn(recipes);
+        final var stand = new BrewingStandContainer(this.user, (byte) 4, null, null);
+        this.inventory.setCurrentContainer(stand);
+        return stand;
     }
 
     @AfterEach
@@ -185,6 +200,57 @@ final class WorkstationInputTest {
         assertFalse(menu.handleClick(0, (short) 1, (byte) 0, ContainerInput.PICKUP));
         assertTrue(menu.getItem(15).isEmpty());
         assertEquals(18, this.inventory.getHudContainer().getItem(0).amount());
+        assertFalse(this.requests.hasPending());
+    }
+
+    @Test
+    void shiftingBlazePowderTopsUpFuelWithoutSpillingIntoTheIngredient() {
+        final var stand = this.openStand();
+        final var player = this.inventory.getInventoryContainer();
+        stand.setItem(4, stack(5, 5, 40));
+        player.setItem(9, stack(5, 64, 30));
+        assertTrue(stand.handleClick(0, (short) 5, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(64, stand.getItem(4).amount());
+        assertTrue(stand.getItem(0).isEmpty());
+        assertEquals(5, player.getItem(9).amount());
+    }
+
+    @Test
+    void aFullFuelSlotRoutesBlazePowderToTheIngredient() {
+        final var stand = this.openStand();
+        final var player = this.inventory.getInventoryContainer();
+        stand.setItem(4, stack(5, 64, 40));
+        player.setItem(9, stack(5, 5, 30));
+        assertTrue(stand.handleClick(0, (short) 5, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(5, stand.getItem(0).amount());
+        assertTrue(player.getItem(9).isEmpty());
+    }
+
+    @Test
+    void aFourthPotionShiftsToTheHotbar() {
+        final var stand = this.openStand();
+        final var player = this.inventory.getInventoryContainer();
+        for (int slot = 1; slot <= 3; slot++) {
+            stand.setItem(slot, stack(6, 1, 40 + slot));
+        }
+        player.setItem(9, stack(6, 1, 30));
+        assertTrue(stand.handleClick(0, (short) 5, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(6, player.getItem(0).identifier());
+        assertTrue(player.getItem(9).isEmpty());
+        assertEquals(1, stand.getItem(1).amount());
+    }
+
+    @Test
+    void theStandKeepsEmptyBottlesAndInvalidIngredientsOnTheCursor() {
+        final var stand = this.openStand();
+        final var cursor = this.inventory.getHudContainer();
+        cursor.setItem(0, stack(7, 17, 30));
+        assertFalse(stand.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
+        assertEquals(17, cursor.getItem(0).amount());
+        cursor.setItem(0, stack(1, 18, 31));
+        assertFalse(stand.handleClick(0, (short) 3, (byte) 0, ContainerInput.PICKUP));
+        assertFalse(stand.handleClick(0, (short) 4, (byte) 0, ContainerInput.PICKUP));
+        assertEquals(18, cursor.getItem(0).amount());
         assertFalse(this.requests.hasPending());
     }
 

@@ -26,8 +26,10 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 
 public class BrewingStandContainer extends Container {
 
@@ -77,6 +79,30 @@ public class BrewingStandContainer extends Container {
     }
 
     @Override
+    protected int maxStackSize(final int slot, final BedrockItem item) {
+        return slot >= 1 && slot <= 3 ? 1 : super.maxStackSize(slot, item);
+    }
+
+    @Override
+    public boolean canPlaceItem(final int slot, final BedrockItem item, final int amount) {
+        if (!super.canPlaceItem(slot, item, amount)) {
+            return false;
+        }
+        if (item.isEmpty()) {
+            return true;
+        }
+        return switch (slot) {
+            case 0 -> this.user.get(CraftingDataTracker.class).isBrewingReagent(item);
+            case 1, 2, 3 -> amount == 1 && switch (this.user.get(ItemRewriter.class).itemIdentifier(item)) {
+                case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" -> true;
+                case null, default -> false;
+            };
+            case 4 -> "minecraft:blaze_powder".equals(this.user.get(ItemRewriter.class).itemIdentifier(item));
+            default -> false;
+        };
+    }
+
+    @Override
     public Item[] getJavaItems() {
         final Item[] translated = new Item[this.size()];
         final ItemRewriter rewriter = this.user.get(ItemRewriter.class);
@@ -91,6 +117,7 @@ public class BrewingStandContainer extends Container {
         return switch (containerData) {
             case 0 -> 0; // Progress arrow
             case 1 -> 1; // Fuel progress
+            case 2 -> 3; // Total fuel
             default -> -1; // Unknown
         };
     }

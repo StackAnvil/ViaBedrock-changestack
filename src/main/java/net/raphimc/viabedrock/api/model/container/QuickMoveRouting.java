@@ -21,11 +21,9 @@ import net.raphimc.viabedrock.api.model.container.Container.QuickMoveRange;
 import net.raphimc.viabedrock.api.model.container.Container.SlotRef;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
-import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
@@ -84,27 +82,9 @@ final class QuickMoveRouting {
                 yield List.of(new QuickMoveRange(menu, 0, 1),
                         new QuickMoveRange(menu, 1, 2));
             }
-            case BREWING_STAND -> {
-                final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                final String identifier = menu.user.get(ItemRewriter.class).itemIdentifier(item);
-                yield switch (identifier) {
-                    case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion" ->
-                        List.of(new QuickMoveRange(menu, 0, 3));
-                    case "minecraft:blaze_powder" -> List.of(new QuickMoveRange(menu, 4, 5));
-                    case null, default -> menu.user.get(CraftingDataTracker.class).isBrewingReagent(item)
-                            ? List.of(new QuickMoveRange(menu, 3, 4))
-                            : oppositeInventoryRange(inventory, source);
-                };
-            }
-            case BEACON, ENCHANTMENT -> {
-                final BedrockItem item = source.container().getItem(source.bedrockSlot());
-                // Try one destination at a time. A partial lapis merge leaves the remainder in the inventory.
-                if (menu.type == ContainerType.ENCHANTMENT && accepts(menu, 1, item)) {
-                    yield List.of(new QuickMoveRange(menu, 1, 2));
-                }
-                yield accepts(menu, 0, item) ? List.of(new QuickMoveRange(menu, 0, 1))
-                        : oppositeInventoryRange(inventory, source);
-            }
+            case BREWING_STAND -> firstAvailable(menu, inventory, source, 4, 0, 1, 2, 3);
+            case BEACON -> firstAvailable(menu, inventory, source, 0);
+            case ENCHANTMENT -> firstAvailable(menu, inventory, source, 1, 0);
             case ANVIL -> List.of(new QuickMoveRange(menu, 0, 2));
             case SMITHING_TABLE -> List.of(new QuickMoveRange(menu, 0, 3));
             case STONECUTTER -> List.of(new QuickMoveRange(menu, 0, 1));
@@ -115,6 +95,18 @@ final class QuickMoveRouting {
             case CRAFTER -> List.of(new QuickMoveRange(menu, 0, 9));
             default -> List.of(new QuickMoveRange(menu, 0, menu.javaSize()));
         };
+    }
+
+    // A partial refill leaves the rest in the source, even if another slot could accept it.
+    private static List<QuickMoveRange> firstAvailable(final Container menu, final InventoryContainer inventory,
+                                                        final SlotRef source, final int... javaSlots) {
+        final BedrockItem item = source.container().getItem(source.bedrockSlot());
+        for (final int slot : javaSlots) {
+            if (accepts(menu, slot, item)) {
+                return List.of(new QuickMoveRange(menu, slot, slot + 1));
+            }
+        }
+        return oppositeInventoryRange(inventory, source);
     }
 
     private static boolean accepts(final Container menu, final int javaSlot, final BedrockItem item) {

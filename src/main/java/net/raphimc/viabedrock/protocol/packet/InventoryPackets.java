@@ -142,6 +142,11 @@ public final class InventoryPackets {
             wrapper.cancel();
             return;
         }
+        if (container instanceof BrewingStandContainer && container.serverDataRevision() == 0) {
+            // Java 26.3 added two gauge totals. Bedrock sends the remaining time and can override the fuel capacity.
+            PacketFactory.sendJavaContainerProperties(wrapper.user(), container, (short) 2, (short) 400);
+            PacketFactory.sendJavaContainerProperties(wrapper.user(), container, (short) 3, (short) 20);
+        }
         // Preserve the native int32 values before the Java compatibility projection.
         // Progress updates must not change the item revision used for request recovery.
         container.setData(id, value);

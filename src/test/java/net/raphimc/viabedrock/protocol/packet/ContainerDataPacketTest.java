@@ -25,9 +25,12 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,31 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ContainerDataPacketTest {
+
+    @Test
+    void brewingProgressHasJavaTotalsAndTracksTheServerFuelCapacity() throws Exception {
+        final var fixture = new Fixture();
+        final var stand = new BrewingStandContainer(fixture.user, (byte) 7, null, null);
+        fixture.inventory.setCurrentContainerClosed(false);
+        fixture.inventory.setCurrentContainer(stand);
+        when(fixture.user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+
+        try (var packets = mockStatic(PacketFactory.class)) {
+            final var countdown = fixture.receive(stand.containerId(), 0, 317);
+            assertEquals((short) 0, countdown.get(Types.SHORT, 0));
+            assertEquals((short) 317, countdown.get(Types.SHORT, 1));
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, stand, (short) 2, (short) 400));
+            packets.verify(() -> PacketFactory.sendJavaContainerProperties(fixture.user, stand, (short) 3, (short) 20));
+
+            final var capacity = fixture.receive(stand.containerId(), 2, 24);
+            assertFalse(capacity.isCancelled());
+            assertEquals((short) 3, capacity.get(Types.SHORT, 0));
+            assertEquals((short) 24, capacity.get(Types.SHORT, 1));
+            fixture.receive(stand.containerId(), 0, 316);
+            assertEquals(Map.of(0, 316, 2, 24), stand.getData());
+            packets.verifyNoMoreInteractions();
+        }
+    }
 
     @Test
     void registeredHandlerRetainsFullSignedValuesBeforeJavaProjection() throws Exception {
