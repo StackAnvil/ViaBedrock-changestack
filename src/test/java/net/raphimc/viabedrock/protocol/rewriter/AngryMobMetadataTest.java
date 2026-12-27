@@ -20,8 +20,10 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +32,29 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class AngryMobMetadataTest {
+
+    @Nested
+    class Vindicators extends MobMetadataFixture {
+
+        Vindicators() {
+            super(EntityTypes26_4.VINDICATOR, List.of(EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT, EntityDataFields.NO_GRAVITY,
+                    EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.IS_CELEBRATING));
+        }
+
+        @Test
+        void vindicatorsUnfoldTheirArmsForAngerAndYieldToTheCelebrationPose() {
+            final Entity mob = this.actor("minecraft:vindicator");
+            assertEquals((byte) 5, this.value(this.update(mob, flags(ActorFlags.NOAI, ActorFlags.ANGRY)), EntityDataFields.MOB_FLAGS));
+            final long celebrating = 1L << (ActorFlags.CELEBRATING.getValue() - 64);
+            final int high = ActorDataIds.RESERVED_092.getValue();
+            final List<EntityData> cheers = this.update(mob, new EntityData(high, EntityDataTypesBedrock.LONG, celebrating));
+            assertEquals(true, this.value(cheers, EntityDataFields.IS_CELEBRATING));
+            assertEquals((byte) 1, this.value(cheers, EntityDataFields.MOB_FLAGS));
+            assertEquals((byte) 5, this.value(this.update(mob, new EntityData(high, EntityDataTypesBedrock.LONG, 0L)), EntityDataFields.MOB_FLAGS));
+            assertEquals((byte) 1, this.value(this.update(mob, flags(ActorFlags.NOAI)), EntityDataFields.MOB_FLAGS));
+        }
+
+    }
 
     @Nested
     class Wolves extends MobMetadataFixture {

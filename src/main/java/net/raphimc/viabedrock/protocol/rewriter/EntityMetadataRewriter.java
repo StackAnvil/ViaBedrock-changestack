@@ -344,7 +344,7 @@ public final class EntityMetadataRewriter {
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.INTERESTED), VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.INTERESTED)));
                 }
 
-                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_RAIDER)) { //TODO: Test
+                if (entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_RAIDER)) {
                     final boolean isCelebrating = bedrockFlags.contains(ActorFlags.CELEBRATING);
                     javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.IS_CELEBRATING), VersionedTypes.V26_4.entityDataTypes().booleanType, isCelebrating));
                 }
@@ -1247,7 +1247,10 @@ public final class EntityMetadataRewriter {
         if (entity.entityFlags().contains(ActorFlags.NOAI)) {
             mobBitMask |= 0x01;
         }
-        if (skeletonAiming(entity) || (showsTargetPose(entity) && entity.nativeTargetId() != 0)) {
+        // The vindicator unfolds its arms on anger. Celebrating uses a separate pose even while angry.
+        final boolean attackingVindicator = entity.javaType().is(EntityTypes26_4.VINDICATOR)
+                && entity.entityFlags().contains(ActorFlags.ANGRY) && !entity.entityFlags().contains(ActorFlags.CELEBRATING);
+        if (attackingVindicator || skeletonAiming(entity) || (showsTargetPose(entity) && entity.nativeTargetId() != 0)) {
             mobBitMask |= 0x04; // Aggressive
         }
         final int index = entity.getJavaEntityDataIndex(EntityDataFields.MOB_FLAGS);
