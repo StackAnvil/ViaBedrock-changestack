@@ -518,6 +518,10 @@ public class EntityTracker extends StoredObject {
     }
 
     public void tick() {
+        final PlayerWaypointTracker waypoints = this.user().get(PlayerWaypointTracker.class);
+        if (waypoints != null) {
+            waypoints.tick();
+        }
         for (Entity entity : this.entities.values()) {
             if (entity != this.clientPlayerEntity) {
                 entity.tick();

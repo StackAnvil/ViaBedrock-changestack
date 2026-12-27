@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.model.LocatorBarState;
 import net.raphimc.viabedrock.protocol.model.LocatorBarUpdate;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -44,8 +45,9 @@ public final class PlayerWaypointTracker extends StoredObject {
     private static final int VEC3I = 1;
 
     private final Output output;
-    private final Map<UUID, Location> locations = new HashMap<>();
-    private final Map<UUID, BlockPosition> shown = new HashMap<>();
+    private final Map<Long, Location> locations = new HashMap<>();
+    private final Map<Long, Map<UUID, LocatorBarWaypoint>> attached = new HashMap<>();
+    private final Map<UUID, Marker> shown = new HashMap<>();
     private final LocatorBarState locator = new LocatorBarState();
     private boolean joined;
     private boolean locatorReceived;
@@ -66,11 +68,7 @@ public final class PlayerWaypointTracker extends StoredObject {
         }
         final boolean first = !this.locatorReceived;
         this.locatorReceived = true;
-        if (this.locator.apply(updates, this::sendSnapshot)) {
-            for (UUID uuid : this.locations.keySet()) {
-                this.refresh(uuid);
-            }
-        } else if (first) {
+        if (!this.locator.apply(updates, this::sendSnapshot) && first) {
             this.sendSnapshot();
         }
     }
@@ -91,71 +89,138 @@ public final class PlayerWaypointTracker extends StoredObject {
     private void sendSnapshot(final LocatorBarSnapshot snapshot) {
         if (this.joined && this.locatorReceived) {
             this.output.snapshot(snapshot);
+            this.shown.keySet().removeIf(group -> {
+                if (snapshot.waypoints().containsKey(group)) {
+                    return false;
+                }
+                this.output.waypoint(UNTRACK, group, null);
+                return true;
+            });
+            this.attached.clear();
+            snapshot.waypoints().forEach((group, waypoint) -> {
+                if (waypoint.actorUniqueId() != null) {
+                    this.attached.computeIfAbsent(waypoint.actorUniqueId(), ignored -> new HashMap<>()).put(group, waypoint);
+                }
+                this.refresh(group, waypoint);
+            });
+            this.locations.entrySet().removeIf(entry -> entry.getValue() == Location.DEPARTED && !this.attached.containsKey(entry.getKey()));
         }
     }
 
     public void update(final UUID uuid, final long uniqueId, final Position3f position) {
-        this.locations.put(uuid, new Location(uniqueId, new BlockPosition(
-            (int) Math.floor(position.x()),
-            (int) Math.floor(position.y()),
-            (int) Math.floor(position.z())
-        )));
-        this.refresh(uuid);
+        // A HiddenLocation suppresses the fallback coordinates until the sender makes this player visible again.
+        this.locations.put(uniqueId, new Location(uuid, position));
+        this.attached.getOrDefault(uniqueId, Map.of()).forEach(this::refresh);
     }
 
     public void remove(final UUID uuid) {
-        this.locations.remove(uuid);
-        this.refresh(uuid);
+        // Do not resurrect a departed player's last server coordinates while its group still exists.
+        final var iterator = this.locations.entrySet().iterator();
+        while (iterator.hasNext()) {
+            final var entry = iterator.next();
+            if (uuid.equals(entry.getValue().uuid())) {
+                final var groups = this.attached.get(entry.getKey());
+                if (groups != null) {
+                    entry.setValue(Location.DEPARTED);
+                    groups.forEach(this::refresh);
+                } else {
+                    iterator.remove();
+                }
+            }
+        }
     }
 
     public void clear() {
-        for (UUID uuid : this.locations.keySet().toArray(new UUID[0])) {
-            this.remove(uuid);
+        this.locations.clear();
+        this.attached.clear();
+        this.shown.keySet().forEach(group -> this.output.waypoint(UNTRACK, group, null));
+        this.shown.clear();
+    }
+
+    public void tick() {
+        for (final var groups : this.attached.values()) {
+            groups.forEach((group, waypoint) -> {
+                if (waypoint.clientPositionAuthority() && waypoint.visible()) {
+                    this.refresh(group, waypoint);
+                }
+            });
         }
     }
 
-    // PlayerLocation never creates a native locator group; a player marker needs a visible group bound to that actor.
-    private void refresh(final UUID uuid) {
-        final Location location = this.locations.get(uuid);
-        final BlockPosition position = location != null && this.hasVisibleGroup(location.uniqueId()) ? location.position() : null;
-        if (position == null) {
-            if (this.shown.remove(uuid) != null) {
-                this.output.waypoint(UNTRACK, uuid, null);
+    private void refresh(final UUID group, final LocatorBarWaypoint waypoint) {
+        final Position3f position = this.position(waypoint);
+        if (position == null || !Float.isFinite(position.x()) || !Float.isFinite(position.y()) || !Float.isFinite(position.z())) {
+            if (this.shown.remove(group) != null) {
+                this.output.waypoint(UNTRACK, group, null);
             }
             return;
         }
-        final BlockPosition previous = this.shown.put(uuid, position);
-        if (!position.equals(previous)) {
-            this.output.waypoint(previous == null ? TRACK : UPDATE, uuid, position);
+        final int x = (int) Math.floor(position.x());
+        final int y = (int) Math.floor(position.y());
+        final int z = (int) Math.floor(position.z());
+        final int rgb = waypoint.color() & 0xFFFFFF;
+        final Marker previous = this.shown.get(group);
+        final boolean replace = previous != null && previous.rgb() != rgb;
+        if (replace) {
+            // Java 26.4.1 updates the position but keeps the icon from the original Track packet.
+            this.output.waypoint(UNTRACK, group, null);
+        } else if (previous != null && previous.position().x() == x && previous.position().y() == y && previous.position().z() == z) {
+            return;
         }
+        final Marker marker = new Marker(new BlockPosition(x, y, z), rgb);
+        this.shown.put(group, marker);
+        this.output.waypoint(previous == null || replace ? TRACK : UPDATE, group, marker);
     }
 
-    private boolean hasVisibleGroup(final long uniqueId) {
-        for (LocatorBarWaypoint waypoint : this.locator.waypoints().values()) {
-            if (waypoint.visible() && waypoint.actorUniqueId() != null && waypoint.actorUniqueId() == uniqueId) {
-                return true;
+    private Position3f position(final LocatorBarWaypoint waypoint) {
+        // Each UTF-16 code unit needs at most three bytes in the native 1024-byte texture path buffer.
+        if (!waypoint.visible() || waypoint.color() >>> 24 == 0 || waypoint.texture().isEmpty()
+                || (waypoint.texture().length() > 1024 / 3 && waypoint.texture().getBytes(StandardCharsets.UTF_8).length >= 1024)
+                || !Float.isFinite(waypoint.size().width()) || !Float.isFinite(waypoint.size().height())) {
+            return null;
+        }
+        if (waypoint.actorUniqueId() != null) {
+            final Location location = this.locations.get(waypoint.actorUniqueId());
+            if (location != null && location.position() == null) {
+                return null;
+            }
+            if (waypoint.clientPositionAuthority()) {
+                final Position3f actor = this.output.actorPosition(waypoint.actorUniqueId());
+                if (actor != null) {
+                    return actor;
+                }
+                if (location != null) {
+                    return location.position();
+                }
             }
         }
-        return false;
+        return waypoint.position() != null ? waypoint.position().position() : null;
     }
 
-    static void writeWaypoint(final PacketWrapper wrapper, final int operation, final UUID uuid, final BlockPosition position) {
+    static void writeWaypoint(final PacketWrapper wrapper, final int operation, final UUID uuid, final Marker marker) {
         wrapper.write(Types.VAR_INT, operation);
         wrapper.write(Types.BOOLEAN, true); // UUID identifier, not a string
         wrapper.write(Types.UUID, uuid);
         wrapper.write(Types.STRING, "minecraft:default"); // icon style
-        wrapper.write(Types.BOOLEAN, false); // no icon color
-        wrapper.write(Types.VAR_INT, position == null ? EMPTY : VEC3I);
-        if (position != null) {
-            wrapper.write(Types.VAR_INT, position.x());
-            wrapper.write(Types.VAR_INT, position.y());
-            wrapper.write(Types.VAR_INT, position.z());
+        wrapper.write(Types.BOOLEAN, marker != null);
+        if (marker != null) {
+            wrapper.write(Types.BYTE, (byte) (marker.rgb() >>> 16));
+            wrapper.write(Types.BYTE, (byte) (marker.rgb() >>> 8));
+            wrapper.write(Types.BYTE, (byte) marker.rgb());
+            wrapper.write(Types.VAR_INT, VEC3I);
+            wrapper.write(Types.VAR_INT, marker.position().x());
+            wrapper.write(Types.VAR_INT, marker.position().y());
+            wrapper.write(Types.VAR_INT, marker.position().z());
+        } else {
+            wrapper.write(Types.VAR_INT, EMPTY);
         }
     }
 
     interface Output {
 
-        void waypoint(int operation, UUID uuid, BlockPosition position);
+        Position3f actorPosition(long uniqueId);
+
+        void waypoint(int operation, UUID uuid, Marker marker);
 
         void snapshot(LocatorBarSnapshot snapshot);
 
@@ -164,9 +229,15 @@ public final class PlayerWaypointTracker extends StoredObject {
     private record PacketOutput(UserConnection user) implements Output {
 
         @Override
-        public void waypoint(final int operation, final UUID uuid, final BlockPosition position) {
+        public Position3f actorPosition(final long uniqueId) {
+            final var entity = this.user.get(EntityTracker.class).getEntityByUid(uniqueId);
+            return entity != null ? entity.position() : null;
+        }
+
+        @Override
+        public void waypoint(final int operation, final UUID uuid, final Marker marker) {
             final PacketWrapper waypoint = PacketWrapper.create(ClientboundPackets26_4.TRACKED_WAYPOINT, this.user);
-            writeWaypoint(waypoint, operation, uuid, position);
+            writeWaypoint(waypoint, operation, uuid, marker);
             waypoint.send(BedrockProtocol.class);
         }
 
@@ -184,7 +255,11 @@ public final class PlayerWaypointTracker extends StoredObject {
 
     }
 
-    private record Location(long uniqueId, BlockPosition position) {
+    record Marker(BlockPosition position, int rgb) {
+    }
+
+    private record Location(UUID uuid, Position3f position) {
+        private static final Location DEPARTED = new Location(null, null);
     }
 
 }

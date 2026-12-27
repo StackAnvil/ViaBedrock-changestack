@@ -87,12 +87,7 @@ public final class OtherPlayerPackets {
                 return;
             }
 
-            final PlayerWaypointTracker waypoints = wrapper.user().get(PlayerWaypointTracker.class);
-            if (location.position() != null) {
-                waypoints.update(player.key(), location.uniqueId(), location.position());
-            } else {
-                waypoints.remove(player.key());
-            }
+            wrapper.user().get(PlayerWaypointTracker.class).update(player.key(), location.uniqueId(), location.position());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_PLAYER, ClientboundPackets26_4.ADD_ENTITY, wrapper -> {
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
