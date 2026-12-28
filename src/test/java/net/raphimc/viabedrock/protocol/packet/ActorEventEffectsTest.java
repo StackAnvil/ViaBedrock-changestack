@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -56,6 +57,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -95,6 +97,30 @@ class ActorEventEffectsTest {
         }
         when(arrow.javaType()).thenReturn(EntityTypes26_4.PIG);
         assertTrue(actorEvent(user, 7, 39, 7).isCancelled());
+    }
+
+    @Test
+    void rocketExplosionRequiresNonemptyDisplayDataOnTheCurrentRocket() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaId()).thenReturn(42);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.FIREWORK_ROCKET);
+        assertTrue(actorEvent(user, 7, 25).isCancelled());
+
+        final var tag = new CompoundTag();
+        final var display = new EntityData(16, EntityDataTypesBedrock.TAG, tag);
+        when(actor.entityData()).thenReturn(Map.of(ActorDataIds.DISPLAY_TILE_RUNTIME_ID, display));
+        assertTrue(actorEvent(user, 7, 25).isCancelled());
+        tag.put("Fireworks", new CompoundTag());
+        final var packet = actorEvent(user, 7, 25);
+        assertEquals(42, packet.get(Types.INT, 0));
+        assertEquals((byte) 17, packet.get(Types.BYTE, 0));
+
+        when(actor.javaType()).thenReturn(EntityTypes26_4.SHEEP);
+        assertTrue(actorEvent(user, 7, 25).isCancelled());
     }
 
     @Test

@@ -984,6 +984,13 @@ public final class EntityPackets {
                         wrapper.cancel();
                         return;
                     }
+                    if (event == ActorEvent.FIREWORKS_EXPLODE) {
+                        final EntityData display = entity.entityData().get(ActorDataIds.DISPLAY_TILE_RUNTIME_ID);
+                        if (display == null || display.dataType() != EntityDataTypesBedrock.TAG || !(display.value() instanceof CompoundTag tag) || tag.isEmpty()) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    }
                     final EntityEvent javaEvent = javaEntityEvent(event, entity.javaType());
                     if (javaEvent == null) {
                         wrapper.cancel();
@@ -1499,7 +1506,7 @@ public final class EntityPackets {
         return switch (event) {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
             case EAT_GRASS -> javaEntityType.is(EntityTypes26_4.SHEEP) ? EntityEvent.EAT_GRASS : null;
-            case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
+            case FIREWORKS_EXPLODE -> javaEntityType.is(EntityTypes26_4.FIREWORK_ROCKET) ? EntityEvent.FIREWORKS_EXPLODE : null;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
             case START_ATTACKING -> EntityEvent.START_ATTACKING;
