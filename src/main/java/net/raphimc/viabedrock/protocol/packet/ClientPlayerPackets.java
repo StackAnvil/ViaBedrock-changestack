@@ -778,7 +778,11 @@ public final class ClientPlayerPackets {
             protected void register() {
                 map(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
                 map(Types.BOOLEAN, Types.VAR_INT, b -> b ? 1 : 0); // sign text slot
-                handler(wrapper -> SignBlockEntityRewriter.prepareEditor(wrapper.user(), wrapper.get(Types.BLOCK_POSITION1_14, 0)));
+                handler(wrapper -> {
+                    if (!SignBlockEntityRewriter.prepareEditor(wrapper.user(), wrapper.get(Types.BLOCK_POSITION1_14, 0))) {
+                        wrapper.cancel();
+                    }
+                });
             }
         });
 

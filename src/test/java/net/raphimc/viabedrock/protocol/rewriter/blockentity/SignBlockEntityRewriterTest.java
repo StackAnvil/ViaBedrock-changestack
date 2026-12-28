@@ -23,11 +23,25 @@ import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.platform.ViaBedrockConfig;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
+import net.raphimc.viabedrock.protocol.packet.ClientPlayerPackets;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.HashSet;
 import java.util.List;
@@ -38,13 +52,63 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SignBlockEntityRewriterTest {
 
     private static final int BLACK = 0xFF000000;
     private static final int BLUE = 0xFF003CFF;
+
+    @Test
+    void editorRequiresAnExistingSignAndPreservesTheRequestedFace() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        ClientPlayerPackets.register(protocol);
+        final var capture = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.OPEN_SIGN),
+                eq(ClientboundPackets26_4.OPEN_SIGN_EDITOR), capture.capture());
+        final var user = mock(UserConnection.class);
+        final var packs = mock(ResourcePackStorage.class);
+        when(packs.getPresentation()).thenReturn(ViaBedrockConfig.Presentation.JAVA);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var chunks = mock(ChunkTracker.class);
+        final var states = mock(BlockStateRewriter.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(states);
+        final var position = new BlockPosition(-3, 70, 5);
+        when(chunks.getBlockState(position)).thenReturn(12);
+        when(states.tag(12)).thenReturn(CustomBlockTags.SIGN);
+        final var handler = capture.getValue();
+        assertTrue(open(handler, user, position, true).isCancelled());
+        when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, new CompoundTag()));
+        final var front = open(handler, user, position, true);
+        assertFalse(front.isCancelled());
+        assertEquals(position, front.get(Types.BLOCK_POSITION1_14, 0));
+        assertEquals(1, front.get(Types.VAR_INT, 0));
+
+        when(states.tag(12)).thenReturn(CustomBlockTags.HANGING_SIGN);
+        final var back = open(handler, user, position, false);
+        assertFalse(back.isCancelled());
+        assertEquals(0, back.get(Types.VAR_INT, 0));
+
+        when(states.tag(12)).thenReturn(null);
+        assertTrue(open(handler, user, position, false).isCancelled());
+    }
+
+    private static PacketWrapperImpl open(final PacketHandler handler, final UserConnection user, final BlockPosition position, final boolean front) throws Exception {
+        final var bytes = Unpooled.buffer();
+        try {
+            BedrockTypes.BLOCK_POSITION.write(bytes, position);
+            Types.BOOLEAN.write(bytes, front);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.OPEN_SIGN, bytes, user);
+            handler.handle(packet);
+            return packet;
+        } finally {
+            bytes.release();
+        }
+    }
 
     @Test
     void stockRowsWrapWordsWithoutChangingTheEditorSource() {

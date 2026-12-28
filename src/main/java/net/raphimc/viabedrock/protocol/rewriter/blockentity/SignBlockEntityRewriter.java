@@ -189,18 +189,22 @@ public class SignBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
     }
 
     /** Never seed the editor with line breaks or hyphens inserted for display. */
-    public static void prepareEditor(final UserConnection user, final BlockPosition position) {
-        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
-        if (!packs.getPresentation().usesStockBedrock() || !packs.isLoadedOnJavaClient()) {
-            return;
-        }
+    public static boolean prepareEditor(final UserConnection user, final BlockPosition position) {
         final ChunkTracker chunks = user.get(ChunkTracker.class);
         final BedrockBlockEntity entity = chunks.getBlockEntity(position);
+        if (entity == null) {
+            return false;
+        }
         final String tag = user.get(BlockStateRewriter.class).tag(chunks.getBlockState(position));
-        if (entity != null && (CustomBlockTags.SIGN.equals(tag) || CustomBlockTags.HANGING_SIGN.equals(tag))) {
+        if (!CustomBlockTags.SIGN.equals(tag) && !CustomBlockTags.HANGING_SIGN.equals(tag)) {
+            return false;
+        }
+        final ResourcePackStorage packs = user.get(ResourcePackStorage.class);
+        if (packs.getPresentation().usesStockBedrock() && packs.isLoadedOnJavaClient()) {
             final BlockEntity original = new SignBlockEntityRewriter().translate(entity, packs.getTexts().lookup(), null);
             PacketFactory.sendJavaBlockEntityData(user, position, original.withTypeId(BedrockProtocol.MAPPINGS.getJavaBlockEntities().get(tag)));
         }
+        return true;
     }
 
     BlockEntity translate(final BedrockBlockEntity bedrockBlockEntity, final Function<String, String> lookup, final StockSignLayout layout) {
