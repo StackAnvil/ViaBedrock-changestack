@@ -129,6 +129,14 @@ public final class JoinPackets {
     };
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.TICKING_AREAS_LOAD_STATUS, null, wrapper -> {
+            wrapper.cancel();
+            final boolean waiting = wrapper.read(Types.BOOLEAN);
+            final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (player != null) {
+                player.setWaitingForTickingAreas(waiting);
+            }
+        });
         protocol.registerClientboundTransition(ClientboundBedrockPackets.PLAY_STATUS,
             State.LOGIN, (PacketHandler) wrapper -> {
                 final int rawStatus = wrapper.read(Types.INT); // status

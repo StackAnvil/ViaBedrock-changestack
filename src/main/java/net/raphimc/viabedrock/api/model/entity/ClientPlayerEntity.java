@@ -88,6 +88,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     // Initial spawn and respawning
     private boolean initiallySpawned;
+    private volatile boolean waitingForTickingAreas;
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
     private boolean showingCredits;
@@ -719,6 +720,16 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setInitiallySpawned() {
         this.initiallySpawned = true;
+        this.waitingForTickingAreas = false;
+    }
+
+    public boolean isWaitingForTickingAreas() {
+        return this.waitingForTickingAreas;
+    }
+
+    public void setWaitingForTickingAreas(final boolean waiting) {
+        // Only initial terrain loading can enter the preload wait. Ignore late packets during play.
+        this.waitingForTickingAreas = waiting && !this.initiallySpawned && this.dimensionChangeInfo == null;
     }
 
     public boolean showingCredits() {
@@ -735,6 +746,9 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setDimensionChangeInfo(final DimensionChangeInfo dimensionChangeInfo) {
         this.dimensionChangeInfo = dimensionChangeInfo;
+        if (dimensionChangeInfo != null) {
+            this.waitingForTickingAreas = false;
+        }
         this.refreshVehiclePrediction();
     }
 
