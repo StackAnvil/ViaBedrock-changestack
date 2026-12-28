@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
@@ -68,6 +69,26 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class DeathMessagePacketsTest {
+
+    @Test
+    void lastHurtByReplacesTheLocalActorTypeOnlyAfterCompleteInput() throws Exception {
+        try (var fixture = new Fixture()) {
+            doCallRealMethod().when(fixture.player).setLastHurtByActorType(anyInt());
+            when(fixture.player.lastHurtByActorType()).thenCallRealMethod();
+            assertNull(fixture.player.lastHurtByActorType());
+            fixture.receive(ClientboundBedrockPackets.SET_LAST_HURT_BY, buffer -> buffer.writeBytes(new byte[]{(byte) 0xE4, 0x2D}));
+            assertEquals(2930, fixture.player.lastHurtByActorType());
+            final var failure = assertThrows(InformativeException.class, () -> fixture.receive(ClientboundBedrockPackets.SET_LAST_HURT_BY, buffer -> buffer.writeByte(0x80)));
+            assertInstanceOf(IndexOutOfBoundsException.class, failure.getCause());
+            assertEquals(2930, fixture.player.lastHurtByActorType());
+            fixture.receive(ClientboundBedrockPackets.SET_LAST_HURT_BY, buffer -> buffer.writeBytes(new byte[]{(byte) 0xF6, 0x05}));
+            assertEquals(379, fixture.player.lastHurtByActorType());
+            fixture.receive(ClientboundBedrockPackets.SET_LAST_HURT_BY, buffer -> buffer.writeByte(1));
+            assertEquals(-1, fixture.player.lastHurtByActorType());
+            assertTrue(fixture.messages.isEmpty());
+            assertTrue(fixture.nativeTexts.isEmpty());
+        }
+    }
 
     @Test
     void setHealthPreservesFractionalHealthAndLimitsHealingToTheCurrentMaximum() throws Exception {
@@ -230,6 +251,8 @@ final class DeathMessagePacketsTest {
         private Fixture() throws Exception {
             final var entities = mock(EntityTracker.class);
             final var info = mock(ProtocolInfo.class);
+            when(info.protocolVersion()).thenReturn(ProtocolConstants.JAVA_VERSION);
+            when(info.serverProtocolVersion()).thenReturn(ProtocolConstants.JAVA_VERSION);
             when(this.user.getProtocolInfo()).thenReturn(info);
             when(info.getServerState()).thenReturn(State.PLAY);
             this.rules = rules(this.user);

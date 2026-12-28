@@ -470,6 +470,14 @@ public final class ClientPlayerPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_LAST_HURT_BY, null, wrapper -> {
+            wrapper.cancel();
+            final int type = wrapper.read(BedrockTypes.VAR_INT);
+            final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (player != null) {
+                player.setLastHurtByActorType(type);
+            }
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_HEALTH, null, wrapper -> {
             wrapper.cancel();
             final int requested = wrapper.read(BedrockTypes.VAR_INT);

@@ -91,6 +91,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private volatile boolean waitingForTickingAreas;
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
+    private Integer lastHurtByActorType;
     private boolean showingCredits;
     private boolean wasInsideUnloadedChunk;
     private int respawnTeleportId;
@@ -730,6 +731,15 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setWaitingForTickingAreas(final boolean waiting) {
         // Only initial terrain loading can enter the preload wait. Ignore late packets during play.
         this.waitingForTickingAreas = waiting && !this.initiallySpawned && this.dimensionChangeInfo == null;
+    }
+
+    /** The server supplies a signed actor type, not an attacker runtime ID. */
+    public Integer lastHurtByActorType() {
+        return this.lastHurtByActorType;
+    }
+
+    public void setLastHurtByActorType(final int type) {
+        this.lastHurtByActorType = type;
     }
 
     public boolean showingCredits() {
