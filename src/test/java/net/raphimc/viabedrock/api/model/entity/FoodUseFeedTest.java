@@ -52,8 +52,9 @@ final class FoodUseFeedTest {
         final List<Integer> sent = new ArrayList<>();
         feed.holdRestart(() -> sent.add(heldCount[0]));
         assertNull(feed.takeQueuedRestart());
-        assertTrue(feed.complete());
+        assertFalse(feed.complete(0x105));
         assertFalse(feed.active());
+        assertFalse(feed.complete(0x105)); // Duplicate before the next input tick.
         heldCount[0] = 5;
         assertEquals(List.of(), sent);
         feed.takeQueuedRestart().run();
@@ -67,11 +68,11 @@ final class FoodUseFeedTest {
         feed.start(0x1050000);
         feed.holdRestart(() -> {
         });
-        assertTrue(feed.complete());
+        assertFalse(feed.complete(0x105));
         feed.stop();
         assertNull(feed.takeQueuedRestart());
         feed.start(0x1050000);
-        assertFalse(feed.complete());
+        assertTrue(feed.complete(0x105));
     }
 
     @Test

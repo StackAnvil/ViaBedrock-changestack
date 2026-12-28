@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -68,7 +69,11 @@ class CompletedItemUsePacketTest {
                 stores.put(InventoryTracker.class, inventory);
                 final BedrockItem held = new BedrockItem(matching ? itemId : itemId + 1);
                 held.setAmount(8);
-                inventory.getInventoryContainer().setItem(0, held);
+                final InteractionHand hand = itemId < 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                player.setItemUseHand(hand);
+                final var container = hand == InteractionHand.OFF_HAND ? inventory.getOffhandContainer() : inventory.getInventoryContainer();
+                container.setItem(0, held);
+                player.foodUseFeed().start(held.identifier() << 16);
                 final var input = Unpooled.buffer();
                 final var output = Unpooled.buffer();
                 try {
@@ -78,7 +83,9 @@ class CompletedItemUsePacketTest {
                     new TestProtocol().translate(packet);
                     final boolean completes = matching && useMethod >= 0 && useMethod <= 16;
                     assertEquals(!completes, packet.isCancelled());
-                    assertEquals(8, inventory.getInventoryContainer().getSelectedHotbarItem().amount());
+                    assertEquals(8, container.getItem(0).amount());
+                    assertEquals(completes ? InteractionHand.MAIN_HAND : hand, player.itemUseHand());
+                    assertEquals(!completes, player.foodUseFeed().active());
                     assertFalse(input.isReadable());
                     if (completes) {
                         packet.writeToBuffer(output);

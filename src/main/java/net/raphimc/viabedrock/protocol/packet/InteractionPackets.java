@@ -530,8 +530,8 @@ public final class InteractionPackets {
                 return;
             }
             final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
-            if (player.foodUseFeed().complete()) {
-                // Java already completed this use locally and started the next one; this completion must not end it.
+            if (!player.foodUseFeed().complete(usedItemId)) {
+                // A late completion must not end another use or discard a queued restart.
                 wrapper.cancel();
                 return;
             }

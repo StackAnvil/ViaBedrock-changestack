@@ -72,13 +72,17 @@ public final class FoodUseFeed {
      * the consumed stack, with a new stack network id, right after the completion, and a restart built from the stack
      * before it is ignored.
      *
-     * @return whether a restart was held
+     * @param itemId the signed runtime ID from CompletedUsingItem
+     * @return whether Java should finish the current use
      */
-    public boolean complete() {
+    public boolean complete(final int itemId) {
+        if (this.queuedRestart != null || this.active() && (this.data >> 16) != itemId) {
+            return false;
+        }
         final Runnable held = this.restart;
         this.stop();
         this.queuedRestart = held;
-        return held != null;
+        return held == null;
     }
 
     /** Returns the restart queued by the last completion once, or null. */
