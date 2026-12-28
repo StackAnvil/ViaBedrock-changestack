@@ -1,0 +1,99 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.storage;
+
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
+
+final class MapTerrainTest {
+
+    @Test
+    void blankMapReturnsOnlyNewTerrainInPixelOrderAndPreservesServerColors() {
+        final var user = mock(UserConnection.class);
+        final var chunks = mock(ChunkTracker.class);
+        final var states = mock(BlockStateRewriter.class);
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(states);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(player.position()).thenReturn(Position3f.ZERO);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(states.blockState(1)).thenReturn(new BlockState("stone", Map.of()));
+        when(states.blockState(2)).thenReturn(new BlockState("dirt", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(0, 4, 0, 1);
+        blocks.setIdAt(0, 6, 1, 2);
+        blocks.setIdAt(1, 4, 0, 1);
+        blocks.setIdAt(2, 4, 0, 3);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final MapTracker maps = new MapTracker(user);
+        final var origin = new BlockPosition(0, 0, 0);
+        final var map = maps.updateData(9L, (byte) 0, false, origin, (byte) 0, null);
+        final var request = mock(PacketWrapper.class);
+        final int[] pixels = new int[16384];
+        pixels[8257] = 0xFF112233;
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
+            maps.paintMissingPixels(9L, map, pixels);
+            assertEquals(0xFF606060, pixels[8256]);
+            assertEquals(0xFF112233, pixels[8257]);
+            assertEquals(0, pixels[8258]);
+            assertEquals(0xFF4D6D97, pixels[8384]);
+            final var order = inOrder(request);
+            order.verify(request).write(BedrockTypes.VAR_LONG, 9L);
+            order.verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 2L);
+            order.verify(request).write(BedrockTypes.INT_LE, 0xFF606060);
+            order.verify(request).write(BedrockTypes.UNSIGNED_SHORT_LE, 8256);
+            order.verify(request).write(BedrockTypes.INT_LE, 0xFF4D6D97);
+            order.verify(request).write(BedrockTypes.UNSIGNED_SHORT_LE, 8384);
+            order.verify(request).sendToServer(BedrockProtocol.class);
+            pixels[8256] = 0;
+            maps.paintMissingPixels(9L, map, pixels);
+            final var locked = maps.updateData(9L, (byte) 0, true, origin, null, null);
+            maps.paintMissingPixels(9L, locked, new int[16384]);
+            verifyNoMoreInteractions(request);
+        }
+    }
+
+}

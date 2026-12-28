@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -36,6 +37,7 @@ public class MapTracker extends StoredObject {
     private final Map<Long, Integer> javaIds = new HashMap<>();
     private final Map<Long, MapData> maps = new HashMap<>();
     private final LongSet requestedMaps = new LongOpenHashSet();
+    private final Map<Long, BitSet> sentPixels = new HashMap<>();
     private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
@@ -48,8 +50,31 @@ public class MapTracker extends StoredObject {
         final MapData data = new MapData(dimension, locked, origin,
                 scale != null ? scale : previous != null ? previous.scale() : null,
                 creationMapIds != null ? creationMapIds : previous != null ? previous.creationMapIds() : List.of());
+        if (previous != null && (previous.dimension() != dimension || !previous.origin().equals(origin)
+                || previous.javaScale() != data.javaScale() || locked)) {
+            this.sentPixels.remove(bedrockId);
+        }
         this.maps.put(bedrockId, data);
         return data;
+    }
+
+    public void paintMissingPixels(final long bedrockId, final MapData map, final int[] pixels) {
+        final BitSet sent = this.sentPixels.getOrDefault(bedrockId, new BitSet());
+        final BitSet changed = MapTerrain.paint(this.user(), map, pixels, sent);
+        if (changed.isEmpty()) {
+            return;
+        }
+
+        final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
+        request.write(BedrockTypes.VAR_LONG, bedrockId);
+        request.write(BedrockTypes.UNSIGNED_INT_LE, (long) changed.cardinality());
+        for (int i = changed.nextSetBit(0); i >= 0; i = changed.nextSetBit(i + 1)) {
+            request.write(BedrockTypes.INT_LE, pixels[i]);
+            request.write(BedrockTypes.UNSIGNED_SHORT_LE, i);
+        }
+        request.sendToServer(BedrockProtocol.class);
+        sent.or(changed);
+        this.sentPixels.put(bedrockId, sent);
     }
 
     public MapData mapData(final long bedrockId) {

@@ -125,7 +125,7 @@ public final class MapPackets {
                 return;
             }
 
-            short[] colors = new short[0];
+            int[] bedrockColors = new int[0];
             if (hasPixels) {
                 final int colorCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                 if (width <= 0 || height <= 0 || startX < 0 || startY < 0
@@ -134,15 +134,17 @@ public final class MapPackets {
                     return;
                 }
 
-                final int[] bedrockColors = new int[colorCount];
+                bedrockColors = new int[colorCount];
                 for (int i = 0; i < colorCount; i++) {
                     bedrockColors[i] = (int) (long) wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
                 }
-                colors = JavaMapPaletteUtil.convertToJavaPalette(bedrockColors);
             }
 
             final MapTracker maps = wrapper.user().get(MapTracker.class);
             final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
+            if (width == MAP_SIZE && height == MAP_SIZE) {
+                maps.paintMissingPixels(bedrockId, mapData, bedrockColors);
+            }
             if (nativeIcons && hasDecorations) {
                 final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                 icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
@@ -171,6 +173,7 @@ public final class MapPackets {
                 wrapper.write(Types.UNSIGNED_BYTE, (short) height);
                 wrapper.write(Types.UNSIGNED_BYTE, (short) startX);
                 wrapper.write(Types.UNSIGNED_BYTE, (short) startY);
+                final short[] colors = JavaMapPaletteUtil.convertToJavaPalette(bedrockColors);
                 wrapper.write(Types.VAR_INT, colors.length);
                 for (short color : colors) {
                     wrapper.write(Types.UNSIGNED_BYTE, color);
