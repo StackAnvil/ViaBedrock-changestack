@@ -33,6 +33,7 @@ import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistBridge;
 import net.raphimc.viabedrock.api.model.CameraEase;
+import net.raphimc.viabedrock.api.model.CameraMovement;
 import net.raphimc.viabedrock.api.model.CameraFollowState;
 import net.raphimc.viabedrock.api.model.CameraFadeState;
 import net.raphimc.viabedrock.api.model.CameraFadeTimeline;
@@ -61,6 +62,7 @@ public final class CameraEffectsStorage extends StoredObject {
     private final CameraAimAssistActivation aimActivation = new CameraAimAssistActivation();
     private final CameraAimAssistBridge aimAssistBridge = new CameraAimAssistBridge();
     private Integer controlScheme;
+    private final CameraMovement.Heading heading = new CameraMovement.Heading();
     private final CameraAimAssistRegistry aimAssist = new CameraAimAssistRegistry();
     private final LongSupplier nanoTime;
     private final CameraFadeTimeline fade = new CameraFadeTimeline();
@@ -114,11 +116,21 @@ public final class CameraEffectsStorage extends StoredObject {
         return this.controlScheme;
     }
 
+    public CameraMovement.Heading heading() {
+        return this.heading;
+    }
+
+    public Integer movementScheme() {
+        return this.controlScheme != null && this.canSend(CameraAimAssistMessage.CHANNEL) ? this.controlScheme : null;
+    }
+
     public void setControlScheme(final int scheme) {
         if (scheme < 0 || scheme > 255) {
             throw new IllegalArgumentException("Invalid control scheme byte");
         }
         this.controlScheme = scheme;
+        this.heading.reset();
+        this.sendAimAssist(false);
     }
 
     /** Called once per connection tick, separately from camera effects advanced by packet handlers. */

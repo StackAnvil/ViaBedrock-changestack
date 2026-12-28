@@ -38,6 +38,7 @@ import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BorderBlockAnimation;
+import net.raphimc.viabedrock.api.model.CameraMovement;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
@@ -1246,10 +1247,17 @@ public final class ClientPlayerPackets {
                 velocity = new Position3f(dx * 0.91F, dy * 0.98F, dz * 0.91F);
             }
 
+            final CameraRotationProvider camera = Via.getManager().getProviders().get(CameraRotationProvider.class);
+            final Position2f view = camera.cameraRotation(wrapper.user(), clientPlayer.rotation());
+            final CameraEffectsStorage effects = wrapper.user().get(CameraEffectsStorage.class);
+            final Integer scheme = vehicle == null && effects != null ? effects.movementScheme() : null;
+            final Position2f directions = MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale);
+            final Position2f movement = CameraMovement.movement(scheme, directions, clientPlayer.rotation().y(), view.y());
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
-            wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().y()); // yaw
+            final float bodyYaw = scheme == null || scheme == 0 ? clientPlayer.rotation().y() : effects.heading().advance(scheme, directions, clientPlayer.rotation().y());
+            wrapper.write(BedrockTypes.FLOAT_LE, bodyYaw); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, inputPosition); // predicted player or vehicle position
-            wrapper.write(BedrockTypes.POSITION_2F, ItemUseModifiers.apply(MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale), itemUseScale)); // move vector
+            wrapper.write(BedrockTypes.POSITION_2F, ItemUseModifiers.apply(movement, itemUseScale)); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
             if (Via.getManager().getProviders().get(EmoteProvider.class).isEmoting(wrapper.user())) {
                 clientPlayer.addAuthInputData(PlayerAuthInputData.Emoting);
@@ -1263,7 +1271,6 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
-            final CameraRotationProvider camera = Via.getManager().getProviders().get(CameraRotationProvider.class);
             final Position2f interactRotation = camera.renderedRotation(wrapper.user(), clientPlayer.rotation());
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.cameraStep(interactRotation.x())); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.interactYaw(interactRotation.y())); // interact yaw
@@ -1308,7 +1315,6 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.POSITION_2F, vehicle != null
                     ? MathUtil.calculateMovementDirections(clientPlayer.authInputData(), 1F)
                     : new Position2f(0F, 0F)); // analog move vector
-            final Position2f view = camera.cameraRotation(wrapper.user(), clientPlayer.rotation());
             wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(view.y(), view.x())); // camera orientation
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector
 
