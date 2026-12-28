@@ -192,6 +192,7 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     SYNC_WORLD_CLOCKS(MinecraftPacketIds.SyncWorldClocks.getValue()),
     VOXEL_SHAPES(MinecraftPacketIds.VoxelShapesPacket.getValue()),
     GRAPHICS_OVERRIDE_PARAMETER(MinecraftPacketIds.GraphicsOverrideParameterPacket.getValue()),
+    TEXTURE_SHIFT(MinecraftPacketIds.ClientboundTextureShiftPacket.getValue()),
     ATTRIBUTE_LAYER_SYNC(MinecraftPacketIds.ClientboundAttributeLayerSyncPacket.getValue()),
     SET_PLAYER_FURNACE_OPTIONS(MinecraftPacketIds.SetPlayerFurnaceOptions.getValue()),
     RECORD_STARTED(MinecraftPacketIds.RecordStarted.getValue()),
@@ -209,7 +210,6 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     SEND_PARTY_DESTINATION_COOKIE(MinecraftPacketIds.SendPartyDestinationCookie.getValue()),
     MATCHMAKING_STATE(MinecraftPacketIds.ClientboundMatchmakingState.getValue());
     // PRIMITIVE_SHAPES(MinecraftPacketIds.PrimitiveShapesPacket.getValue()),
-    // TEXTURE_SHIFT(MinecraftPacketIds.ClientboundTextureShiftPacket.getValue()),
     // CAMERA_SPLINE(MinecraftPacketIds.CameraSpline.getValue()),
     // SERVER_STORE_INFO(MinecraftPacketIds.ServerStoreInfo.getValue()),
     // SERVER_PRESENCE_INFO(MinecraftPacketIds.ServerPresenceInfo.getValue());
