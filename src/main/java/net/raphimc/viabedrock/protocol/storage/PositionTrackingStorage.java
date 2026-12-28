@@ -17,11 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
-import com.viaversion.nbt.tag.NumberTag;
-import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.GlobalBlockPosition;
@@ -70,6 +69,9 @@ public final class PositionTrackingStorage extends StoredObject {
      * target, so the Java needle spins like the native one without a valid record.
      */
     public LodestoneTracker tracker(final int handle) {
+        if (handle == 0) {
+            return new LodestoneTracker(null, true);
+        }
         Record record = this.records.get(handle);
         if (record == null) {
             record = Record.PENDING;
@@ -94,12 +96,12 @@ public final class PositionTrackingStorage extends StoredObject {
             next = Record.fromTag(data, previous);
         } else if (type == PositionTrackingDBServerBroadcastPacketPayload_Action.Destroy
                 || type == PositionTrackingDBServerBroadcastPacketPayload_Action.NotFound) {
-            next = Record.INVALID;
+            next = new Record(previous.x(), previous.y(), previous.z(), null);
         } else {
             return false;
         }
         this.records.put(handle, next);
-        return !next.equals(previous);
+        return !next.equals(previous) && (next.dimension() != null || previous.dimension() != null);
     }
 
     private static void sendQuery(final UserConnection user, final int handle) {
@@ -109,36 +111,30 @@ public final class PositionTrackingStorage extends StoredObject {
         request.scheduleSendToServer(BedrockProtocol.class);
     }
 
-    private record Record(boolean valid, GlobalBlockPosition position) {
+    private record Record(int x, int y, int z, Dimension dimension) {
 
-        private static final Record PENDING = new Record(false, null);
-        private static final Record INVALID = new Record(false, null);
+        private static final Record PENDING = new Record(0, 0, 0, null);
 
         GlobalBlockPosition target() {
-            return this.valid ? this.position : null;
+            return this.dimension == null ? null : new GlobalBlockPosition(this.dimension.getKey(), this.x, this.y, this.z);
         }
 
-        /** Native records ignore an update whose version is not 1. */
         static Record fromTag(final CompoundTag data, final Record previous) {
-            if (data == null || !(data.get("version") instanceof NumberTag version) || version.asByte() != RECORD_VERSION) {
+            if (data == null || !(data.get("version") instanceof ByteTag version) || version.asByte() != RECORD_VERSION) {
                 return previous;
             }
-            final int[] position = new int[3];
-            if (data.get("pos") instanceof ListTag<?> list) {
-                for (int i = 0; i < Math.min(3, list.size()); i++) {
-                    final Tag entry = list.get(i);
-                    if (entry instanceof IntTag value) {
-                        position[i] = value.asInt();
-                    }
-                }
+            final int dimensionId = data.get("dim") instanceof IntTag dim ? dim.asInt() : 0;
+            final int status = data.get("status") instanceof ByteTag value ? value.asByte() : 0;
+            final Dimension dimension = status == STATUS_VALID ? Dimension.getByValue(dimensionId) : null;
+            // Only a list replaces the coordinates. Invalidation clears the target but retains its position.
+            if (!(data.get("pos") instanceof ListTag<?> list)) {
+                return new Record(previous.x(), previous.y(), previous.z(), dimension);
             }
-            final int dimensionId = data.get("dim") instanceof NumberTag dim ? dim.asInt() : 0;
-            final int status = data.get("status") instanceof NumberTag value ? value.asByte() : 0;
-            final Dimension dimension = Dimension.getByValue(dimensionId);
-            if (status != STATUS_VALID || dimension == null) {
-                return INVALID;
-            }
-            return new Record(true, new GlobalBlockPosition(dimension.getKey(), position[0], position[1], position[2]));
+            return new Record(coordinate(list, 0), coordinate(list, 1), coordinate(list, 2), dimension);
+        }
+
+        private static int coordinate(final ListTag<?> list, final int index) {
+            return list.size() > index && list.get(index) instanceof IntTag value ? value.asInt() : 0;
         }
     }
 

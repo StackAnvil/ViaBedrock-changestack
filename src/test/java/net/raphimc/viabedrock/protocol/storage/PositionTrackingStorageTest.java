@@ -41,6 +41,40 @@ final class PositionTrackingStorageTest {
     private final PositionTrackingStorage storage = new PositionTrackingStorage(null, this.requests::add);
 
     @Test
+    void updateWithoutCoordinatesReusesTheLastPositionAfterInvalidation() {
+        this.storage.tracker(7);
+        this.storage.handleBroadcast(UPDATE, 7, record(1, 0, 12, 64, 34, 2));
+        this.storage.handleBroadcast(DESTROY, 7, new CompoundTag());
+        final CompoundTag data = record(1, 0, 0, 0, 0, 1);
+        data.remove("pos");
+        assertTrue(this.storage.handleBroadcast(UPDATE, 7, data));
+        assertEquals(new GlobalBlockPosition("minecraft:the_nether", 12, 64, 34), this.storage.tracker(7).position());
+    }
+
+    @Test
+    void zeroHandleNeverQueriesOrAcquiresTarget() {
+        assertNull(this.storage.tracker(0).position());
+        assertTrue(this.requests.isEmpty());
+        assertFalse(this.storage.handleBroadcast(UPDATE, 0, record(1, 0, 1, 2, 3, 0)));
+        assertNull(this.storage.tracker(0).position());
+    }
+
+    @Test
+    void wrongNumericTagTypesCannotRedirectOrInvalidateTheCompass() {
+        this.storage.tracker(7);
+        final CompoundTag data = record(1, 0, 12, 64, 34, 2);
+        data.putInt("version", 1);
+        assertFalse(this.storage.handleBroadcast(UPDATE, 7, data));
+        assertNull(this.storage.tracker(7).position());
+
+        data.put("version", new ByteTag((byte) 1));
+        data.put("dim", new ByteTag((byte) 2));
+        data.putInt("status", 2);
+        assertTrue(this.storage.handleBroadcast(UPDATE, 7, data));
+        assertEquals(new GlobalBlockPosition("minecraft:overworld", 12, 64, 34), this.storage.tracker(7).position());
+    }
+
+    @Test
     void unknownHandleIsQueriedOnceAndSpinsUntilResolved() {
         assertEquals(new LodestoneTracker(null, true), this.storage.tracker(7));
         assertEquals(new LodestoneTracker(null, true), this.storage.tracker(7));
