@@ -108,7 +108,7 @@ public class LivingEntity extends Entity {
                     continue;
                 }
             }
-            this.attributes.put(attribute.name(), attribute);
+            this.storeAttribute(attribute);
             underwaterChanged |= attribute.name().equals("minecraft:underwater_movement");
             flightChanged |= attribute.name().equals("minecraft:air_drag_modifier") || attribute.name().equals("minecraft:friction_modifier");
             if (!this.translateAttribute(attribute, javaAttributes, attributeCount, javaEntityData)) {
@@ -218,12 +218,15 @@ public class LivingEntity extends Entity {
     }
 
     public void setHealth(final float health) {
-        if (health > 0F) {
-            // A respawned or healed actor has no pending death animation.
+        this.storeAttribute(this.attributes.get("minecraft:health").withValue(health));
+        this.refreshVehiclePrediction();
+    }
+
+    private void storeAttribute(final EntityAttribute attribute) {
+        this.attributes.put(attribute.name(), attribute);
+        if (this.deathTicks >= 0 && attribute.name().equals("minecraft:health") && !this.isDead()) {
             this.deathTicks = -1;
         }
-        this.attributes.put("minecraft:health", this.attributes.get("minecraft:health").withValue(health));
-        this.refreshVehiclePrediction();
     }
 
     public Map<String, EntityAttribute> attributes() {

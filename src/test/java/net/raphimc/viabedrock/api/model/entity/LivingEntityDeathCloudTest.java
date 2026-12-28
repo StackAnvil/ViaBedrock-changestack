@@ -18,10 +18,16 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 class LivingEntityDeathCloudTest {
 
@@ -44,6 +50,21 @@ class LivingEntityDeathCloudTest {
         entity.tickDeathCloud();
         entity.setHealth(20F);
         for (int tick = 0; tick < LivingEntity.DEATH_CLOUD_TICKS * 2; tick++) {
+            assertFalse(entity.tickDeathCloud());
+        }
+    }
+
+    @Test
+    void restoredHealthAttributeCancelsThePendingDeathCloud() {
+        final var entity = spy(new LivingEntity(null, 1, 2, "minecraft:pig", 3, null, EntityTypes26_4.PIG));
+        doReturn(true).when(entity).translateAttribute(any(), any(), any(), any());
+        entity.setHealth(0F);
+        entity.startDeath();
+        entity.tickDeathCloud();
+        entity.updateAttributes(new EntityAttribute[]{new EntityAttribute("minecraft:health", 5F, 0F, 20F)}, mock(PacketWrapper.class));
+
+        assertFalse(entity.isDead());
+        for (int tick = 0; tick < LivingEntity.DEATH_CLOUD_TICKS; tick++) {
             assertFalse(entity.tickDeathCloud());
         }
     }
