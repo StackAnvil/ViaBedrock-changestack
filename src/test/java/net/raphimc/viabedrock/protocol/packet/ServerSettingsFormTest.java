@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -191,6 +192,34 @@ final class ServerSettingsFormTest {
             } finally {
                 input.release();
             }
+        }
+    }
+
+    @Test
+    void nonCompoundClickKeepsTheActiveFormOpen() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.CUSTOM_CLICK_ACTION),
+                eq(ServerboundBedrockPackets.MODAL_FORM_RESPONSE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+
+        final String action = """
+                {"type":"form","title":"Color","content":"","buttons":[{"text":"Red"}]}
+                """;
+        inventory.setCurrentForm(IntObjectPair.of(8, FormSerializer.deserialize(action)));
+        final var buffer = Unpooled.buffer();
+        try {
+            Types.STRING.write(buffer, "viabedrock:form/8");
+            Types.CUSTOM_CLICK_ACTION_TAG.write(buffer, new StringTag("broken"));
+            final var packet = new PacketWrapperImpl(0, buffer, user);
+            handler.getValue().handle(packet);
+            assertTrue(packet.isCancelled());
+            assertEquals(8, inventory.getCurrentForm().leftInt());
+        } finally {
+            buffer.release();
         }
     }
 

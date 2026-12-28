@@ -987,8 +987,12 @@ public final class InventoryPackets {
                 ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
                 wrapper -> {
                     final String id = wrapper.read(Types.STRING); // id
-                    final CompoundTag payload =
-                            (CompoundTag) wrapper.read(Types.CUSTOM_CLICK_ACTION_TAG); // payload
+                    final Tag data = wrapper.read(Types.CUSTOM_CLICK_ACTION_TAG);
+                    if (data != null && !(data instanceof CompoundTag)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final CompoundTag payload = (CompoundTag) data;
                     if (id.startsWith(CartographyContainer.NAME_RESPONSE_PREFIX)) {
                         wrapper.cancel();
                         if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
