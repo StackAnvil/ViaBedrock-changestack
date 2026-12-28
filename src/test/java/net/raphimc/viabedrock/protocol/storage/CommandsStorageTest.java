@@ -29,6 +29,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandRegistry_HardNo
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -58,6 +59,63 @@ class CommandsStorageTest {
             assertEquals(CommandRegistry_HardNonTerminal.PoiType, overloads[0].parameters()[0].type());
             assertEquals(CommandRegistry_HardNonTerminal.PoiTag, overloads[1].parameters()[0].type());
             assertEquals(CommandRegistry_HardNonTerminal.SlashCommand, overloads[2].parameters()[0].type());
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
+    void invalidReferencesDoNotHideValidOverloadsOrReplaceMissingLiteralsWithDefault() {
+        final ByteBuf packet = Unpooled.buffer();
+        try {
+            BedrockTypes.STRING_ARRAY.write(packet, new String[]{"north"});
+            packet.writeZero(2); // Empty subcommand and postfix literals
+            packet.writeByte(1);
+            BedrockTypes.STRING.write(packet, "direction");
+            packet.writeByte(2).writeIntLE(0).writeIntLE(-1);
+            packet.writeByte(0).writeByte(2);
+            for (int i = 0; i < 2; i++) {
+                BedrockTypes.STRING.write(packet, "probe");
+                BedrockTypes.STRING.write(packet, "");
+                packet.writeShortLE(0);
+                BedrockTypes.STRING.write(packet, "Any");
+                packet.writeIntLE(-1).writeByte(0);
+                if (i == 0) {
+                    packet.writeByte(5);
+                    writeOverload(packet, "missing", 0x300001);
+                    writeOverload(packet, "postfix", 0x1000001);
+                    writeOverload(packet, "chain", 0x8100001);
+                    writeOverload(packet, "soft", 0x4100001);
+                    writeOverload(packet, "direction", 0x300000);
+                } else {
+                    packet.writeByte(1);
+                    writeOverload(packet, "poi", 0x100058);
+                }
+            }
+            packet.writeByte(0).writeByte(3);
+            packet.writeIntLE(-1).writeIntLE(0).writeByte(0);
+            packet.writeIntLE(0).writeIntLE(1).writeByte(0);
+            packet.writeIntLE(0).writeIntLE(0).writeByte(1).writeByte(2);
+
+            final var commands = BedrockTypes.COMMAND_DATA_ARRAY.read(packet);
+            assertEquals(1, commands.length);
+            final var overloads = commands[0].overloads();
+            assertEquals(2, overloads.length);
+            assertEquals(Map.of("north", Set.of((byte) 2)), overloads[0].parameters()[0].enumData().values());
+            assertEquals(CommandRegistry_HardNonTerminal.PoiType, overloads[1].parameters()[0].type());
+            assertEquals(0, packet.readableBytes());
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
+    void rejectsImpossibleEnumCountsBeforeAllocatingThePalette() {
+        final ByteBuf packet = Unpooled.buffer();
+        try {
+            packet.writeZero(3);
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, -1);
+            assertThrows(IllegalArgumentException.class, () -> BedrockTypes.COMMAND_DATA_ARRAY.read(packet));
         } finally {
             packet.release();
         }
