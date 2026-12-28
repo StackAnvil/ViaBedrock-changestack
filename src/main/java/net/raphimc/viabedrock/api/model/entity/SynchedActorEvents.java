@@ -43,6 +43,11 @@ final class SynchedActorEvents {
         }
     }
 
+    void movePlayer(final ActorSpatialCommand command, final Position3f position, final Position3f target) {
+        this.move(command, position);
+        this.movement.movePlayer(target);
+    }
+
     void clearInterpolation() {
         this.movement = null;
     }

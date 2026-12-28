@@ -50,6 +50,11 @@ public final class NativeMovementSources {
         }
     }
 
+    /** MovePlayer replaces the three-step target without changing the absolute/delta movement cache. */
+    public void movePlayer(final Position3f target) {
+        this.interpolation = new Interpolation(target, 3, 3, 3, this.interpolation.mustComplete);
+    }
+
     private void receive(final ActorSpatialCommand next) {
         if (next.action() == ActorSpatialCommand.Action.CLEAR_INTERPOLATION) {
             this.interpolation = Interpolation.EMPTY;

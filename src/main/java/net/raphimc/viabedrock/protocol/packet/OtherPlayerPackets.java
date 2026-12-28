@@ -232,6 +232,10 @@ public final class OtherPlayerPackets {
                 return;
             }
 
+            if (mode == PositionMode.Normal && entity instanceof PlayerEntity && !(entity instanceof ClientPlayerEntity)
+                    && (ridingEntityRuntimeId == 0 || entityTracker.getEntityByRid(ridingEntityRuntimeId) == null)) {
+                entity.interpolatePlayerEvents(position);
+            }
             entity.trackFall(position, onGround || mode != PositionMode.Normal || ridingEntityRuntimeId != 0);
             entity.setPosition(position);
             entity.setRotation(rotation);

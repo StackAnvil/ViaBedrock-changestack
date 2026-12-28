@@ -52,6 +52,23 @@ final class SynchedActorEventsTest {
     }
 
     @Test
+    void interruptedPlayerMovementKeepsTheOriginalEventDelay() {
+        final var initial = new ActorSpatialCommand(ActorSpatialCommand.Action.MOVE, 1, new UUID(0, 1), new UUID(0, 2),
+                false, 0, Position3f.ZERO, (short) 0, 0, false, true, false, 0);
+        this.events.movePlayer(initial, Position3f.ZERO, TARGET);
+        this.events.enqueue((short) 21, 1, TARGET);
+        this.tick();
+        this.events.clearInterpolation();
+        this.events.enqueue((short) 21, 2, Position3f.ZERO);
+        this.tick();
+        this.tick();
+        this.tick();
+        assertEquals(List.of(2), this.delivered);
+        assertTrue(this.tick());
+        assertEquals(List.of(2, 1), this.delivered);
+    }
+
+    @Test
     void nearbyActorsDoNotWaitAndOverflowDropsOnlyTheOldest() {
         this.move(TARGET.add(-0.5F, 0, 0), 5, 1);
         for (int id = 0; id <= 10; id++) {

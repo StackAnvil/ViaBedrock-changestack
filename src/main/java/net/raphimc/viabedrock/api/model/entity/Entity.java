@@ -206,6 +206,10 @@ public class Entity {
         return this.synchedEvents;
     }
 
+    public final void interpolatePlayerEvents(final Position3f target) {
+        this.synchedEvents().movePlayer(this.nativeSpatialCommand(), this.position, target);
+    }
+
     public final void queueActorEvent(final short event, final int data, final Position3f position) {
         this.synchedEvents().enqueue(event, data, position);
     }
