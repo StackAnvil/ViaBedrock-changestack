@@ -17,21 +17,60 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MatchmakingState;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.MatchmakingQueue;
+import net.raphimc.viabedrock.protocol.storage.NativeToastQueue;
+import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 final class MatchmakingPacketsTest {
+
+    @Test
+    void cancellationReadsEachOptionalFieldIndependently() throws Exception {
+        final var fixture = new Fixture();
+        fixture.receive(3, "Parkour", null, null);
+        fixture.receive(3, "Parkour", "Alex", null);
+        fixture.receive(3, "Parkour", null, true);
+        fixture.receive(3, "Parkour", "Sam", false);
+        final var messages = inOrder(fixture.toasts);
+        for (String message : List.of("The queue was canceled", "Alex canceled the queue", "You left the queue", "Sam canceled the queue")) {
+            messages.verify(fixture.toasts).add(new NativeToastQueue.Toast(message, ""));
+        }
+    }
+
+    @Test
+    void malformedStateCannotDismissAnActiveQueue() throws Exception {
+        final var fixture = new Fixture();
+        fixture.queue.enter("Parkour", 0);
+        assertThrows(IllegalArgumentException.class, () -> fixture.receive(255, "", null, null));
+        assertThrows(IllegalArgumentException.class, () -> fixture.receive(2, "x".repeat(101), null, null));
+        assertThrows(IllegalArgumentException.class, () -> fixture.receive(3, "", "x".repeat(41), false));
+        assertTrue(fixture.queue.inQueue());
+        verifyNoInteractions(fixture.toasts);
+    }
 
     @Test
     void stateToastsUseTheNativeKeysAndArguments() throws Exception {
@@ -84,6 +123,53 @@ final class MatchmakingPacketsTest {
                 + "\",\"version\":[1,0,0],\"name\":\"Matchmaking texts\"}}");
         content.put("texts/en_US.lang", NbtUtf8.encode(lang));
         return new ResourcePack(content);
+    }
+
+    private static final class Fixture {
+
+        private final UserConnection user = mock(UserConnection.class);
+        private final MatchmakingQueue queue = new MatchmakingQueue();
+        private final NativeToastQueue toasts = mock(NativeToastQueue.class);
+        private final PacketHandler handler;
+
+        private Fixture() throws Exception {
+            final var resources = mock(ResourcePackStorage.class);
+            final var channels = mock(ChannelStorage.class);
+            when(channels.hasChannel(anyString())).thenReturn(true);
+            when(this.user.get(ChannelStorage.class)).thenReturn(channels);
+            when(resources.getUiContextGeneration()).thenReturn(1);
+            final var language = texts();
+            when(resources.getTexts()).thenReturn(language);
+            when(this.user.get(ResourcePackStorage.class)).thenReturn(resources);
+            when(this.user.get(MatchmakingQueue.class)).thenReturn(this.queue);
+            when(this.user.get(NativeToastQueue.class)).thenReturn(this.toasts);
+            final var protocol = mock(BedrockProtocol.class);
+            MatchmakingPackets.register(protocol);
+            final var registered = ArgumentCaptor.forClass(PacketHandler.class);
+            verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.MATCHMAKING_STATE), isNull(), registered.capture());
+            this.handler = registered.getValue();
+        }
+
+        private void receive(final int state, final String destination, final String player, final Boolean local) throws Exception {
+            final var payload = Unpooled.buffer();
+            try {
+                payload.writeByte(state);
+                BedrockTypes.STRING.write(payload, destination);
+                payload.writeBoolean(true).writeBoolean(player != null);
+                if (player != null) {
+                    BedrockTypes.STRING.write(payload, player);
+                }
+                payload.writeBoolean(local != null);
+                if (local != null) {
+                    payload.writeBoolean(local);
+                }
+                this.handler.handle(new PacketWrapperImpl(ClientboundBedrockPackets.MATCHMAKING_STATE, payload, this.user));
+                assertEquals(0, payload.readableBytes());
+            } finally {
+                payload.release();
+            }
+        }
+
     }
 
 }

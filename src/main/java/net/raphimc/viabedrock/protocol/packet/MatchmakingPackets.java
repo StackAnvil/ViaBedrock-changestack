@@ -98,10 +98,26 @@ public final class MatchmakingPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MATCHMAKING_STATE, null, wrapper -> {
             wrapper.cancel();
-            final MatchmakingState state = MatchmakingState.getByValue(wrapper.read(Types.UNSIGNED_BYTE), MatchmakingState.Idle);
-            final String destination = wrapper.read(BedrockTypes.STRING); // destination name
-            final Options options = wrapper.read(Types.BOOLEAN) // optional options
-                    ? new Options(wrapper.read(BedrockTypes.STRING), wrapper.read(Types.BOOLEAN)) : null;
+            final int rawState = wrapper.read(Types.UNSIGNED_BYTE);
+            final MatchmakingState state = MatchmakingState.getByValue(rawState);
+            if (state == null) {
+                throw new IllegalArgumentException("Invalid matchmaking state: " + rawState);
+            }
+            final String destination = wrapper.read(BedrockTypes.STRING);
+            if (destination.length() > 100) {
+                throw new IllegalArgumentException("Matchmaking destination exceeds 100 characters");
+            }
+            final Options options;
+            if (wrapper.read(Types.BOOLEAN)) {
+                // Both members of the optional options object are independently optional.
+                final String player = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.STRING) : "";
+                if (player.length() > 40) {
+                    throw new IllegalArgumentException("Matchmaking player name exceeds 40 characters");
+                }
+                options = new Options(player, wrapper.read(Types.BOOLEAN) && wrapper.read(Types.BOOLEAN));
+            } else {
+                options = null;
+            }
             final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
             if (resources == null) {
                 return;
