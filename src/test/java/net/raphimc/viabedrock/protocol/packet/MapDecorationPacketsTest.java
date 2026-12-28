@@ -17,15 +17,28 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.MapTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 final class MapDecorationPacketsTest {
 
@@ -64,6 +77,69 @@ final class MapDecorationPacketsTest {
             assertThrows(IllegalArgumentException.class, () -> MapDecorationsMessage.TYPE.read(buffer));
         } finally {
             buffer.release();
+        }
+    }
+
+    @Test
+    void incompleteOrOverflowingPixelRegionsLeaveThePreviousMapIntact() throws Exception {
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            input.writeInt(0); // no creation, scale, tracked actors or decorations
+            input.writeBoolean(true).writeByte(2).writeBoolean(true).writeByte(2);
+            input.writeBoolean(true).writeByte(0).writeBoolean(true).writeByte(0).writeBoolean(false);
+            assertRejectedUpdate(input);
+
+            input.clear().writeInt(0).writeBoolean(true);
+            BedrockTypes.VAR_INT.write(input, 1 << 30);
+            input.writeBoolean(true).writeByte(8).writeBoolean(true);
+            BedrockTypes.VAR_INT.write(input, Integer.MAX_VALUE);
+            input.writeBoolean(true).writeByte(0).writeBoolean(true).writeByte(0);
+            assertRejectedUpdate(input);
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void oversizedMapListsAreRejectedBeforeReadingEntries() throws Exception {
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            for (final int index : new int[]{0, 2, 3}) {
+                input.clear().writeZero(index).writeBoolean(true);
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 65536);
+                assertRejectedUpdate(input);
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    private static void assertRejectedUpdate(final ByteBuf fields) throws Exception {
+        final UserConnection user = mock(UserConnection.class);
+        final MapTracker maps = new MapTracker(user);
+        when(user.get(MapTracker.class)).thenReturn(maps);
+        when(user.get(InventoryTracker.class)).thenReturn(mock(InventoryTracker.class));
+        final var previous = maps.updateData(7L, (byte) 0, true, new BlockPosition(0, 0, 0), (byte) 2, List.of(7L));
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, 7L);
+            input.writeByte(1).writeBoolean(false);
+            BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(128, 0, 0));
+            input.writeBytes(fields);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.MAP_ITEM_DATA, input, user);
+            final var protocol = new BedrockProtocol() {
+                void handle() throws Exception {
+                    final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                    mapping.applyType(packet);
+                    mapping.handler().handle(packet);
+                }
+            };
+            MapPackets.register(protocol);
+            protocol.handle();
+            assertSame(previous, maps.mapData(7L));
+            assertTrue(packet.isCancelled());
+        } finally {
+            input.release();
         }
     }
 

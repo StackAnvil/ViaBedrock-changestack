@@ -37,6 +37,9 @@ import java.util.List;
 
 public final class MapPackets {
 
+    private static final int MAX_LIST_SIZE = 65535;
+    private static final int MAP_SIZE = 128;
+
     private MapPackets() {
     }
 
@@ -50,6 +53,10 @@ public final class MapPackets {
             final List<Long> creationMapIds;
             if (wrapper.read(Types.BOOLEAN)) { // creation map ids present
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0 || count > MAX_LIST_SIZE) {
+                    wrapper.cancel();
+                    return;
+                }
                 creationMapIds = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
                     creationMapIds.add(wrapper.read(BedrockTypes.VAR_LONG));
@@ -63,6 +70,10 @@ public final class MapPackets {
             // owner and never draw a marker of their own, so the decorations alone carry what is drawn.
             if (wrapper.read(Types.BOOLEAN)) { // tracked actor ids present
                 final int trackedCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (trackedCount < 0 || trackedCount > MAX_LIST_SIZE) {
+                    wrapper.cancel();
+                    return;
+                }
                 for (int i = 0; i < trackedCount; i++) {
                     wrapper.read(BedrockTypes.INT_LE); // tracked actor type
                     if (wrapper.read(Types.BOOLEAN)) {
@@ -81,6 +92,10 @@ public final class MapPackets {
             final boolean hasDecorations = wrapper.read(Types.BOOLEAN);
             if (hasDecorations) {
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0 || count > MAX_LIST_SIZE) {
+                    wrapper.cancel();
+                    return;
+                }
                 for (int i = 0; i < count; i++) {
                     final int type = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
                     final byte rotation = wrapper.read(Types.BYTE);
@@ -96,27 +111,25 @@ public final class MapPackets {
                 }
             }
 
-            int width = 0;
-            int height = 0;
-            int startX = 0;
-            int startY = 0;
+            final boolean hasWidth = wrapper.read(Types.BOOLEAN);
+            final int width = hasWidth ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasHeight = wrapper.read(Types.BOOLEAN);
+            final int height = hasHeight ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasStartX = wrapper.read(Types.BOOLEAN);
+            final int startX = hasStartX ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasStartY = wrapper.read(Types.BOOLEAN);
+            final int startY = hasStartY ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasPixels = wrapper.read(Types.BOOLEAN);
+            if (hasWidth != hasPixels || hasHeight != hasPixels || hasStartX != hasPixels || hasStartY != hasPixels) {
+                wrapper.cancel();
+                return;
+            }
+
             short[] colors = new short[0];
-            if (wrapper.read(Types.BOOLEAN)) {
-                width = wrapper.read(BedrockTypes.VAR_INT);
-            }
-            if (wrapper.read(Types.BOOLEAN)) {
-                height = wrapper.read(BedrockTypes.VAR_INT);
-            }
-            if (wrapper.read(Types.BOOLEAN)) {
-                startX = wrapper.read(BedrockTypes.VAR_INT);
-            }
-            if (wrapper.read(Types.BOOLEAN)) {
-                startY = wrapper.read(BedrockTypes.VAR_INT);
-            }
-            if (wrapper.read(Types.BOOLEAN)) {
+            if (hasPixels) {
                 final int colorCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (width < 0 || height < 0 || startX < 0 || startY < 0
-                        || width + startX > 128 || height + startY > 128 || colorCount != width * height) {
+                if (width <= 0 || height <= 0 || startX < 0 || startY < 0
+                        || width > MAP_SIZE - startX || height > MAP_SIZE - startY || colorCount != width * height) {
                     wrapper.cancel();
                     return;
                 }
