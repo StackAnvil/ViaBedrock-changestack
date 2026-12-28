@@ -845,7 +845,8 @@ public final class EntityPackets {
                     final BedrockMappingData.JavaParticle breath = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.DragonBreathFire);
                     if (breath != null) {
                         // The native dragon aims its breath at a fixed -45 degree pitch while it sits.
-                        final Position3f rotation = entity.entityFlags().contains(ActorFlags.SITTING) ? new Position3f(-45F, entity.rotation().y(), 0F) : entity.rotation();
+                        final Position3f rotation = entity.javaType().is(EntityTypes26_4.ENDER_DRAGON) && entity.entityFlags().contains(ActorFlags.SITTING)
+                                ? new Position3f(-45F, entity.rotation().y(), 0F) : entity.rotation();
                         final Position3f head = headPosition(entity);
                         for (final DirectedParticle particle : dragonBreath(viewVector(rotation, 1F), head, ThreadLocalRandom.current()::nextGaussian)) {
                             PacketFactory.sendJavaLevelParticles(wrapper.user(), particle.position(), new BedrockMappingData.JavaParticle(

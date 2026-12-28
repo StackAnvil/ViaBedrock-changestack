@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
@@ -62,6 +63,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -546,6 +548,33 @@ class ActorEventEffectsTest {
     void fleeingEventIsIgnoredForOtherActors() {
         // Only the native Squid and GlowSquid classes override the fleeing event.
         assertNull(EntityPackets.squidInk(EntityTypes26_4.COD, false));
+    }
+
+    @Test
+    void onlySittingDragonsOverrideTheBreathPitch() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.entityFlags()).thenReturn(Set.of(ActorFlags.SITTING));
+        when(actor.position()).thenReturn(new Position3f(2F, 4F, 6F));
+        when(actor.rotation()).thenReturn(new Position3f(30F, 0F, 0F));
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.DragonBreathFire,
+                    new BedrockMappingData.JavaParticle(new Particle(9), 0F, 0F, 0F, 0F, 0)));
+            when(actor.javaType()).thenReturn(EntityTypes26_4.WOLF);
+            assertTrue(actorEvent(user, 7, 68).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(),
+                    argThat(p -> Math.abs(p.offsetY() - 0.3F) < 0.0001F)), times(48));
+
+            when(actor.javaType()).thenReturn(EntityTypes26_4.ENDER_DRAGON);
+            assertTrue(actorEvent(user, 7, 68).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(),
+                    argThat(p -> Math.abs(p.offsetY() + 0.424264F) < 0.0001F)), times(48));
+        }
     }
 
     @Test
