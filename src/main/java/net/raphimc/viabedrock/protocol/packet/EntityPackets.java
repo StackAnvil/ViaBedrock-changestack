@@ -749,10 +749,30 @@ public final class EntityPackets {
                     if (entity == entityTracker.getClientPlayer()) {
                         return;
                     }
-                    // The native client spawns five Food particles for every FEED event, whatever the use-item flag says.
                     final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
+                    final ItemRewriter items = wrapper.user().get(ItemRewriter.class);
+                    final String identifier = items.itemIdentifier(bedrockItem.identifier());
+                    if (identifier == null || bedrockItem.isEmpty()) {
+                        return;
+                    }
+                    final String sound = switch (identifier) {
+                        case "minecraft:honey_bottle" -> "drink.honey";
+                        case "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion", "minecraft:milk_bucket",
+                             "minecraft:ominous_bottle", "minecraft:medicine" -> "drink";
+                        case "minecraft:sparkler" -> "sparkler.use";
+                        case "minecraft:glow_stick" -> "glowstick.use";
+                        default -> "eat";
+                    };
+                    entity.playSound(sound);
+                    if (!"eat".equals(sound)) {
+                        return;
+                    }
+                    final var item = items.javaItem(bedrockItem);
+                    if (item.isEmpty()) {
+                        return;
+                    }
                     final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
-                    particle.add(VersionedTypes.V26_4.itemTemplate, wrapper.user().get(ItemRewriter.class).javaItem(bedrockItem)); // item
+                    particle.add(VersionedTypes.V26_4.itemTemplate, item); // item
                     final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
                     final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
                     PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),

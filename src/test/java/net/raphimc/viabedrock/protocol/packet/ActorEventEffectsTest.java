@@ -21,6 +21,7 @@ import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
@@ -41,7 +42,10 @@ import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -125,6 +129,36 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void feedingUsesTheRegisteredItemForSoundAndOnlySpawnsCrumbsForFood() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.position()).thenReturn(Position3f.ZERO);
+        when(items.itemIdentifier(418)).thenReturn("minecraft:bone");
+        when(items.itemIdentifier(604)).thenReturn("minecraft:honey_bottle");
+        when(items.itemIdentifier(430)).thenReturn("minecraft:potion");
+        when(items.javaItem(any(BedrockItem.class))).thenReturn(new StructuredItem(5, 1));
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:item", 1)));
+            assertTrue(actorEvent(user, 7, 57, 604 << 16).isCancelled());
+            verify(actor).playSound("drink.honey");
+            assertTrue(actorEvent(user, 7, 57, 430 << 16 | 5).isCancelled());
+            verify(actor).playSound("drink");
+            assertTrue(actorEvent(user, 7, 57, 30000 << 16).isCancelled());
+            particles.verifyNoInteractions();
+            assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
+            verify(actor).playSound("eat");
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), argThat(p -> p.count() == 5)));
+        }
+    }
+
+    @Test
     void tamingLoveAndGrowthShowParticlesOnArmorStands() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
@@ -191,7 +225,11 @@ class ActorEventEffectsTest {
     private static PacketWrapperImpl actorEvent(final UserConnection user, final int runtimeId, final int event, final int data) throws Exception {
         final var protocol = new BedrockProtocol() {
             PacketWrapperImpl handle() throws Exception {
-                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, (byte) event, (byte) (data << 1), 0});
+                final var input = Unpooled.buffer();
+                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, runtimeId);
+                input.writeByte(event);
+                BedrockTypes.VAR_INT.writePrimitive(input, data);
+                input.writeBoolean(false);
                 try {
                     final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ENTITY_EVENT, input, user);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
