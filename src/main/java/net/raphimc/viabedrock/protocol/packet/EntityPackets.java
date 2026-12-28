@@ -111,6 +111,7 @@ public final class EntityPackets {
     private static final float PAINTING_POS_OFFSET = -0.46875F;
     // Vanilla Bedrock squid collision box, used when the server omits the box metadata.
     private static final float SQUID_SIZE = 0.95F;
+    private static final BaseGameVersion PLAYER_HURT_SOUNDS = BaseGameVersion.parse("1.17.0");
     private static final int BALLOON_GAS_PARTICLES = 10;
     private static final int DRAGON_BREATH_RINGS = 8;
     private static final int DRAGON_BREATH_RING_PARTICLES = 6;
@@ -696,7 +697,7 @@ public final class EntityPackets {
                     wrapper.write(Types.OPTIONAL_VAR_INT, null); // source direct id
                     wrapper.write(Types.BOOLEAN, false); // has source position
                     if (entity != entityTracker.getClientPlayer()) {
-                        entity.playSound("hurt");
+                        entity.playSound(hurtSound(entity, damageCause, gameSession));
                     }
                 }
                 case DEATH -> {
@@ -778,7 +779,8 @@ public final class EntityPackets {
                     // The native hurt path also starts the hurt time, but marks the actor to skip the red flash.
                     // Java has no hurt animation without the flash, so only the hurt sound plays.
                     if (entity != entityTracker.getClientPlayer()) {
-                        entity.playSound("hurt");
+                        final var cause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
+                        entity.playSound(hurtSound(entity, cause, gameSession));
                     }
                 }
                 case SPAWN_ALIVE -> {
@@ -1448,6 +1450,18 @@ public final class EntityPackets {
             }
         }
         return 0;
+    }
+
+    private static String hurtSound(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause, final GameSessionStorage session) {
+        if (!(entity instanceof PlayerEntity) || session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
+            return "hurt";
+        }
+        return switch (cause) {
+            case Fire, FireTick, Magma -> "mob.player.hurt_on_fire";
+            case Drowning -> "mob.player.hurt_drown";
+            case Freezing -> "mob.player.hurt_freeze";
+            default -> "hurt";
+        };
     }
 
     record SquidInk(String particle, String soundEvent, int count) {

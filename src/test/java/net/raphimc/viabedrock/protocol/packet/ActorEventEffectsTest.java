@@ -39,6 +39,8 @@ import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
@@ -179,6 +181,34 @@ class ActorEventEffectsTest {
         };
         EntityPackets.register(protocol);
         return protocol.handle();
+    }
+
+    @Test
+    void remoteHurtSoundRespectsTheWorldVersionAndDamageCause() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        final var player = mock(PlayerEntity.class);
+        final var mob = mock(LivingEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+        when(entities.getEntityByRid(8L)).thenReturn(mob);
+
+        when(session.getBedrockBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.17.0"));
+        for (final int cause : new int[]{6, 7, 22, 9, 27, 8}) {
+            assertTrue(actorEvent(user, 7, 81, cause).isCancelled());
+        }
+        verify(player, times(3)).playSound("mob.player.hurt_on_fire");
+        verify(player).playSound("mob.player.hurt_drown");
+        verify(player).playSound("mob.player.hurt_freeze");
+        verify(player).playSound("hurt");
+        assertTrue(actorEvent(user, 8, 81, 9).isCancelled());
+        verify(mob).playSound("hurt");
+
+        when(session.getBedrockBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.16.220"));
+        assertTrue(actorEvent(user, 7, 81, 9).isCancelled());
+        verify(player, times(2)).playSound("hurt");
     }
 
     @Test
