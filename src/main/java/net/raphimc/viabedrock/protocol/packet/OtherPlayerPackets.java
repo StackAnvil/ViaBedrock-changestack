@@ -82,12 +82,7 @@ public final class OtherPlayerPackets {
             if (location == null) {
                 return;
             }
-            final var player = wrapper.user().get(PlayerListStorage.class).getPlayer(location.uniqueId());
-            if (player == null) {
-                return;
-            }
-
-            wrapper.user().get(PlayerWaypointTracker.class).update(player.key(), location.uniqueId(), location.position());
+            wrapper.user().get(PlayerWaypointTracker.class).update(location.uniqueId(), location.position());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ADD_PLAYER, ClientboundPackets26_4.ADD_ENTITY, wrapper -> {
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);

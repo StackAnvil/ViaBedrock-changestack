@@ -42,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PlayerWaypointTrackerTest {
 
     private static final UUID GROUP = UUID.randomUUID();
-    private static final UUID PLAYER = UUID.randomUUID();
     private static final long ACTOR = -287762808818L;
 
     @Test
@@ -64,18 +63,18 @@ class PlayerWaypointTrackerTest {
         final Recorder output = new Recorder();
         final PlayerWaypointTracker tracker = new PlayerWaypointTracker(null, output);
         tracker.markJoined();
-        tracker.update(PLAYER, ACTOR, new Position3f(-8.5F, 64F, 200.25F));
+        tracker.update(ACTOR, new Position3f(-8.5F, 64F, 200.25F));
         assertTrue(output.waypoints.isEmpty());
 
         tracker.applyLocatorUpdates(new LocatorBarUpdate[]{group(LocatorBarUpdate.ADD, true)});
-        tracker.update(PLAYER, ACTOR, new Position3f(1F, 65F, 2F));
+        tracker.update(ACTOR, new Position3f(1F, 65F, 2F));
         tracker.applyLocatorUpdates(new LocatorBarUpdate[]{group(LocatorBarUpdate.UPDATE, false)});
         tracker.applyLocatorUpdates(new LocatorBarUpdate[]{group(LocatorBarUpdate.UPDATE, true)});
-        tracker.update(PLAYER, ACTOR, null);
+        tracker.update(ACTOR, null);
         tracker.tick();
         tracker.sendSnapshot();
-        tracker.update(PLAYER, ACTOR, new Position3f(3F, 65F, 4F));
-        tracker.remove(PLAYER);
+        tracker.update(ACTOR, new Position3f(3F, 65F, 4F));
+        tracker.remove(ACTOR);
         tracker.tick();
         tracker.sendSnapshot();
         assertEquals(List.of(
@@ -135,7 +134,7 @@ class PlayerWaypointTrackerTest {
                 null, null, null, null, null, false, null, LocatorBarUpdate.UPDATE)});
         output.actor = new Position3f(3F, 65F, 4F);
         tracker.tick();
-        tracker.update(PLAYER, ACTOR, output.actor);
+        tracker.update(ACTOR, output.actor);
         assertEquals(List.of(
                 new Waypoint(0, GROUP, new Marker(new BlockPosition(0, 64, 0), 0xFFFFFF)),
                 new Waypoint(2, GROUP, new Marker(new BlockPosition(2, 65, 3), 0xFFFFFF)),

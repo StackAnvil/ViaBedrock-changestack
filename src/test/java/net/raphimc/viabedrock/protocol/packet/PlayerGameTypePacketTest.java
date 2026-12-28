@@ -109,11 +109,20 @@ final class PlayerGameTypePacketTest {
         final Fixture fixture = new Fixture();
         final UUID player = UUID.randomUUID();
         final UUID group = UUID.randomUUID();
-        fixture.players.addPlayer(player, 30, "before");
         fixture.storage.put(ChannelStorage.class, new ChannelStorage());
         final var tracker = fixture.user.get(PlayerWaypointTracker.class);
         tracker.markJoined();
-        tracker.update(player, 30, new Position3f(9, 65, 12));
+        final var location = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(location, 30L);
+            BedrockTypes.UNSIGNED_VAR_INT.write(location, 0);
+            BedrockTypes.VAR_INT.write(location, 0);
+            BedrockTypes.POSITION_3F.write(location, new Position3f(9, 65, 12));
+            fixture.translate(ClientboundBedrockPackets.PLAYER_LOCATION, location);
+        } finally {
+            location.release();
+        }
+        fixture.players.addPlayer(player, 30, "before");
         final var locator = Unpooled.buffer();
         try {
             BedrockTypes.LOCATOR_BAR.write(locator, new LocatorBarUpdate[]{new LocatorBarUpdate(group, LocatorBarUpdate.ALL_FIELDS,
@@ -142,6 +151,13 @@ final class PlayerGameTypePacketTest {
                         operations.add(Types.VAR_INT.read(packet));
                         assertTrue(packet.readBoolean());
                         assertEquals(group, Types.UUID.read(packet));
+                        if (operations.size() == 1) {
+                            Types.STRING.read(packet);
+                            assertTrue(packet.readBoolean());
+                            packet.skipBytes(3);
+                            assertEquals(1, Types.VAR_INT.read(packet));
+                            assertEquals(9, Types.VAR_INT.read(packet));
+                        }
                     }
                 } finally {
                     packet.release();

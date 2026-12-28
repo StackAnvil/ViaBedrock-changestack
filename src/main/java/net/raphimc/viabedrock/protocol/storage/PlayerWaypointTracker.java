@@ -107,26 +107,20 @@ public final class PlayerWaypointTracker extends StoredObject {
         }
     }
 
-    public void update(final UUID uuid, final long uniqueId, final Position3f position) {
+    public void update(final long uniqueId, final Position3f position) {
         // A HiddenLocation suppresses the fallback coordinates until the sender makes this player visible again.
-        this.locations.put(uniqueId, new Location(uuid, position));
+        this.locations.put(uniqueId, new Location(position));
         this.attached.getOrDefault(uniqueId, Map.of()).forEach(this::refresh);
     }
 
-    public void remove(final UUID uuid) {
-        // Do not resurrect a departed player's last server coordinates while its group still exists.
-        final var iterator = this.locations.entrySet().iterator();
-        while (iterator.hasNext()) {
-            final var entry = iterator.next();
-            if (uuid.equals(entry.getValue().uuid())) {
-                final var groups = this.attached.get(entry.getKey());
-                if (groups != null) {
-                    entry.setValue(Location.DEPARTED);
-                    groups.forEach(this::refresh);
-                } else {
-                    iterator.remove();
-                }
-            }
+    public void remove(final long uniqueId) {
+        // Keep the fallback hidden until the group disappears or a new location arrives.
+        final var groups = this.attached.get(uniqueId);
+        if (groups == null) {
+            this.locations.remove(uniqueId);
+        } else {
+            this.locations.put(uniqueId, Location.DEPARTED);
+            groups.forEach(this::refresh);
         }
     }
 
@@ -258,8 +252,8 @@ public final class PlayerWaypointTracker extends StoredObject {
     record Marker(BlockPosition position, int rgb) {
     }
 
-    private record Location(UUID uuid, Position3f position) {
-        private static final Location DEPARTED = new Location(null, null);
+    private record Location(Position3f position) {
+        private static final Location DEPARTED = new Location(null);
     }
 
 }

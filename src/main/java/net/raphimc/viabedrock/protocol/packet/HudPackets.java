@@ -497,15 +497,13 @@ public final class HudPackets {
                     Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, change.skin());
                     changedActors.add(change.actorId());
                 }
-                if (change.profile() == null || previous != null && previous.key() != change.actorId()) {
-                    wrapper.user().get(PlayerWaypointTracker.class).remove(uuid);
-                }
                 if (previous != null) {
                     removals.add(uuid);
                     if (!alreadyAdded) {
                         removedNames.add(previous.value());
                     }
                     if (change.profile() == null || previous.key() != change.actorId()) {
+                        wrapper.user().get(PlayerWaypointTracker.class).remove(previous.key());
                         changedActors.add(previous.key());
                     }
                 }
