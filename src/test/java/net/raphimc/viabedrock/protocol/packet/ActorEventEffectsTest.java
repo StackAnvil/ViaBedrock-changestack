@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -230,6 +231,10 @@ class ActorEventEffectsTest {
         when(items.itemIdentifier(418)).thenReturn("minecraft:bone");
         when(items.itemIdentifier(604)).thenReturn("minecraft:honey_bottle");
         when(items.itemIdentifier(430)).thenReturn("minecraft:potion");
+        when(items.itemIdentifier(902)).thenReturn("test:juice");
+        when(items.foodProperties(any(BedrockItem.class))).thenAnswer(call ->
+                call.<BedrockItem>getArgument(0).identifier() == 902
+                        ? new ItemFoodProperties(false, false, true, 0, 0F, "drink") : ItemFoodProperties.NONE);
         when(items.javaItem(any(BedrockItem.class))).thenReturn(new StructuredItem(5, 1));
         try (var mappings = new MappingOverrides();
              var particles = mockStatic(PacketFactory.class)) {
@@ -238,6 +243,8 @@ class ActorEventEffectsTest {
             verify(actor).playSound("drink.honey");
             assertTrue(actorEvent(user, 7, 57, 430 << 16 | 5).isCancelled());
             verify(actor).playSound("drink");
+            assertTrue(actorEvent(user, 7, 57, 902 << 16).isCancelled());
+            verify(actor, times(2)).playSound("drink");
             assertTrue(actorEvent(user, 7, 57, 30000 << 16).isCancelled());
             particles.verifyNoInteractions();
             assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());

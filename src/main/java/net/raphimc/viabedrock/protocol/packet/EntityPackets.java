@@ -762,7 +762,7 @@ public final class EntityPackets {
                              "minecraft:ominous_bottle", "minecraft:medicine" -> "drink";
                         case "minecraft:sparkler" -> "sparkler.use";
                         case "minecraft:glow_stick" -> "glowstick.use";
-                        default -> "eat";
+                        default -> "drink".equals(items.foodProperties(bedrockItem).useAnimation()) ? "drink" : "eat";
                     };
                     entity.playSound(sound);
                     if (!"eat".equals(sound)) {
