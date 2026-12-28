@@ -699,9 +699,11 @@ public final class ClientPlayerPackets {
                     final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
                     final GameType previousDefault = gameSession.getLevelGameType();
                     final GameType nextDefault = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // game type
+                    if (nextDefault == GameType.Undefined || nextDefault == previousDefault) {
+                        return;
+                    }
                     gameSession.setLevelGameType(nextDefault);
                     final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
-                    clientPlayer.updateJavaGameMode();
                     final var updates = wrapper.user().get(PlayerListStorage.class).getGameModeUpdates(previousDefault, nextDefault);
                     updates.remove(clientPlayer.javaUuid());
                     if (!updates.isEmpty()) {
@@ -714,9 +716,12 @@ public final class ClientPlayerPackets {
                         });
                         playerInfoUpdate.send(BedrockProtocol.class);
                     }
+                    if (clientPlayer.javaGameMode() != GameTypeRewriter.getEffectiveGameMode(clientPlayer.gameType(), nextDefault)) {
+                        clientPlayer.updateJavaGameMode();
+                        CLIENT_PLAYER_GAME_MODE_INFO_UPDATE.handle(wrapper);
+                        CLIENT_PLAYER_GAME_MODE_UPDATE.handle(wrapper);
+                    }
                 });
-                handler(CLIENT_PLAYER_GAME_MODE_INFO_UPDATE);
-                handler(CLIENT_PLAYER_GAME_MODE_UPDATE);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE, ClientboundPackets26_4.PLAYER_INFO_UPDATE, wrapper -> {

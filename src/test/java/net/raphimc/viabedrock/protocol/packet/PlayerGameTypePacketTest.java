@@ -164,7 +164,7 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
-    void defaultPacketsRefreshOnlyChangedRemoteProfilesAndPreserveLocalEvents() throws Exception {
+    void defaultPacketsRefreshInheritedProfilesWithoutReapplyingAnExplicitLocalMode() throws Exception {
         final var fixture = new Fixture();
         final UUID inherited = UUID.randomUUID();
         final UUID undefined = UUID.randomUUID();
@@ -175,20 +175,18 @@ final class PlayerGameTypePacketTest {
         fixture.local.setGameType(GameType.Survival);
 
         fixture.updateDefault(GameType.Spectator);
-        assertEquals(List.of(Map.of(inherited, GameMode.SPECTATOR, undefined, GameMode.SPECTATOR),
-                Map.of(fixture.local.javaUuid(), GameMode.SURVIVAL)), fixture.profileUpdates());
+        assertEquals(List.of(Map.of(inherited, GameMode.SPECTATOR, undefined, GameMode.SPECTATOR)), fixture.profileUpdates(0));
         assertEquals(GameMode.SURVIVAL, fixture.local.javaGameMode());
 
         fixture.sent.clear();
         fixture.updateDefault(GameType.Survival);
-        assertEquals(List.of(Map.of(inherited, GameMode.SURVIVAL, undefined, GameMode.SURVIVAL),
-                Map.of(fixture.local.javaUuid(), GameMode.SURVIVAL)), fixture.profileUpdates());
+        assertEquals(List.of(Map.of(inherited, GameMode.SURVIVAL, undefined, GameMode.SURVIVAL)), fixture.profileUpdates(0));
 
         fixture.players.removePlayer(inherited);
         fixture.players.removePlayer(undefined);
         fixture.sent.clear();
         fixture.updateDefault(GameType.Creative);
-        assertEquals(List.of(Map.of(fixture.local.javaUuid(), GameMode.SURVIVAL)), fixture.profileUpdates());
+        assertTrue(fixture.sent.isEmpty());
     }
 
     @Test
@@ -208,12 +206,24 @@ final class PlayerGameTypePacketTest {
         assertFalse(packet.isCancelled());
         assertEquals(fixture.local.javaUuid(), packet.get(Types.UUID, 0));
         assertEquals(GameMode.SURVIVAL, fixture.local.javaGameMode());
-        assertTrue(fixture.profileUpdates().isEmpty());
+        assertTrue(fixture.profileUpdates(1).isEmpty());
 
         fixture.sent.clear();
         fixture.updateDefault(GameType.Spectator);
         assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-        assertEquals(List.of(Map.of(fixture.local.javaUuid(), GameMode.SPECTATOR)), fixture.profileUpdates());
+        assertEquals(List.of(Map.of(fixture.local.javaUuid(), GameMode.SPECTATOR)), fixture.profileUpdates(1));
+    }
+
+    @Test
+    void unknownAndRepeatedDefaultsLeaveInheritedSpectatorModeIntact() throws Exception {
+        final var fixture = new Fixture();
+        fixture.updatePlayer(10, GameType.Default);
+        fixture.updateDefault(GameType.Spectator);
+        fixture.sent.clear();
+        fixture.updateDefault(GameType.Spectator);
+        fixture.updateDefault(GameType.Undefined);
+        assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
+        assertTrue(fixture.sent.isEmpty());
     }
 
     @Test
@@ -479,7 +489,7 @@ final class PlayerGameTypePacketTest {
             return result;
         }
 
-        private List<Map<UUID, GameMode>> profileUpdates() {
+        private List<Map<UUID, GameMode>> profileUpdates(final int expectedEvents) {
             final var profiles = new ArrayList<Map<UUID, GameMode>>();
             int events = 0;
             for (final byte[] bytes : this.sent) {
@@ -507,7 +517,7 @@ final class PlayerGameTypePacketTest {
                     input.release();
                 }
             }
-            assertEquals(1, events);
+            assertEquals(expectedEvents, events);
             return profiles;
         }
     }
