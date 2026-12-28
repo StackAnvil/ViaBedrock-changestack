@@ -19,16 +19,23 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.api.model.container.block.AnvilContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -42,7 +49,7 @@ final class AnvilRequestTest {
     private final UserConnection user = mock(UserConnection.class);
     private final InventoryTracker inventory = new InventoryTracker(this.user);
     private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
-    private final AnvilContainer menu = new AnvilContainer(this.user, (byte) 6, null, null);
+    private final AnvilContainer menu = new AnvilContainer(this.user, (byte) 6, null, new BlockPosition(-3, 80, 7));
     private MockedStatic<PacketFactory> packets;
 
     @BeforeEach
@@ -62,6 +69,28 @@ final class AnvilRequestTest {
     @AfterEach
     void close() {
         this.packets.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void takingTheResultSignalsWearOnlyForClientManagedAnvils(final boolean serverManaged) {
+        final GameSessionStorage game = mock(GameSessionStorage.class);
+        when(this.user.get(GameSessionStorage.class)).thenReturn(game);
+        when(game.isInventoryServerAuthoritative()).thenReturn(serverManaged);
+        this.repairSword();
+        final PacketWrapper damage = mock(PacketWrapper.class);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.ANVIL_DAMAGE, this.user)).thenReturn(damage);
+            assertTrue(this.menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.PICKUP));
+            assertFalse(this.menu.handleClick(1, (short) 2, (byte) 0, ContainerInput.PICKUP));
+            if (serverManaged) {
+                verifyNoInteractions(damage);
+            } else {
+                verify(damage).write(BedrockTypes.BLOCK_POSITION, new BlockPosition(-3, 80, 7));
+                verify(damage).sendToServer(BedrockProtocol.class);
+                verifyNoMoreInteractions(damage);
+            }
+        }
     }
 
     @Test
