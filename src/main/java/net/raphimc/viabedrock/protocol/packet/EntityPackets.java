@@ -1403,8 +1403,6 @@ public final class EntityPackets {
             case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
             case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
             case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;
-            case GUARDIAN_ATTACK_SOUND -> EntityEvent.GUARDIAN_ATTACK_SOUND;
-            case AIR_SUPPLY -> EntityEvent.DROWN_PARTICLES;
             case SHAKE -> EntityEvent.SHAKE;
             case INSTANT_DEATH -> EntityEvent.POOF;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;

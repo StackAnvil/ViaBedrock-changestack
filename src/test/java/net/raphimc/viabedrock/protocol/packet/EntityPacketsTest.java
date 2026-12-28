@@ -34,6 +34,12 @@ class EntityPacketsTest {
     }
 
     @Test
+    void inactiveBedrockEventsDoNotStartGuardianAudioOrDrowningParticles() {
+        assertNull(EntityPackets.javaEntityEvent(ActorEvent.GUARDIAN_ATTACK_SOUND, EntityTypes26_4.GUARDIAN));
+        assertNull(EntityPackets.javaEntityEvent(ActorEvent.AIR_SUPPLY, EntityTypes26_4.PLAYER));
+    }
+
+    @Test
     void eventsWithoutImplementedOutputAreDiscarded() {
         assertNull(EntityPackets.javaEntityEvent(ActorEvent.GUARDIAN_MINING_FATIGUE, EntityTypes26_4.ELDER_GUARDIAN));
         assertNull(EntityPackets.javaEntityEvent(ActorEvent.DRAGON_START_DEATH_ANIM, EntityTypes26_4.ENDER_DRAGON));
