@@ -206,6 +206,35 @@ final class PassengerOfBlockPacketsTest {
         assertEquals(101, other.mountEntityRuntimeId());
     }
 
+    @Test
+    void negotiatedSeatSnapFollowsThePositionOfTheSameActor() throws Exception {
+        final var context = new Context();
+        final var actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
+        actor.setPosition(new Position3f(1, 2, 3));
+        actor.setRotation(new Position3f(-20F, 10F, 30F));
+        when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(actor);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of("viabedrock:block_seat"));
+        when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+        final var packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, null, context.user));
+        packet.write(BedrockTypes.VAR_LONG, UNIQUE_ID);
+        packet.write(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS, SEAT);
+        packet.resetReader();
+        doAnswer(call -> {
+            assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC, packet.getPacketType());
+            assertEquals(41, packet.get(Types.VAR_INT, 0));
+            assertEquals(10.5D, packet.get(Types.DOUBLE, 0));
+            return null;
+        }).when(packet).send(BedrockProtocol.class);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            context.protocol.translate(packet);
+        }
+        verify(packet).send(BedrockProtocol.class);
+        assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+        assertEquals("viabedrock:block_seat", packet.get(Types.STRING, 0));
+        assertEquals(actor.javaUuid(), packet.get(Types.UUID, 0));
+    }
+
     private static final class Context {
         private final UserConnection user = mock(UserConnection.class);
         private final EntityTracker tracker = mock(EntityTracker.class);

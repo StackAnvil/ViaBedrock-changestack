@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -38,6 +39,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
  */
 public final class PassengerOfBlockPackets {
 
+    private static final String BLOCK_SEAT = "viabedrock:block_seat";
     private static final int INTERPOLATION_STEP_TICKS = 3;
 
     private PassengerOfBlockPackets() {
@@ -83,6 +85,16 @@ public final class PassengerOfBlockPackets {
             wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             PacketFactory.sendJavaEntityMotion(wrapper.user(), entity, Position3f.ZERO);
+
+            // Java interpolates even a single position step. Let the add-on finish this exact move before the next tick.
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            if (channels != null && channels.hasChannel(BLOCK_SEAT)) {
+                wrapper.send(BedrockProtocol.class);
+                wrapper.clearPacket();
+                wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                wrapper.write(Types.STRING, BLOCK_SEAT);
+                wrapper.write(Types.UUID, entity.javaUuid());
+            }
         });
     }
 
