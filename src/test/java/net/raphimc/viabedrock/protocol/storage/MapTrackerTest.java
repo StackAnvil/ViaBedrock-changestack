@@ -17,15 +17,41 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 
 final class MapTrackerTest {
+
+    @Test
+    void earlyMapUpdatesDoNotSuppressTheFirstItemRequestOrChangeItsJavaId() {
+        final var user = mock(UserConnection.class);
+        final var tracker = new MapTracker(user);
+        final long id = -73014444008L;
+        tracker.updateData(id, (byte) 0, false, new BlockPosition(0, 0, 0), (byte) 1, null);
+        final int javaId = tracker.javaId(id);
+        final var request = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
+            assertEquals(javaId, tracker.itemJavaId(id));
+            assertEquals(javaId, tracker.itemJavaId(id));
+            verify(request).write(BedrockTypes.VAR_LONG, id);
+            verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 0L);
+            verify(request).sendToServer(BedrockProtocol.class);
+        }
+    }
 
     @Test
     void partialUpdatesRetainScaleAndServerMapFamily() {

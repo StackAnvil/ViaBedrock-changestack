@@ -21,6 +21,8 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.libs.fastutil.longs.LongOpenHashSet;
+import com.viaversion.viaversion.libs.fastutil.longs.LongSet;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -33,6 +35,7 @@ public class MapTracker extends StoredObject {
 
     private final Map<Long, Integer> javaIds = new HashMap<>();
     private final Map<Long, MapData> maps = new HashMap<>();
+    private final LongSet requestedMaps = new LongOpenHashSet();
     private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
@@ -78,16 +81,15 @@ public class MapTracker extends StoredObject {
     }
 
     public int itemJavaId(final long bedrockId) {
-        final Integer existingId = this.javaIds.get(bedrockId);
-        if (existingId != null) {
-            return existingId;
-        }
-
         final int javaId = this.javaId(bedrockId);
-        final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
-        request.write(BedrockTypes.VAR_LONG, bedrockId);
-        request.write(BedrockTypes.UNSIGNED_INT_LE, 0L); // client pixel count
-        request.sendToServer(BedrockProtocol.class);
+        // Decorations and texture updates can allocate the Java ID before the item arrives.
+        if (!this.requestedMaps.contains(bedrockId)) {
+            final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
+            request.write(BedrockTypes.VAR_LONG, bedrockId);
+            request.write(BedrockTypes.UNSIGNED_INT_LE, 0L); // client pixel count
+            request.sendToServer(BedrockProtocol.class);
+            this.requestedMaps.add(bedrockId);
+        }
         return javaId;
     }
 
