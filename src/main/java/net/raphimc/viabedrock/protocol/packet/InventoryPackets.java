@@ -81,6 +81,7 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -678,8 +679,23 @@ public final class InventoryPackets {
                     final FullContainerName[] removedContainers =
                             wrapper.read(
                                     BedrockTypes.FULL_CONTAINER_NAME_ARRAY); // removed containers
-                    for (FullContainerName containerName : removedContainers) {
-                        inventoryTracker.removeDynamicContainer(containerName);
+                    if (removedContainers.length > 1000) {
+                        throw new IllegalArgumentException("Invalid removed container count " + removedContainers.length);
+                    }
+                    final Set<Container> holders = new LinkedHashSet<>();
+                    for (final FullContainerName containerName : removedContainers) {
+                        final BundleContainer bundle = inventoryTracker.getDynamicContainer(containerName);
+                        if (bundle != null) {
+                            final Container holder = bundle.javaHoldingContainer();
+                            if (holder != null) {
+                                holders.add(holder);
+                            }
+                            inventoryTracker.removeDynamicContainer(containerName);
+                        }
+                    }
+                    // Java stores nested contents on the visible item. Rebuild it after the entire batch.
+                    for (final Container holder : holders) {
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), holder);
                     }
                 });
         protocol.registerClientbound(

@@ -138,6 +138,43 @@ class BundleHolderPacketTest {
     }
 
     @Test
+    void registryCleanupRefreshesTheVisibleRootOnceAfterRemovingNestedBundles() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer outer = f.register(0);
+        f.inventory.getInventoryContainer().setItem(9, bundle(0));
+        outer.setItem(0, bundle(1));
+        outer.setItem(1, bundle(2));
+        f.register(1).setItem(0, item(306, 2, 40));
+        f.register(2).setItem(0, item(306, 3, 41));
+        f.register(3);
+
+        try (var packets = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketFactory.sendJavaContainerSetContent(f.user, f.inventory.getInventoryContainer())).thenAnswer(call -> {
+                assertNull(f.inventory.getDynamicContainer(name(1)));
+                assertNull(f.inventory.getDynamicContainer(name(2)));
+                return null;
+            });
+            f.cleanup(name(1), name(2), name(1), name(3), name(99));
+            f.cleanup(name(1));
+            packets.verify(() -> PacketFactory.sendJavaContainerSetContent(f.user, f.inventory.getInventoryContainer()));
+            packets.verifyNoMoreInteractions();
+        }
+        assertSame(outer, f.inventory.getDynamicContainer(name(0)));
+        assertNull(f.inventory.getDynamicContainer(name(3)));
+        assertTrue(f.register(1).getItem(0).isEmpty());
+    }
+
+    @Test
+    void oversizedRegistryCleanupLeavesThePreviousContentsIntact() {
+        final Fixture f = new Fixture();
+        final BundleContainer existing = f.register(1);
+        final FullContainerName[] removed = new FullContainerName[1001];
+        Arrays.fill(removed, name(1));
+        assertThrows(IllegalArgumentException.class, () -> f.cleanup(removed));
+        assertSame(existing, f.inventory.getDynamicContainer(name(1)));
+    }
+
+    @Test
     void orphanPrefixContentsKeepTailAndCancelOnlyJavaEmission() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer inner = f.register(1);
@@ -361,6 +398,11 @@ class BundleHolderPacketTest {
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? this.stores.get(args[0]) : null);
         private final InventoryTracker inventory = new InventoryTracker(this.user) {
             @Override
+            public void removeDynamicContainer(final FullContainerName name) {
+                Fixture.this.registry.remove(name);
+            }
+
+            @Override
             public BundleContainer getDynamicContainer(final FullContainerName name) {
                 return Fixture.this.registry.get(name);
             }
@@ -423,6 +465,19 @@ class BundleHolderPacketTest {
                 this.protocol.clientbound(packet);
                 assertFalse(input.isReadable());
                 return packet;
+            } finally {
+                input.release();
+            }
+        }
+
+        private void cleanup(final FullContainerName... names) throws Exception {
+            final ByteBuf input = Unpooled.buffer();
+            try {
+                BedrockTypes.FULL_CONTAINER_NAME_ARRAY.write(input, names);
+                final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.CONTAINER_REGISTRY_CLEANUP, input, this.user);
+                this.protocol.clientbound(packet);
+                assertTrue(packet.isCancelled());
+                assertFalse(input.isReadable());
             } finally {
                 input.release();
             }
