@@ -758,15 +758,26 @@ public final class EntityPackets {
                     PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
                             new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
                 }
-                case BABY_AGE -> {
+                case TAMING_FAILED, TAMING_SUCCEEDED, LOVE_HEARTS, BABY_AGE -> {
                     wrapper.cancel();
-                    // The native client spawns seven VillagerHappy particles at random points of the actor's box.
+                    final String particle = switch (event) {
+                        case TAMING_FAILED -> "minecraft:smoke";
+                        case BABY_AGE -> "minecraft:happy_villager";
+                        default -> "minecraft:heart";
+                    };
+                    final int count = event == ActorEvent.LOVE_HEARTS ? 3 : 7;
                     final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
                     final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
                     final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
-                    PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + 0.5F + height / 2F, position.z()),
-                            new BedrockMappingData.JavaParticle(new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:happy_villager")),
-                                    width / 2F, height / 4F, width / 2F, 0F, 7));
+                    final BedrockMappingData.JavaParticle effect = new BedrockMappingData.JavaParticle(
+                            new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(particle)), 0F, 0F, 0F, 0.02F, 1);
+                    // Java randomizes packet offsets with a Gaussian. Bedrock samples a bounded box instead.
+                    final ThreadLocalRandom random = ThreadLocalRandom.current();
+                    for (int i = 0; i < count; i++) {
+                        final Position3f point = new Position3f(position.x() + (2F * random.nextFloat() - 1F) * width,
+                                position.y() + 0.5F + random.nextFloat() * height, position.z() + (2F * random.nextFloat() - 1F) * width);
+                        PacketFactory.sendJavaLevelParticles(wrapper.user(), point, effect);
+                    }
                 }
                 case DRINK_MILK, DRINK_POTION -> {
                     wrapper.cancel();

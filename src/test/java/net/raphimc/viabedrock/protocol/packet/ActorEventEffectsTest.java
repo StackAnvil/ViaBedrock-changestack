@@ -125,6 +125,31 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void tamingLoveAndGrowthShowParticlesOnArmorStands() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.ARMOR_STAND);
+        when(actor.position()).thenReturn(new Position3f(2F, 5F, 3F));
+        when(actor.eyeOffset()).thenReturn(1F);
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:smoke", 1, "minecraft:heart", 2, "minecraft:happy_villager", 3)));
+            for (final int event : new int[]{6, 7, 21, 60}) {
+                particles.clearInvocations();
+                assertTrue(actorEvent(user, 7, event).isCancelled());
+                final int id = event == 6 ? 1 : event == 60 ? 3 : 2;
+                particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(2F, 4.5F, 3F)),
+                        argThat(p -> p.particle().id() == id && p.count() == 1 && p.speed() == 0.02F)), times(event == 21 ? 3 : 7));
+                particles.verifyNoMoreInteractions();
+            }
+        }
+    }
+
+    @Test
     void fleeingDimsOnlyGlowSquidsAndRestartsTheFiveSecondTimer() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
