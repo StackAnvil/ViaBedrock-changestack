@@ -17,19 +17,82 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.Protocol;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class PlayPacketsTest {
+
+    @Test
+    void worldOptionsSendOnlyValidatedEditsAsSettingsCommandsInOrder() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        PlayPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.SET_GAME_RULE), isNull(), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var rules = mock(GameRulesStorage.class);
+        when(user.get(GameRulesStorage.class)).thenReturn(rules);
+        when(rules.toBedrockGameRuleCommand("minecraft:advance_time", "false")).thenReturn("/gamerule doDaylightCycle false");
+        when(rules.toBedrockGameRuleCommand("minecraft:random_tick_speed", "3")).thenReturn("/gamerule randomTickSpeed 3");
+        final List<PacketWrapper> sent = new ArrayList<>();
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class))).thenAnswer(call ->
+                    new PacketWrapperImpl(call.<PacketType>getArgument(0), null, user) {
+                        @Override
+                        public void sendToServer(final Class<? extends Protocol> protocol, final boolean skipCurrentPipeline) {
+                            sent.add(this);
+                        }
+                    });
+            final var edit = new PacketWrapperImpl(ServerboundPackets26_3.SET_GAME_RULE, null, user);
+            edit.write(Types.VAR_INT, 3);
+            edit.write(Types.STRING, "minecraft:advance_time");
+            edit.write(Types.STRING, "false");
+            edit.write(Types.STRING, "minecraft:unknown");
+            edit.write(Types.STRING, "true");
+            edit.write(Types.STRING, "minecraft:random_tick_speed");
+            edit.write(Types.STRING, "3");
+            edit.resetReader();
+            handler.getValue().handle(edit);
+            assertTrue(edit.isCancelled());
+        }
+        assertEquals(2, sent.size());
+        for (int i = 0; i < sent.size(); i++) {
+            final var packet = sent.get(i);
+            assertEquals(ServerboundBedrockPackets.SETTINGS_COMMAND, packet.getPacketType());
+            final var buffer = Unpooled.buffer();
+            try {
+                packet.writeToBuffer(buffer);
+                assertEquals(140, Types.VAR_INT.readPrimitive(buffer));
+                assertEquals(i == 0 ? "/gamerule doDaylightCycle false" : "/gamerule randomTickSpeed 3", BedrockTypes.STRING.read(buffer));
+                assertEquals(0, buffer.readByte());
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
+    }
 
     @Test
     void writesTheWorldOptionsResponseExpectedByJava263() throws Exception {

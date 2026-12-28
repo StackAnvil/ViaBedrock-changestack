@@ -26,10 +26,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
-import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -37,7 +34,6 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 public final class PlayPackets {
 
@@ -150,11 +146,9 @@ public final class PlayPackets {
                     continue;
                 }
 
-                final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.COMMAND_REQUEST, wrapper.user());
+                final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.SETTINGS_COMMAND, wrapper.user());
                 request.write(BedrockTypes.STRING, command);
-                request.write(BedrockTypes.COMMAND_ORIGIN_DATA, new CommandOriginData(CommandOriginType.Player, UUID.randomUUID(), ""));
-                request.write(Types.BOOLEAN, false);
-                request.write(BedrockTypes.STRING, ProtocolConstants.BEDROCK_COMMAND_VERSION);
+                request.write(Types.BOOLEAN, false); // suppress output
                 request.sendToServer(BedrockProtocol.class);
             }
         });
