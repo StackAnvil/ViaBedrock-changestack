@@ -21,17 +21,29 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.JwtException;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
+import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketCompressionAlgorithm;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SctpRecoveryProfile;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.storage.NetworkSettingsStorage;
 import org.junit.jupiter.api.Test;
+
+import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -69,6 +81,67 @@ final class NetworkSettingsPacketTest {
             verifyNoInteractions(pipeline);
         } finally {
             input.release();
+        }
+    }
+
+    @Test
+    void settingsProduceOneFramedLoginAndOnlyValidHandshakesGetAnEmptyReply() throws Exception {
+        final var pipeline = mock(NettyPipelineProvider.class);
+        final var manager = mock(ViaManager.class);
+        final var providers = new ViaProviders();
+        providers.register(NettyPipelineProvider.class, pipeline);
+        when(manager.getProviders()).thenReturn(providers);
+        when(manager.getProtocolManager()).thenReturn(mock(ProtocolManager.class));
+        final var input = Unpooled.buffer();
+        final var wire = Unpooled.buffer();
+        try (var via = mockStatic(Via.class);
+             var packets = mockStatic(PacketWrapper.class)) {
+            via.when(Via::getManager).thenReturn(manager);
+            final var protocol = new TestProtocol();
+            final var user = new UserConnectionImpl(null, true);
+            final var auth = AuthData.createSelfSigned("Player");
+            auth.setSkinJwt("client.properties.test");
+            user.put(auth);
+            user.put(new HandshakeStorage(ProtocolConstants.BEDROCK_PROTOCOL_VERSION, "localhost", 19132));
+            for (final var type : new ServerboundBedrockPackets[]{ServerboundBedrockPackets.LOGIN, ServerboundBedrockPackets.CLIENT_TO_SERVER_HANDSHAKE}) {
+                packets.when(() -> PacketWrapper.create(type, user)).thenAnswer(call -> {
+                    final var reply = spy(new PacketWrapperImpl(type, null, user));
+                    doAnswer(send -> {
+                        reply.writeToBuffer(wire);
+                        return null;
+                    }).when(reply).sendToServer(BedrockProtocol.class);
+                    return reply;
+                });
+            }
+
+            input.writeShortLE(256).writeZero(9);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.NETWORK_SETTINGS, input, user));
+            assertEquals(1, Types.VAR_INT.readPrimitive(wire));
+            assertEquals(2259, wire.readInt());
+            assertEquals(BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(wire), wire.readableBytes());
+            final var info = JsonParser.parseString(BedrockTypes.ASCII_STRING.read(wire)).getAsJsonObject();
+            assertEquals(2, info.get("AuthenticationType").getAsInt());
+            assertEquals(auth.getMultiplayerToken(), info.get("Token").getAsString());
+            assertEquals(auth.getSkinJwt(), BedrockTypes.ASCII_STRING.read(wire));
+            assertFalse(wire.isReadable());
+
+            final var server = Jwts.SIG.ES384.keyPair().build();
+            final String publicKey = Base64.getEncoder().encodeToString(server.getPublic().getEncoded());
+            BedrockTypes.STRING.write(input, "incomplete");
+            assertThrows(JwtException.class, () -> protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.SERVER_TO_CLIENT_HANDSHAKE, input, user)));
+            verify(pipeline, never()).enableEncryption(any(), any());
+            assertFalse(wire.isReadable());
+
+            BedrockTypes.STRING.write(input, Jwts.builder().header().add("x5u", publicKey).and()
+                    .claim("salt", Base64.getEncoder().encodeToString(new byte[16])).signWith(server.getPrivate(), Jwts.SIG.ES384).compact());
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.SERVER_TO_CLIENT_HANDSHAKE, input, user));
+            verify(pipeline).enableEncryption(eq(user), notNull());
+            assertEquals(4, Types.VAR_INT.readPrimitive(wire));
+            assertFalse(wire.isReadable());
+            assertFalse(input.isReadable());
+        } finally {
+            input.release();
+            wire.release();
         }
     }
 
