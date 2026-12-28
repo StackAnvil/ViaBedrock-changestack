@@ -164,8 +164,12 @@ public final class WorldPackets {
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
             final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
 
-            final Dimension dimension = Dimension.values()[wrapper.read(BedrockTypes.VAR_INT)]; // dimension
+            final Dimension dimension = Dimension.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // dimension
             final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
+            if (dimension == null || !position.isFinite()) {
+                wrapper.cancel();
+                return;
+            }
             wrapper.read(Types.BOOLEAN); // respawn
             final Long loadingScreenId;
             if (wrapper.read(Types.BOOLEAN)) { // has loading screen id

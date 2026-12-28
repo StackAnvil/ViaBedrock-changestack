@@ -27,6 +27,10 @@ public record Position3f(float x, float y, float z) {
         return new Position3f(this.x + face.modX(), this.y + face.modY(), this.z + face.modZ());
     }
 
+    public boolean isFinite() {
+        return Float.isFinite(this.x) && Float.isFinite(this.y) && Float.isFinite(this.z);
+    }
+
     public Position3f add(final float x, final float y, final float z) {
         return new Position3f(this.x + x, this.y + y, this.z + z);
     }

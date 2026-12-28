@@ -500,6 +500,10 @@ public final class ClientPlayerPackets {
 
             switch (state) {
                 case ReadyToSpawn -> {
+                    if (!position.isFinite()) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     clientPlayer.setShieldBlockingHand(null);
                     clientPlayer.setPosition(position);

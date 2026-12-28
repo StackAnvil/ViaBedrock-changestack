@@ -255,7 +255,13 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.LONG_LE); // seed
                 wrapper.read(BedrockTypes.SHORT_LE); // spawn biome type
                 wrapper.read(BedrockTypes.STRING); // custom biome name
-                final Dimension dimension = Dimension.values()[wrapper.read(BedrockTypes.VAR_INT)]; // dimension
+                final Dimension dimension = Dimension.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // dimension
+                if (dimension == null || !playerPosition.isFinite() || !Float.isFinite(playerRotation.x()) || !Float.isFinite(playerRotation.y())) {
+                    final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, wrapper.user());
+                    PacketFactory.writeJavaDisconnect(disconnect, resourcePackStorage.getTexts().get("disconnectionScreen.invalidLevel"));
+                    disconnect.send(BedrockProtocol.class);
+                    return;
+                }
                 final int generator = wrapper.read(BedrockTypes.VAR_INT); // generator id
                 final GeneratorType generatorType = GeneratorType.getByValue(generator, GeneratorType.Undefined);
                 final GameType levelGameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // level game type
