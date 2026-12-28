@@ -25,6 +25,10 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
+import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
+import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
+import com.viaversion.viaversion.libs.mcstructs.dialog.impl.NoticeDialog;
+import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -138,6 +142,56 @@ final class ServerSettingsFormTest {
         values.putFloat("2", 5F);
         values.putString("1", "3");
         assertNull(FormPackets.modalResponse(form, values, List.of()));
+    }
+
+    @Test
+    void invalidDocumentShowsNoticeAndCancelsOnlyItsOwnRequestOnDismissal() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.CUSTOM_CLICK_ACTION),
+                eq(ServerboundBedrockPackets.MODAL_FORM_RESPONSE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
+        for (String invalid : List.of("{", "[]", "{\"type\":\"unknown\"}")) {
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
+                BedrockTypes.STRING.write(input, invalid);
+                final var request = new PacketWrapperImpl(100, input, user);
+                FormPackets.handleModalFormRequest(request);
+                assertFalse(request.isCancelled());
+                final var dialog = assertInstanceOf(NoticeDialog.class, DialogSerializer.V1_21_6.getDirectCodec().deserialize(
+                        NbtConverter_v1_21_5.INSTANCE, request.get(Types.TRUSTED_COMPOUND_TAG_HOLDER, 0).value()).get());
+                assertEquals("serverUI.errorTitle", dialog.getTitle().asUnformattedString());
+                assertEquals("serverUI.errorDescription", ((PlainMessageBody) dialog.getBody().getFirst()).getContents().asUnformattedString());
+                assertTrue(inventory.isFormBlocked());
+                final var exit = new CompoundTag();
+                exit.putBoolean("exit", true);
+                for (int id : List.of(16, 17, 17)) {
+                    final var click = new PacketWrapperImpl(0, null, user);
+                    click.write(Types.STRING, "viabedrock:form/" + id);
+                    click.write(Types.CUSTOM_CLICK_ACTION_TAG, exit);
+                    click.resetReader();
+                    final boolean expected = id == 17 && inventory.isFormBlocked();
+                    handler.getValue().handle(click);
+                    if (expected) {
+                        assertFalse(click.isCancelled());
+                        assertEquals(17, click.get(BedrockTypes.UNSIGNED_VAR_INT, 0));
+                        assertFalse(click.get(Types.BOOLEAN, 0));
+                        assertTrue(click.get(Types.BOOLEAN, 1));
+                        assertEquals((byte) ModalFormCancelReason.UserClosed.getValue(), click.get(Types.BYTE, 0));
+                    } else {
+                        assertTrue(click.isCancelled());
+                    }
+                    assertEquals(id == 16, inventory.isFormBlocked());
+                }
+            } finally {
+                input.release();
+            }
+        }
     }
 
     @Test

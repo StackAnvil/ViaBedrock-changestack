@@ -68,7 +68,6 @@ import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.lenni0451.mcstructs_bedrock.text.utils.BedrockTextUtils;
-import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.container.block.*;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -79,7 +78,6 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Level;
 
 final class FormPackets {
 
@@ -115,21 +113,8 @@ final class FormPackets {
         }
 
         final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
-        final Form form;
-        try {
-            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
-                    resourcePackStorage.getTexts()::translate).toString());
-        } catch (final Throwable e) { // Bedrock client shows error modal form
-            ViaBedrock.getPlatform()
-                    .getLogger()
-                    .log(
-                            Level.WARNING,
-                            "Error while deserializing form data: " + data,
-                            e);
-            wrapper.cancel();
-            return;
-        }
-        form.setTranslator(resourcePackStorage.getTexts()::translate);
+        // A failed parse still owns this ID until the player dismisses the error notice.
+        final Form form = readForm(resourcePackStorage, data);
         if (form instanceof ActionForm actionForm) {
             // ActionForm does not propagate its translator to element labels.
             for (final FormElement element : actionForm.getElements()) {
@@ -152,9 +137,36 @@ final class FormPackets {
         writeForm(wrapper, id, form);
     }
 
+    private static Form readForm(final ResourcePackStorage packs, final String data) {
+        final Form form;
+        try {
+            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
+                    packs.getTexts()::translate).toString());
+        } catch (final Exception invalid) {
+            // A parser exception can include private form text. Keep it out of the log and the dialog.
+            return null;
+        }
+        if (form != null) {
+            form.setTranslator(packs.getTexts()::translate);
+        }
+        return form;
+    }
+
     private static void writeForm(final PacketWrapper wrapper, final int id, final Form form) {
         final InventoryTracker inventoryTracker = wrapper.user().get(InventoryTracker.class);
         final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
+        if (form == null) {
+            final var texts = resourcePackStorage.getTexts();
+            final CompoundTag exit = new CompoundTag();
+            exit.putBoolean("exit", true);
+            final var action = new CustomAllAction(Identifier.of("viabedrock", "form/" + id), exit);
+            final var notice = new NoticeDialog(TextUtil.stringToTextComponent(texts.get("serverUI.errorTitle")),
+                    true, false, AfterAction.CLOSE, new ArrayList<>(), new ArrayList<>(),
+                    new ActionButton(new StringComponent(texts.get("gui.ok")), DIALOG_BUTTON_WIDTH, action));
+            addTextToDialog(wrapper.user(), notice, texts.translate("serverUI.errorDescription", "Expected a valid form object."));
+            writeDialog(wrapper, notice);
+            return;
+        }
         final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
         final boolean nativeCustom = form instanceof CustomForm && context != 0;
         final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
@@ -178,6 +190,10 @@ final class FormPackets {
         final Dialog dialog = createFormDialog(wrapper.user(), id, form,
                 presentation != null && !presentation.buttons().isEmpty() ? presentation : null);
 
+        writeDialog(wrapper, dialog);
+    }
+
+    private static void writeDialog(final PacketWrapper wrapper, final Dialog dialog) {
         wrapper.write(
                 Types.TRUSTED_COMPOUND_TAG_HOLDER,
                 Holder.of(
@@ -532,23 +548,17 @@ final class FormPackets {
             return;
         }
         final ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
-        final Form form;
-        try {
-            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
-                    resourcePackStorage.getTexts()::translate).toString());
-        } catch (final Throwable e) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error while deserializing server settings form: " + data, e);
+        final Form form = readForm(resourcePackStorage, data);
+        if (!(form instanceof CustomForm customForm)) {
             wrapper.cancel();
             return;
         }
         final String formInputs = FormSerializer.serialize(form);
-        if (!(form instanceof CustomForm customForm)
-                || formInputs.getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES
+        if (formInputs.getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES
                 || !settings.receive(id, customForm)) {
             wrapper.cancel();
             return;
         }
-        customForm.setTranslator(resourcePackStorage.getTexts()::translate);
         wrapper.write(Types.STRING, ServerSettingsFormMessage.CHANNEL);
         wrapper.write(ServerSettingsFormMessage.TYPE, new ServerSettingsFormMessage(
                 resourcePackStorage.getUiContextGeneration(), id, formInputs));
