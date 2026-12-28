@@ -885,6 +885,10 @@ public final class EntityPackets {
                     dropLeash(wrapper.user(), entity);
                 }
                 default -> {
+                    if (event == ActorEvent.TALISMAN_ACTIVATE && entity instanceof PlayerEntity && entity != entityTracker.getClientPlayer()) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final EntityEvent javaEvent = javaEntityEvent(event, entity.javaType());
                     if (javaEvent == null) {
                         wrapper.cancel();

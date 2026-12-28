@@ -53,6 +53,27 @@ import static org.mockito.Mockito.*;
 class ActorEventEffectsTest {
 
     @Test
+    void totemActivationSkipsRemotePlayersButStillProtectsTheLocalPlayer() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var local = mock(ClientPlayerEntity.class);
+        final var remote = mock(PlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(local);
+        when(entities.getEntityByRid(7L)).thenReturn(local);
+        when(entities.getEntityByRid(8L)).thenReturn(remote);
+        when(local.javaType()).thenReturn(EntityTypes26_4.PLAYER);
+        when(remote.javaType()).thenReturn(EntityTypes26_4.PLAYER);
+        when(local.javaId()).thenReturn(42);
+
+        assertTrue(actorEvent(user, 8, 65).isCancelled());
+        final var packet = actorEvent(user, 7, 65);
+        assertEquals(ClientboundPackets26_4.ENTITY_EVENT, packet.getPacketType());
+        assertEquals(42, packet.get(Types.INT, 0));
+        assertEquals((byte) 35, packet.get(Types.BYTE, 0));
+    }
+
+    @Test
     void guardianCurseShowsOneSilentApparitionAndPlaysTheBedrockSoundOnlyForTheLocalPlayer() throws Exception {
         final var user = mock(UserConnection.class);
         final var entities = mock(EntityTracker.class);
