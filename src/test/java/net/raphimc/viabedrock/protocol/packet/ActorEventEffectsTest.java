@@ -457,7 +457,18 @@ class ActorEventEffectsTest {
                 assertEquals(100, (int) data.value());
             }
             verify(squid, times(2)).playSound("glow_squid.ink_squirt");
-            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), any()), times(3));
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
+                    argThat(p -> p.particle().id() == 1 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(20));
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
+                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(40));
+            particles.verifyNoMoreInteractions();
+
+            particles.clearInvocations();
+            when(squid.entityFlags()).thenReturn(Set.of(ActorFlags.BABY));
+            actorEvent(user, 7, 15);
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
+                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.offsetY() > 0F)), times(13));
+            particles.verifyNoMoreInteractions();
         }
     }
 

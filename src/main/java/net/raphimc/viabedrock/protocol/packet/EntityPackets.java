@@ -737,10 +737,11 @@ public final class EntityPackets {
                         final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
                         final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, SQUID_SIZE);
                         final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, SQUID_SIZE);
-                        // The native emitter starts a quarter block behind the squid's view vector and fills its box above y + 0.5.
                         final Position3f behind = viewVector(entity.rotation(), -0.25F);
-                        PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x() + behind.x(), position.y() + behind.y() + 0.5F + height / 2F, position.z() + behind.z()),
-                                new BedrockMappingData.JavaParticle(new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(ink.particle())), width / 2F, height / 4F, width / 2F, 0.1F, ink.count())); // Java squids spread ink at speed 0.1
+                        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(ink.particle()));
+                        for (int i = 0; i < ink.count(); i++) {
+                            PacketFactory.sendJavaLevelParticles(wrapper.user(), position, squidParticle(particle, behind, width, height, i < 5));
+                        }
                     }
                 }
                 case FEED -> {
@@ -1452,6 +1453,25 @@ public final class EntityPackets {
             return new SquidInk("minecraft:squid_ink", "squid.ink_squirt", count);
         }
         return null;
+    }
+
+    private static BedrockMappingData.JavaParticle squidParticle(final Particle particle, final Position3f behind, final float width, final float height, final boolean bubble) {
+        final ThreadLocalRandom random = ThreadLocalRandom.current();
+        final float x = behind.x() + (random.nextFloat() * 2F - 1F) * width;
+        final float y = behind.y() + 0.5F + random.nextFloat() * height;
+        final float z = behind.z() + (random.nextFloat() * 2F - 1F) * width;
+        final float length = (float) Math.sqrt(x * x + y * y + z * z);
+        // Bedrock normalizes the bubble direction before adding jitter. Convert blocks per second to Java ticks.
+        if (bubble) {
+            return new BedrockMappingData.JavaParticle(particle, bubbleVelocity(x / length, random), bubbleVelocity(y / length, random),
+                    bubbleVelocity(z / length, random), 1F, 0);
+        }
+        final float scale = (1F + random.nextFloat() + random.nextFloat()) / (20F * length);
+        return new BedrockMappingData.JavaParticle(particle, x * scale, y * scale, z * scale, 1F, 0);
+    }
+
+    private static float bubbleVelocity(final float direction, final ThreadLocalRandom random) {
+        return (direction * 0.2F + random.nextFloat() * 0.04F - 0.02F) * 0.5F;
     }
 
     private static Position3f viewVector(final Position3f rotation, final float scale) {
