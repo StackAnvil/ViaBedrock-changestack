@@ -30,6 +30,7 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -146,6 +147,25 @@ class ActorEventEffectsTest {
         };
         EntityPackets.register(protocol);
         return protocol.handle();
+    }
+
+    @Test
+    void drinkEventsSelectTheMobSoundAndIgnoreNonLivingActors() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var trader = mock(LivingEntity.class);
+        final var projectile = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(trader);
+        when(entities.getEntityByRid(8L)).thenReturn(projectile);
+
+        for (final int event : new int[]{29, 78}) {
+            assertTrue(actorEvent(user, 7, event).isCancelled());
+            assertTrue(actorEvent(user, 8, event).isCancelled());
+        }
+        verify(trader).playSound("drink");
+        verify(trader).playSound("drink.milk");
+        verify(projectile, never()).playSound(anyString());
     }
 
     @Test

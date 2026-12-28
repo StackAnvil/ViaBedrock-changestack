@@ -756,9 +756,11 @@ public final class EntityPackets {
                             new BedrockMappingData.JavaParticle(new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:happy_villager")),
                                     width / 2F, height / 4F, width / 2F, 0F, 7));
                 }
-                case DRINK_MILK -> {
+                case DRINK_MILK, DRINK_POTION -> {
                     wrapper.cancel();
-                    entity.playSound("drink.milk");
+                    if (entity instanceof LivingEntity || entity instanceof CustomEntity) {
+                        entity.playSound(event == ActorEvent.DRINK_MILK ? "drink.milk" : "drink");
+                    }
                 }
                 case HURT_WITHOUT_RECEIVING_DAMAGE -> {
                     wrapper.cancel();
@@ -767,10 +769,6 @@ public final class EntityPackets {
                     if (entity != entityTracker.getClientPlayer()) {
                         entity.playSound("hurt");
                     }
-                }
-                case DRINK_POTION -> {
-                    wrapper.cancel();
-                    entity.playSound("drink");
                 }
                 case SPAWN_ALIVE -> {
                     wrapper.cancel();
