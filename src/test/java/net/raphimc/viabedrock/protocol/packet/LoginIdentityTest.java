@@ -32,6 +32,8 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
@@ -70,7 +72,7 @@ final class LoginIdentityTest {
             Long clientRandomId = null;
             for (final AuthData supplied : new AuthData[]{legacy, early, null}) {
                 final var user = new UserConnectionImpl(null, true);
-                user.put(new HandshakeStorage(2193, "127.0.0.1", 19132));
+                user.put(new HandshakeStorage(ProtocolConstants.BEDROCK_PROTOCOL_VERSION, "127.0.0.1", 19132));
                 if (supplied != null) {
                     user.put(supplied);
                 }
@@ -78,7 +80,18 @@ final class LoginIdentityTest {
                 try {
                     Types.STRING.write(input, username);
                     Types.UUID.write(input, UUID.randomUUID());
-                    protocol.transform(Direction.SERVERBOUND, State.LOGIN, new PacketWrapperImpl(ServerboundLoginPackets.HELLO, input, user));
+                    final var hello = new PacketWrapperImpl(ServerboundLoginPackets.HELLO, input, user);
+                    protocol.transform(Direction.SERVERBOUND, State.LOGIN, hello);
+                    assertSame(ServerboundBedrockPackets.REQUEST_NETWORK_SETTINGS, hello.getPacketType());
+                    final var request = Unpooled.buffer();
+                    try {
+                        hello.writeToBuffer(request);
+                        assertEquals(193, Types.VAR_INT.readPrimitive(request));
+                        assertEquals(ProtocolConstants.BEDROCK_PROTOCOL_VERSION, request.readInt());
+                        assertFalse(request.isReadable());
+                    } finally {
+                        request.release();
+                    }
                     final AuthData actual = user.get(AuthData.class);
                     if (supplied != null) {
                         assertSame(supplied, actual);

@@ -34,11 +34,11 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AuthenticationType;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketCompressionAlgorithm;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
+import net.raphimc.viabedrock.protocol.storage.NetworkSettingsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import javax.crypto.KeyAgreement;
@@ -59,10 +59,9 @@ public final class LoginPackets {
             final HandshakeStorage handshakeStorage = wrapper.user().get(HandshakeStorage.class);
             final AuthData authData = wrapper.user().get(AuthData.class);
 
-            final int threshold = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE); // compression threshold
-            final PacketCompressionAlgorithm algorithm = PacketCompressionAlgorithm.getByValue(wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE), PacketCompressionAlgorithm.None); // compression algorithm
-            Via.getManager().getProviders().get(NettyPipelineProvider.class).enableCompression(wrapper.user(), algorithm, threshold);
-            wrapper.read(Types.BYTE); // SCTP Recovery Profile
+            final NetworkSettingsStorage settings = NetworkSettingsStorage.decode(wrapper.read(Types.REMAINING_BYTES));
+            wrapper.user().put(settings);
+            Via.getManager().getProviders().get(NettyPipelineProvider.class).enableCompression(wrapper.user(), settings.compressionAlgorithm(), settings.compressionThreshold());
 
             boolean isSelfSigned;
             try {
