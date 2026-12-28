@@ -139,6 +139,24 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void freeCameraReportsItsViewDirectionWithoutTurningThePlayer() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            when(fixture.manager.getProviders().get(CameraRotationProvider.class)).thenReturn(new CameraRotationProvider() {
+                @Override
+                public Position2f cameraRotation(final UserConnection user, final Position3f rotation) {
+                    return new Position2f(30F, 90F);
+                }
+            });
+            fixture.accept(prediction(1, new Position3f(0F, 64F, 0F)));
+            final Input input = fixture.tick();
+            assertEquals(0F, input.interactYaw(), 0.01F);
+            assertEquals(-0.8660254F, input.camera().x(), 0.00001F);
+            assertEquals(-0.5F, input.camera().y(), 0.00001F);
+            assertEquals(0F, input.camera().z(), 0.00001F);
+        }
+    }
+
+    @Test
     void nativeTeleportAndCompletedFramesRetainTheSamePlayerAnchor() throws Exception {
         try (Fixture fixture = new Fixture()) {
             // BDS 1.26.51.1 sends these Y bits after ScriptAPI teleports the feet to Y 70.
@@ -1061,7 +1079,7 @@ class CompletedFramePositionTest {
                 PlayerPosture.STANDING, false, false, false, false, 1F, false, false);
     }
 
-    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags) { }
+    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags, float interactYaw, Position3f camera) { }
 
     private static final class TestProtocol extends BedrockProtocol {
 
@@ -1383,7 +1401,7 @@ class CompletedFramePositionTest {
                     BedrockTypes.VAR_INT.read(bytes);
                 }
                 BedrockTypes.FLOAT_LE.read(bytes);
-                BedrockTypes.FLOAT_LE.read(bytes);
+                final float interactYaw = BedrockTypes.FLOAT_LE.read(bytes);
                 final long tick = BedrockTypes.UNSIGNED_VAR_LONG.read(bytes);
                 final Position3f velocity = BedrockTypes.POSITION_3F.read(bytes);
                 for (int i = 0; i < 3; i++) {
@@ -1394,10 +1412,10 @@ class CompletedFramePositionTest {
                 }
                 final Long vehicleId = Types.BOOLEAN.read(bytes) ? BedrockTypes.VAR_LONG.read(bytes) : null;
                 BedrockTypes.POSITION_2F.read(bytes);
-                BedrockTypes.POSITION_3F.read(bytes);
+                final Position3f camera = BedrockTypes.POSITION_3F.read(bytes);
                 BedrockTypes.POSITION_2F.read(bytes);
                 assertFalse(bytes.isReadable());
-                return new Input(position, velocity, tick, vehicleId, flags);
+                return new Input(position, velocity, tick, vehicleId, flags, interactYaw, camera);
             } finally {
                 bytes.release();
             }

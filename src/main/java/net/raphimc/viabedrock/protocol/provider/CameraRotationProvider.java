@@ -30,6 +30,11 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
  */
 public class CameraRotationProvider implements Provider {
 
+    /** Returns the viewing pitch and yaw, which can differ from the player's interaction rotation. */
+    public Position2f cameraRotation(final UserConnection user, final Position3f rotation) {
+        return new Position2f(rotation.x(), rotation.y());
+    }
+
     /**
      * Returns the rendered pitch and yaw in degrees.
      *

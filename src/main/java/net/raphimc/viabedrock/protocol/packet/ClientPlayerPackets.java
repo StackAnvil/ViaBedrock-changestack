@@ -1263,8 +1263,8 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
-            final Position2f interactRotation = Via.getManager().getProviders().get(CameraRotationProvider.class)
-                    .renderedRotation(wrapper.user(), clientPlayer.rotation());
+            final CameraRotationProvider camera = Via.getManager().getProviders().get(CameraRotationProvider.class);
+            final Position2f interactRotation = camera.renderedRotation(wrapper.user(), clientPlayer.rotation());
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.cameraStep(interactRotation.x())); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.interactYaw(interactRotation.y())); // interact yaw
             predictionStorage.remember(clientPlayer.age(), predictions.clockFrame());
@@ -1308,7 +1308,8 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.POSITION_2F, vehicle != null
                     ? MathUtil.calculateMovementDirections(clientPlayer.authInputData(), 1F)
                     : new Position2f(0F, 0F)); // analog move vector
-            wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(clientPlayer.rotation().y(), clientPlayer.rotation().x())); // camera orientation
+            final Position2f view = camera.cameraRotation(wrapper.user(), clientPlayer.rotation());
+            wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(view.y(), view.x())); // camera orientation
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector
 
             clientPlayer.completeAuthInputFrame();
