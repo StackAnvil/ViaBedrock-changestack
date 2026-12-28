@@ -123,9 +123,15 @@ final class HudActionbarUiTest {
                    "texture":"textures/jc/saturation","clip_ratio":0.5,"clip_direction":"right"}} // credits
                 """.getBytes(StandardCharsets.UTF_8);
         final var program = new JsonUiProgram(List.of(Map.of("ui/hud_screen.json", hud)));
-        final var scene = new HudActionbarUi("!js.5.80000114440918").resolve(program);
-        assertNotNull(scene);
+        final var atThreshold = new HudActionbarUi("!js.5.80000114440918").resolve(program);
+        assertNotNull(atThreshold);
         final var nodes = new ArrayList<JsonObject>();
+        collect(atThreshold.getAsJsonObject("root"), nodes);
+        assertTrue(nodes.stream().noneMatch(node -> node.has("texture") && node.get("visible").getAsBoolean()));
+
+        final var scene = new HudActionbarUi("!js.6.1").resolve(program);
+        assertNotNull(scene);
+        nodes.clear();
         collect(scene.getAsJsonObject("root"), nodes);
         final var label = nodes.stream().filter(node -> node.has("text")).findFirst().orElseThrow();
         final var alpha = label.getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0).getAsJsonObject();

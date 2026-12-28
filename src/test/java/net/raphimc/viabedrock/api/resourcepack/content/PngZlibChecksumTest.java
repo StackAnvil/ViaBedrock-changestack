@@ -42,7 +42,9 @@ class PngZlibChecksumTest {
 
         final var content = new InMemoryContent();
         content.put("entity.png", png);
-        final BufferedImage image = content.getImage("entity.png").getImage();
+        final Content.LazyImage texture = content.getImage("entity.png");
+        final BufferedImage image = texture.getTexture();
+        assertEquals(0x7F765432, texture.getImage().getRGB(1, 0));
 
         assertEquals(0xFF12AB34, image.getRGB(0, 0));
         assertEquals(0x7F765432, image.getRGB(1, 0));

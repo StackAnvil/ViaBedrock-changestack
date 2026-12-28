@@ -219,7 +219,7 @@ public class Content implements PackFiles<byte[]> {
 
         private final byte[] bytes;
         private final String format;
-        private BufferedImage image;
+        private PackImage image;
         private boolean undecodable;
 
         public LazyImage(final byte[] bytes, final String format) {
@@ -229,33 +229,41 @@ public class Content implements PackFiles<byte[]> {
 
         /** Returns null when no reader supports the format or the image data cannot be decoded. */
         public BufferedImage getImage() {
-            if (this.image == null && !this.undecodable) {
-                if (this.format.equals("tga")) {
-                    this.image = TgaImage.read(this.bytes);
-                    return this.image;
-                }
-                try {
-                    this.image = this.decode(this.bytes);
-                } catch (final IOException e) {
-                    // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row; ImageIO does not.
-                    final byte[] repaired = PngZlibChecksum.repair(this.bytes);
-                    try {
-                        if (repaired == null) {
-                            throw e;
-                        }
-                        this.image = this.decode(repaired);
-                    } catch (final IOException unreadable) {
-                        // libpng also rejects image data that ends early or is corrupt. Bedrock then shows the
-                        // texture as missing and keeps the rest of the pack, so report no image instead of failing.
-                        this.undecodable = true;
-                    }
-                }
-            }
-            return this.image;
+            return this.read(false);
         }
 
-        private BufferedImage decode(final byte[] bytes) throws IOException {
-            return new PackImage(bytes, this.format, ImageDecodingLimit.maxPixels(Runtime.getRuntime().maxMemory())).image();
+        /** Return the sampled colors for a rendered texture, including single-channel opacity. */
+        public BufferedImage getTexture() {
+            return this.read(true);
+        }
+
+        private BufferedImage read(final boolean texture) {
+            if (this.undecodable) {
+                return null;
+            }
+            try {
+                return this.decode(this.bytes, texture);
+            } catch (final IOException e) {
+                // Bedrock's libpng and Java's stb_image ignore a bad zlib checksum after the last row. ImageIO does not.
+                final byte[] repaired = PngZlibChecksum.repair(this.bytes);
+                if (repaired != null) {
+                    try {
+                        return this.decode(repaired, texture);
+                    } catch (final IOException unreadable) {
+                        // A corrupt or incomplete image still fails after checksum repair.
+                    }
+                }
+                this.undecodable = true;
+                return null;
+            }
+        }
+
+        private BufferedImage decode(final byte[] bytes, final boolean texture) throws IOException {
+            final PackImage source = this.image != null ? this.image : new PackImage(bytes, this.format,
+                    ImageDecodingLimit.maxPixels(Runtime.getRuntime().maxMemory()));
+            final BufferedImage result = texture ? source.texture() : source.image();
+            this.image = source;
+            return result;
         }
 
         public byte[] getPngBytes() {

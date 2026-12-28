@@ -297,7 +297,7 @@ class UiTexturesTest {
     }
 
     @Test
-    void tgaConversionRetainsOrientationAndAlpha() throws Exception {
+    void rightOriginTgaConversionKeepsBedrockColumnOrderAndAlpha() throws Exception {
         final byte[] tga = new byte[26];
         tga[2] = 2;
         tga[12] = 2;
@@ -314,8 +314,8 @@ class UiTexturesTest {
         tga[25] = (byte) 0x88;
         final var ui = new JsonUiProgram(List.of(Map.of("textures/ui/item.tga", tga)));
         final var image = ImageIO.read(new ByteArrayInputStream(ui.textures().get("textures/ui/item.png")));
-        assertEquals(0x88776655, image.getRGB(0, 0));
-        assertEquals(0x44332211, image.getRGB(1, 0));
+        assertEquals(0x44332211, image.getRGB(0, 0));
+        assertEquals(0x88776655, image.getRGB(1, 0));
     }
 
     @Test

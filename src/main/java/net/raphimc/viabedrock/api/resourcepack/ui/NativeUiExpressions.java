@@ -19,14 +19,13 @@ package net.raphimc.viabedrock.api.resourcepack.ui;
 
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
-import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Function;
 import net.pistonmaster.cubeconverter.ui.UiBindings;
 import net.pistonmaster.cubeconverter.ui.UiExpressions;
 
-/** Client scanner recovery and string division for CubeConverter UI expressions. */
+/** Client scanner recovery for CubeConverter UI expressions. */
 public final class NativeUiExpressions {
 
     static final UiBindings BINDINGS = new UiBindings(NativeUiExpressions::evaluate);
@@ -34,11 +33,6 @@ public final class NativeUiExpressions {
         @Override
         public boolean acceptUnmatchedClosers() {
             return true;
-        }
-
-        @Override
-        public JsonElement divideStrings(final String left, final String right) {
-            return new JsonPrimitive(occurrences(left, right));
         }
     };
 
@@ -128,14 +122,6 @@ public final class NativeUiExpressions {
 
     public static String text(final JsonElement value) {
         return UiExpressions.text(value);
-    }
-
-    private static int occurrences(final String text, final String part) {
-        int count = 0;
-        for (int index = text.indexOf(part); index >= 0; index = text.indexOf(part, index + part.length())) {
-            count++;
-        }
-        return count;
     }
 
 }

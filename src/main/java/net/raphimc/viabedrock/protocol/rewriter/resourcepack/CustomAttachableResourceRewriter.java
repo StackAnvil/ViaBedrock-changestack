@@ -26,7 +26,6 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.model.impl.bedrock.BedrockGeometryModel;
-import net.pistonmaster.cubeconverter.model.impl.java.JavaItemModel;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.AttachableDefinitions;
 import net.raphimc.viabedrock.api.resourcepack.definition.VanillaItemIcons;
@@ -254,14 +253,13 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 sprite.addProperty("layer0", "viabedrock:" + javaTexturePath);
                 itemModel.add("textures", sprite);
             } else {
-                final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, CompiledGeometry::compile);
+                final CompiledGeometry geometry = geometries.computeIfAbsent(bedrockGeometry, model -> CompiledGeometry.compile(model, true));
                 // An explicit empty bow override hides the vanilla bow mesh.
                 if (geometry == null || !bow && geometry.empty()) {
                     continue;
                 }
                 javaContent.putGeometry(geometry);
                 itemModel = geometry.withTexture("viabedrock:" + javaTexturePath);
-                JavaItemModel.applyDisplayScale(itemModel, geometry.scale());
             }
 
             javaContent.putModel(modelKey, itemModel);

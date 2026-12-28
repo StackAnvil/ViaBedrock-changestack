@@ -107,9 +107,10 @@ class CustomBlockCullingCompilerTest {
         content.putString("block_culling/test.json", """
             {"format_version":"1.21.80","minecraft:block_culling_rules":{"description":{"identifier":"test:cull"},"rules":[
             {"direction":"south","cull_against_full_and_opaque":false,"geometry_part":{"bone":"block"}},
-            {"direction":"north","condition":"same_block","geometry_part":{"bone":"block"}}]}}
+            {"direction":"north","condition":"same_block","geometry_part":{"bone":"block","cube":0,"face":"north"}}]}}
             """);
         final var storage = new ResourcePackStorage(List.of(new ResourcePack(content)));
+        assertEquals(2, storage.getBlockCulling().get("test:cull").size());
         final var components = components("minecraft:geometry.full_block");
         components.getCompoundTag("minecraft:geometry").putString("culling", "test:cull");
         final var visual = CustomBlockModel.compile(storage, "test:block", 42, components);

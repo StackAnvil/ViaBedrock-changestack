@@ -450,6 +450,8 @@ public final class CustomBlockModel {
 
     private static JsonObject geometry(final BedrockGeometryModel original, final Map<Direction, String> textures) {
         final var block = BlockExporter.export(original, textures, Map.of());
+        // Only face bindings vary by direction. Each state supplies its own north particle sprite.
+        block.model().getAsJsonObject("textures").remove("particle");
         final JsonArray elements = block.model().getAsJsonArray("elements");
         for (int index = 0; index < block.sources().size(); index++) {
             final var source = block.sources().get(index);

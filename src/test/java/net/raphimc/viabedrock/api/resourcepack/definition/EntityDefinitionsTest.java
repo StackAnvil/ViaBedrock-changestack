@@ -20,11 +20,13 @@ package net.raphimc.viabedrock.api.resourcepack.definition;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.pistonmaster.cubeconverter.resource.EntityLayers;
+import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,7 +68,7 @@ class EntityDefinitionsTest {
     }
 
     @Test
-    void explicitEmptyArrayReplacesInheritedRootsAndPreservesOtherScriptFields() {
+    void anEmptyAnimateListRejectsTheWholeOverrideAndKeepsInheritedRoots() {
         final JsonObject lower = description();
         final JsonObject lowerScripts = new JsonObject();
         final JsonArray roots = new JsonArray();
@@ -77,10 +79,14 @@ class EntityDefinitionsTest {
         final JsonObject higher = description();
         final JsonObject higherScripts = new JsonObject();
         higherScripts.add("animate", new JsonArray());
+        higherScripts.addProperty("scale", .875);
         higher.add("scripts", higherScripts);
-        final var entities = new ResourcePackStorage(List.of(pack(higher), pack(lower))).resources();
+        final var problems = new ArrayList<PackResources.Problem>();
+        final var entities = new PackResources(List.of(new PackResources.Layer("base", pack(lower).content()),
+                new PackResources.Layer("overlay", pack(higher).content())), "1.26.70", problems::add);
         final var scripts = entities.entityDescription("test:actor").getAsJsonObject("scripts");
-        assertTrue(scripts.getAsJsonArray("animate").isEmpty());
+        assertEquals(List.of("overlay"), problems.stream().map(PackResources.Problem::pack).toList());
+        assertEquals(roots, scripts.getAsJsonArray("animate"));
         assertEquals(.5, scripts.get("scale").getAsDouble());
     }
 

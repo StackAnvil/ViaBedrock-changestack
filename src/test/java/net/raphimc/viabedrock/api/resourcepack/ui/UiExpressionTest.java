@@ -80,8 +80,8 @@ class UiExpressionTest {
     void stringRangesSelectRoutingTextWithoutNumericCoercion() {
         final var values = Map.<String, JsonElement>of("$text", new JsonPrimitive("route.crosshair.1"));
         assertTrue(NativeUiExpressions.evaluate("(($text > 'route.') and ($text < 'route/'))", values).getAsBoolean());
-        assertTrue(NativeUiExpressions.evaluate("('route.' <= 'route.')", values).getAsBoolean());
-        assertTrue(NativeUiExpressions.evaluate("('route/' >= 'route/')", values).getAsBoolean());
+        assertTrue(NativeUiExpressions.evaluate("(('route.' < 'route.') or ('route.' = 'route.'))", values).getAsBoolean());
+        assertTrue(NativeUiExpressions.evaluate("(('route/' > 'route/') or ('route/' = 'route/'))", values).getAsBoolean());
         assertFalse(NativeUiExpressions.evaluate("('route.' > 'route.')", values).getAsBoolean());
         assertFalse(NativeUiExpressions.evaluate("('Hello' > 'route.')", values).getAsBoolean());
         assertTrue(NativeUiExpressions.evaluate("(10 > 2)", values).getAsBoolean());
@@ -99,12 +99,12 @@ class UiExpressionTest {
     }
 
     @Test
-    void comparesFractionalValuesAfterRemovingAnActionbarPrefix() {
+    void comparesTheIntegerPrefixAfterStrippingAnActionbarMarker() {
         final var values = Map.<String, JsonElement>of("$atext", new JsonPrimitive("!js.5.80000114440918"),
                 "$key", new JsonPrimitive("!js."), "$i", new JsonPrimitive(5));
         assertTrue(NativeUiExpressions.evaluate("(('%.4s' * $atext) = $key)", values).getAsBoolean());
-        assertTrue(NativeUiExpressions.evaluate("(($atext - ('%.4s' * $atext)) > $i)", values).getAsBoolean());
-        assertFalse(NativeUiExpressions.evaluate("(($atext - ('%.4s' * $atext)) > 6)", values).getAsBoolean());
+        assertTrue(NativeUiExpressions.evaluate("(($atext - ('%.4s' * $atext)) = $i)", values).getAsBoolean());
+        assertFalse(NativeUiExpressions.evaluate("(($atext - ('%.4s' * $atext)) > $i)", values).getAsBoolean());
     }
 
     @Test
@@ -125,14 +125,13 @@ class UiExpressionTest {
         assertEquals("é", NativeUiExpressions.evaluate("('%.2s' * 'éé')", values).getAsString());
     }
 
-    /** CubeCraft shows a tooltip control only when the item's hover text reaches a fixed byte width. */
     @Test
-    void stringFormatWidthLeavesWideValuesUnchangedAndPadsNarrowOnes() {
+    void tooltipTextRemainsUnpaddedAtAnyFieldWidth() {
         final var values = Map.<String, JsonElement>of("#short", new JsonPrimitive("Back"), "#wide", new JsonPrimitive("é".repeat(4) + "tail"));
         assertTrue(NativeUiExpressions.evaluate("(('%012s' * #wide) = #wide)", values).getAsBoolean());
-        assertFalse(NativeUiExpressions.evaluate("(('%013s' * #wide) = #wide)", values).getAsBoolean());
-        assertFalse(NativeUiExpressions.evaluate("(('%0250s' * #short) = #short)", values).getAsBoolean());
-        assertEquals("  Back", NativeUiExpressions.evaluate("('%6s' * #short)", values).getAsString());
+        assertTrue(NativeUiExpressions.evaluate("(('%013s' * #wide) = #wide)", values).getAsBoolean());
+        assertTrue(NativeUiExpressions.evaluate("(('%0250s' * #short) = #short)", values).getAsBoolean());
+        assertEquals("Back", NativeUiExpressions.evaluate("('%6s' * #short)", values).getAsString());
     }
 
     @Test

@@ -84,7 +84,9 @@ class TgaContentTest {
         content.put("textures/entity/grey.tga", tga(2, 1, 8, 0x20, 3, 0x40, 0xFF));
         content.put("textures/entity/grey_alpha.tga", tga(1, 1, 16, 0x20, 3, 0x80, 0x10));
 
-        final BufferedImage grey = content.getShortnameImage("textures/entity/grey").getImage();
+        final Content.LazyImage texture = content.getShortnameImage("textures/entity/grey");
+        assertEquals(0x40404040, texture.getTexture().getRGB(0, 0));
+        final BufferedImage grey = texture.getImage();
         assertEquals(0xFF404040, grey.getRGB(0, 0));
         assertEquals(0xFFFFFFFF, grey.getRGB(1, 0));
         assertEquals(0x10808080, content.getShortnameImage("textures/entity/grey_alpha").getImage().getRGB(0, 0));

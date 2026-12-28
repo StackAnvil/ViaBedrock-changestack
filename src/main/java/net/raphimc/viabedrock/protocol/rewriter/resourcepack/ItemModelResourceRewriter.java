@@ -127,14 +127,18 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
     }
 
     /** A serialized parent is shared; each child owns its texture bindings and display transforms. */
-    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale, boolean empty) {
+    protected record CompiledGeometry(String path, byte[] data, List<String> textureKeys, float scale, boolean empty, JsonObject itemDisplay) {
 
         protected static CompiledGeometry compile(final BedrockGeometryModel geometry) {
+            return compile(geometry, false);
+        }
+
+        protected static CompiledGeometry compile(final BedrockGeometryModel geometry, final boolean attachable) {
             final JavaItemModel converted;
             final JsonObject model;
             try {
                 converted = geometry.toJavaItemModel("", ItemExportOptions.MODERN);
-                model = converted.toJson();
+                model = attachable ? converted.toJsonWithDisplayScale() : converted.toJson();
             } catch (final IllegalArgumentException invalidGeometry) {
                 // A pack can contain one unrepresentable model alongside valid variants.
                 return null;
@@ -158,12 +162,16 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
                     }
                 }
             }
-            final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream().sorted().toList();
+            // putModel binds the particle to a face after the variant chooses its sprite.
+            final List<String> textureKeys = model.getAsJsonObject("textures").keySet().stream()
+                    .filter(key -> !key.equals("particle")).sorted().toList();
             model.remove("textures");
+            // Compose the fit while CubeConverter still has the authored transforms and GUI frame.
+            final JsonObject itemDisplay = attachable ? model.remove("display").getAsJsonObject() : null;
             final byte[] data = GsonUtil.getGson().toJson(model).getBytes(StandardCharsets.UTF_8);
             try {
                 final String path = "geometry/" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
-                return new CompiledGeometry(path, data, textureKeys, converted.scale(), model.getAsJsonArray("elements").isEmpty());
+                return new CompiledGeometry(path, data, textureKeys, converted.scale(), model.getAsJsonArray("elements").isEmpty(), itemDisplay);
             } catch (final NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }
@@ -175,6 +183,9 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             final JsonObject textures = new JsonObject();
             this.textureKeys.forEach(direction -> textures.addProperty(direction, texture));
             variant.add("textures", textures);
+            if (this.itemDisplay != null) {
+                variant.add("display", this.itemDisplay.deepCopy());
+            }
             return variant;
         }
 

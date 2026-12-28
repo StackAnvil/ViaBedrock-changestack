@@ -84,7 +84,7 @@ class WrappedResourcePackTest {
         final InMemoryContent source = new InMemoryContent();
         source.putString("manifest.json", manifest(UUID.randomUUID()));
         source.putString("textures/tool.texture_set.json", """
-                {"minecraft:texture_set":{"color":[255,0,0,255],"normal":"normal"}}
+                {"format_version":"1.21.30","minecraft:texture_set":{"color":[255,0,0,255],"normal":"normal"}}
                 """);
         final BufferedImage tool = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         tool.setRGB(0, 0, 0xFF112233);
@@ -181,10 +181,10 @@ class WrappedResourcePackTest {
         final InMemoryContent base = new InMemoryContent();
         final InMemoryContent overlay = new InMemoryContent();
         base.putString("textures/item.texture_set.json", """
-                {"minecraft:texture_set":{"color":"local"}}
+                {"format_version":"1.21.30","minecraft:texture_set":{"color":"local"}}
                 """);
         base.putString("textures/solid.texture_set.json", """
-                {"minecraft:texture_set":{"color":[17,34,51,128]}}
+                {"format_version":"1.21.30","minecraft:texture_set":{"color":[17,34,51,128]}}
                 """);
         final BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         image.setRGB(0, 0, 0xFF123456);

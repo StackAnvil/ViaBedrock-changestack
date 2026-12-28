@@ -210,6 +210,23 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void equippedVariantsKeepAuthoredDisplayTransformsAlongsideTheirOwnTextureBindings() {
+        final ResourcePack pack = pack("example:wings", true);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        pack.content().putString("models/entity/test.json", """
+                {"format_version":"1.21.20","minecraft:geometry":[{
+                 "description":{"identifier":"geometry.test","texture_width":64,"texture_height":64},
+                 "bones":[{"name":"root","cubes":[{"origin":[-8,0,-8],"size":[16,8,16],"uv":[0,0]}]}],
+                 "item_display_transforms":{"head":{"rotation":[10,20,30],"scale":[0.5,1,1.5]}}}]}
+                """);
+        final Content result = convert(new ResourcePackStorage(List.of(pack)), new CustomAttachableResourceRewriter());
+        final var model = result.getJson("assets/viabedrock/models/attachables/example/wings/default.json");
+        final var head = model.getAsJsonObject("display").getAsJsonObject("head");
+        assertEquals(List.of(.5F, 1F, 1.5F), floats(head.getAsJsonArray("scale")));
+        assertEquals(List.of(10F, 20F, 30F), floats(head.getAsJsonArray("rotation")));
+    }
+
+    @Test
     void resolvesEquippedAttachableVariantsToTheirConvertedModels() {
         final String identifier = "example:wings";
         final ResourcePack pack = pack(identifier, true);
@@ -341,7 +358,7 @@ class ModelResourceAssetsTest {
                 """);
         final ResourcePack base = pack("test:base", true);
         base.content().putString("models/entity/test.json", """
-                {"minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":128},
+                {"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry.test","texture_width":128},
                   "bones":[{"name":"Body","cubes":[{"size":[2,2,2],"uv":[0,0]}]}]}]}
                 """);
         final var models = new ResourcePackStorage(List.of(base, child)).getModels();
