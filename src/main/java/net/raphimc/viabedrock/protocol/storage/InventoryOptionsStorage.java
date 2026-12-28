@@ -45,6 +45,7 @@ import java.util.Objects;
 public final class InventoryOptionsStorage implements StorableObject {
 
     private final Map<Integer, FurnaceOptions> options = new HashMap<>();
+    private boolean receivedInventoryOptions;
     private InventoryOptions inventoryOptions = new InventoryOptions(
             InventoryLeftTabIndex.RecipeSearch.getValue(), InventoryRightTabIndex.Crafting.getValue(), false,
             InventoryLayout.None.getValue(), InventoryLayout.None.getValue());
@@ -59,6 +60,7 @@ public final class InventoryOptionsStorage implements StorableObject {
 
     public void applyInventory(final InventoryOptions value, final boolean crafting) {
         this.inventoryOptions = Objects.requireNonNull(value);
+        this.receivedInventoryOptions = true;
         this.projectInventory(crafting);
     }
 
@@ -79,7 +81,9 @@ public final class InventoryOptionsStorage implements StorableObject {
         final int requestedLayout = (open ? InventoryLayout.Default : InventoryLayout.InventoryOnly).getValue();
         final var previous = this.inventoryOptions;
         final int oldLayout = crafting ? previous.craftingLayout() : previous.inventoryLayout();
-        final int layout = this.javaBooks[0].open() != open ? requestedLayout : oldLayout;
+        // A fresh screen reports its resolved layout. A server-supplied automatic layout must survive filter edits.
+        final boolean initialLayout = !this.receivedInventoryOptions && oldLayout == InventoryLayout.None.getValue();
+        final int layout = initialLayout || this.javaBooks[0].open() != open ? requestedLayout : oldLayout;
         this.inventoryOptions = new InventoryOptions(previous.leftTab(), previous.rightTab(), filtering,
                 crafting ? previous.inventoryLayout() : layout, crafting ? layout : previous.craftingLayout());
         this.javaBooks[0] = new BookSettings(open, filtering);
@@ -167,7 +171,7 @@ public final class InventoryOptionsStorage implements StorableObject {
         this.javaBooks[bookType] = new BookSettings(open, filtering);
         final FurnaceOptions previous = this.options(type.getValue());
         final FurnaceOptions value = new FurnaceOptions(type.getValue(),
-                previous == null ? FurnaceLeftTabIndex.None.getValue() : previous.leftTab(), filtering,
+                previous == null ? FurnaceLeftTabIndex.RecipeSearch.getValue() : previous.leftTab(), filtering,
                 (open ? FurnaceLayout.Default : FurnaceLayout.InventoryOnly).getValue());
         this.apply(value);
         return value;

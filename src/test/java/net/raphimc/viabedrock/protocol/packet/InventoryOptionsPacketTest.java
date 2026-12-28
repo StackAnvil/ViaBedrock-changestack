@@ -177,8 +177,10 @@ class InventoryOptionsPacketTest {
         preferences.projectInventory(true);
         assertEquals(new InventoryOptions(-7, Integer.MAX_VALUE, false, -99, 1),
                 preferences.changeJavaInventoryBook(true, false, false));
-        assertEquals(new InventoryOptions(5, 2, true, 0, 0),
-                new InventoryOptionsStorage().changeJavaInventoryBook(false, true, true));
+        final var fresh = new Fixture();
+        final var filtering = fresh.javaPacket(true, true);
+        InventoryPackets.handleJavaRecipeBookSettings(filtering);
+        assertEquals(new InventoryOptions(5, 2, true, 2, 0), filtering.get(BedrockTypes.INVENTORY_OPTIONS, 0));
         assertEquals(new InventoryOptions(5, 2, false, 0, 1),
                 new InventoryOptionsStorage().changeJavaInventoryBook(true, false, false));
     }

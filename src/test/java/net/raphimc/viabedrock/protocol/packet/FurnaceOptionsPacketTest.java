@@ -46,6 +46,19 @@ import static org.mockito.Mockito.*;
 class FurnaceOptionsPacketTest {
 
     @Test
+    void firstFilterChangeReportsSearchUntilTheServerSelectsAnotherTab() {
+        final var fixture = new Fixture();
+        final var first = fixture.javaPacket(1, true, true);
+        InventoryPackets.handleJavaRecipeBookSettings(first);
+        assertEquals(new FurnaceOptions(1, 4, true, 2), first.get(BedrockTypes.FURNACE_OPTIONS, 0));
+
+        fixture.preferences.apply(new FurnaceOptions(1, 2, true, 2));
+        final var second = fixture.javaPacket(1, true, false);
+        InventoryPackets.handleJavaRecipeBookSettings(second);
+        assertEquals(new FurnaceOptions(1, 2, false, 2), second.get(BedrockTypes.FURNACE_OPTIONS, 0));
+    }
+
+    @Test
     void registeredDirectionsTranslateRealOptionsAndPreserveOtherBooks() throws Exception {
         final BedrockProtocol protocol = mock(BedrockProtocol.class);
         InventoryPackets.register(protocol);
@@ -112,7 +125,7 @@ class FurnaceOptionsPacketTest {
         InventoryPackets.handleJavaRecipeBookSettings(crafting);
         assertFalse(crafting.isCancelled());
         assertSame(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS, crafting.getPacketType());
-        assertEquals(new InventoryOptions(5, 2, true, 0, 0),
+        assertEquals(new InventoryOptions(5, 2, true, 2, 0),
                 crafting.get(BedrockTypes.INVENTORY_OPTIONS, 0));
         assertEquals(new FurnaceOptions(0, 0, true, 0), fixture.preferences.options(0));
     }
