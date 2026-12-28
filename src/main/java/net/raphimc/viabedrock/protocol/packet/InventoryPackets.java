@@ -753,10 +753,14 @@ public final class InventoryPackets {
                     final List<EnchantData> options = new ArrayList<>(size);
                     for (int i = 0; i < size; i++) {
                         final int cost = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
+                        // ItemEnchants.Slot describes the item. The row and recipe ID select the offer.
                         wrapper.read(BedrockTypes.INT_LE);
                         final List<EnchantData.Enchantment> enchantments = new ArrayList<>();
                         for (int group = 0; group < 3; group++) {
                             final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                            if (count < 0) {
+                                throw new IllegalArgumentException("Invalid enchantment count " + Integer.toUnsignedString(count));
+                            }
                             for (int j = 0; j < count; j++) {
                                 final int enchant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                                 final int enchantLevel =
@@ -764,7 +768,11 @@ public final class InventoryPackets {
                                 enchantments.add(new EnchantData.Enchantment(enchant, enchantLevel));
                             }
                         }
-                        names.add(wrapper.read(BedrockTypes.STRING));
+                        final String name = wrapper.read(BedrockTypes.STRING);
+                        if (name.length() > 256) {
+                            throw new IllegalArgumentException("Enchanting option name exceeds 256 characters");
+                        }
+                        names.add(name);
                         final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
                         options.add(new EnchantData(cost, enchantments, netId));
                     }

@@ -27,22 +27,74 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
+import net.raphimc.viabedrock.api.model.container.block.EnchantmentContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ContainerDataPacketTest {
+
+    @Test
+    void enchantingPreservesGroupOrderAndRejectsInvalidOffersBeforeReplacingChoices() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS), isNull(), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var inventory = mock(InventoryTracker.class);
+        final var table = mock(EnchantmentContainer.class);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ChannelStorage.class)).thenReturn(mock(ChannelStorage.class));
+        when(inventory.getCurrentContainer()).thenReturn(table);
+
+        final ByteBuf bytes = Unpooled.buffer();
+        try {
+            // Combine two BDS 1.26.71.1 offers to exercise all three groups and distinct item masks.
+            bytes.writeByte(2);
+            bytes.writeByte(30).writeIntLE(1024).writeByte(0).writeByte(1).writeByte(17).writeByte(3)
+                    .writeByte(1).writeByte(15).writeByte(4);
+            BedrockTypes.STRING.write(bytes, "pickaxe");
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(bytes, 4825);
+            bytes.writeByte(30).writeIntLE(-1).writeByte(1).writeByte(4).writeByte(4)
+                    .writeByte(1).writeByte(41).writeByte(3).writeByte(0);
+            BedrockTypes.STRING.write(bytes, "book");
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(bytes, 4828);
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS, bytes, user));
+            assertFalse(bytes.isReadable());
+            verify(table).setEnchantData(List.of(
+                    new EnchantData(30, List.of(new EnchantData.Enchantment(17, 3), new EnchantData.Enchantment(15, 4)), 4825),
+                    new EnchantData(30, List.of(new EnchantData.Enchantment(4, 4), new EnchantData.Enchantment(41, 3)), 4828)));
+
+            for (int count : new int[]{-1, 0}) {
+                bytes.clear().writeByte(1).writeByte(5).writeIntLE(16);
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(bytes, count);
+                bytes.writeByte(0).writeByte(0);
+                BedrockTypes.STRING.write(bytes, count == 0 ? "x".repeat(257) : "invalid");
+                bytes.writeByte(1);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS, bytes, user);
+                assertThrows(IllegalArgumentException.class, () -> handler.getValue().handle(packet));
+            }
+            verifyNoMoreInteractions(table);
+            bytes.clear().writeByte(0);
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_ENCHANT_OPTIONS, bytes, user));
+            verify(table).setEnchantData(List.of());
+        } finally {
+            bytes.release();
+        }
+    }
 
     @Test
     void brewingProgressHasJavaTotalsAndTracksTheServerFuelCapacity() throws Exception {
