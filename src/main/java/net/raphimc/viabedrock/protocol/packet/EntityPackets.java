@@ -104,6 +104,7 @@ import java.util.logging.Level;
 
 public final class EntityPackets {
 
+    private static final String ARROW_SHAKE = "viabedrock:arrow_shake";
     private static final String SPAWN_BODY_YAW = "viabedrock:spawn_body_yaw";
 
     private static final int INTERPOLATION_STEP_TICKS = 3;
@@ -672,6 +673,16 @@ public final class EntityPackets {
                             }
                         }
                     }
+                }
+                case SHAKE -> {
+                    if (!entity.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_ARROW) || channels == null || !channels.hasChannel(ARROW_SHAKE)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                    wrapper.write(Types.STRING, ARROW_SHAKE);
+                    wrapper.write(Types.UUID, entity.javaUuid());
+                    wrapper.write(Types.VAR_INT, Math.max(0, data));
                 }
                 case HURT -> {
                     final CompoundTag damageTypeRegistry = gameSession.getJavaRegistries().getCompoundTag(RegistryKeys.DAMAGE_TYPE);
@@ -1413,7 +1424,6 @@ public final class EntityPackets {
             case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
             case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
             case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;
-            case SHAKE -> EntityEvent.SHAKE;
             case INSTANT_DEATH -> EntityEvent.POOF;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
             case TREASURE_HUNT -> EntityEvent.DOLPHIN_LOOKING_FOR_TREASURE;

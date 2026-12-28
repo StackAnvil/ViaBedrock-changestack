@@ -37,12 +37,14 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,6 +54,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class ActorEventEffectsTest {
+
+    @Test
+    void arrowShakePreservesTheTimerAndRequiresTheReceiver() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var channels = mock(ChannelStorage.class);
+        final var arrow = mock(Entity.class);
+        final UUID uuid = UUID.randomUUID();
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(entities.getEntityByRid(7L)).thenReturn(arrow);
+        when(arrow.javaUuid()).thenReturn(uuid);
+        when(arrow.javaType()).thenReturn(EntityTypes26_4.ARROW);
+
+        assertTrue(actorEvent(user, 7, 39, 7).isCancelled());
+        when(channels.hasChannel("viabedrock:arrow_shake")).thenReturn(true);
+        for (final int ticks : new int[]{7, 3, 0}) {
+            final var packet = actorEvent(user, 7, 39, ticks);
+            assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+            assertEquals("viabedrock:arrow_shake", packet.get(Types.STRING, 0));
+            assertEquals(uuid, packet.get(Types.UUID, 0));
+            assertEquals(ticks, packet.get(Types.VAR_INT, 0));
+        }
+        when(arrow.javaType()).thenReturn(EntityTypes26_4.PIG);
+        assertTrue(actorEvent(user, 7, 39, 7).isCancelled());
+    }
 
     @Test
     void totemActivationSkipsRemotePlayersButStillProtectsTheLocalPlayer() throws Exception {
@@ -130,9 +158,13 @@ class ActorEventEffectsTest {
     }
 
     private static PacketWrapperImpl actorEvent(final UserConnection user, final int runtimeId, final int event) throws Exception {
+        return actorEvent(user, runtimeId, event, 0);
+    }
+
+    private static PacketWrapperImpl actorEvent(final UserConnection user, final int runtimeId, final int event, final int data) throws Exception {
         final var protocol = new BedrockProtocol() {
             PacketWrapperImpl handle() throws Exception {
-                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, (byte) event, 0, 0});
+                final var input = Unpooled.wrappedBuffer(new byte[]{(byte) runtimeId, (byte) event, (byte) (data << 1), 0});
                 try {
                     final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ENTITY_EVENT, input, user);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
