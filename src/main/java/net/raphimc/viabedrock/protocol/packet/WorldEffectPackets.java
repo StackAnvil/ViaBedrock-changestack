@@ -838,7 +838,7 @@ public final class WorldEffectPackets {
         }
         final Position3f feet = actor.javaPosition();
         final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
-        final int block = chunks.getBlockState(new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y() - 0.2F), MathUtil.floor(feet.z())));
+        final int block = chunks.getBlockState(actor.standingBlock(feet, chunks, wrapper.user().get(BlockStateRewriter.class)));
         final Particle particle = terrainParticle(wrapper.user(), block);
         if (particle == null) {
             wrapper.cancel();

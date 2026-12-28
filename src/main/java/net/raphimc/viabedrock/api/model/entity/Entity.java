@@ -302,7 +302,7 @@ public class Entity {
     }
 
     /** The block that CurrentlyStandingOnBlockSystem finds under the actor's collision box (see {@link ActorStepSounds#standingBlock}). */
-    private BlockPosition standingBlock(final Position3f feet, final ChunkTracker chunkTracker, final BlockStateRewriter blockStateRewriter) {
+    public final BlockPosition standingBlock(final Position3f feet, final ChunkTracker chunkTracker, final BlockStateRewriter blockStateRewriter) {
         final float halfWidth = this.boundingBoxDimensions().width().orElse(0F) / 2F;
         return ActorStepSounds.standingBlock(this.position, feet.x() - halfWidth, feet.y(), feet.z() - halfWidth, feet.x() + halfWidth,
                 feet.z() + halfWidth, (x, y, z) -> {
