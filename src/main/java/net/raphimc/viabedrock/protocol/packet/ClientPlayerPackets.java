@@ -1137,7 +1137,8 @@ public final class ClientPlayerPackets {
             }
 
             final Set<PlayerAuthInputData> buttonEvents = playerInput.takeButtonEvents();
-            if (dismountSneak) {
+            // A blocked exit still consumes the rider's Shift input.
+            if (dismountSneak || clientPlayer.mountEntityRuntimeId() != -1) {
                 buttonEvents.removeAll(DISMOUNT_SNEAK_EVENTS);
             }
             clientPlayer.authInputData().addAll(buttonEvents);
