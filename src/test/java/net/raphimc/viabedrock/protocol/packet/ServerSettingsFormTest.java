@@ -22,17 +22,23 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ModalFormCancelReason;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.storage.ServerSettingsFormStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,8 +52,14 @@ final class ServerSettingsFormTest {
     private static final String FORM = "{\"type\":\"custom_form\",\"title\":\"Server\",\"content\":[{\"type\":\"toggle\",\"text\":\"PvP\",\"default\":false}]}";
 
     @Test
-    void settingsScreenRequestsOneFormAndAnswersItOnceWithItsId() {
+    void settingsScreenSurvivesUnrelatedModalCloseAndAnswersOnceWithItsId() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.CLOSE_FORM),
+                eq(ClientboundPackets26_4.CLEAR_DIALOG), handler.capture());
         final var user = mock(UserConnection.class);
+        when(user.get(InventoryTracker.class)).thenReturn(new InventoryTracker(user));
         final var settings = new ServerSettingsFormStorage();
         final var channels = mock(ChannelStorage.class);
         final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
@@ -74,6 +86,11 @@ final class ServerSettingsFormTest {
             final var message = this.response(user, 7, FORM);
             assertEquals(new ServerSettingsFormMessage(3, 7, message.form()), message);
             assertNull(this.response(user, 8, FORM), "one settings screen shows one form");
+
+            final var close = new PacketWrapperImpl(ClientboundBedrockPackets.CLOSE_FORM, null, user);
+            handler.getValue().handle(close);
+            assertTrue(close.isCancelled(), "clearing a Java dialog here would discard the settings edits");
+            assertTrue(sent.isEmpty());
 
             final var values = new CompoundTag();
             values.putBoolean("0", true);

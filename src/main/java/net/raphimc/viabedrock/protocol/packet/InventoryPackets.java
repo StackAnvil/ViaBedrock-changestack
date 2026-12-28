@@ -636,9 +636,12 @@ public final class InventoryPackets {
                 wrapper -> {
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
-                    if (inventoryTracker.getCurrentForm() != null) {
-                        inventoryTracker.closeCurrentForm();
+                    if (inventoryTracker.getCurrentForm() == null) {
+                        // CLEAR_DIALOG would also dismiss an unrelated Java dialog, including the server settings editor.
+                        wrapper.cancel();
+                        return;
                     }
+                    inventoryTracker.closeCurrentForm();
                 });
         protocol.registerClientbound(
                 ClientboundBedrockPackets.PLAYER_HOTBAR,
