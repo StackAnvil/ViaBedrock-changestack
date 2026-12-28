@@ -78,9 +78,9 @@ final class MapTerrain {
         final MapTerrain terrain = new MapTerrain(chunks, user.get(BlockStateRewriter.class));
         for (int x = Math.max(0, centerX - radius + 1); x < Math.min(SIDE, centerX + radius); x++) {
             float previous = Float.NaN;
-            for (int z = Math.max(0, centerZ - radius - 1); z < Math.min(SIDE, centerZ + radius); z++) {
+            for (int z = Math.max(-1, centerZ - radius - 1); z < Math.min(SIDE, centerZ + radius); z++) {
                 final int index = z * SIDE + x;
-                if (sent.get(index) || pixels[index] != 0 && pixels[index] != 0xFF000000) {
+                if (z >= 0 && (sent.get(index) || pixels[index] != 0 && pixels[index] != 0xFF000000)) {
                     continue;
                 }
 
@@ -96,7 +96,8 @@ final class MapTerrain {
                 final int distance = (x - centerX) * (x - centerX) + (z - centerZ) * (z - centerZ);
                 final float slope = (height - previous) * 4F / (step + 4) + (parity - 0.5F) * 0.4F;
                 previous = height;
-                if (distance >= radius * radius || distance > (radius - 2) * (radius - 2) && parity == 0) {
+                // The row north of the texture contributes height only.
+                if (z < 0 || distance >= radius * radius || distance > (radius - 2) * (radius - 2) && parity == 0) {
                     continue;
                 }
 
@@ -124,10 +125,11 @@ final class MapTerrain {
                 if (surface < 0) {
                     return Float.NaN;
                 }
-                height += surface;
+                // Bedrock divides each signed world elevation before accumulating the pixel.
+                height += (this.chunks.getMinY() + surface) / (step * step);
             }
         }
-        return (float) height / count;
+        return height;
     }
 
     private int surface(final BedrockChunkSection[] sections, final int x, final int z, final int index) {

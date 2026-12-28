@@ -35,6 +35,8 @@ import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.util.BitSet;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,19 +46,8 @@ final class MapTerrainTest {
 
     @Test
     void blankMapReturnsOnlyNewTerrainInPixelOrderAndPreservesServerColors() {
-        final var user = mock(UserConnection.class);
         final var chunks = mock(ChunkTracker.class);
-        final var states = mock(BlockStateRewriter.class);
-        final var entities = mock(EntityTracker.class);
-        final var player = mock(ClientPlayerEntity.class);
-        when(user.get(ChunkTracker.class)).thenReturn(chunks);
-        when(user.get(BlockStateRewriter.class)).thenReturn(states);
-        when(user.get(EntityTracker.class)).thenReturn(entities);
-        when(entities.getClientPlayer()).thenReturn(player);
-        when(player.position()).thenReturn(Position3f.ZERO);
-        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
-        when(states.blockState(1)).thenReturn(new BlockState("stone", Map.of()));
-        when(states.blockState(2)).thenReturn(new BlockState("dirt", Map.of()));
+        final var user = playerAtOrigin(chunks);
         final var section = new BedrockChunkSectionImpl(true);
         final var blocks = new BedrockDataPalette();
         blocks.addId(0);
@@ -94,6 +85,70 @@ final class MapTerrainTest {
             maps.paintMissingPixels(9L, locked, new int[16384]);
             verifyNoMoreInteractions(request);
         }
+    }
+
+    @Test
+    void firstRowUsesTerrainJustNorthOfTheMapWithoutUploadingIt() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(0, 6, 0, 1);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+        final var north = new BedrockChunkSectionImpl(true);
+        final var previous = new BedrockDataPalette();
+        previous.addId(0);
+        previous.setIdAt(0, 4, 15, 2);
+        north.addPalette(PaletteType.BLOCKS, previous);
+        when(chunks.getChunk(0, -1)).thenReturn(new BedrockChunk(0, -1, new BedrockChunkSection[]{north}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 64), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        final var changed = MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(1, changed.cardinality());
+        assertEquals(0xFF707070, pixels[64]);
+    }
+
+    @Test
+    void zoomedMapTruncatesEachWorldHeightBeforeAddingTheColumnSamples() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        when(chunks.getMinY()).thenReturn(-64);
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        for (int x = 0; x < 2; x++) {
+            for (int z = 0; z < 8; z++) {
+                blocks.setIdAt(x, 6 + z / 2, z, 1);
+            }
+        }
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 1, List.of());
+        final int[] pixels = new int[16384];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0xFF606060, pixels[8384]);
+        assertEquals(0xFF606060, pixels[8512]);
+        assertEquals(0xFF707070, pixels[8640]);
+    }
+
+    private static UserConnection playerAtOrigin(final ChunkTracker chunks) {
+        final var user = mock(UserConnection.class);
+        final var states = mock(BlockStateRewriter.class);
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(states);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(player.position()).thenReturn(Position3f.ZERO);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(states.blockState(1)).thenReturn(new BlockState("stone", Map.of()));
+        when(states.blockState(2)).thenReturn(new BlockState("dirt", Map.of()));
+        return user;
     }
 
 }
