@@ -236,7 +236,7 @@ class ActorEventEffectsTest {
                     new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1)));
             assertTrue(actorEvent(user, 7, 61).isCancelled());
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(2F, 5F, 6F)),
-                    argThat(p -> p.count() == 1)), times(20));
+                    argThat(p -> p.count() == 0 && p.speed() == 1F && p.offsetY() >= -0.05F && p.offsetY() <= 0.07F)), times(20));
             verify(actor).playSound("death");
             verify(actor, never()).startDeath();
         }
@@ -265,12 +265,13 @@ class ActorEventEffectsTest {
                     "minecraft:silverfish_grief_emitter", particle));
             assertTrue(actorEvent(user, 7, 27).isCancelled());
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), argThat(p -> p.x() >= 1.4F && p.x() <= 2.4F
-                    && p.y() >= 3.8F && p.y() <= 4.3F && p.z() >= 5.4F && p.z() <= 6.4F), argThat(p -> p.count() == 1)), times(20));
+                    && p.y() >= 3.8F && p.y() <= 4.3F && p.z() >= 5.4F && p.z() <= 6.4F), argThat(p -> p.count() == 0 && p.speed() == 1F && p.offsetX() >= 0F && p.offsetY() >= 0F && p.offsetZ() >= 0F
+                    && Math.abs(Math.sqrt(p.offsetX() * p.offsetX() + p.offsetY() * p.offsetY() + p.offsetZ() * p.offsetZ()) - 0.1) < 0.00001)), times(20));
             particles.clearInvocations();
             when(actor.javaType()).thenReturn(EntityTypes26_4.WITCH);
             assertTrue(actorEvent(user, 7, 24).isCancelled());
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), argThat(p -> p.y() >= 4.5F && p.y() <= 4.63F),
-                    argThat(p -> p.count() == 1)), atLeast(10));
+                    argThat(p -> p.count() == 0 && p.speed() == 1F && p.offsetY() >= 0F && p.offsetY() <= 0.08251F)), atLeast(10));
         }
     }
 

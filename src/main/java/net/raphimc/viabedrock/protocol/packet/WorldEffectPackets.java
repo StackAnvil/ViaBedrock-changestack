@@ -905,14 +905,13 @@ public final class WorldEffectPackets {
                 return;
             }
             // Sample the pack's bounded offsets separately. Java randomizes a bulk packet with a Gaussian.
-            final var single = particle.withCount(1);
             for (int i = 0; i < count; i++) {
                 final Position3f point = witch
                         ? origin.add(random.nextFloat() * 0.13F, 0.5F + random.nextFloat() * 0.13F, random.nextFloat() * 0.13F)
                         : origin.add((random.nextFloat() * 2F - 1F) * width - random.nextFloat() * jitter,
                                 random.nextFloat() * height - random.nextFloat() * jitter,
                                 (random.nextFloat() * 2F - 1F) * width - random.nextFloat() * jitter);
-                PacketFactory.sendJavaLevelParticles(wrapper.user(), point, single);
+                PacketFactory.sendJavaLevelParticles(wrapper.user(), point, actorParticle(particle.particle(), event, random));
             }
             return;
         }
@@ -930,6 +929,29 @@ public final class WorldEffectPackets {
                  {"name":"z","value":{"type":"float","value":%1$s}}]}}]""".formatted(width, height);
         final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, identifier, variables);
         writeNativeParticle(wrapper, effect, origin, null, particle != null);
+    }
+
+    // Bedrock initial speeds are in blocks per second. A zero-count Java packet carries one velocity per tick.
+    private static BedrockMappingData.JavaParticle actorParticle(final Particle particle, final ActorEvent event, final ThreadLocalRandom random) {
+        if (event == ActorEvent.INSTANT_DEATH) {
+            return new BedrockMappingData.JavaParticle(particle, deathVelocity(random), deathVelocity(random), deathVelocity(random), 1F, 0);
+        }
+        final boolean witch = event == ActorEvent.WITCH_HAT_MAGIC;
+        final float x = witch ? random.nextFloat() * 0.5F - 0.25F : random.nextFloat();
+        final float y = random.nextFloat();
+        final float z = witch ? random.nextFloat() * 0.5F - 0.25F : random.nextFloat();
+        final float length = (float) Math.sqrt(x * x + y * y + z * z);
+        final float scale = length == 0F ? 0F : 1F / (20F * length);
+        return new BedrockMappingData.JavaParticle(particle, x * scale * (witch ? witchSpeed(random) : 2F),
+                y * scale * (witch ? witchSpeed(random) : 2F), z * scale * (witch ? witchSpeed(random) : 2F), 1F, 0);
+    }
+
+    private static float witchSpeed(final ThreadLocalRandom random) {
+        return (random.nextFloat() + random.nextFloat() + 1F) * 0.55F;
+    }
+
+    private static float deathVelocity(final ThreadLocalRandom random) {
+        return (random.nextFloat() * 0.4F + random.nextFloat() * 2F - 1F) / 20F;
     }
 
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
