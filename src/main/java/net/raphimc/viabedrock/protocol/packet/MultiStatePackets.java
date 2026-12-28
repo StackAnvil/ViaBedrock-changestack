@@ -202,6 +202,10 @@ public final class MultiStatePackets {
         final boolean textFiltering = wrapper.read(Types.BOOLEAN); // text filtering
         final boolean allowsListing = wrapper.read(Types.BOOLEAN); // allows listing
         final int particleStatus = wrapper.read(Types.VAR_INT); // particle status
+        final ClientSettingsStorage previous = wrapper.user().get(ClientSettingsStorage.class);
+        if (previous.textFiltering() != textFiltering && wrapper.user().getProtocolInfo().getServerState() == State.PLAY) {
+            PacketFactory.sendBedrockTextFiltering(wrapper.user(), textFiltering);
+        }
         wrapper.user().put(new ClientSettingsStorage(locale, viewDistance, chatVisibility, chatColors, skinParts, mainHand, textFiltering, allowsListing, particleStatus));
 
         wrapper.write(BedrockTypes.VAR_INT, wrapper.user().get(ChunkRadiusNegotiation.class).updateRequest(viewDistance)); // radius

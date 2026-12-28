@@ -565,7 +565,12 @@ public final class JoinPackets {
 
     private static void finishJoin(final UserConnection user) {
         handleJavaClientGameJoin(user);
-        user.get(ChunkRadiusNegotiation.class).start(user.get(ClientSettingsStorage.class).viewDistance());
+        final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
+        // Bedrock login advertises filtering off before Java sends its configuration.
+        if (settings.textFiltering()) {
+            PacketFactory.sendBedrockTextFiltering(user, true);
+        }
+        user.get(ChunkRadiusNegotiation.class).start(settings.viewDistance());
         PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, null);
     }
 

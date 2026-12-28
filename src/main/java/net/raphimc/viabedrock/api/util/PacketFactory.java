@@ -373,6 +373,14 @@ public final class PacketFactory {
         loadingScreen.sendToServer(BedrockProtocol.class);
     }
 
+    public static void sendBedrockTextFiltering(final UserConnection user, final boolean enabled) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.UPDATE_CLIENT_OPTIONS, user);
+        packet.write(Types.BOOLEAN, false); // no graphics mode change
+        packet.write(Types.BOOLEAN, true); // filter profanity change present
+        packet.write(Types.BOOLEAN, enabled); // filter profanity
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
     public static void writeJavaDisconnect(final PacketWrapper wrapper, final String reason) {
         switch (wrapper.getPacketType().state()) {
             case LOGIN ->
