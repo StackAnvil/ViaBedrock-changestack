@@ -267,7 +267,7 @@ class ActorEventEffectsTest {
     }
 
     @Test
-    void treasureHuntSendsThreeFireworksBehindEvenANonDolphinActor() throws Exception {
+    void treasureHuntSendsThreeFireworksBehindRotatedArmorStands() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
         final var entities = mock(EntityTracker.class);
