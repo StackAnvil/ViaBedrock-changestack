@@ -17,19 +17,27 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import com.viaversion.viaversion.api.type.Types;
-import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import org.junit.jupiter.api.Test;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
-import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
-import java.util.HashMap;
-import java.util.EnumSet;
-import java.util.UUID;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.packet.InputPermissionPackets;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+
 import java.lang.reflect.Proxy;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.UUID;
 
 import static net.raphimc.viabedrock.api.model.PlayerInputPermissions.Control.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -96,7 +104,7 @@ class PlayerInputPermissionsTest {
     }
 
     @Test
-    void replacingPermissionsFiltersHeldAuthInputWithoutMutatingItsPreviousSample() {
+    void unlockingRestoresHeldStandardInputWithoutReplayingRawButtons() throws Exception {
         final var stored = new HashMap<Class<?>, Object>();
         final var user = (UserConnection) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[]{UserConnection.class},
@@ -105,18 +113,47 @@ class PlayerInputPermissionsTest {
         stored.put(PlayerInputStorage.class, storage);
         final var player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
             new PlayerAbilities(1, (byte) 0, (byte) 0));
-        final var held = EnumSet.allOf(InputFlag.class);
+        final var tracker = new EntityTracker(user);
+        tracker.addEntity(player, false);
+        stored.put(EntityTracker.class, tracker);
+        final var protocol = new TestProtocol();
+        final var held = EnumSet.of(InputFlag.FORWARD, InputFlag.JUMP);
+        storage.recordStandardInput(new PlayerInput(InputFlag.FORWARD.getBit() | InputFlag.JUMP.getBit()));
         player.setInputFlags(held);
         final var previousSample = player.inputFlags();
-        storage.setPermissions(new PlayerInputPermissions(FORWARD.mask() | JUMP.mask()));
-        player.setInputFlags(player.inputFlags());
-        assertEquals(7, previousSample.size());
-        assertEquals(7, held.size());
-        assertFalse(player.inputFlags().contains(InputFlag.FORWARD));
-        assertFalse(player.inputFlags().contains(InputFlag.JUMP));
-        storage.setPermissions(PlayerInputPermissions.NONE);
-        player.setInputFlags(held);
+        protocol.update(user, FORWARD.mask() | JUMP.mask());
+        assertEquals(held, previousSample);
+        assertTrue(player.inputFlags().isEmpty());
+
+        storage.recordRawInput(new PlayerInput(InputFlag.SHIFT.getBit()));
+        protocol.update(user, JUMP.mask());
+        assertEquals(EnumSet.of(InputFlag.FORWARD), player.inputFlags());
+        protocol.update(user, 0);
         assertEquals(held, player.inputFlags());
+
+        protocol.update(user, MOVEMENT.mask());
+        storage.recordStandardInput(PlayerInput.NONE);
+        player.setInputFlags(EnumSet.noneOf(InputFlag.class));
+        protocol.update(user, 0);
+        assertTrue(player.inputFlags().isEmpty());
+    }
+
+    private static final class TestProtocol extends BedrockProtocol {
+        private TestProtocol() {
+            InputPermissionPackets.register(this);
+        }
+
+        private void update(final UserConnection user, final int locks) throws Exception {
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, locks);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_CLIENT_INPUT_LOCKS, input, user);
+                this.clientboundMappings.mappedPacket(State.PLAY, packet.getId()).handler().handle(packet);
+                assertFalse(input.isReadable());
+            } finally {
+                input.release();
+            }
+        }
     }
 
 }

@@ -37,7 +37,7 @@ public final class InputPermissionPackets {
             final PlayerInputStorage storage = wrapper.user().get(PlayerInputStorage.class);
             storage.setPermissions(permissions);
             final var player = wrapper.user().get(EntityTracker.class).getClientPlayer();
-            player.setInputFlags(player.inputFlags());
+            player.setInputFlags(storage.standardInputFlags());
             storage.sendSnapshot();
         });
     }

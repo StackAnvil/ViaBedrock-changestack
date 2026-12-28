@@ -47,7 +47,6 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.BitSets;
-import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.CameraRotation;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -1061,9 +1060,9 @@ public final class ClientPlayerPackets {
             wrapper.cancel();
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
             final byte flags = wrapper.read(Types.BYTE); // input flags
-            wrapper.user().get(PlayerInputStorage.class).recordStandardInput(new PlayerInput(flags & 127));
-            final Set<InputFlag> inputFlags = EnumUtil.getEnumSetFromBitmask(InputFlag.class, flags, InputFlag::ordinal);
-            clientPlayer.setInputFlags(inputFlags);
+            final PlayerInputStorage storage = wrapper.user().get(PlayerInputStorage.class);
+            storage.recordStandardInput(new PlayerInput(flags & 127));
+            clientPlayer.setInputFlags(storage.standardInputFlags());
         });
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_TICK_END, ServerboundBedrockPackets.PLAYER_AUTH_INPUT, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

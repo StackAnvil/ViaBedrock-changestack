@@ -32,8 +32,10 @@ import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
+import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
 
 import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
@@ -79,6 +81,11 @@ public final class PlayerInputStorage extends StoredObject {
 
     public PlayerInput rawInput() {
         return this.rawInput;
+    }
+
+    /** Reapply permission changes to the last Java controls, even when held keys produce no new input packet. */
+    public Set<InputFlag> standardInputFlags() {
+        return EnumUtil.getEnumSetFromBitmask(InputFlag.class, this.standardInput.flags(), InputFlag::ordinal);
     }
 
     public void recordStandardInput(final PlayerInput input) {
