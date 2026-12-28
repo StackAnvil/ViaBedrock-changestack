@@ -40,6 +40,9 @@ import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import com.viaversion.viaversion.api.platform.providers.ViaProviders;
+import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.IconSize;
+import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.WorldPosition;
+import net.raphimc.viabedrock.protocol.model.LocatorBarUpdate;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
@@ -98,6 +101,53 @@ final class PlayerGameTypePacketTest {
             assertEquals(List.of("renamed"), fixture.completions(0));
         } finally {
             input.release();
+        }
+    }
+
+    @Test
+    void replacingListedActorsUntracksTheirOldWaypointsButRenamingDoesNot() throws Exception {
+        final Fixture fixture = new Fixture();
+        final UUID player = UUID.randomUUID();
+        final UUID group = UUID.randomUUID();
+        fixture.players.addPlayer(player, 30, "before");
+        fixture.storage.put(ChannelStorage.class, new ChannelStorage());
+        final var tracker = fixture.user.get(PlayerWaypointTracker.class);
+        tracker.markJoined();
+        tracker.update(player, 30, new Position3f(9, 65, 12));
+        final var locator = Unpooled.buffer();
+        try {
+            BedrockTypes.LOCATOR_BAR.write(locator, new LocatorBarUpdate[]{new LocatorBarUpdate(group, LocatorBarUpdate.ALL_FIELDS,
+                    true, new WorldPosition(Position3f.ZERO, 0), "textures/ui/locator_bar_dot_0",
+                    new IconSize(1F, 1F), -1, true, 30L, LocatorBarUpdate.ADD)});
+            fixture.translate(ClientboundBedrockPackets.LOCATOR_BAR, locator);
+        } finally {
+            locator.release();
+        }
+        for (final int actor : new int[]{30, 31}) {
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
+                writeProfile(input, player, actor, "after");
+                fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+                tracker.tick();
+                tracker.sendSnapshot();
+            } finally {
+                input.release();
+            }
+            final List<Integer> operations = new ArrayList<>();
+            for (final byte[] bytes : fixture.sent) {
+                final var packet = Unpooled.wrappedBuffer(bytes);
+                try {
+                    if (Types.VAR_INT.read(packet) == ClientboundPackets26_4.TRACKED_WAYPOINT.getId()) {
+                        operations.add(Types.VAR_INT.read(packet));
+                        assertTrue(packet.readBoolean());
+                        assertEquals(group, Types.UUID.read(packet));
+                    }
+                } finally {
+                    packet.release();
+                }
+            }
+            assertEquals(actor == 30 ? List.of(0) : List.of(0, 1), operations);
         }
     }
 
@@ -574,6 +624,7 @@ final class PlayerGameTypePacketTest {
         private TestProtocol() {
             ClientPlayerPackets.register(this);
             HudPackets.register(this);
+            OtherPlayerPackets.register(this);
         }
 
         private void changeMode(final PacketWrapper packet) throws Exception {

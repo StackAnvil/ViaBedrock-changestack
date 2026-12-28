@@ -491,12 +491,14 @@ public final class HudPackets {
                     previous = playerListStorage.removePlayer(uuid);
                     profiles.remove(uuid);
                     removals.add(uuid);
-                    wrapper.user().get(PlayerWaypointTracker.class).remove(uuid);
                 } else {
                     previous = playerListStorage.addPlayer(uuid, change.actorId(), change.profile().name());
                     profiles.put(uuid, change.profile());
                     Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, change.skin());
                     changedActors.add(change.actorId());
+                }
+                if (change.profile() == null || previous != null && previous.key() != change.actorId()) {
+                    wrapper.user().get(PlayerWaypointTracker.class).remove(uuid);
                 }
                 if (previous != null) {
                     removals.add(uuid);
