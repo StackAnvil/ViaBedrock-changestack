@@ -1154,13 +1154,21 @@ public final class EntityPackets {
 
             final Entity itemEntity = entityTracker.getEntityByRid(itemEntityRuntimeId);
             final Entity collectorEntity = entityTracker.getEntityByRid(collectorEntityRuntimeId);
-            if (itemEntity == null || collectorEntity == null || itemEntity.javaType() != EntityTypes26_4.ITEM) {
+            if (itemEntity == null || collectorEntity == null) {
+                wrapper.cancel();
+                return;
+            }
+            final int amount = itemEntity instanceof DroppedItemEntity drop ? drop.pickupAmount() : switch (itemEntity.javaType()) {
+                case ARROW, TRIDENT -> 1;
+                default -> 0;
+            };
+            if (amount <= 0) {
                 wrapper.cancel();
                 return;
             }
             wrapper.write(Types.VAR_INT, itemEntity.javaId()); // item entity id
             wrapper.write(Types.VAR_INT, collectorEntity.javaId()); // collector entity id
-            wrapper.write(Types.VAR_INT, 0); // amount
+            wrapper.write(Types.VAR_INT, amount); // amount
         });
         protocol.registerClientboundTransition(ClientboundBedrockPackets.SYNC_ENTITY_PROPERTY,
             State.CONFIGURATION, SYNC_ENTITY_PROPERTY_HANDLER,

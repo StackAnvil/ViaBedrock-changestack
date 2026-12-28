@@ -35,6 +35,10 @@ public final class DroppedItemEntity extends Entity {
         this.maximum = maximum > 0 ? maximum : 255;
     }
 
+    public int pickupAmount() {
+        return this.stack.isEmpty() ? 0 : this.stack.amount();
+    }
+
     /** Return new metadata only when the effective count changes. Never mutate the item in an earlier packet. */
     public Item updateStackSize(final int data) {
         final int amount = Math.min(data & 0xFF, this.maximum);
