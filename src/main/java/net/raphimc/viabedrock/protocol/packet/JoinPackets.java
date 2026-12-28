@@ -488,13 +488,18 @@ public final class JoinPackets {
     private static void writePlayStatusKickMessage(final PacketWrapper wrapper, final PlayStatus status) {
         final LanguageTable translations = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
 
+        writePlayStatusKickMessage(wrapper, status, translations);
+    }
+
+    static void writePlayStatusKickMessage(final PacketWrapper wrapper, final PlayStatus status, final LanguageTable translations) {
         switch (status) {
             case LoginFailed_ClientOld -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.outdatedClient"));
             case LoginFailed_ServerOld -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.outdatedServer"));
             case LoginFailed_InvalidTenant -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.invalidTenant"));
             case LoginFailed_EditionMismatchEduToVanilla -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.editionMismatchEduToVanilla"));
             case LoginFailed_EditionMismatchVanillaToEdu -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.editionMismatchVanillaToEdu"));
-            case LoginFailed_ServerFullSubClient, LoginFailed_EditorMismatchVanillaToEditor -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.serverFull") + "\n\n\n\n" + translations.get("disconnectionScreen.serverFull.title"));
+            case LoginFailed_EditorMismatchVanillaToEditor -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.editor.mismatchVanillaToEditor"));
+            case LoginFailed_ServerFullSubClient -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.serverFull") + "\n\n\n\n" + translations.get("disconnectionScreen.serverFull.title"));
             case LoginFailed_EditorMismatchEditorToVanilla -> PacketFactory.writeJavaDisconnect(wrapper, translations.get("disconnectionScreen.editor.mismatchEditorToVanilla"));
             case PlayerSpawn, LoginSuccess -> wrapper.cancel();
             default -> throw new IllegalStateException("Unhandled PlayStatus: " + status);
