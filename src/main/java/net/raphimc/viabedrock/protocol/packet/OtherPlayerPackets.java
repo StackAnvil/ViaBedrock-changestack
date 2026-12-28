@@ -106,7 +106,7 @@ public final class OtherPlayerPackets {
                 return;
             }
             final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
-            final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of blocks
+            final PassengerOfBlocks seat = PassengerOfBlockPackets.readSeat(wrapper); // passenger of blocks
             final String deviceId = wrapper.read(BedrockTypes.STRING); // device id
             final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 

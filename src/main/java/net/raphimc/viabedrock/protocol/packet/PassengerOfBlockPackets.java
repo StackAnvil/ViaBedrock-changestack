@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -27,6 +28,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 /**
@@ -45,7 +47,7 @@ public final class PassengerOfBlockPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final long passengerUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // passenger
-            final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS); // passenger of block data
+            final PassengerOfBlocks seat = readSeat(wrapper); // passenger of block data
 
             final Entity entity = entityTracker.getEntityByUid(passengerUniqueId);
             if (seat == null || entity == null) {
@@ -56,6 +58,10 @@ public final class PassengerOfBlockPackets {
             InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
 
             if (entity == entityTracker.getClientPlayer()) {
+                final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
+                if (predictions != null) {
+                    predictions.clearHistory();
+                }
                 wrapper.setPacketType(ClientboundPackets26_4.PLAYER_POSITION);
                 entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.NONE, true);
                 return;
@@ -78,6 +84,18 @@ public final class PassengerOfBlockPackets {
             PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
             PacketFactory.sendJavaEntityMotion(wrapper.user(), entity, Position3f.ZERO);
         });
+    }
+
+    static PassengerOfBlocks readSeat(final PacketWrapper wrapper) {
+        final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS);
+        if (seat == null) {
+            return null;
+        }
+        final Position3f offset = seat.offset();
+        if (!Float.isFinite(offset.x()) || !Float.isFinite(offset.y()) || !Float.isFinite(offset.z()) || !Float.isFinite(seat.rotation())) {
+            return null;
+        }
+        return seat;
     }
 
     /** Applies the actor state that the native client sets when the actor starts riding the block. */

@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
@@ -122,6 +123,24 @@ final class PassengerOfBlockPacketsTest {
     }
 
     @Test
+    void invalidSeatCoordinatesCannotDetachOrMoveTheRider() throws Exception {
+        final var context = new Context();
+        final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
+        actor.setPosition(new Position3f(1, 2, 3));
+        when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(actor);
+
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertNull(context.translate(new PassengerOfBlocks(SEAT.position(), new Position3f(Float.NaN, 0, 0),
+                    SEAT.rotation(), SEAT.rotationLimit(), SEAT.emote())));
+            assertNull(context.translate(new PassengerOfBlocks(SEAT.position(), SEAT.offset(),
+                    Float.POSITIVE_INFINITY, SEAT.rotationLimit(), SEAT.emote())));
+            verify(context.tracker, never()).detachForBlockSeat(actor);
+            assertEquals(new Position3f(1, 2, 3), actor.position());
+            packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void leavingTheSeatKeepsTheActorInPlace() throws Exception {
         final var context = new Context();
         final Entity actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
@@ -142,6 +161,11 @@ final class PassengerOfBlockPacketsTest {
         doNothing().when(player).writePlayerPositionPacketToClient(any(), any(), anyBoolean());
         when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(player);
         when(context.tracker.getClientPlayer()).thenReturn(player);
+        final var predictions = new PlayerPredictionStorage();
+        predictions.configureHistory(10);
+        predictions.remember(27, null);
+        when(context.user.get(PlayerPredictionStorage.class)).thenReturn(predictions);
+        assertTrue(predictions.acceptsCorrectionTick(27));
 
         final ByteBuf output = context.translate(SEAT);
         try {
@@ -149,6 +173,7 @@ final class PassengerOfBlockPacketsTest {
         } finally {
             output.release();
         }
+        assertFalse(predictions.acceptsCorrectionTick(27));
         verify(player).setPosition(new Position3f(10.5F, 64.25F, -2.5F));
         verify(player).setRotation(new Position3f(15F, 270F, 270F));
         verify(player).writePlayerPositionPacketToClient(any(), same(Relative.NONE), eq(true));
