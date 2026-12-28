@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.data.CustomModelData1_21_4;
 import com.viaversion.viaversion.api.minecraft.item.data.ItemModel;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -60,8 +61,14 @@ public class CustomAttachableResourceRewriter extends ItemModelResourceRewriter 
                 || sameJavaItem && !Boolean.TRUE.equals(packs.getConverterData().get("ca_" + identifier + "_icon"))) {
             return;
         }
+        // The network registry can supply an icon after pack conversion. Keep the converted model for hands
+        // and carry the resolved atlas key separately so the add-on can select it in inventory slots.
+        final ItemModel icon = item.dataContainer().get(StructuredDataKey.ITEM_MODEL);
+        final var data = !sameJavaItem && CustomItemTextureResourceRewriter.isInventoryIcon(icon)
+                ? new CustomModelData1_21_4(new float[0], new boolean[0], new String[]{"default", icon.key().original()}, new int[0])
+                : getCustomModelData("default");
         item.dataContainer().set(StructuredDataKey.ITEM_MODEL, getItemModel(identifier));
-        item.dataContainer().set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, getCustomModelData("default"));
+        item.dataContainer().set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, data);
     }
 
     public CustomAttachableResourceRewriter() {

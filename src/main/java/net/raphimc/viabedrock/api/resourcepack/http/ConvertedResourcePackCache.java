@@ -380,7 +380,7 @@ public class ConvertedResourcePackCache {
                     .append(':').append(textureIdentity(visual.textures()))
                     .append(':').append(textureIdentity(visual.textureRenderMethods()));
         });
-        identity.append("\nactor-models:2");
+        identity.append("\nactor-models:3");
         if (!storage.getPresentation().usesStockBedrock()) {
             identity.append("\nserver-sounds:1");
         }

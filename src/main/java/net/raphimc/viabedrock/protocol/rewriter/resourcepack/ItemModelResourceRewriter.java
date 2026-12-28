@@ -207,6 +207,13 @@ public abstract class ItemModelResourceRewriter implements ResourcePackRewriter.
             this.putJson("assets/viabedrock/models/" + modelPath + ".json", json);
         }
 
+        protected void aliasModel(final String alias, final String name) {
+            final String path = this.modelDefinitions.get(name);
+            if (path != null) {
+                this.modelDefinitions.putIfAbsent(alias, path);
+            }
+        }
+
         protected JsonObject modelReference(final String name) {
             final String path = this.modelDefinitions.get(name);
             if (path == null) {

@@ -283,6 +283,37 @@ class ModelResourceAssetsTest {
     }
 
     @Test
+    void lateRegistryIconKeepsTheHeldGeometryAndSelectsTheFirstAtlasSprite() throws ReflectiveOperationException {
+        final String identifier = "example:launcher";
+        final ResourcePack pack = pack(identifier, true);
+        pack.content().put("textures/omitted.png", pack.content().get("textures/present.png"));
+        pack.content().putString("textures/item_texture.json", """
+                {"texture_data":{"snowball":{"textures":"textures/present"}}}
+                """);
+        final ResourcePackStorage storage = new ResourcePackStorage(List.of(pack));
+        convert(storage, new CustomAttachableResourceRewriter());
+        final var icons = convert(storage, new CustomItemTextureResourceRewriter());
+        storage.setLoadedOnJavaClient();
+        final var icon = CustomItemTextureResourceRewriter.getItemModel(storage, "snowball");
+        final var item = new StructuredItem(312, 1, components());
+        item.dataContainer().set(StructuredDataKey.ITEM_MODEL, icon);
+        item.dataContainer().set(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4, CustomItemTextureResourceRewriter.getCustomModelData("0"));
+
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item, false);
+        assertEquals(CustomAttachableResourceRewriter.getItemModel(identifier), item.dataContainer().get(StructuredDataKey.ITEM_MODEL));
+        final String[] selectors = item.dataContainer().get(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4).strings();
+        assertArrayEquals(new String[]{"default", "viabedrock:item_textures/snowball"}, selectors);
+        final var cases = icons.getJson("assets/viabedrock/items/item_textures/snowball.json").getAsJsonObject("model").getAsJsonArray("cases");
+        final var selected = StreamSupport.stream(cases.spliterator(), false).map(value -> value.getAsJsonObject())
+                .filter(entry -> entry.get("when").getAsString().equals(selectors[0])).findFirst().orElseThrow();
+        assertEquals("viabedrock:item_textures/snowball/0", selected.getAsJsonObject("model").get("model").getAsString());
+
+        item.dataContainer().set(StructuredDataKey.ITEM_MODEL, CustomItemTextureResourceRewriter.EMPTY_ICON);
+        CustomAttachableResourceRewriter.applyItemModel(storage, identifier, item, false);
+        assertArrayEquals(new String[]{"default"}, item.dataContainer().get(StructuredDataKey.CUSTOM_MODEL_DATA1_21_4).strings());
+    }
+
+    @Test
     void vanillaItemWithoutPackIconKeepsItsJavaModel() throws ReflectiveOperationException {
         // Native 1.26.60 harness attachables have no item atlas icon; Java would draw the worn harness mesh in slots.
         final String identifier = "minecraft:white_harness";

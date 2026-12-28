@@ -64,6 +64,10 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
         return new ItemModel(Key.of("viabedrock", folder + '/' + StringUtil.makeIdentifierValueSafe(itemTextureName)));
     }
 
+    static boolean isInventoryIcon(final ItemModel model) {
+        return model != null && model.key().namespace().equals("viabedrock") && model.key().path().startsWith(SUB_FOLDER + '/');
+    }
+
     private static String variantKey(final String name, final int variant) {
         return "it_" + variant + '_' + name;
     }
@@ -129,6 +133,8 @@ public class CustomItemTextureResourceRewriter extends ItemModelResourceRewriter
             }
             resourcePackStorage.getConverterData().put(variantKey(name, i), true);
         }
+        // Attachable stacks keep their "default" selector when the client switches to the inventory icon.
+        javaContent.aliasModel("default", "0");
         javaContent.generateItemDefinition();
         if (tools != null) {
             tools.generateItemDefinition();
