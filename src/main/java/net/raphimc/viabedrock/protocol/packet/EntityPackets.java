@@ -853,6 +853,26 @@ public final class EntityPackets {
                         }
                     }
                 }
+                case WITCH_HAT_MAGIC, SILVERFISH_MERGE_ANIM -> {
+                    final boolean witch = event == ActorEvent.WITCH_HAT_MAGIC;
+                    if (!entity.javaType().is(witch ? EntityTypes26_4.WITCH : EntityTypes26_4.SILVERFISH)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                    if (witch) {
+                        WorldEffectPackets.writeWorldEmitter(wrapper, feet, "minecraft:witchspell_emitter", null);
+                    } else {
+                        final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                        final String variables = """
+                                [{"name":"variable.aabb","value":{"type":"member_array","value":[
+                                 {"name":"x","value":{"type":"float","value":%1$s}},
+                                 {"name":"y","value":{"type":"float","value":%2$s}},
+                                 {"name":"z","value":{"type":"float","value":%1$s}}]}}]""".formatted(width, height);
+                        WorldEffectPackets.writeWorldEmitter(wrapper, feet, "minecraft:silverfish_grief_emitter", variables);
+                    }
+                }
                 case TREASURE_HUNT -> {
                     wrapper.cancel();
                     final BedrockMappingData.JavaParticle fireworks = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.Fireworks);
@@ -1485,9 +1505,7 @@ public final class EntityPackets {
         return switch (event) {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
             case EAT_GRASS -> javaEntityType.is(EntityTypes26_4.SHEEP) ? EntityEvent.EAT_GRASS : null;
-            case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
             case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
-            case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;
             case INSTANT_DEATH -> EntityEvent.POOF;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;

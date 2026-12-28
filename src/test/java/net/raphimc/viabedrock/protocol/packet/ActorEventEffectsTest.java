@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
@@ -30,6 +31,8 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.MolangVariables;
+import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -38,11 +41,14 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
@@ -209,6 +215,54 @@ class ActorEventEffectsTest {
             assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
             verify(actor).playSound("eat");
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), argThat(p -> p.count() == 5)));
+        }
+    }
+
+    @Test
+    void witchAndSilverfishEmitOnlyTheirOwnWorldEffects() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        final var channels = new ChannelStorage();
+        final var chunks = mock(ChunkTracker.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.WITCH);
+        final Position3f feet = new Position3f(2F, 4F, 6F);
+        when(actor.position()).thenReturn(feet);
+        try (var mappings = new MappingOverrides()) {
+            final var particle = new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1);
+            mappings.set("bedrockToJavaParticles", Map.of("minecraft:witchspell_emitter", particle.withCount(35),
+                    "minecraft:silverfish_grief_emitter", particle));
+            assertTrue(actorEvent(user, 7, 27).isCancelled());
+            assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES, actorEvent(user, 7, 24).getPacketType());
+            channels.addChannels(List.of(NativeParticlePlaybackMessage.CHANNEL));
+            final var spell = actorEvent(user, 7, 24).get(NativeParticlePlaybackMessage.TYPE, 0);
+            assertEquals("minecraft:witchspell_emitter", spell.effect().identifier());
+            assertEquals(feet, spell.origin());
+            assertNull(spell.actor());
+            assertTrue(spell.fallback().length > 0);
+            when(actor.javaType()).thenReturn(EntityTypes26_4.SILVERFISH);
+            assertTrue(actorEvent(user, 7, 24).isCancelled());
+            final EntityData width = mock(EntityData.class);
+            final EntityData height = mock(EntityData.class);
+            final EntityData scale = mock(EntityData.class);
+            when(width.value()).thenReturn(0.8F);
+            when(height.value()).thenReturn(0.6F);
+            when(scale.value()).thenReturn(0.5F);
+            when(actor.entityData()).thenReturn(Map.of(ActorDataIds.RESERVED_053, width, ActorDataIds.RESERVED_054, height, ActorDataIds.RESERVED_038, scale));
+            final var merge = actorEvent(user, 7, 27).get(NativeParticlePlaybackMessage.TYPE, 0);
+            assertEquals("minecraft:silverfish_grief_emitter", merge.effect().identifier());
+            assertEquals(feet, merge.origin());
+            assertNull(merge.actor());
+            assertEquals(List.of(new MolangVariables.Member("variable.aabb", new MolangVariables.Members(List.of(
+                    new MolangVariables.Member("x", new MolangVariables.Scalar(0.4F)),
+                    new MolangVariables.Member("y", new MolangVariables.Scalar(0.3F)),
+                    new MolangVariables.Member("z", new MolangVariables.Scalar(0.4F)))))), merge.variables().entries());
         }
     }
 

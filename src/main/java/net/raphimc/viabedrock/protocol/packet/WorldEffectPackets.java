@@ -886,6 +886,21 @@ public final class WorldEffectPackets {
         }
     }
 
+    static void writeWorldEmitter(final PacketWrapper wrapper, final Position3f origin, final String identifier, final String variables) {
+        final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(identifier);
+        if (particle != null) {
+            wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
+            PacketFactory.writeJavaLevelParticles(wrapper, origin, particle);
+        }
+        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, identifier, variables);
+            writeNativeParticle(wrapper, effect, origin, null, particle != null);
+        } else if (particle == null) {
+            wrapper.cancel();
+        }
+    }
+
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
                                             final Entity actor, final boolean hasFallback) {
         final byte[] fallback;
