@@ -516,13 +516,17 @@ public class Entity {
     }
 
     public void playSound(final String soundEvent) {
+        this.playSound(soundEvent, this.position);
+    }
+
+    public void playSound(final String soundEvent, final Position3f position) {
         final Set<ActorFlags> flags = this.entityFlags();
         if (flags.contains(ActorFlags.SILENT)) {
             return;
         }
         final PacketWrapper levelSoundEvent = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user);
         levelSoundEvent.write(BedrockTypes.STRING, soundEvent); // event
-        levelSoundEvent.write(BedrockTypes.POSITION_3F, this.position); // position
+        levelSoundEvent.write(BedrockTypes.POSITION_3F, position); // position
         levelSoundEvent.write(BedrockTypes.VAR_INT, -1); // no block sound data
         levelSoundEvent.write(BedrockTypes.STRING, this.type); // entity identifier
         levelSoundEvent.write(Types.BOOLEAN, flags.contains(ActorFlags.BABY)); // is baby mob

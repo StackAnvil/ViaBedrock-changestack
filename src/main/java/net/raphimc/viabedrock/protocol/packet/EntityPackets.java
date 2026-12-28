@@ -899,6 +899,12 @@ public final class EntityPackets {
                     wrapper.write(Types.STRING, NativeKineticHit.CHANNEL);
                     wrapper.write(NativeKineticHit.TYPE, new NativeKineticHit(entityRuntimeId, entity.nativeLifetime(), data));
                 }
+                case ZOMBIE_CONVERTING -> {
+                    wrapper.cancel();
+                    if (entity.javaType() == EntityTypes26_4.ZOMBIE_VILLAGER) {
+                        entity.playSound("remedy", entity.position().add(0.5F, 0.5F, 0.5F));
+                    }
+                }
                 case START_OFFER_FLOWER, STOP_OFFER_FLOWER -> {
                     if (!(entity instanceof LivingEntity living) || entity.javaType() != EntityTypes26_4.IRON_GOLEM) {
                         wrapper.cancel();
@@ -1462,9 +1468,6 @@ public final class EntityPackets {
         return switch (event) {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
             case EAT_GRASS -> javaEntityType.is(EntityTypes26_4.SHEEP) ? EntityEvent.EAT_GRASS : null;
-            case ZOMBIE_CONVERTING -> EntityEvent.ZOMBIE_CONVERTING;
-            case VILLAGER_ANGRY -> EntityEvent.VILLAGER_ANGRY;
-            case VILLAGER_HAPPY -> EntityEvent.VILLAGER_HAPPY;
             case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
             case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
             case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;

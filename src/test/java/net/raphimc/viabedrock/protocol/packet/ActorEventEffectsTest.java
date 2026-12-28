@@ -130,6 +130,21 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void remedyPlaysAtTheOffsetPositionOnlyForZombieVillagers() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.position()).thenReturn(new Position3f(-2F, 4F, 7F));
+        when(actor.javaType()).thenReturn(EntityTypes26_4.ZOMBIE_VILLAGER);
+        assertTrue(actorEvent(user, 7, 16).isCancelled());
+        when(actor.javaType()).thenReturn(EntityTypes26_4.ZOMBIE);
+        assertTrue(actorEvent(user, 7, 16).isCancelled());
+        verify(actor).playSound("remedy", new Position3f(-1.5F, 4.5F, 7.5F));
+    }
+
+    @Test
     void flowerOffersUseTheLatestDurationAndStopOnExpiryOrCancellation() throws Exception {
         final var user = mock(UserConnection.class);
         final var entities = mock(EntityTracker.class);
