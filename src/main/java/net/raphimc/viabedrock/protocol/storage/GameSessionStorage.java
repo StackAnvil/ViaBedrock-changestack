@@ -64,6 +64,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean blockBreakingServerAuthoritative;
     private boolean soundServerAuthoritative;
 
+    private volatile ServerStats serverStats;
     private boolean immutableWorld;
     private TextComponent deathMessage;
     private String deathMessageSource;
@@ -273,6 +274,14 @@ public class GameSessionStorage extends StoredObject {
         this.soundServerAuthoritative = soundServerAuthoritative;
     }
 
+    public ServerStats getServerStats() {
+        return this.serverStats;
+    }
+
+    public void setServerStats(final ServerStats serverStats) {
+        this.serverStats = serverStats;
+    }
+
     public boolean isImmutableWorld() {
         return this.immutableWorld;
     }
@@ -295,6 +304,9 @@ public class GameSessionStorage extends StoredObject {
 
     public void setDeathMessage(final TextComponent deathMessage) {
         this.deathMessage = deathMessage;
+    }
+
+    public record ServerStats(float serverTime, float networkTime) {
     }
 
 }

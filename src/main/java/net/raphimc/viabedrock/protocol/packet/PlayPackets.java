@@ -42,6 +42,12 @@ import java.util.UUID;
 public final class PlayPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SERVER_STATS, null, wrapper -> {
+            wrapper.cancel();
+            final float serverTime = wrapper.read(BedrockTypes.FLOAT_LE);
+            final float networkTime = wrapper.read(BedrockTypes.FLOAT_LE);
+            wrapper.user().get(GameSessionStorage.class).setServerStats(new GameSessionStorage.ServerStats(serverTime, networkTime));
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_DIFFICULTY, ClientboundPackets26_4.CHANGE_DIFFICULTY, new PacketHandlers() {
             @Override
             public void register() {
