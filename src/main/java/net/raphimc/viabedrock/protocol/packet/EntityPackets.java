@@ -263,7 +263,7 @@ public final class EntityPackets {
             final Position3f velocity;
             if (seat != null) {
                 // The native client seats the actor right after creating it, which also stops its motion.
-                PassengerOfBlockPackets.seat(entity, seat);
+                PassengerOfBlockPackets.seat(entityTracker, entity, seat);
                 velocity = Position3f.ZERO;
             } else {
                 velocity = motion;

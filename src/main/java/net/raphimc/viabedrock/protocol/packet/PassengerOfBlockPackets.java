@@ -52,7 +52,8 @@ public final class PassengerOfBlockPackets {
                 wrapper.cancel();
                 return;
             }
-            seat(entity, seat);
+            seat(entityTracker, entity, seat);
+            InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
 
             if (entity == entityTracker.getClientPlayer()) {
                 wrapper.setPacketType(ClientboundPackets26_4.PLAYER_POSITION);
@@ -80,7 +81,8 @@ public final class PassengerOfBlockPackets {
     }
 
     /** Applies the actor state that the native client sets when the actor starts riding the block. */
-    public static void seat(final Entity entity, final PassengerOfBlocks seat) {
+    public static void seat(final EntityTracker entityTracker, final Entity entity, final PassengerOfBlocks seat) {
+        entityTracker.detachForBlockSeat(entity);
         entity.setRotation(rotation(entity.rotation(), seat));
         entity.setPosition(position(seat));
     }

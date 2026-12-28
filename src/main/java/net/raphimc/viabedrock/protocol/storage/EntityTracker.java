@@ -213,6 +213,21 @@ public class EntityTracker extends StoredObject {
                 || link.toEntityUniqueId() == uniqueId);
     }
 
+    /** A block seat supersedes the rider's link without requesting a vehicle exit or moving its other passengers. */
+    public void detachForBlockSeat(final Entity passenger) {
+        this.pendingEntityLinks.remove(passenger.uniqueId());
+        if (passenger.mountEntityRuntimeId() == -1) {
+            return;
+        }
+
+        final Entity vehicle = this.getEntityByRid(passenger.mountEntityRuntimeId());
+        if (vehicle != null) {
+            vehicle.removePassenger(passenger.uniqueId());
+            this.passengerUpdates.add(vehicle.uniqueId());
+        }
+        passenger.setMountEntityRuntimeId(-1);
+    }
+
     public void applyEntityLink(final EntityLink link) {
         if (link.type() == null) {
             return;

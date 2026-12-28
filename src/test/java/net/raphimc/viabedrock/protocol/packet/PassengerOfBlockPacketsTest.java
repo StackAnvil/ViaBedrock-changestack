@@ -34,8 +34,11 @@ import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -149,6 +152,33 @@ final class PassengerOfBlockPacketsTest {
         verify(player).setPosition(new Position3f(10.5F, 64.25F, -2.5F));
         verify(player).setRotation(new Position3f(15F, 270F, 270F));
         verify(player).writePlayerPositionPacketToClient(any(), same(Relative.NONE), eq(true));
+    }
+
+    @Test
+    void blockSeatSupersedesCurrentAndPendingRides() throws Exception {
+        final var context = new Context();
+        final var tracker = new EntityTracker(context.user);
+        when(context.user.get(EntityTracker.class)).thenReturn(tracker);
+        final var vehicle = tracker.addEntity(11, 101, "minecraft:pig", EntityTypes26_4.PIG);
+        final var passenger = tracker.addEntity(UNIQUE_ID, 102, "minecraft:pig", EntityTypes26_4.PIG);
+        final var other = tracker.addEntity(13, 103, "minecraft:pig", EntityTypes26_4.PIG);
+        tracker.applyEntityLink(new EntityLink(11, UNIQUE_ID, ActorLinkType.Riding, false, false, 0F));
+        tracker.applyEntityLink(new EntityLink(11, 13, ActorLinkType.Passenger, false, false, 0F));
+        tracker.drainPassengerUpdates();
+        tracker.applyEntityLink(new EntityLink(12, UNIQUE_ID, ActorLinkType.Riding, false, false, 0F));
+
+        try (var packets = mockStatic(PacketFactory.class);
+             var actions = mockStatic(PlayerActionPacketFactory.class)) {
+            context.translate(SEAT).release();
+            assertEquals(-1, passenger.mountEntityRuntimeId());
+            assertEquals(1, vehicle.passengers().size());
+            assertEquals(other.uniqueId(), vehicle.passengers().getFirst());
+            actions.verify(() -> PlayerActionPacketFactory.sendJavaSetPassengers(context.user, vehicle));
+        }
+        final var late = tracker.addEntity(12, 104, "minecraft:pig", EntityTypes26_4.PIG);
+        assertTrue(late.passengers().isEmpty());
+        assertEquals(-1, passenger.mountEntityRuntimeId());
+        assertEquals(101, other.mountEntityRuntimeId());
     }
 
     private static final class Context {

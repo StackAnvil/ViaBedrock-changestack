@@ -121,7 +121,7 @@ public final class OtherPlayerPackets {
             final Position3f velocity;
             if (seat != null) {
                 // The native client seats the player right after creating it, which also stops its motion.
-                PassengerOfBlockPackets.seat(entity, seat);
+                PassengerOfBlockPackets.seat(entityTracker, entity, seat);
                 javaPosition = entity.javaPosition();
                 velocity = Position3f.ZERO;
             } else {
