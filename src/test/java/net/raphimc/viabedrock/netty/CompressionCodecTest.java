@@ -28,6 +28,32 @@ import static org.junit.jupiter.api.Assertions.*;
 final class CompressionCodecTest {
 
     @Test
+    void zeroDisablesCompressionAndPositiveThresholdIncludesTheBoundary() {
+        for (final var algorithm : new PacketCompressionAlgorithm[]{PacketCompressionAlgorithm.ZLib, PacketCompressionAlgorithm.Snappy}) {
+            for (final int threshold : new int[]{0, 257, 256}) {
+                final var channel = new EmbeddedChannel(new CompressionCodec(algorithm, threshold));
+                try {
+                    assertTrue(channel.writeOutbound(Unpooled.buffer(256).writeZero(256)));
+                    final ByteBuf frame = channel.readOutbound();
+                    try {
+                        if (threshold == 256) {
+                            assertEquals(algorithm.getValue(), frame.readUnsignedByte());
+                            assertTrue(frame.readableBytes() < 256);
+                        } else {
+                            assertEquals(0xFF, frame.readUnsignedByte());
+                            assertEquals(256, frame.readableBytes());
+                        }
+                    } finally {
+                        frame.release();
+                    }
+                } finally {
+                    channel.finishAndReleaseAll();
+                }
+            }
+        }
+    }
+
+    @Test
     void readsTheByteFrameSentinelAfterNegotiatingTheUnsignedShortSentinel() {
         final ByteBuf settings = Unpooled.wrappedBuffer(new byte[]{(byte) 0xFF, (byte) 0xFF});
         final PacketCompressionAlgorithm negotiated = PacketCompressionAlgorithm.getByValue(settings.readUnsignedShortLE());
