@@ -860,18 +860,8 @@ public final class EntityPackets {
                         return;
                     }
                     final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-                    if (witch) {
-                        WorldEffectPackets.writeWorldEmitter(wrapper, feet, "minecraft:witchspell_emitter", null);
-                    } else {
-                        final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
-                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
-                        final String variables = """
-                                [{"name":"variable.aabb","value":{"type":"member_array","value":[
-                                 {"name":"x","value":{"type":"float","value":%1$s}},
-                                 {"name":"y","value":{"type":"float","value":%2$s}},
-                                 {"name":"z","value":{"type":"float","value":%1$s}}]}}]""".formatted(width, height);
-                        WorldEffectPackets.writeWorldEmitter(wrapper, feet, "minecraft:silverfish_grief_emitter", variables);
-                    }
+                    WorldEffectPackets.writeActorEmitter(wrapper, feet, witch, actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F),
+                            actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F));
                 }
                 case TREASURE_HUNT -> {
                     wrapper.cancel();

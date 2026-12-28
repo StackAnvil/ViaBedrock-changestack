@@ -886,19 +886,42 @@ public final class WorldEffectPackets {
         }
     }
 
-    static void writeWorldEmitter(final PacketWrapper wrapper, final Position3f origin, final String identifier, final String variables) {
+    static void writeActorEmitter(final PacketWrapper wrapper, final Position3f origin, final boolean witch, final float width, final float height) {
+        final String identifier = witch ? "minecraft:witchspell_emitter" : "minecraft:silverfish_grief_emitter";
         final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(identifier);
+        final ThreadLocalRandom random = ThreadLocalRandom.current();
+        final int count = witch ? random.nextInt(10, 45) : 20;
+        if (!NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            wrapper.cancel();
+            if (particle == null) {
+                return;
+            }
+            // Sample the pack's bounded offsets separately. Java randomizes a bulk packet with a Gaussian.
+            final var single = particle.withCount(1);
+            for (int i = 0; i < count; i++) {
+                final Position3f point = witch
+                        ? origin.add(random.nextFloat() * 0.13F, 0.5F + random.nextFloat() * 0.13F, random.nextFloat() * 0.13F)
+                        : origin.add((random.nextFloat() * 2F - 1F) * width - random.nextFloat() * 0.2F,
+                                random.nextFloat() * height - random.nextFloat() * 0.2F,
+                                (random.nextFloat() * 2F - 1F) * width - random.nextFloat() * 0.2F);
+                PacketFactory.sendJavaLevelParticles(wrapper.user(), point, single);
+            }
+            return;
+        }
+
+        // The native channel can carry one fallback packet if the pack effect fails to load.
         if (particle != null) {
             wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
-            PacketFactory.writeJavaLevelParticles(wrapper, origin, particle);
+            PacketFactory.writeJavaLevelParticles(wrapper, witch ? origin.add(0F, 0.5F, 0F) : origin, particle.withCount(count));
         }
-        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
-            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
-            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, identifier, variables);
-            writeNativeParticle(wrapper, effect, origin, null, particle != null);
-        } else if (particle == null) {
-            wrapper.cancel();
-        }
+        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+        final String variables = witch ? null : """
+                [{"name":"variable.aabb","value":{"type":"member_array","value":[
+                 {"name":"x","value":{"type":"float","value":%1$s}},
+                 {"name":"y","value":{"type":"float","value":%2$s}},
+                 {"name":"z","value":{"type":"float","value":%1$s}}]}}]""".formatted(width, height);
+        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, identifier, variables);
+        writeNativeParticle(wrapper, effect, origin, null, particle != null);
     }
 
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,

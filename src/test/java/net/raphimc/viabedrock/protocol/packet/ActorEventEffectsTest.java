@@ -219,6 +219,38 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void javaParticlesFollowTheSilverfishBoxAndWitchSpellHeight() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.SILVERFISH);
+        when(actor.position()).thenReturn(new Position3f(2F, 4F, 6F));
+        final EntityData width = mock(EntityData.class);
+        final EntityData height = mock(EntityData.class);
+        when(width.value()).thenReturn(0.4F);
+        when(height.value()).thenReturn(0.3F);
+        when(actor.entityData()).thenReturn(Map.of(ActorDataIds.RESERVED_053, width, ActorDataIds.RESERVED_054, height));
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            final var particle = new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1);
+            mappings.set("bedrockToJavaParticles", Map.of("minecraft:witchspell_emitter", particle.withCount(35),
+                    "minecraft:silverfish_grief_emitter", particle));
+            assertTrue(actorEvent(user, 7, 27).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), argThat(p -> p.x() >= 1.4F && p.x() <= 2.4F
+                    && p.y() >= 3.8F && p.y() <= 4.3F && p.z() >= 5.4F && p.z() <= 6.4F), argThat(p -> p.count() == 1)), times(20));
+            particles.clearInvocations();
+            when(actor.javaType()).thenReturn(EntityTypes26_4.WITCH);
+            assertTrue(actorEvent(user, 7, 24).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), argThat(p -> p.y() >= 4.5F && p.y() <= 4.63F),
+                    argThat(p -> p.count() == 1)), atLeast(10));
+        }
+    }
+
+    @Test
     void witchAndSilverfishEmitOnlyTheirOwnWorldEffects() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
@@ -239,7 +271,6 @@ class ActorEventEffectsTest {
             mappings.set("bedrockToJavaParticles", Map.of("minecraft:witchspell_emitter", particle.withCount(35),
                     "minecraft:silverfish_grief_emitter", particle));
             assertTrue(actorEvent(user, 7, 27).isCancelled());
-            assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES, actorEvent(user, 7, 24).getPacketType());
             channels.addChannels(List.of(NativeParticlePlaybackMessage.CHANNEL));
             final var spell = actorEvent(user, 7, 24).get(NativeParticlePlaybackMessage.TYPE, 0);
             assertEquals("minecraft:witchspell_emitter", spell.effect().identifier());
