@@ -647,16 +647,15 @@ public final class WorldPackets {
             for (int i = 0; i < 4; i++) {
                 lines.add(wrapper.read(Types.STRING)); // line
             }
-            final boolean front = wrapper.read(Types.VAR_INT) == 1; // front
-
+            final int slot = wrapper.read(Types.VAR_INT);
             final String tag = blockStateRewriter.tag(chunkTracker.getBlockState(position));
-            final BedrockBlockEntity signBlockEntity = (CustomBlockTags.HANGING_SIGN.equals(tag) || CustomBlockTags.SIGN.equals(tag)) ? chunkTracker.getBlockEntity(position) : null;
-            final CompoundTag signTag = SignBlockEntityRewriter.edit(wrapper.user(), signBlockEntity, front, lines);
-            if (CustomBlockTags.SIGN.equals(tag)) {
-                signTag.putString("id", "Sign");
-            } else if (CustomBlockTags.HANGING_SIGN.equals(tag)) {
-                signTag.putString("id", "HangingSign");
+            if ((slot != 0 && slot != 1) || (!CustomBlockTags.SIGN.equals(tag) && !CustomBlockTags.HANGING_SIGN.equals(tag))) {
+                wrapper.cancel();
+                return;
             }
+            final BedrockBlockEntity signBlockEntity = chunkTracker.getBlockEntity(position);
+            final CompoundTag signTag = SignBlockEntityRewriter.edit(wrapper.user(), signBlockEntity, slot == 1, lines);
+            signTag.putString("id", CustomBlockTags.SIGN.equals(tag) ? "Sign" : "HangingSign");
             signTag.putInt("x", position.x());
             signTag.putInt("y", position.y());
             signTag.putInt("z", position.z());
