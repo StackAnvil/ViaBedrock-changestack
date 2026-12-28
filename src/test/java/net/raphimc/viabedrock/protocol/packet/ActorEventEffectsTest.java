@@ -219,6 +219,30 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void instantDeathPlaysSoundAndSpawnsTheCloudWithoutStartingTheDeathTimer() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(LivingEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.PIG);
+        when(actor.position()).thenReturn(new Position3f(2F, 5F, 6F));
+        when(actor.eyeOffset()).thenReturn(1F);
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("bedrockToJavaParticles", Map.of("minecraft:death_explosion_emitter",
+                    new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1)));
+            assertTrue(actorEvent(user, 7, 61).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(2F, 5F, 6F)),
+                    argThat(p -> p.count() == 1)), times(20));
+            verify(actor).playSound("death");
+            verify(actor, never()).startDeath();
+        }
+    }
+
+    @Test
     void javaParticlesFollowTheSilverfishBoxAndWitchSpellHeight() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);

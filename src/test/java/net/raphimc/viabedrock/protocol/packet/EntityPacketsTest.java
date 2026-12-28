@@ -62,8 +62,6 @@ class EntityPacketsTest {
     void protocol2193ActorEventIdsTranslateToJavaStatuses() {
         assertEquals(EntityEvent.EAT_GRASS,
                 EntityPackets.javaEntityEvent(ActorEvent.getByValue(10), EntityTypes26_4.SHEEP));
-        assertEquals(EntityEvent.POOF,
-                EntityPackets.javaEntityEvent(ActorEvent.getByValue(61), EntityTypes26_4.PIG));
         assertEquals(EntityEvent.TENDRILS_SHIVER,
                 EntityPackets.javaEntityEvent(ActorEvent.getByValue(77), EntityTypes26_4.PIG));
     }

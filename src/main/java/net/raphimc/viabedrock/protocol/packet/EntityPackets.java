@@ -853,15 +853,19 @@ public final class EntityPackets {
                         }
                     }
                 }
-                case WITCH_HAT_MAGIC, SILVERFISH_MERGE_ANIM -> {
-                    final boolean witch = event == ActorEvent.WITCH_HAT_MAGIC;
-                    if (!entity.javaType().is(witch ? EntityTypes26_4.WITCH : EntityTypes26_4.SILVERFISH)) {
+                case WITCH_HAT_MAGIC, SILVERFISH_MERGE_ANIM, INSTANT_DEATH -> {
+                    if ((event == ActorEvent.WITCH_HAT_MAGIC && !entity.javaType().is(EntityTypes26_4.WITCH))
+                            || (event == ActorEvent.SILVERFISH_MERGE_ANIM && !entity.javaType().is(EntityTypes26_4.SILVERFISH))) {
                         wrapper.cancel();
                         return;
                     }
-                    final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-                    WorldEffectPackets.writeActorEmitter(wrapper, feet, witch, actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F),
-                            actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F));
+                    if (event == ActorEvent.INSTANT_DEATH) {
+                        entity.playSound("death");
+                    }
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                    final float offset = event == ActorEvent.INSTANT_DEATH ? entity.eyeOffset() : 0F;
+                    WorldEffectPackets.writeActorEmitter(wrapper, entity.position(), event, actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F),
+                            Math.max(0F, height - offset));
                 }
                 case TREASURE_HUNT -> {
                     wrapper.cancel();
@@ -1496,7 +1500,6 @@ public final class EntityPackets {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
             case EAT_GRASS -> javaEntityType.is(EntityTypes26_4.SHEEP) ? EntityEvent.EAT_GRASS : null;
             case FIREWORKS_EXPLODE -> EntityEvent.FIREWORKS_EXPLODE;
-            case INSTANT_DEATH -> EntityEvent.POOF;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
             case START_ATTACKING -> EntityEvent.START_ATTACKING;

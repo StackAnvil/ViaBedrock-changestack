@@ -51,6 +51,7 @@ import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.NoteBlockInstrument;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.PositionSourceType;
@@ -886,8 +887,15 @@ public final class WorldEffectPackets {
         }
     }
 
-    static void writeActorEmitter(final PacketWrapper wrapper, final Position3f origin, final boolean witch, final float width, final float height) {
-        final String identifier = witch ? "minecraft:witchspell_emitter" : "minecraft:silverfish_grief_emitter";
+    static void writeActorEmitter(final PacketWrapper wrapper, final Position3f origin, final ActorEvent event, final float width, final float height) {
+        final String identifier = switch (event) {
+            case WITCH_HAT_MAGIC -> "minecraft:witchspell_emitter";
+            case SILVERFISH_MERGE_ANIM -> "minecraft:silverfish_grief_emitter";
+            case INSTANT_DEATH -> "minecraft:death_explosion_emitter";
+            default -> throw new IllegalArgumentException("Unexpected actor emitter: " + event);
+        };
+        final boolean witch = event == ActorEvent.WITCH_HAT_MAGIC;
+        final float jitter = event == ActorEvent.SILVERFISH_MERGE_ANIM ? 0.2F : 0F;
         final var particle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(identifier);
         final ThreadLocalRandom random = ThreadLocalRandom.current();
         final int count = witch ? random.nextInt(10, 45) : 20;
@@ -901,9 +909,9 @@ public final class WorldEffectPackets {
             for (int i = 0; i < count; i++) {
                 final Position3f point = witch
                         ? origin.add(random.nextFloat() * 0.13F, 0.5F + random.nextFloat() * 0.13F, random.nextFloat() * 0.13F)
-                        : origin.add((random.nextFloat() * 2F - 1F) * width - random.nextFloat() * 0.2F,
-                                random.nextFloat() * height - random.nextFloat() * 0.2F,
-                                (random.nextFloat() * 2F - 1F) * width - random.nextFloat() * 0.2F);
+                        : origin.add((random.nextFloat() * 2F - 1F) * width - random.nextFloat() * jitter,
+                                random.nextFloat() * height - random.nextFloat() * jitter,
+                                (random.nextFloat() * 2F - 1F) * width - random.nextFloat() * jitter);
                 PacketFactory.sendJavaLevelParticles(wrapper.user(), point, single);
             }
             return;
