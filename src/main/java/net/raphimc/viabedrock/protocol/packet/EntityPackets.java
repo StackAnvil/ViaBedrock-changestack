@@ -583,14 +583,14 @@ public final class EntityPackets {
             wrapper.write(Types.BYTE, (byte) 0); // yaw
             wrapper.write(Types.BYTE, (byte) 0); // head yaw
             wrapper.write(Types.VAR_INT, direction.verticalId()); // data
-            wrapper.send(BedrockProtocol.class);
-            wrapper.cancel();
-            entityTracker.entitySpawned(entity);
+            PacketFactory.sendJavaSpawn(wrapper, () -> {
+                entityTracker.entitySpawned(entity);
 
-            final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, wrapper.user());
-            setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
-            setEntityData.write(VersionedTypes.V26_4.entityDataList, Lists.newArrayList(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PAINTING_VARIANT), VersionedTypes.V26_4.entityDataTypes.paintingVariantType, paintingHolder))); // entity data
-            setEntityData.send(BedrockProtocol.class);
+                final PacketWrapper setEntityData = PacketWrapper.create(ClientboundPackets26_4.SET_ENTITY_DATA, wrapper.user());
+                setEntityData.write(Types.VAR_INT, entity.javaId()); // entity id
+                setEntityData.write(VersionedTypes.V26_4.entityDataList, Lists.newArrayList(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.PAINTING_VARIANT), VersionedTypes.V26_4.entityDataTypes.paintingVariantType, paintingHolder))); // entity data
+                setEntityData.send(BedrockProtocol.class);
+            });
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ENTITY_EVENT, ClientboundPackets26_4.ENTITY_EVENT, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);

@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.platform.ViaPlatform;
+import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -46,6 +47,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
@@ -604,6 +606,43 @@ class EntityReferenceMetadataTest {
     }
 
     @Test
+    void deliversPaintingWithItsFacingAndSelectedArtworkInTheSameBundle() throws Exception {
+        final var type = EntityTypes26_4.PAINTING;
+        this.mappings.set("javaEntityDataFields", Map.of(type, List.of(EntityDataFields.PAINTING_VARIANT)));
+        this.mappings.set("bedrockToJavaPaintings", ImmutableBiMap.of("Pool", "minecraft:pool"));
+        final var session = mock(GameSessionStorage.class);
+        when(session.getJavaRegistries()).thenReturn(SNBT.deserializeCompoundTag(
+                "{'minecraft:painting_variant':{'minecraft:kebab':{width:1,height:1},'minecraft:pool':{width:2,height:1}}}"));
+        this.user.put(session);
+
+        final Field typeId = EntityTypes26_4.class.getDeclaredField("id");
+        typeId.setAccessible(true);
+        final int previousId = typeId.getInt(type);
+        typeId.setInt(type, type.ordinal());
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, -101L);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 32L);
+            BedrockTypes.POSITION_3F.write(input, new Position3f(1F, 65.5F, 3.96875F));
+            BedrockTypes.VAR_INT.write(input, 2);
+            BedrockTypes.STRING.write(input, "Pool");
+            new TestProtocol().transform(Direction.CLIENTBOUND, State.PLAY,
+                    PacketWrapper.create(ClientboundBedrockPackets.ADD_PAINTING, input, this.user));
+        } catch (final CancelException expected) {
+            // The handler sends the translated spawn itself.
+        } finally {
+            input.release();
+            typeId.setInt(type, previousId);
+        }
+        assertEquals(List.of(ClientboundPackets26_4.BUNDLE_DELIMITER, ClientboundPackets26_4.ADD_ENTITY,
+                ClientboundPackets26_4.SET_ENTITY_DATA, ClientboundPackets26_4.BUNDLE_DELIMITER), this.packetOrder);
+        final Spawn painting = this.spawns.getFirst();
+        assertEquals(2, painting.data());
+        assertEquals(painting.id(), this.sent.getFirst().entityId());
+        assertEquals(1, ((Holder<?>) this.value(this.sent.getFirst().data(), 0)).id());
+    }
+
+    @Test
     void deliversSpawnAndLateReferenceMetadataInOneJavaBundle() throws Exception {
         final Entity guardian = this.tracker.addEntity(this.actor(EntityTypes26_4.GUARDIAN), false);
         final long targetId = -231928233983L;
@@ -630,7 +669,7 @@ class EntityReferenceMetadataTest {
             this.spawnActor(-100L - type.ordinal(), type,
                     new EntityData[]{new EntityData(ActorDataIds.OWNER.getValue(), EntityDataTypesBedrock.LONG, target.uniqueId())});
             final Spawn spawn = this.spawns.remove(0);
-            assertEquals(target.javaId(), spawn.owner());
+            assertEquals(target.javaId(), spawn.data());
             assertEquals(ClientboundPackets26_4.ADD_ENTITY, this.packetOrder.get(1));
             final var owner = (NativeProjectileOwnerMessage.SetOwner) this.owners.remove(0);
             assertEquals(spawn.uuid(), owner.uuid());
@@ -863,7 +902,7 @@ class EntityReferenceMetadataTest {
         }
     }
 
-    private record Spawn(int id, UUID uuid, int owner) {
+    private record Spawn(int id, UUID uuid, int data) {
     }
 
     private record Link(int source, int holder) {
