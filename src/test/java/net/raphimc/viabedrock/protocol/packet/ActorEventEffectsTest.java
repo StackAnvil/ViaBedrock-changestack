@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
@@ -35,6 +36,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import net.raphimc.viabedrock.api.model.NativeSquidInk;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -65,6 +67,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -74,6 +77,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -616,17 +620,47 @@ class ActorEventEffectsTest {
     }
 
     @Test
-    void fleeingSquidsUseTheirOwnInkAndSquirtSound() {
-        assertEquals(new EntityPackets.SquidInk("minecraft:squid_ink", "squid.ink_squirt", 15),
-                EntityPackets.squidInk(EntityTypes26_4.SQUID, false));
-        assertEquals(new EntityPackets.SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", 8),
-                EntityPackets.squidInk(EntityTypes26_4.GLOW_SQUID, true));
+    void inkReceiverGetsOneWorldBurstInsteadOfTheFallbackParticles() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var channels = mock(ChannelStorage.class);
+        final var squid = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(channels.hasChannel(NativeSquidInk.CHANNEL)).thenReturn(true);
+        when(entities.getEntityByRid(7L)).thenReturn(squid);
+        when(squid.javaType()).thenReturn(EntityTypes26_4.GLOW_SQUID);
+        when(squid.entityFlags()).thenReturn(Set.of(ActorFlags.BABY));
+        final var origin = new Position3f(-5F, 63F, 9F);
+        when(squid.position()).thenReturn(origin);
+        when(squid.rotation()).thenReturn(Position3f.ZERO);
+        final var payload = mock(PacketWrapper.class);
+        final var buffer = Unpooled.buffer();
+        try (var packets = mockStatic(PacketWrapper.class);
+             var particles = mockStatic(PacketFactory.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user)).thenReturn(payload);
+            assertEquals(ClientboundPackets26_4.SET_ENTITY_DATA, actorEvent(user, 7, 15).getPacketType());
+            final var burst = ArgumentCaptor.forClass(NativeSquidInk.class);
+            verify(payload).write(eq(NativeSquidInk.TYPE), burst.capture());
+            verify(payload).send(BedrockProtocol.class);
+            particles.verifyNoInteractions();
+            NativeSquidInk.TYPE.write(buffer, burst.getValue());
+            final var decoded = NativeSquidInk.TYPE.read(buffer);
+            assertEquals(origin, decoded.origin());
+            assertEquals(-0.25F, decoded.behind().z());
+            assertTrue(decoded.glow());
+            assertTrue(decoded.baby());
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
     }
 
     @Test
     void fleeingEventIsIgnoredForOtherActors() {
         // Only the native Squid and GlowSquid classes override the fleeing event.
-        assertNull(EntityPackets.squidInk(EntityTypes26_4.COD, false));
+        assertNull(EntityPackets.squidInk(EntityTypes26_4.COD));
     }
 
     @Test

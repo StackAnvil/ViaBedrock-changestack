@@ -46,6 +46,7 @@ import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeKineticHit;
+import net.raphimc.viabedrock.api.model.NativeSquidInk;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
@@ -732,7 +733,7 @@ public final class EntityPackets {
                     } else {
                         wrapper.cancel();
                     }
-                    final SquidInk ink = squidInk(entity.javaType(), entity.entityFlags().contains(ActorFlags.BABY));
+                    final SquidInk ink = squidInk(entity.javaType());
                     if (ink != null) {
                         entity.playSound(ink.soundEvent());
                         final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
@@ -740,9 +741,22 @@ public final class EntityPackets {
                         final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, SQUID_SIZE);
                         final Position3f behind = viewVector(entity.rotation(), -0.25F);
                         final UserConnection user = wrapper.user();
+                        if (!Float.isFinite(position.x()) || !Float.isFinite(position.y()) || !Float.isFinite(position.z())
+                                || !Float.isFinite(behind.distanceTo(Position3f.ZERO))) {
+                            return;
+                        }
+                        final NativeSquidInk burst = new NativeSquidInk(position, behind, width, height,
+                                entity.javaType() == EntityTypes26_4.GLOW_SQUID, entity.entityFlags().contains(ActorFlags.BABY));
+                        if (channels != null && channels.hasChannel(NativeSquidInk.CHANNEL)) {
+                            final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
+                            payload.write(Types.STRING, NativeSquidInk.CHANNEL);
+                            payload.write(NativeSquidInk.TYPE, burst);
+                            payload.send(BedrockProtocol.class);
+                            return;
+                        }
                         final Particle bubble = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:bubble"));
                         for (int i = 0; i < 5; i++) {
-                            PacketFactory.sendJavaLevelParticles(user, position, squidParticle(bubble, behind, width, height, true));
+                            sendSquidParticle(user, bubble, burst, true);
                         }
 
                         // The ink emitter activates after 0.45 seconds at the original world position.
@@ -751,8 +765,8 @@ public final class EntityPackets {
                             if (!user.getChannel().isActive() || user.get(EntityTracker.class) != entityTracker) {
                                 return;
                             }
-                            for (int i = 0; i < ink.count(); i++) {
-                                PacketFactory.sendJavaLevelParticles(user, position, squidParticle(particle, behind, width, height, false));
+                            for (int i = 0; i < burst.count(); i++) {
+                                sendSquidParticle(user, particle, burst, false);
                             }
                         }, 450, TimeUnit.MILLISECONDS);
                     }
@@ -1447,35 +1461,20 @@ public final class EntityPackets {
 
     /**
      * Native Squid and GlowSquid handle only the fleeing event: an ink emitter of 15 particles, or 8 for a baby, five
-     * ink bubbles, and the class's ink squirt sound. Java ink particles stand in for both emitters.
+     * ink bubbles, and the class's ink squirt sound.
      */
-    static SquidInk squidInk(final EntityTypes26_4 javaEntityType, final boolean baby) {
-        final int count = baby ? 8 : 15;
+    static SquidInk squidInk(final EntityTypes26_4 javaEntityType) {
         if (javaEntityType == EntityTypes26_4.GLOW_SQUID) {
-            return new SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", count);
+            return new SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt");
         } else if (javaEntityType == EntityTypes26_4.SQUID) {
-            return new SquidInk("minecraft:squid_ink", "squid.ink_squirt", count);
+            return new SquidInk("minecraft:squid_ink", "squid.ink_squirt");
         }
         return null;
     }
 
-    private static BedrockMappingData.JavaParticle squidParticle(final Particle particle, final Position3f behind, final float width, final float height, final boolean bubble) {
-        final ThreadLocalRandom random = ThreadLocalRandom.current();
-        final float x = behind.x() + (random.nextFloat() * 2F - 1F) * width;
-        final float y = behind.y() + 0.5F + random.nextFloat() * height;
-        final float z = behind.z() + (random.nextFloat() * 2F - 1F) * width;
-        final float length = (float) Math.sqrt(x * x + y * y + z * z);
-        // Bedrock normalizes the bubble direction before adding jitter. Convert blocks per second to Java ticks.
-        if (bubble) {
-            return new BedrockMappingData.JavaParticle(particle, bubbleVelocity(x / length, random), bubbleVelocity(y / length, random),
-                    bubbleVelocity(z / length, random), 1F, 0);
-        }
-        final float scale = (1F + random.nextFloat() + random.nextFloat()) / (20F * length);
-        return new BedrockMappingData.JavaParticle(particle, x * scale, y * scale, z * scale, 1F, 0);
-    }
-
-    private static float bubbleVelocity(final float direction, final ThreadLocalRandom random) {
-        return (direction * 0.2F + random.nextFloat() * 0.04F - 0.02F) * 0.5F;
+    private static void sendSquidParticle(final UserConnection user, final Particle particle, final NativeSquidInk burst, final boolean bubble) {
+        final Position3f velocity = burst.velocity(bubble);
+        PacketFactory.sendJavaLevelParticles(user, burst.origin(), new BedrockMappingData.JavaParticle(particle, velocity.x(), velocity.y(), velocity.z(), 1F, 0));
     }
 
     private static Position3f viewVector(final Position3f rotation, final float scale) {
@@ -1587,7 +1586,7 @@ public final class EntityPackets {
         };
     }
 
-    record SquidInk(String particle, String soundEvent, int count) {
+    record SquidInk(String particle, String soundEvent) {
     }
 
     record DirectedParticle(Position3f position, Position3f velocity) {
