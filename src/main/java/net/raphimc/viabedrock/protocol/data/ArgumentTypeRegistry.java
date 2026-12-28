@@ -113,6 +113,9 @@ public final class ArgumentTypeRegistry {
     }
 
     public static ArgumentTypeMapping getArgumentTypeMapping(final ArgumentType<?> type) {
+        if (type instanceof EnumArgumentType enumType && enumType.usesResourceLocations()) {
+            return ARGUMENT_TYPES.get(ResourceLocationArgumentType.class);
+        }
         final ArgumentTypeMapping value = type instanceof StringArgumentType stringType ? STRING_TYPES.get(stringType.getType()) : ARGUMENT_TYPES.get(type.getClass());
         if (value == null) {
             throw new IllegalArgumentException("Unknown argument type: " + type.getClass().getName());

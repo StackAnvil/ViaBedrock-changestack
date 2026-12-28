@@ -24,6 +24,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.brigadier.EnumArgumentType;
 import net.raphimc.viabedrock.api.brigadier.ResourceLocationArgumentType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.CommandRegistry_HardNonTerminal;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -125,6 +126,21 @@ class CommandsStorageTest {
         packet.writeBoolean(false).writeByte(1);
         BedrockTypes.STRING.write(packet, name);
         packet.writeIntLE(symbol).writeBoolean(false).writeByte(0);
+    }
+
+    @Test
+    void namespacedBlockLeavesTheNextEnumSelectable() throws Exception {
+        final CommandDispatcher<UserConnection> dispatcher = new CommandDispatcher<>();
+        dispatcher.register(LiteralArgumentBuilder.<UserConnection>literal("probe")
+                .then(RequiredArgumentBuilder.<UserConnection, Object>argument("block", EnumArgumentType.values(Set.of("oak_log", "minecraft:oak_log")))
+                        .then(CommandsStorage.literalParameter("direction", Set.of("north", "south"))
+                                .executes(context -> 1))));
+
+        assertEquals(1, dispatcher.execute("probe minecraft:oak_log north", null));
+        assertEquals(1, dispatcher.execute("probe oak_log south", null));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("probe minecraft:missing north", null));
+        final var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse("probe minecraft:oak_log n", null)).join();
+        assertEquals("north", suggestions.getList().getFirst().getText());
     }
 
     @Test

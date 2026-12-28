@@ -27,6 +27,10 @@ public final class ResourceLocationArgumentType implements ArgumentType<String> 
 
     private static final Pattern IDENTIFIER = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
 
+    static boolean isValid(final String value) {
+        return IDENTIFIER.matcher(value).matches();
+    }
+
     @Override
     public String parse(final StringReader reader) throws CommandSyntaxException {
         final int start = reader.getCursor();
@@ -34,7 +38,7 @@ public final class ResourceLocationArgumentType implements ArgumentType<String> 
             reader.skip();
         }
         final String identifier = reader.getString().substring(start, reader.getCursor());
-        if (!IDENTIFIER.matcher(identifier).matches()) {
+        if (!isValid(identifier)) {
             reader.setCursor(start);
             throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().createWithContext(reader);
         }

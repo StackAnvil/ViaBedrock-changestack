@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.brigadier.EnumArgumentType;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -342,6 +343,7 @@ public final class ChatPackets {
                 return;
             }
 
+            final boolean wasResourceLocation = EnumArgumentType.usesResourceLocations(softEnum.values().keySet());
             switch (action) {
                 case Add -> softEnum.addValues(values);
                 case Remove -> softEnum.removeValues(values);
@@ -350,6 +352,9 @@ public final class ChatPackets {
                     softEnum.addValues(values);
                 }
                 default -> throw new IllegalStateException("Unhandled SoftEnumUpdateType: " + action);
+            }
+            if (wasResourceLocation != EnumArgumentType.usesResourceLocations(softEnum.values().keySet())) {
+                commandsStorage.updateCommandTree();
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_COMMANDS_ENABLED, null, wrapper -> {

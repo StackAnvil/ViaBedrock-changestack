@@ -49,10 +49,23 @@ public class EnumArgumentType implements ArgumentType<Object> {
         return new EnumArgumentType(values, completions);
     }
 
+    public boolean usesResourceLocations() {
+        return usesResourceLocations(this.values);
+    }
+
+    public static boolean usesResourceLocations(final Set<String> values) {
+        return values.stream().anyMatch(value -> value.indexOf(':') >= 0 || value.indexOf('/') >= 0)
+                && values.stream().allMatch(ResourceLocationArgumentType::isValid);
+    }
+
     @Override
     public Object parse(final StringReader reader) throws CommandSyntaxException {
-        final String s = reader.readUnquotedString();
-        if (!this.values.contains(s)) {
+        final int start = reader.getCursor();
+        while (reader.canRead() && !Character.isWhitespace(reader.peek())) {
+            reader.skip();
+        }
+        if (reader.getCursor() == start || !this.values.contains(reader.getString().substring(start, reader.getCursor()))) {
+            reader.setCursor(start);
             throw INVALID_ENUM_EXCEPTION.createWithContext(reader);
         }
 
