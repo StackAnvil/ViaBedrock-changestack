@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 public class ChunkRadiusNegotiation extends StoredObject {
 
     private static final int RECOVERY_RADIUS = 8;
+    private static final int MAX_JAVA_VIEW_DISTANCE = 32;
     private ScheduledFuture<?> retry;
     private int requestedRadius;
     private int attempts;
@@ -52,7 +53,7 @@ public class ChunkRadiusNegotiation extends StoredObject {
 
     public int updateRequest(final int radius) {
         this.cancelRetry();
-        this.requestedRadius = Math.clamp(radius, 2, ProtocolConstants.BEDROCK_REQUEST_CHUNK_RADIUS_MAX_RADIUS);
+        this.requestedRadius = Math.clamp(radius, 2, MAX_JAVA_VIEW_DISTANCE);
         this.attempts = 0;
         if (this.joined && !this.spawned && !this.removed) {
             this.scheduleRetry(5);

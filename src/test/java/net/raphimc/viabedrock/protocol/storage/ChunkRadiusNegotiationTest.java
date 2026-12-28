@@ -31,6 +31,17 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ChunkRadiusNegotiationTest {
 
     @Test
+    void fullJavaViewDistanceSurvivesJoinAndRetry() {
+        try (var fixture = new Fixture()) {
+            fixture.negotiation.start(32);
+            fixture.advance(5);
+            assertEquals(List.of(32, 32), fixture.negotiation.requests);
+            fixture.negotiation.acknowledge();
+            assertEquals(30, fixture.negotiation.updateRequest(30));
+        }
+    }
+
+    @Test
     void retriesSmallRadiusThenRecoversWithoutInventingAnAcknowledgement() {
         try (var fixture = new Fixture()) {
             fixture.negotiation.start(4);
