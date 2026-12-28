@@ -39,7 +39,12 @@ public class ArrayType<T> extends Type<T[]> {
 
     @Override
     public T[] read(final ByteBuf buffer) {
-        final int length = this.lengthType.read(buffer).intValue();
+        final long count = this.lengthType.read(buffer).longValue();
+        // Every Bedrock array element occupies at least one byte, including an empty string.
+        if (count < 0 || count > buffer.readableBytes()) {
+            throw new IllegalArgumentException("Array count exceeds remaining data: " + count);
+        }
+        final int length = (int) count;
         final T[] array = (T[]) Array.newInstance(this.elementType.getOutputClass(), length);
 
         for (int i = 0; i < length; i++) {
