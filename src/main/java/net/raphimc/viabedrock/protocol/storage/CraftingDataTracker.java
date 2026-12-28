@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.util.Fnv1;
 import net.raphimc.viabedrock.api.util.NativeStringMap;
 import net.raphimc.viabedrock.api.util.NativeSort;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.JavaRecipeBook;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeRecipeSearch;
@@ -889,8 +890,8 @@ public final class CraftingDataTracker extends StoredObject {
             final RecipeDisplay display = entry.getValue();
             packet.write(Types.VAR_INT, entry.getKey());
             this.writeRecipeDisplay(packet, display);
-            packet.write(Types.OPTIONAL_VAR_INT, null);
-            packet.write(Types.VAR_INT, display.station().category());
+            packet.write(Types.OPTIONAL_VAR_INT, display.bookEntry().group());
+            packet.write(Types.VAR_INT, display.bookEntry().category());
             packet.write(Types.BOOLEAN, true);
             packet.write(Types.VAR_INT, (int) display.ingredients().stream()
                     .filter(holder -> holder.ids().length > 0).count());
@@ -908,16 +909,20 @@ public final class CraftingDataTracker extends StoredObject {
     Map<Integer, RecipeDisplay> prepareJavaRecipeBook(final ItemRewriter rewriter) {
         final List<RecipeDisplay> displays = this.recipeBookDisplays(rewriter);
         final RecipeCatalog catalog = this.recipeCatalog(data -> true);
-        final Map<Integer, RecipeDisplay> current = new HashMap<>();
+        final Map<Integer, RecipeDisplay> current = new LinkedHashMap<>();
         for (final RecipeDisplay display : displays) {
             current.put(this.displayIdFor(display.data()), display);
         }
         this.displayedCatalog = catalog;
-        this.displayedRecipes = Map.copyOf(current);
+        this.displayedRecipes = Collections.unmodifiableMap(current);
         return this.displayedRecipes;
     }
 
     List<RecipeDisplay> recipeBookDisplays(final ItemRewriter rewriter) {
+        return this.recipeBookDisplays(rewriter, BedrockProtocol.MAPPINGS.getJavaRecipeBook());
+    }
+
+    List<RecipeDisplay> recipeBookDisplays(final ItemRewriter rewriter, final JavaRecipeBook book) {
         final Map<RecipeBookStation, Integer> stationItems = new EnumMap<>(RecipeBookStation.class);
         for (final RecipeBookStation station : RecipeBookStation.values()) {
             final Integer stationId = rewriter.getItems().get("minecraft:" + station.tag());
@@ -929,6 +934,7 @@ public final class CraftingDataTracker extends StoredObject {
             }
         }
         final List<RecipeDisplay> displays = new ArrayList<>();
+        final Map<Integer, RecipeGroup> groups = new HashMap<>();
         for (final CraftingDataStorage data : this.recipes) {
             final RecipeBookStation station = RecipeBookStation.fromTag(data.recipe().getRecipeTag());
             if (station == null || !this.isRecipeUnlocked(data)) {
@@ -966,7 +972,8 @@ public final class CraftingDataTracker extends StoredObject {
             } else {
                 continue;
             }
-            if (rewriter.javaItem(output).isEmpty()) {
+            final Item javaOutput = rewriter.javaItem(output);
+            if (javaOutput.isEmpty()) {
                 continue;
             }
             final List<HolderSet> holders = new ArrayList<>(ingredients.size());
@@ -980,8 +987,14 @@ public final class CraftingDataTracker extends StoredObject {
                 holders.add(holder);
             }
             if (representable) {
+                final String identifier = rewriter.itemIdentifier(output);
+                JavaRecipeBook.Entry entry = identifier != null && identifier.startsWith("minecraft:")
+                        ? book.lookup(station.tag(), javaOutput.identifier(), width == 0) : null;
+                if (entry != null && entry.group() != null) {
+                    entry = groups.computeIfAbsent(entry.group(), ignored -> new RecipeGroup()).add(entry.category(), displays.size());
+                }
                 displays.add(new RecipeDisplay(data, width, height, holders,
-                        rewriter.javaItem(output), station, javaStationId));
+                        javaOutput, station, javaStationId, entry != null ? entry : station.fallback()));
             }
         }
         return List.copyOf(displays);
@@ -1140,27 +1153,44 @@ public final class CraftingDataTracker extends StoredObject {
 
     private record StonecutterEntry(int inputId, Item output) { }
 
+    private static final class RecipeGroup {
+
+        // The largest Java 26.4.1 alternative grid has 32 recipes. Bedrock expands some dyes to hundreds.
+        private static final int MAX_ALTERNATIVES = 32;
+        private int size;
+        private JavaRecipeBook.Entry page;
+
+        private JavaRecipeBook.Entry add(final int category, final int displayIndex) {
+            if (this.size++ % MAX_ALTERNATIVES == 0) {
+                this.page = new JavaRecipeBook.Entry(category, displayIndex);
+            }
+            return this.page;
+        }
+
+    }
+
     record RecipeDisplay(CraftingDataStorage data, int width, int height,
-            List<HolderSet> ingredients, Item output, RecipeBookStation station, int craftingStationId) { }
+            List<HolderSet> ingredients, Item output, RecipeBookStation station, int craftingStationId,
+            JavaRecipeBook.Entry bookEntry) { }
 
     enum RecipeBookStation {
         CRAFTING_TABLE("crafting_table", 3), FURNACE("furnace", 6),
         BLAST_FURNACE("blast_furnace", 8), SMOKER("smoker", 9);
 
         private final String tag;
-        private final int category;
+        private final JavaRecipeBook.Entry fallback;
 
         RecipeBookStation(final String tag, final int category) {
             this.tag = tag;
-            this.category = category;
+            this.fallback = new JavaRecipeBook.Entry(category, null);
         }
 
         String tag() {
             return this.tag;
         }
 
-        int category() {
-            return this.category;
+        JavaRecipeBook.Entry fallback() {
+            return this.fallback;
         }
 
         static RecipeBookStation fromTag(final String tag) {

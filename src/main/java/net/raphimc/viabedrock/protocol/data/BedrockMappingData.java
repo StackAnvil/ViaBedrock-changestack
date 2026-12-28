@@ -140,6 +140,7 @@ public class BedrockMappingData extends MappingDataBase {
     // Items
     private ItemUpgrader bedrockItemUpgrader;
     private BiMap<String, Integer> javaItems;
+    private final JavaRecipeBook javaRecipeBook = new JavaRecipeBook();
     private Set<String> bedrockBlockItems;
     private Set<String> bedrockMetaItems;
     private Set<String> bedrockFurnaceFuels;
@@ -549,6 +550,7 @@ public class BedrockMappingData extends MappingDataBase {
             for (int i = 0; i < javaItemsJson.size(); i++) {
                 this.javaItems.put(Key.namespaced(javaItemsJson.get(i).getAsString()), i);
             }
+            this.javaRecipeBook.load(this.readJson("java/recipe_book.json"), this.javaItems);
 
             final JsonArray bedrockItemsJson =
                     this.readJson("bedrock/runtime_item_states.json", JsonArray.class);
@@ -1753,6 +1755,10 @@ public class BedrockMappingData extends MappingDataBase {
 
     public ItemUpgrader getBedrockItemUpgrader() {
         return this.bedrockItemUpgrader;
+    }
+
+    public JavaRecipeBook getJavaRecipeBook() {
+        return this.javaRecipeBook;
     }
 
     public BiMap<String, Integer> getJavaItems() {

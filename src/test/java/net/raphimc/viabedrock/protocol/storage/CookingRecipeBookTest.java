@@ -20,6 +20,9 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.raphimc.viabedrock.protocol.data.JavaRecipeBook;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -40,6 +43,10 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -106,13 +113,103 @@ class CookingRecipeBookTest {
         final var displays = tracker.recipeBookDisplays(items);
         assertEquals(List.of(111, 112, 113), displays.stream()
                 .map(CraftingDataTracker.RecipeDisplay::craftingStationId).toList());
-        assertEquals(List.of(6, 8, 9), displays.stream().map(display -> display.station().category()).toList());
+        assertEquals(List.of(6, 8, 9), displays.stream().map(display -> display.bookEntry().category()).toList());
         assertTrue(displays.stream().allMatch(display -> display.ingredients().size() == 1
                 && display.ingredients().get(0).ids()[0] == 102));
         tracker.updateUnlockedRecipes(2, List.of(locked.recipe().getUniqueId()));
         assertEquals(4, tracker.recipeBookDisplays(items).size());
         tracker.updateUnlockedRecipes(3, List.of(locked.recipe().getUniqueId()));
         assertEquals(3, tracker.recipeBookDisplays(items).size());
+    }
+
+    @Test
+    void alternativesKeepTheirOwnRecipeIdsAndUseTheJavaTabForTheTranslatedOutput() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var ids = new HashMap<String, Integer>();
+        final var names = javaData("via_mappings.json").getAsJsonArray("items");
+        for (int i = 0; i < names.size(); i++) {
+            ids.put("minecraft:" + names.get(i).getAsString(), i);
+        }
+        final var book = new JavaRecipeBook();
+        book.load(javaData("recipe_book.json"), ids);
+        final var items = mock(ItemRewriter.class);
+        stubItems(items, Map.of("minecraft:furnace", 11, "minecraft:crafting_table", 12,
+                "minecraft:oak_log", 2, "minecraft:birch_log", 4, "minecraft:beef", 21,
+                "minecraft:clay", 22, "minecraft:stone", 23, "minecraft:iron_ingot", 24, "minecraft:stick", 25));
+        final var results = Map.of(3, "charcoal", 5, "cooked_beef", 6, "terracotta", 7, "iron_sword", 8, "stone_button",
+                9, "oak_planks", 10, "birch_planks", 13, "oak_planks");
+        when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            final int id = item.identifier();
+            if (id == 13) {
+                return "fixture:custom_planks";
+            }
+            return id == 6 ? "minecraft:hardened_clay" : "minecraft:" + results.get(id);
+        });
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            final int output = ids.getOrDefault("minecraft:" + results.get(item.identifier()), item.identifier());
+            return new StructuredItem(output, item.amount());
+        });
+        final var tracker = new CraftingDataTracker(mock(UserConnection.class));
+        tracker.updateCraftingDataList(List.of(
+                alternative(91, "furnace", "oak_log", 3), alternative(92, "furnace", "birch_log", 3),
+                alternative(93, "furnace", "beef", 5), alternative(94, "furnace", "clay", 6),
+                alternative(95, "crafting_table", "iron_ingot", 7), alternative(96, "crafting_table", "stone", 8),
+                alternative(97, "crafting_table", "oak_log", 9), alternative(98, "crafting_table", "birch_log", 10),
+                alternative(99, "crafting_table", "oak_log", 13)), true);
+        final var displays = tracker.recipeBookDisplays(items, book);
+        assertEquals(List.of(91, 92, 93, 94, 95, 96, 97, 98, 99),
+                displays.stream().map(display -> display.data().networkId()).toList());
+        assertEquals(List.of(6, 6, 4, 5, 2, 1, 0, 0, 3),
+                displays.stream().map(display -> display.bookEntry().category()).toList());
+        assertNotNull(displays.get(0).bookEntry().group());
+        assertEquals(displays.get(0).bookEntry().group(), displays.get(1).bookEntry().group());
+        assertNotNull(displays.get(6).bookEntry().group());
+        assertEquals(displays.get(6).bookEntry().group(), displays.get(7).bookEntry().group());
+        assertNotEquals(displays.get(0).bookEntry().group(), displays.get(6).bookEntry().group());
+        assertNull(displays.get(8).bookEntry().group());
+    }
+
+    @Test
+    void largeAlternativeListsStayReachableWithoutDroppingDisplayIds() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var items = mock(ItemRewriter.class);
+        stubItems(items, Map.of("minecraft:crafting_table", 11, "minecraft:bundle", 2));
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            return new StructuredItem(item.identifier() + 100, item.amount());
+        });
+        when(items.itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:orange_bundle");
+        final var book = new JavaRecipeBook();
+        book.load(JsonParser.parseString("""
+                {"equipment":{"station":"crafting_table","id":2,"outputs":{"bundle_dye":["orange_bundle"]}}}
+                """).getAsJsonObject(), Map.of("minecraft:orange_bundle", 103));
+        final var tracker = new CraftingDataTracker(mock(UserConnection.class));
+        final var variants = new ArrayList<CraftingDataStorage>();
+        for (int id = 1; id <= 38; id++) {
+            variants.add(alternative(id, "crafting_table", "bundle", 3));
+        }
+        tracker.updateCraftingDataList(variants, true);
+        final var displays = tracker.recipeBookDisplays(items, book);
+        assertEquals(variants, displays.stream().map(CraftingDataTracker.RecipeDisplay::data).toList());
+        final var sizes = new HashMap<Integer, Integer>();
+        for (final var display : displays) {
+            sizes.merge(display.bookEntry().group(), 1, Integer::sum);
+        }
+        assertEquals(List.of(6, 32), sizes.values().stream().sorted().toList());
+    }
+
+    private static JsonObject javaData(final String name) throws Exception {
+        try (var input = CookingRecipeBookTest.class.getResourceAsStream("/assets/viabedrock/data/java/" + name)) {
+            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+    }
+
+    private static CraftingDataStorage alternative(final int id, final String tag, final String input, final int output) {
+        return new CraftingDataStorage(RecipeType.SHAPELESS, id, new ShapelessRecipe("fixture:" + id,
+                UUID.randomUUID(), tag, 0, List.of(new ItemDescriptor.ItemNameDescriptor("minecraft:" + input, 0)),
+                List.of(new BedrockItem(output))), true);
     }
 
     @Test
@@ -158,7 +255,7 @@ class CookingRecipeBookTest {
         final var output = new StructuredItem(320, 2, new StructuredDataContainer());
         final var display = new CraftingDataTracker.RecipeDisplay(null, 0, 0,
                 List.of(HolderSet.of(new int[]{319})), output,
-                CraftingDataTracker.RecipeBookStation.SMOKER, 321);
+                CraftingDataTracker.RecipeBookStation.SMOKER, 321, CraftingDataTracker.RecipeBookStation.SMOKER.fallback());
         // Use deliberately non-default registry IDs so the codec cannot assume slot display order.
         final var slotDisplayIds = Map.of("minecraft:item", 93,
                 "minecraft:any_fuel", 92, "minecraft:item_stack", 94);
