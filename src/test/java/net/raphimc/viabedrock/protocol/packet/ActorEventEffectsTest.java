@@ -195,6 +195,35 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void villagersShowFiveParticlesAboveTheBodyAndOtherActorsIgnoreMoodEvents() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.VILLAGER);
+        when(actor.position()).thenReturn(Position3f.ZERO);
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:heart", 1, "minecraft:angry_villager", 2, "minecraft:happy_villager", 3)));
+            for (int event = 21; event <= 23; event++) {
+                particles.clearInvocations();
+                assertTrue(actorEvent(user, 7, event).isCancelled());
+                final int id = event - 20;
+                particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(0F, 1F, 0F)),
+                        argThat(p -> p.particle().id() == id && p.count() == 1)), times(5));
+                particles.verifyNoMoreInteractions();
+            }
+            particles.clearInvocations();
+            when(actor.javaType()).thenReturn(EntityTypes26_4.WANDERING_TRADER);
+            assertTrue(actorEvent(user, 7, 22).isCancelled());
+            assertTrue(actorEvent(user, 7, 23).isCancelled());
+            particles.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void tamingLoveAndGrowthShowParticlesOnArmorStands() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);

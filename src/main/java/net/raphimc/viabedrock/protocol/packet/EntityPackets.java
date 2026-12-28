@@ -778,14 +778,21 @@ public final class EntityPackets {
                     PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
                             new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
                 }
-                case TAMING_FAILED, TAMING_SUCCEEDED, LOVE_HEARTS, BABY_AGE -> {
+                case TAMING_FAILED, TAMING_SUCCEEDED, LOVE_HEARTS, VILLAGER_ANGRY, VILLAGER_HAPPY, BABY_AGE -> {
                     wrapper.cancel();
+                    final boolean mood = event == ActorEvent.VILLAGER_ANGRY || event == ActorEvent.VILLAGER_HAPPY;
+                    final boolean villager = entity.javaType() == EntityTypes26_4.VILLAGER && (mood || event == ActorEvent.LOVE_HEARTS);
+                    if (mood && !villager) {
+                        return;
+                    }
                     final String particle = switch (event) {
                         case TAMING_FAILED -> "minecraft:smoke";
-                        case BABY_AGE -> "minecraft:happy_villager";
+                        case VILLAGER_ANGRY -> "minecraft:angry_villager";
+                        case VILLAGER_HAPPY, BABY_AGE -> "minecraft:happy_villager";
                         default -> "minecraft:heart";
                     };
-                    final int count = event == ActorEvent.LOVE_HEARTS ? 3 : 7;
+                    final int count = villager ? 5 : event == ActorEvent.LOVE_HEARTS ? 3 : 7;
+                    final float yOffset = villager ? 1F : 0.5F;
                     final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
                     final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
                     final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
@@ -795,7 +802,7 @@ public final class EntityPackets {
                     final ThreadLocalRandom random = ThreadLocalRandom.current();
                     for (int i = 0; i < count; i++) {
                         final Position3f point = new Position3f(position.x() + (2F * random.nextFloat() - 1F) * width,
-                                position.y() + 0.5F + random.nextFloat() * height, position.z() + (2F * random.nextFloat() - 1F) * width);
+                                position.y() + yOffset + random.nextFloat() * height, position.z() + (2F * random.nextFloat() - 1F) * width);
                         PacketFactory.sendJavaLevelParticles(wrapper.user(), point, effect);
                     }
                 }
