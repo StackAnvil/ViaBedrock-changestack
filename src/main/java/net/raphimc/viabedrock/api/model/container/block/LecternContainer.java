@@ -90,7 +90,7 @@ public final class LecternContainer extends Container {
         }
         this.totalPages = totalPages(blockEntityTag);
         final int newPage = Math.min(javaPage(blockEntityTag), Math.max(0, this.totalPages - 1));
-        if (this.totalPages == 0 || bedrockPage(this.page) != bedrockPage(newPage)) {
+        if (this.page >= this.totalPages || bedrockPage(this.page) != bedrockPage(newPage)) {
             this.page = newPage;
             if (notifyClient) {
                 PacketFactory.sendJavaContainerProperties(this.user, this, (short) 0, (short) this.page);
@@ -137,7 +137,7 @@ public final class LecternContainer extends Container {
 
     @Override
     public boolean handleButtonClick(final int button) {
-        // Protocol 2193 has no drop-book field in LecternUpdate. Do not predict taking a book.
+        // Protocol 2259 has no drop-book field in LecternUpdate. Do not predict taking a book.
         if (button != 1 && button != 2 && button < 100) {
             return false;
         }

@@ -19,18 +19,40 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.protocol.rewriter.blockentity.LecternBlockEntityRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LecternContainerTest {
+
+    @Test
+    void worldLecternOpensAtTheLeftPageOfTheLastSpread() {
+        final UserConnection user = mock(UserConnection.class);
+        when(user.get(ChunkTracker.class)).thenReturn(mock(ChunkTracker.class));
+        final CompoundTag tag = new CompoundTag();
+        tag.putByte("hasBook", (byte) 1);
+        tag.putInt("page", 3);
+        tag.putInt("totalPages", 7);
+        final BedrockBlockEntity lectern = new BedrockBlockEntity(new BlockPosition(0, 80, 3), tag);
+
+        final var result = new LecternBlockEntityRewriter().toJava(user, lectern);
+
+        assertEquals(6, result.tag().getInt("Page"));
+        assertEquals(3, tag.getInt("page"));
+    }
 
     @Test
     void pagesInBedrockSpreadsMapToJavaPages() {
