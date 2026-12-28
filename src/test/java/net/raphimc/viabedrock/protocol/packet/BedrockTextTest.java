@@ -113,7 +113,18 @@ final class BedrockTextTest {
         assertEquals(TextUtil.stringToNbt("§rSafe Apple\n§cSafe %missing"), packet.get(Types.TAG, 0));
     }
 
+    @Test
+    void malformedCommandRawTextNeverLeaksJsonOrTheIgnoredMessageId() throws Exception {
+        final var packet = this.commandOutputWithRaw(new String[]{null, "{\"rawtext\":", null}, "first", "ignored", "last");
+        assertEquals(TextUtil.stringToNbt("§rSafe first\n§cSafe last"), packet.get(Types.TAG, 0));
+        assertTrue(this.commandOutputWithRaw(new String[]{"broken"}, "ignored").isCancelled());
+    }
+
     private PacketWrapper commandOutput(final String... arguments) throws Exception {
+        return this.commandOutputWithRaw(new String[arguments.length], arguments);
+    }
+
+    private PacketWrapper commandOutputWithRaw(final String[] raw, final String... arguments) throws Exception {
         final var input = Unpooled.buffer();
         try {
             BedrockTypes.COMMAND_ORIGIN_DATA.write(input, new CommandOriginData(CommandOriginType.Player, UUID.randomUUID(), ""));
@@ -124,7 +135,7 @@ final class BedrockTextTest {
                 BedrockTypes.STRING.write(input, "key");
                 input.writeBoolean(i == 0);
                 BedrockTypes.STRING_ARRAY.write(input, new String[]{arguments[i]});
-                BedrockTypes.OPTIONAL_STRING.write(input, null);
+                BedrockTypes.OPTIONAL_STRING.write(input, raw[i]);
             }
             BedrockTypes.OPTIONAL_STRING.write(input, "unrelated data");
             final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.COMMAND_OUTPUT, input, this.user);

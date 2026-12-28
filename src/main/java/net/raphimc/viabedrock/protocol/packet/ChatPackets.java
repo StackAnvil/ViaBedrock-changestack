@@ -281,16 +281,27 @@ public final class ChatPackets {
                 final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
                 final String rawMessage = wrapper.read(BedrockTypes.OPTIONAL_STRING);
 
-                message.append(successful ? "§r" : "§c");
-                message.append(rawMessage == null ? texts.translate(messageId, List.of(parameters))
-                        : TextUtil.resolveRawText(rawMessage, texts.lookup()));
-                if (i != messageCount - 1) {
+                final String line;
+                if (rawMessage == null) {
+                    line = texts.translate(messageId, List.of(parameters));
+                } else {
+                    try {
+                        final RootBedrockComponent component = BedrockComponentSerializer.deserialize(rawMessage);
+                        TextUtil.setTranslator(component, texts.lookup());
+                        line = component.asString();
+                    } catch (final RuntimeException malformed) {
+                        // The raw response supersedes the message ID even when decoding fails.
+                        continue;
+                    }
+                }
+                if (!message.isEmpty()) {
                     message.append("\n");
                 }
+                message.append(successful ? "§r" : "§c").append(line);
             }
             wrapper.read(BedrockTypes.OPTIONAL_STRING); // data set
 
-            if (messageCount == 0) {
+            if (message.isEmpty()) {
                 wrapper.cancel();
                 return;
             }
