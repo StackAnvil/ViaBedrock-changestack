@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.LegacySetItemSlotData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
+import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
@@ -572,8 +573,8 @@ public final class InteractionPackets {
         wrapper.sendToServer(BedrockProtocol.class);
         wrapper.cancel();
         final var debit = transaction.actions().getFirst();
-        final BedrockItem remainder = inventory.getItem(debit.slot()).copy();
-        remainder.setAmount(debit.toItem().amount());
+        final BedrockItem remainder = debit.toItem().copy();
+        remainder.setNetId(inventory.getItem(debit.slot()).netId());
         inventory.setItem(debit.slot(), remainder.isEmpty() ? BedrockItem.empty() : remainder);
         // Java can send use while cooldown suppresses its local debit. Publish the core-owned prediction.
         final PacketWrapper quantity = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, wrapper.user());
@@ -617,12 +618,18 @@ public final class InteractionPackets {
         List<LegacySetItemSlotData> legacySlots = null;
         List<InventoryActionData> actions = null;
         final BedrockItem heldItem = item.copy();
-        if (consumingAirUse) {
+        final boolean firing = hand == InteractionHand.MAIN_HAND && "minecraft:crossbow".equals(identifier)
+                && ItemDataRewriter.chargedProjectile(heldItem.tag()) != null;
+        if (consumingAirUse || firing) {
             heldItem.setNetId(null);
         }
-        if (predictsConsumption && player.javaGameMode() != GameMode.CREATIVE) {
+        if (firing || predictsConsumption && player.javaGameMode() != GameMode.CREATIVE) {
             final BedrockItem remaining = heldItem.copy();
-            remaining.setAmount(remaining.amount() - 1);
+            if (firing) {
+                remaining.tag().remove("chargedItem");
+            } else {
+                remaining.setAmount(remaining.amount() - 1);
+            }
             legacyRequestId = inventory.nextLegacyRequestId();
             legacySlots = List.of(new LegacySetItemSlotData(
                     ContainerEnumName.InventoryContainer, new byte[]{(byte) hotbarSlot}));

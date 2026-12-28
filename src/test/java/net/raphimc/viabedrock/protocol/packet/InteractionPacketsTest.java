@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -38,8 +39,10 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
@@ -320,6 +323,70 @@ class InteractionPacketsTest {
     }
 
     @Test
+    void firingClearsOnlyTheLoadedProjectileAndKeepsTheHotbarIdentity() throws ClassNotFoundException {
+        Class.forName(StructuredDataKey.class.getName());
+        for (final String ammunition : List.of("minecraft:arrow", "minecraft:firework_rocket")) {
+            final var player = mock(ClientPlayerEntity.class);
+            when(player.javaGameMode()).thenReturn(ammunition.equals("minecraft:arrow") ? GameMode.SURVIVAL : GameMode.CREATIVE);
+            when(player.position()).thenReturn(Position3f.ZERO);
+            final var inventory = new InventoryTracker(user());
+            final var contents = predictionInventory();
+            final BedrockItem crossbow = new BedrockItem(585);
+            crossbow.setNetId(27);
+            final CompoundTag tag = new CompoundTag();
+            tag.putInt("Damage", 7);
+            final CompoundTag projectile = new CompoundTag();
+            projectile.putString("Name", ammunition);
+            projectile.putByte("Count", (byte) 1);
+            tag.put("chargedItem", projectile);
+            crossbow.setTag(tag);
+            contents.setItem(3, crossbow);
+
+            final var shot = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
+                    3, crossbow, "minecraft:crossbow", true);
+            assertEquals(-4, shot.legacyRequestId());
+            assertArrayEquals(new byte[]{3}, shot.legacySlots().getFirst().slots());
+            final var action = shot.actions().getFirst();
+            assertEquals(3, action.slot());
+            assertEquals(projectile, action.fromItem().tag().getCompoundTag("chargedItem"));
+            assertNull(action.toItem().tag().getCompoundTag("chargedItem"));
+            assertEquals(projectile, ((InventoryTransactionData.UseItemTransactionData) shot.transactionData())
+                    .itemInHand().tag().getCompoundTag("chargedItem"));
+            try (var packets = mockStatic(PacketWrapper.class)) {
+                packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, (UserConnection) null))
+                        .thenReturn(mock(PacketWrapper.class));
+                InteractionPackets.writeItemUse(mock(PacketWrapper.class), new InventoryTransactionPacketType(() -> null, null), shot, contents);
+            }
+            final var unloaded = contents.getItem(3);
+            assertEquals(27, unloaded.netId());
+            assertEquals(1, unloaded.amount());
+            assertEquals(7, unloaded.tag().getInt("Damage"));
+            assertNull(unloaded.tag().getCompoundTag("chargedItem"));
+            assertEquals(projectile, crossbow.tag().getCompoundTag("chargedItem"));
+            final var reload = InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND,
+                    3, unloaded, "minecraft:crossbow", true);
+            assertEquals(0, reload.legacyRequestId());
+            assertNull(reload.actions());
+        }
+    }
+
+    private static InventoryContainer predictionInventory() {
+        return new InventoryContainer(user()) {
+            @Override
+            public Item getJavaItem(final int slot) {
+                final var item = this.getItem(slot);
+                return item.isEmpty() ? StructuredItem.empty()
+                        : new StructuredItem(1, item.amount(), new StructuredDataContainer());
+            }
+
+            @Override
+            protected void onSlotChanged(final int slot, final BedrockItem previous, final BedrockItem current) {
+                // Observe local quantities without the fixture emitting equipment packets.
+            }
+        };
+    }
+
+    @Test
     void throwableUsePreservesNativeConsumptionWhenSwitchingHotbarSlots() throws ClassNotFoundException {
         Class.forName(StructuredDataKey.class.getName());
         try (var packets = mockStatic(PacketWrapper.class)) {
@@ -327,19 +394,7 @@ class InteractionPacketsTest {
                     .thenReturn(mock(PacketWrapper.class));
             final ClientPlayerEntity player = player();
             final InventoryTracker inventory = new InventoryTracker(user());
-            final InventoryContainer contents = new InventoryContainer(user()) {
-                @Override
-                public Item getJavaItem(final int slot) {
-                    final var item = this.getItem(slot);
-                    return item.isEmpty() ? StructuredItem.empty()
-                            : new StructuredItem(1, item.amount(), new StructuredDataContainer());
-                }
-
-                @Override
-                protected void onSlotChanged(final int slot, final BedrockItem previous, final BedrockItem current) {
-                    // Observe local quantities without the fixture emitting equipment packets.
-                }
-            };
+            final InventoryContainer contents = predictionInventory();
             final List<Integer> amountsAtSend = new ArrayList<>();
             final BedrockInventoryTransaction[] written = new BedrockInventoryTransaction[1];
             final PacketWrapper packet = (PacketWrapper) Proxy.newProxyInstance(PacketWrapper.class.getClassLoader(),
