@@ -30,6 +30,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
@@ -224,6 +225,36 @@ final class PlayerGameTypePacketTest {
         fixture.updateDefault(GameType.Undefined);
         assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
         assertTrue(fixture.sent.isEmpty());
+    }
+
+    @Test
+    void unknownModesLeaveSpectatorsUnchangedAndSendNoRequest() throws Exception {
+        final var fixture = new Fixture();
+        fixture.local.setGameType(GameType.Spectator);
+        fixture.sent.clear();
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_INT.write(input, 3);
+            assertTrue(fixture.translate(ClientboundBedrockPackets.SET_PLAYER_GAME_TYPE, input).isCancelled());
+            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
+
+            input.clear();
+            BedrockTypes.VAR_INT.write(input, 7);
+            BedrockTypes.VAR_LONG.write(input, 10L);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 17L);
+            assertTrue(fixture.translate(ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE, input).isCancelled());
+            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
+
+            input.clear();
+            Types.VAR_INT.write(input, 4);
+            final var packet = new PacketWrapperImpl(ServerboundPackets26_3.CHANGE_GAME_MODE, input, fixture.user);
+            fixture.protocol.changeMode(packet);
+            assertTrue(packet.isCancelled());
+            assertTrue(fixture.sent.isEmpty());
+            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
+        } finally {
+            input.release();
+        }
     }
 
     @Test
@@ -526,6 +557,10 @@ final class PlayerGameTypePacketTest {
         private TestProtocol() {
             ClientPlayerPackets.register(this);
             HudPackets.register(this);
+        }
+
+        private void changeMode(final PacketWrapper packet) throws Exception {
+            this.serverboundMappings.mappedPacket(State.PLAY, packet.getId()).handler().handle(packet);
         }
 
         private PacketMapping clientbound(final PacketWrapper packet) {
