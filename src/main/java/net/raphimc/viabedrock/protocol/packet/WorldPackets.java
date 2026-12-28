@@ -147,22 +147,17 @@ public final class WorldPackets {
                 wrapper.cancel();
                 return;
             }
-            final BlockPosition compassPosition = wrapper.read(BedrockTypes.BLOCK_POSITION); // compass position
-            final Dimension dimension = Dimension.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // dimension
-            if (dimension == null) {
+            final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+            final int dimension = wrapper.read(BedrockTypes.VAR_INT);
+            final BlockPosition block = wrapper.read(BedrockTypes.BLOCK_POSITION);
+            final SpawnPositionStorage spawns = wrapper.user().get(SpawnPositionStorage.class);
+            if (type == SpawnPositionType.PlayerRespawn) {
+                spawns.setPlayerSpawn(dimension, position, block);
                 wrapper.cancel();
-                return;
-            }
-            wrapper.read(BedrockTypes.BLOCK_POSITION); // spawn position
-
-            switch (type) {
-                case WorldSpawn -> {
-                    wrapper.write(Types.GLOBAL_POSITION, new GlobalBlockPosition(dimension.getKey(), compassPosition.x(), compassPosition.y(), compassPosition.z()));
-                    wrapper.write(Types.FLOAT, 0F); // yaw
-                    wrapper.write(Types.FLOAT, 0F); // pitch
-                }
-                case PlayerRespawn -> wrapper.cancel();
-                default -> throw new IllegalStateException("Unhandled SpawnPositionType: " + type);
+            } else if (type == SpawnPositionType.WorldSpawn && spawns.setWorldSpawn(Dimension.getByValue(dimension), position)) {
+                spawns.writeWorldSpawn(wrapper);
+            } else {
+                wrapper.cancel();
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CHANGE_DIMENSION, ClientboundPackets26_4.RESPAWN, wrapper -> {
@@ -208,6 +203,7 @@ public final class WorldPackets {
 
             writeRespawn(wrapper, dimension, clientPlayer, gameSession.isFlatGenerator());
             wrapper.send(BedrockProtocol.class);
+            wrapper.user().get(SpawnPositionStorage.class).sendWorldSpawn(wrapper.user());
             wrapper.cancel();
             newEntityTracker.markNativeActorsJoined();
             clientPlayer.sendStepHeight();

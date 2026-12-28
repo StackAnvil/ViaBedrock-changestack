@@ -262,7 +262,7 @@ public final class JoinPackets {
                 final boolean hardcore = wrapper.read(Types.BOOLEAN); // hardcore
                 final Difficulty difficulty = Difficulty.getByValue(wrapper.read(BedrockTypes.VAR_INT), Difficulty.Unknown); // difficulty
                 wrapper.user().get(GameSessionStorage.class).setDifficulty(difficulty);
-                wrapper.read(BedrockTypes.BLOCK_POSITION); // default spawn position
+                wrapper.user().put(new SpawnPositionStorage(wrapper.read(BedrockTypes.BLOCK_POSITION))); // default spawn position
                 wrapper.read(Types.BOOLEAN); // achievements disabled
                 final EditorWorldType editorWorldType = EditorWorldType.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // world editor type
                 wrapper.read(Types.BOOLEAN); // created in world editor
@@ -621,6 +621,7 @@ public final class JoinPackets {
         joinGame.write(Types.BOOLEAN, false); // online mode
         joinGame.write(Types.BOOLEAN, false); // enforces secure chat
         joinGame.send(BedrockProtocol.class);
+        user.get(SpawnPositionStorage.class).sendWorldSpawn(user);
         user.get(PlayerWaypointTracker.class).markJoined();
         user.get(NativeSkinStorage.class).markJoined();
         user.get(EntityTracker.class).markNativeActorsJoined();
