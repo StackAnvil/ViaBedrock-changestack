@@ -304,7 +304,7 @@ public final class InventoryPackets {
             return;
         }
         final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-        if (size <= 0) {
+        if (size <= 0 || size > 5) { // PlayerArmorDamagePacketPayload allows at most five pairs.
             wrapper.cancel();
             return;
         }

@@ -120,6 +120,16 @@ final class PlayerArmorDamageTest {
     }
 
     @Test
+    void oversizedArmorUpdateCannotOverwriteTheLastCompleteSet() {
+        final var armor = this.inventory.getArmorContainer();
+        armor.setItem(0, armor(346, 51, 160));
+        assertFalse(this.damage(0, 161, 1, 0, 2, 0, 3, 0, 4, 0).isCancelled());
+        assertEquals(161, armor.getItem(0).tag().getInt("Damage"));
+        assertTrue(this.damage(0, 162, 1, 0, 2, 0, 3, 0, 4, 0, 0, 163).isCancelled());
+        assertEquals(161, armor.getItem(0).tag().getInt("Damage"));
+    }
+
+    @Test
     void rejectedArmorBatchDoesNotApplyAnEarlierSlot() {
         final var armor = this.inventory.getArmorContainer();
         armor.setItem(0, armor(346, 51, 162));
