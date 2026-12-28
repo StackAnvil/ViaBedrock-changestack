@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
@@ -46,6 +47,8 @@ import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSource;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -75,6 +78,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class ActorEventEffectsTest {
+
+    @Test
+    void attacksSwingOrdinaryMobsAndOnlyAcceptedLocalSwingsReply() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(LivingEntity.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(entities.getEntityByRid(8L)).thenReturn(player);
+        when(actor.javaId()).thenReturn(41);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.ZOMBIE);
+        when(player.javaType()).thenReturn(EntityTypes26_4.PLAYER);
+        when(player.startSwing(HandSlot.Mainhand)).thenReturn(false, true);
+
+        try (var replies = mockStatic(ActorSwingPacketFactory.class)) {
+            final var swing = actorEvent(user, 7, 4);
+            assertEquals(ClientboundPackets26_4.SWING_ANIMATION, swing.getPacketType());
+            assertEquals(41, swing.get(Types.VAR_INT, 0));
+            assertEquals(0, swing.get(Types.VAR_INT, 1));
+            when(actor.javaType()).thenReturn(EntityTypes26_4.IRON_GOLEM);
+            final var golem = actorEvent(user, 7, 4);
+            assertEquals(ClientboundPackets26_4.ENTITY_EVENT, golem.getPacketType());
+            assertEquals((byte) 4, golem.get(Types.BYTE, 0));
+
+            assertTrue(actorEvent(user, 8, 4).isCancelled());
+            replies.verifyNoInteractions();
+            assertEquals(ClientboundPackets26_4.SWING_ANIMATION, actorEvent(user, 8, 4).getPacketType());
+            replies.verify(() -> ActorSwingPacketFactory.sendSwing(user, 8L, ActorSwingSource.Attack, HandSlot.Mainhand));
+        }
+    }
 
     @Test
     void arrowShakePreservesTheTimerAndRequiresTheReceiver() throws Exception {

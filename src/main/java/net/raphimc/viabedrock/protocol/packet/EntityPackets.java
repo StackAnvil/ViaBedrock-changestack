@@ -994,7 +994,10 @@ public final class EntityPackets {
                         }
                     }
                     final EntityEvent javaEvent = javaEntityEvent(event, entity.javaType());
-                    if (javaEvent == null) {
+                    if (event == ActorEvent.START_ATTACKING && javaEvent == null && entity instanceof LivingEntity) {
+                        wrapper.write(Types.VAR_INT, entity.javaId());
+                        writeSwing(wrapper, entity, entityRuntimeId, HandSlot.Mainhand, ActorSwingSource.Attack);
+                    } else if (javaEvent == null) {
                         wrapper.cancel();
                     } else {
                         wrapper.write(Types.INT, entity.javaId()); // entity id
@@ -1134,19 +1137,7 @@ public final class EntityPackets {
                         wrapper.cancel();
                         return;
                     }
-                    if (entity instanceof ClientPlayerEntity player) {
-                        if (!player.startSwing(hand)) {
-                            wrapper.cancel();
-                            return;
-                        }
-                        final ActorSwingSource cause = source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source);
-                        if (cause != null) {
-                            ActorSwingPacketFactory.sendSwing(wrapper.user(), entityRuntimeId, cause, hand);
-                        }
-                    }
-                    wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
-                    wrapper.write(Types.VAR_INT, hand.getValue()); // hand
-                    wrapper.write(SwingAnimation.TYPE, DEFAULT_SWING_ANIMATION);
+                    writeSwing(wrapper, entity, entityRuntimeId, hand, source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source));
                 }
                 case WakeUp -> wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.WAKE_UP.ordinal()); // action
                 default -> throw new IllegalStateException("Unhandled AnimatePacket_Action: " + action);
@@ -1523,6 +1514,21 @@ public final class EntityPackets {
         return new Position3f(feet.x(), feet.y() + actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F) * 0.85F, feet.z());
     }
 
+    private static void writeSwing(final PacketWrapper wrapper, final Entity entity, final long runtimeId, final HandSlot hand, final ActorSwingSource cause) {
+        if (entity instanceof ClientPlayerEntity player) {
+            if (!player.startSwing(hand)) {
+                wrapper.cancel();
+                return;
+            }
+            if (cause != null) {
+                ActorSwingPacketFactory.sendSwing(wrapper.user(), runtimeId, cause, hand);
+            }
+        }
+        wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
+        wrapper.write(Types.VAR_INT, hand.getValue()); // hand
+        wrapper.write(SwingAnimation.TYPE, DEFAULT_SWING_ANIMATION);
+    }
+
     static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_4 javaEntityType) {
         return switch (event) {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
@@ -1530,7 +1536,11 @@ public final class EntityPackets {
             case FIREWORKS_EXPLODE -> javaEntityType.is(EntityTypes26_4.FIREWORK_ROCKET) ? EntityEvent.FIREWORKS_EXPLODE : null;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
-            case START_ATTACKING -> EntityEvent.START_ATTACKING;
+            // These Java actors use status 4 for their own attack animation instead of an arm swing.
+            case START_ATTACKING -> switch (javaEntityType) {
+                case IRON_GOLEM, RAVAGER, HOGLIN, ZOGLIN, WARDEN, EVOKER_FANGS -> EntityEvent.START_ATTACKING;
+                default -> null;
+            };
             case SHAKE_WETNESS_STOP -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.CANCEL_SHAKE_WETNESS : null;
             default -> null;
         };
