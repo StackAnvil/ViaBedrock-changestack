@@ -313,6 +313,28 @@ public final class ClientPlayerPackets {
         }
     }
 
+    static boolean tryExtinguishFire(final ClientPlayerEntity player, final BlockPosition position,
+                                      final ChunkTracker chunks, final BlockStateRewriter blocks) {
+        final var state = blocks.blockState(chunks.getBlockState(position));
+        if (state == null || !("minecraft:fire".equals(state.namespacedIdentifier()) || "minecraft:soul_fire".equals(state.namespacedIdentifier()))) {
+            return false;
+        }
+        final BlockPosition support = position.getRelative(Direction.DOWN.blockFace());
+        if (chunks.getBlockState(support) == chunks.bedrockAirId()) {
+            return false;
+        }
+
+        // Bedrock extinguishes fire on Start. Predicting a break fires a block-break event instead.
+        player.takeInstantBreak();
+        player.discardCompletedBlockBreaking();
+        player.setBlockBreakingInfo(null);
+        player.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.StartDestroyBlock, support, Direction.UP.ordinal()));
+        player.addNextAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.AbortDestroyBlock, support, Direction.UP.ordinal()));
+        return true;
+    }
+
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
         final var target = new ClientPlayerEntity.BlockBreakingInfo(position, direction, clientPlayer.takeInstantBreak());
@@ -830,10 +852,13 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case START_DESTROY_BLOCK -> {
-                    wrapper.user().get(BlockInteractionSoundTracker.class).startMining(position);
                     clientPlayer.sendSwingPacketToServer();
                     clientPlayer.cancelNextSwingPacket();
-                    // TODO: Test breaking fire
+                    if (tryExtinguishFire(clientPlayer, position, chunkTracker, wrapper.user().get(BlockStateRewriter.class))) {
+                        PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
+                        break;
+                    }
+                    wrapper.user().get(BlockInteractionSoundTracker.class).startMining(position);
                     final boolean creative = clientPlayer.javaGameMode() == GameMode.CREATIVE;
                     queueStartDestroyAction(clientPlayer, position, direction, creative);
                     if (!creative && clientPlayer.blockBreakingInfo() != null && clientPlayer.blockBreakingInfo().instantBreak()) {

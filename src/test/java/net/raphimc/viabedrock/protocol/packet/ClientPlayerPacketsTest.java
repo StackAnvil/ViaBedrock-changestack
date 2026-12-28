@@ -22,6 +22,7 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -54,6 +55,8 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.types.inventory.InventoryTransactionPacketType;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -65,8 +68,33 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ClientPlayerPacketsTest {
+
+    @Test
+    void extinguishingFireTargetsTheSupportWithoutBreakingEitherBlock() {
+        final BlockPosition flame = new BlockPosition(3, 64, 5);
+        final BlockPosition support = new BlockPosition(3, 63, 5);
+        final ChunkTracker chunks = mock(ChunkTracker.class);
+        final BlockStateRewriter blocks = mock(BlockStateRewriter.class);
+        when(chunks.getBlockState(flame)).thenReturn(1);
+        when(chunks.getBlockState(support)).thenReturn(2);
+        for (String name : List.of("minecraft:fire", "minecraft:soul_fire")) {
+            final ClientPlayerEntity player = player();
+            when(blocks.blockState(1)).thenReturn(BlockState.fromString(name));
+            assertTrue(ClientPlayerPackets.tryExtinguishFire(player, flame, chunks, blocks));
+            assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
+                    PlayerActionType.StartDestroyBlock, support, Direction.UP.ordinal())), player.authInputBlockActions());
+            player.completeAuthInputFrame();
+            assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
+                    PlayerActionType.AbortDestroyBlock, support, Direction.UP.ordinal())), player.authInputBlockActions());
+            assertNull(player.blockBreakingInfo());
+        }
+        when(blocks.blockState(1)).thenReturn(BlockState.fromString("minecraft:torch"));
+        assertFalse(ClientPlayerPackets.tryExtinguishFire(player(), flame, chunks, blocks));
+    }
 
     @Test
     void creativeMiningPredictsTheBreakWithoutQueuingCreativeAction() {
