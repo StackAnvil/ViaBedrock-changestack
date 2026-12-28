@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -126,6 +127,41 @@ class ActorEventEffectsTest {
         assertEquals((short) GameEventType.GUARDIAN_ELDER_EFFECT.ordinal(), packet.get(Types.UNSIGNED_BYTE, 0));
         assertEquals(0F, packet.get(Types.FLOAT, 0));
         verify(local).playSound("elderguardian.curse");
+    }
+
+    @Test
+    void flowerOffersUseTheLatestDurationAndStopOnExpiryOrCancellation() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var golem = new LivingEntity(user, 1, 7, "minecraft:iron_golem", 42, UUID.randomUUID(), EntityTypes26_4.IRON_GOLEM);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(golem);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertEquals((byte) 11, actorEvent(user, 7, 19, 2).get(Types.BYTE, 0));
+            golem.tick();
+            assertEquals((byte) 11, actorEvent(user, 7, 19, 3).get(Types.BYTE, 0));
+            golem.tick();
+            golem.tick();
+            packets.verifyNoInteractions();
+            golem.tick();
+            packets.verify(() -> PacketFactory.sendJavaEntityEvent(user, golem, EntityEvent.STOP_OFFER_FLOWER));
+            packets.clearInvocations();
+
+            assertEquals((byte) 11, actorEvent(user, 7, 19, 450).get(Types.BYTE, 0));
+            for (int i = 0; i < 401; i++) {
+                golem.tick();
+            }
+            packets.verify(() -> PacketFactory.sendJavaEntityEvent(user, golem, EntityEvent.OFFER_FLOWER));
+            assertEquals((byte) 34, actorEvent(user, 7, 20, 5).get(Types.BYTE, 0));
+            for (int i = 0; i < 50; i++) {
+                golem.tick();
+            }
+            packets.verifyNoMoreInteractions();
+            assertEquals((byte) 34, actorEvent(user, 7, 19, 0).get(Types.BYTE, 0));
+            assertTrue(actorEvent(user, 7, 10).isCancelled());
+            when(entities.getEntityByRid(7L)).thenReturn(new LivingEntity(user, 1, 7, "minecraft:sheep", 42, UUID.randomUUID(), EntityTypes26_4.SHEEP));
+            assertTrue(actorEvent(user, 7, 19, 5).isCancelled());
+        }
     }
 
     @Test

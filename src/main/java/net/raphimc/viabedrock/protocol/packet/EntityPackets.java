@@ -892,6 +892,15 @@ public final class EntityPackets {
                     wrapper.write(Types.STRING, NativeKineticHit.CHANNEL);
                     wrapper.write(NativeKineticHit.TYPE, new NativeKineticHit(entityRuntimeId, entity.nativeLifetime(), data));
                 }
+                case START_OFFER_FLOWER, STOP_OFFER_FLOWER -> {
+                    if (!(entity instanceof LivingEntity living) || entity.javaType() != EntityTypes26_4.IRON_GOLEM) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final EntityEvent status = living.offerFlower(event == ActorEvent.START_OFFER_FLOWER ? data : 0);
+                    wrapper.write(Types.INT, entity.javaId()); // entity id
+                    wrapper.write(Types.BYTE, status.getValue()); // event
+                }
                 case ACTOR_GROW_UP -> {
                     final EntityData horns = entity.entityData().get(ActorDataIds.GOAT_HORN_COUNT);
                     // Bedrock initializes goats with both horns and restores them on growth.
@@ -1445,10 +1454,8 @@ public final class EntityPackets {
     static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_4 javaEntityType) {
         return switch (event) {
             case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
-            case EAT_GRASS -> EntityEvent.EAT_GRASS;
+            case EAT_GRASS -> javaEntityType.is(EntityTypes26_4.SHEEP) ? EntityEvent.EAT_GRASS : null;
             case ZOMBIE_CONVERTING -> EntityEvent.ZOMBIE_CONVERTING;
-            case START_OFFER_FLOWER -> EntityEvent.OFFER_FLOWER;
-            case STOP_OFFER_FLOWER -> EntityEvent.STOP_OFFER_FLOWER;
             case VILLAGER_ANGRY -> EntityEvent.VILLAGER_ANGRY;
             case VILLAGER_HAPPY -> EntityEvent.VILLAGER_HAPPY;
             case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;

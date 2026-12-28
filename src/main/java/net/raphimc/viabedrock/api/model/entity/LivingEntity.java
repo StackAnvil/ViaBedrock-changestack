@@ -51,6 +51,8 @@ public class LivingEntity extends Entity {
     protected final Map<String, EntityAttribute> attributes = new HashMap<>();
     /** Ticks since the Bedrock death event while the death cloud is pending, otherwise -1. */
     private int deathTicks = -1;
+    private int flowerTicks;
+    private int flowerRefreshTicks;
     protected final Map<String, EntityEffect> effects = new HashMap<>();
 
     public LivingEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
@@ -58,8 +60,22 @@ public class LivingEntity extends Entity {
         this.attributes.put("minecraft:health", new EntityAttribute("minecraft:health", 20F, 0, 20F));
     }
 
+    public EntityEvent offerFlower(final int ticks) {
+        this.flowerTicks = ticks;
+        this.flowerRefreshTicks = 399; // Java status 11 lasts 400 ticks.
+        return ticks == 0 ? EntityEvent.STOP_OFFER_FLOWER : EntityEvent.OFFER_FLOWER;
+    }
+
     @Override
     public void tick() {
+        if (this.flowerTicks != 0) {
+            // Bedrock decrements only positive timers. An explicit stop also removes a persistent offer.
+            if (this.flowerTicks > 0 && --this.flowerTicks == 0) {
+                PacketFactory.sendJavaEntityEvent(this.user, this, EntityEvent.STOP_OFFER_FLOWER);
+            } else if (--this.flowerRefreshTicks == 0 && this.flowerTicks != 1) {
+                PacketFactory.sendJavaEntityEvent(this.user, this, this.offerFlower(this.flowerTicks));
+            }
+        }
         super.tick();
 
         if (this.tickDeathCloud()) {
