@@ -24,9 +24,12 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -113,6 +116,61 @@ final class ServerSettingsFormTest {
             assertEquals(9, cancelled.get(BedrockTypes.UNSIGNED_VAR_INT, 0));
             assertTrue(cancelled.get(Types.BOOLEAN, 1));
             assertEquals((byte) ModalFormCancelReason.UserClosed.getValue(), cancelled.get(Types.BYTE, 0));
+        }
+    }
+
+    @Test
+    void customChoicesKeepTheirIndicesAndRejectNonfiniteSliderValues() throws Exception {
+        final var form = FormSerializer.deserialize("""
+                {"type":"custom_form","title":"Choices","content":[
+                  {"type":"dropdown","text":"Color","options":["Red","Blue"],"default":0},
+                  {"type":"step_slider","text":"Size","steps":["S","M","L"],"default":0},
+                  {"type":"slider","text":"Count","min":1,"max":10,"default":1,"step":1}
+                ]}
+                """);
+        final var values = new CompoundTag();
+        values.putString("0", "1");
+        values.putString("1", "2");
+        values.putFloat("2", 6F);
+        assertEquals("[1,2,6]", FormPackets.modalResponse(form, values, List.of()));
+        values.putFloat("2", Float.NaN);
+        assertNull(FormPackets.modalResponse(form, values, List.of()));
+        values.putFloat("2", 5F);
+        values.putString("1", "3");
+        assertNull(FormPackets.modalResponse(form, values, List.of()));
+    }
+
+    @Test
+    void malformedChoicesCancelOnceInsteadOfSelectingTheFirstButtonOrThrowing() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.CUSTOM_CLICK_ACTION),
+                eq(ServerboundBedrockPackets.MODAL_FORM_RESPONSE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+
+        final String action = """
+                {"type":"form","title":"Color","content":"","buttons":[{"text":"Red"}]}
+                """;
+        final String custom = """
+                {"type":"custom_form","title":"Color","content":[{"type":"dropdown","text":"Color","options":["Red","Blue"],"default":0}]}
+                """;
+        final var payload = new CompoundTag();
+        payload.putString("0", "broken");
+        payload.putInt("button_id", 1);
+        for (String source : List.of(action, custom)) {
+            inventory.setCurrentForm(IntObjectPair.of(8, FormSerializer.deserialize(source)));
+            final var packet = new PacketWrapperImpl(0, null, user);
+            packet.write(Types.STRING, "viabedrock:form/8");
+            packet.write(Types.CUSTOM_CLICK_ACTION_TAG, payload);
+            packet.resetReader();
+            handler.getValue().handle(packet);
+            assertFalse(packet.get(Types.BOOLEAN, 0));
+            assertTrue(packet.get(Types.BOOLEAN, 1));
+            assertEquals((byte) ModalFormCancelReason.UserClosed.getValue(), packet.get(Types.BYTE, 0));
+            assertNull(inventory.getCurrentForm());
         }
     }
 

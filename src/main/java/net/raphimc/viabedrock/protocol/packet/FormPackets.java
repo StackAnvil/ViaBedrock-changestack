@@ -31,6 +31,9 @@ import net.raphimc.viabedrock.api.model.ServerSettingsFormMessage;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ByteArrayTag;
+import com.viaversion.nbt.tag.ByteTag;
+import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -593,11 +596,10 @@ final class FormPackets {
             return true;
         }
         settings.close();
-        if (payload.getBoolean("closed", false)) {
+        if (payload.getBoolean("closed", false) || !applyCustomInputs(form, payload)) {
             sendFormCancel(wrapper.user(), formId);
             return true;
         }
-        applyCustomInputs(form, payload);
         final PacketWrapper response = PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, wrapper.user());
         response.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
         response.write(Types.BOOLEAN, true); // has response
@@ -616,24 +618,95 @@ final class FormPackets {
         response.sendToServer(BedrockProtocol.class);
     }
 
-    private static void applyCustomInputs(final CustomForm customForm, final CompoundTag payload) {
-        for (int elementIndex = 0; elementIndex < customForm.getElements().length; elementIndex++) {
-            final String inputKey = String.valueOf(elementIndex);
-            if (!payload.contains(inputKey)) {
+    /** Treat a malformed submission like a dismissed form. Never infer the first button from an absent choice. */
+    static String modalResponse(final Form form, final CompoundTag payload, final List<Integer> textLimits) {
+        if (payload == null || payload.getBoolean("exit", false)) {
+            return null;
+        }
+        if (form instanceof ActionForm && payload.contains("text_values")) {
+            return actionTextResponse(payload, textLimits);
+        }
+        if (form instanceof CustomForm custom) {
+            return applyCustomInputs(custom, payload) ? formResponse(custom) : null;
+        }
+        if (!(payload.get("button_id") instanceof IntTag selected) || selected.asInt() < 0) {
+            return null;
+        }
+        final int index = selected.asInt();
+        if (form instanceof ModalForm modal) {
+            if (index > 1) {
+                return null;
+            }
+            modal.setClickedButton(index);
+        } else if (form instanceof ActionForm action) {
+            int buttons = 0;
+            for (FormElement element : action.getElements()) {
+                if (element instanceof ButtonFormElement) {
+                    buttons++;
+                }
+            }
+            if (index >= buttons) {
+                return null;
+            }
+            action.setClickedButton(index);
+        } else {
+            return null;
+        }
+        return formResponse(form);
+    }
+
+    private static boolean applyCustomInputs(final CustomForm customForm, final CompoundTag payload) {
+        final FormElement[] elements = customForm.getElements();
+        for (int i = 0; i < elements.length; i++) {
+            final String key = String.valueOf(i);
+            if (!payload.contains(key)) {
                 continue;
             }
-            final FormElement element = customForm.getElements()[elementIndex];
+            final FormElement element = elements[i];
             if (element instanceof CheckboxFormElement checkbox) {
-                checkbox.setChecked(payload.getBoolean(inputKey));
+                if (!(payload.get(key) instanceof ByteTag)) {
+                    return false;
+                }
+                checkbox.setChecked(payload.getBoolean(key));
             } else if (element instanceof DropdownFormElement dropdown) {
-                dropdown.setSelected(Integer.parseInt(payload.getString(inputKey)));
+                final int choice = optionIndex(payload, key);
+                if (choice < 0 || choice >= dropdown.getOptions().length) {
+                    return false;
+                }
+                dropdown.setSelected(choice);
             } else if (element instanceof SliderFormElement slider) {
-                slider.setCurrent(payload.getFloat(inputKey));
+                if (!(payload.get(key) instanceof NumberTag number)) {
+                    return false;
+                }
+                final float value = number.asFloat();
+                if (!Float.isFinite(value) || value < slider.getMin() || value > slider.getMax()) {
+                    return false;
+                }
+                slider.setCurrent(value);
             } else if (element instanceof StepSliderFormElement stepSlider) {
-                stepSlider.setSelected(Integer.parseInt(payload.getString(inputKey)));
+                final int choice = optionIndex(payload, key);
+                if (choice < 0 || choice >= stepSlider.getSteps().length) {
+                    return false;
+                }
+                stepSlider.setSelected(choice);
             } else if (element instanceof TextFieldFormElement textField) {
-                textField.setValue(payload.getString(inputKey));
+                if (!(payload.get(key) instanceof StringTag text)) {
+                    return false;
+                }
+                textField.setValue(text.getValue());
             }
+        }
+        return true;
+    }
+
+    private static int optionIndex(final CompoundTag payload, final String key) {
+        if (!(payload.get(key) instanceof StringTag choice)) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(choice.getValue());
+        } catch (final NumberFormatException ignored) {
+            return -1;
         }
     }
 

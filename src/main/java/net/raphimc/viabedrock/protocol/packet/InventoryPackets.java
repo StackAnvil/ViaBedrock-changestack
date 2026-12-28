@@ -45,10 +45,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 
 import io.netty.buffer.ByteBufUtil;
 import net.lenni0451.mcstructs_bedrock.forms.Form;
-import net.lenni0451.mcstructs_bedrock.forms.elements.*;
 import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
-import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.protocol.storage.CommandBlockSession;
 import net.raphimc.viabedrock.api.model.CommandBlockOpen;
@@ -1021,7 +1019,7 @@ public final class InventoryPackets {
                         return;
                     }
 
-                    if ((form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
+                    if (payload != null && (form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
                         inventoryTracker.setCurrentFormTextLimits(List.of());
                         wrapper.cancel();
                         final Dialog dialog = FormPackets.createFormDialog(wrapper.user(), formId, form, null);
@@ -1033,67 +1031,16 @@ public final class InventoryPackets {
                     }
                     final List<Integer> textLimits = inventoryTracker.getCurrentFormTextLimits();
                     inventoryTracker.setCurrentForm(null);
-                    if (form instanceof ActionForm && payload.contains("text_values")) {
-                        // A native action form submits its authored text values as a JSON string array.
-                        final String response = FormPackets.actionTextResponse(payload, textLimits);
-                        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
-                        wrapper.write(Types.BOOLEAN, response != null); // has response
-                        if (response != null) {
-                            wrapper.write(BedrockTypes.STRING, response + '\n'); // response
-                        }
-                        wrapper.write(Types.BOOLEAN, response == null); // has cancel reason
-                        if (response == null) {
-                            wrapper.write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
-                        }
-                        return;
-                    }
-                    if (payload.contains("exit") && payload.getBoolean("exit")) {
-                        wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
-                        wrapper.write(Types.BOOLEAN, false); // has response
-                        wrapper.write(Types.BOOLEAN, true); // has cancel reason
-                        wrapper.write(
-                                Types.BYTE,
-                                (byte)
-                                        ModalFormCancelReason.UserClosed
-                                                .getValue()); // cancel reason
-                        return;
-                    }
-
-                    if (form instanceof ModalForm modalForm) {
-                        modalForm.setClickedButton(payload.getInt("button_id"));
-                    } else if (form instanceof ActionForm actionForm) {
-                        actionForm.setClickedButton(payload.getInt("button_id"));
-                    } else if (form instanceof CustomForm customForm) {
-                        for (int elementIndex = 0;
-                                elementIndex < customForm.getElements().length;
-                                elementIndex++) {
-                            final String inputKey = String.valueOf(elementIndex);
-                            if (!payload.contains(inputKey)) {
-                                continue;
-                            }
-                            final FormElement element = customForm.getElements()[elementIndex];
-                            if (element instanceof CheckboxFormElement checkbox) {
-                                checkbox.setChecked(payload.getBoolean(inputKey));
-                            } else if (element instanceof DropdownFormElement dropdown) {
-                                dropdown.setSelected(Integer.parseInt(payload.getString(inputKey)));
-                            } else if (element instanceof SliderFormElement slider) {
-                                slider.setCurrent(payload.getFloat(inputKey));
-                            } else if (element instanceof StepSliderFormElement stepSlider) {
-                                stepSlider.setSelected(
-                                        Integer.parseInt(payload.getString(inputKey)));
-                            } else if (element instanceof TextFieldFormElement textField) {
-                                textField.setValue(payload.getString(inputKey));
-                            }
-                        }
-                    } else {
-                        throw new IllegalArgumentException(
-                                "Unhandled form type: " + form.getClass().getSimpleName());
-                    }
-
+                    final String response = FormPackets.modalResponse(form, payload, textLimits);
                     wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, formId); // id
-                    wrapper.write(Types.BOOLEAN, true); // has response
-                    wrapper.write(BedrockTypes.STRING, FormPackets.formResponse(form) + '\n'); // response
-                    wrapper.write(Types.BOOLEAN, false); // has cancel reason
+                    wrapper.write(Types.BOOLEAN, response != null); // has response
+                    if (response != null) {
+                        wrapper.write(BedrockTypes.STRING, response + '\n'); // response
+                    }
+                    wrapper.write(Types.BOOLEAN, response == null); // has cancel reason
+                    if (response == null) {
+                        wrapper.write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
+                    }
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.CONTAINER_CLOSE,
