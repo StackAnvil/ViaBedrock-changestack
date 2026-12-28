@@ -76,14 +76,12 @@ public record PlayerInputPermissions(int locks) {
     /** Filter Java's seven input bits before local prediction or Bedrock auth input. */
     public int filterInput(final int input, final boolean passenger) {
         int result = input;
-        final Control[] controls = {Control.FORWARD, Control.BACKWARD, Control.LEFT, Control.RIGHT, Control.JUMP, Control.SNEAK, Control.MOVEMENT};
+        final Control[] controls = {Control.FORWARD, Control.BACKWARD, Control.LEFT, Control.RIGHT, Control.JUMP,
+            passenger ? Control.DISMOUNT : Control.SNEAK, Control.MOVEMENT};
         for (int bit = 0; bit < controls.length; bit++) {
             if (!this.allows(controls[bit])) {
                 result &= ~(1 << bit);
             }
-        }
-        if (passenger && !this.allows(Control.DISMOUNT)) {
-            result &= ~(1 << 5);
         }
         return result;
     }

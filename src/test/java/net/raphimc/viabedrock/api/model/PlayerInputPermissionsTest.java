@@ -67,6 +67,15 @@ class PlayerInputPermissionsTest {
     }
 
     @Test
+    void sneakLockStillLetsPassengersLeaveTheirVehicle() {
+        final var permissions = new PlayerInputPermissions(SNEAK.mask());
+        assertEquals(95, permissions.filterInput(127, false));
+        assertEquals(127, permissions.filterInput(127, true));
+        assertEquals(95, new PlayerInputPermissions(SNEAK.mask() | DISMOUNT.mask()).filterInput(127, true));
+        assertEquals(0, new PlayerInputPermissions(MOVEMENT.mask()).filterInput(127, true));
+    }
+
+    @Test
     void dismountRestrictionOnlySuppressesSneakWhileRiding() {
         final var permissions = new PlayerInputPermissions(DISMOUNT.mask());
         assertEquals(127, permissions.filterInput(127, false));
