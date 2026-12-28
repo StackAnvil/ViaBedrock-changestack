@@ -43,6 +43,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializ
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 
+import io.netty.buffer.ByteBufUtil;
 import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.lenni0451.mcstructs_bedrock.forms.elements.*;
 import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
@@ -88,6 +89,8 @@ import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 
 public final class InventoryPackets {
+
+    private static final int MAX_BOOK_EDIT_STRING_BYTES = 768;
 
     public static void handleContainerClose(final UserConnection user, final Container container) {
         if (!user.get(InventoryRequestTracker.class).deferClose(container, () -> closeContainer(user, container))) {
@@ -1144,7 +1147,9 @@ public final class InventoryPackets {
                     if (bookId == null || book.identifier() != bookId) {
                         return;
                     }
-                    sendBookEdits(wrapper.user(), slot, book, pages, title);
+                    if (!trySendBookEdits(wrapper.user(), slot, book, pages, title)) {
+                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventory);
+                    }
                 });
         protocol.registerServerbound(
                 ServerboundPackets26_3.SET_CARRIED_ITEM,
@@ -1197,7 +1202,7 @@ public final class InventoryPackets {
                 });
     }
 
-    private static void sendBookEdits(final UserConnection user, final int slot, final BedrockItem book,
+    private static boolean trySendBookEdits(final UserConnection user, final int slot, final BedrockItem book,
             final List<String> pages, final String title) {
         final CompoundTag tag = book.tag() == null ? new CompoundTag() : book.tag().copy();
         final ListTag<?> original = tag.get("pages") instanceof ListTag<?> stored ? stored : new ListTag<>(CompoundTag.class);
@@ -1205,6 +1210,8 @@ public final class InventoryPackets {
         final var translator = user.get(ResourcePackStorage.class).getTexts().lookup();
         final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
         final boolean filtered = settings != null && settings.textFiltering();
+        // A later invalid page must not leave the server with a partially saved book.
+        final List<PacketWrapper> edits = new ArrayList<>();
         final ListTag<CompoundTag> updated = new ListTag<>(CompoundTag.class);
         for (int index = 0; index < pages.size(); index++) {
             final boolean replace = index < visibleCount;
@@ -1221,6 +1228,9 @@ public final class InventoryPackets {
             // The Java editor only returns the visible prefix. Preserve the rest of the page and its photo.
             final String edited = pages.get(index) + text.substring(visible.length());
             final String photo = page.getString("photoname", "");
+            if (ByteBufUtil.utf8Bytes(edited) > MAX_BOOK_EDIT_STRING_BYTES || ByteBufUtil.utf8Bytes(photo) > MAX_BOOK_EDIT_STRING_BYTES) {
+                return false;
+            }
             page.put("text", new StringTag(edited));
             page.remove("filteredText"); // The previous filter result belongs to the old text.
             page.put("photoname", new StringTag(photo));
@@ -1230,6 +1240,9 @@ public final class InventoryPackets {
             edit.write(BedrockTypes.VAR_INT, index);
             edit.write(BedrockTypes.STRING, edited);
             edit.write(BedrockTypes.STRING, photo);
+            edits.add(edit);
+        }
+        for (final PacketWrapper edit : edits) {
             edit.sendToServer(BedrockProtocol.class);
         }
         // Pages outside Java's page limit were never available to edit or delete.
@@ -1256,6 +1269,7 @@ public final class InventoryPackets {
         }
         tag.put("pages", updated);
         book.setTag(tag);
+        return true;
     }
 
     private InventoryPackets() { }

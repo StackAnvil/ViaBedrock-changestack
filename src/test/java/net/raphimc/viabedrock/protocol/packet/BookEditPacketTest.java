@@ -30,6 +30,7 @@ import io.netty.buffer.Unpooled;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -99,7 +100,25 @@ class BookEditPacketTest {
         assertEquals(List.of(), save(book, true, "Revised"));
     }
 
+    @Test
+    void oversizedLaterPageDoesNotPartiallySaveAnEarlierEdit() throws Exception {
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", "First");
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "Second");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        final String full = "猫".repeat(256);
+        assertEquals(List.of(), save(book, false, true, "Changed", full + "a"));
+        assertEquals(List.of(new Edit(0, "Changed", ""), new Edit(1, full, "")), save(book, false, "Changed", full));
+    }
+
     private static List<Edit> save(final BedrockItem book, final boolean filtered, final String... pages) throws Exception {
+        return save(book, filtered, false, pages);
+    }
+
+    private static List<Edit> save(final BedrockItem book, final boolean filtered, final boolean rejected, final String... pages) throws Exception {
         final UserConnection user = mock(UserConnection.class);
         final var stores = new HashMap<Class<?>, Object>();
         ConnectionFixtures.bindStorage(user, stores);
@@ -124,7 +143,8 @@ class BookEditPacketTest {
 
         final TestProtocol protocol = new TestProtocol();
         final List<Edit> sent = new ArrayList<>();
-        try (var wrappers = mockStatic(PacketWrapper.class)) {
+        try (var wrappers = mockStatic(PacketWrapper.class);
+                var factory = mockStatic(PacketFactory.class)) {
             wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user)).thenAnswer(call -> {
                 final var edit = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOOK_EDIT, null, user));
                 doAnswer(send -> {
@@ -138,6 +158,7 @@ class BookEditPacketTest {
             });
 
             protocol.save(user, pages);
+            factory.verify(() -> PacketFactory.sendJavaContainerSetContent(user, container), times(rejected ? 1 : 0));
         }
         return sent;
     }
