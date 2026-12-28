@@ -48,14 +48,15 @@ public final class PlayPackets {
             final float networkTime = wrapper.read(BedrockTypes.FLOAT_LE);
             wrapper.user().get(GameSessionStorage.class).setServerStats(new GameSessionStorage.ServerStats(serverTime, networkTime));
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_DIFFICULTY, ClientboundPackets26_4.CHANGE_DIFFICULTY, new PacketHandlers() {
-            @Override
-            public void register() {
-                map(BedrockTypes.UNSIGNED_VAR_INT, Types.VAR_INT); // difficulty
-                create(Types.BOOLEAN, false); // locked
-                handler(wrapper -> wrapper.user().get(GameSessionStorage.class).setDifficulty(
-                        Difficulty.getByValue(wrapper.get(Types.VAR_INT, 0), Difficulty.Unknown)));
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_DIFFICULTY, ClientboundPackets26_4.CHANGE_DIFFICULTY, wrapper -> {
+            final int value = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            if (value < 0 || value > Difficulty.Hard.getValue()) {
+                wrapper.cancel();
+                return;
             }
+            wrapper.user().get(GameSessionStorage.class).setDifficulty(Difficulty.getByValue(value));
+            wrapper.write(Types.VAR_INT, value);
+            wrapper.write(Types.BOOLEAN, false); // locked
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CLIENT_CACHE_MISS_RESPONSE, null, wrapper -> {
             wrapper.cancel();
@@ -130,7 +131,7 @@ public final class PlayPackets {
 
         protocol.registerServerbound(ServerboundPackets26_3.CHANGE_DIFFICULTY, ServerboundBedrockPackets.SET_DIFFICULTY, wrapper -> {
             final int difficulty = wrapper.read(Types.VAR_INT);
-            if (difficulty < 0 || difficulty > 3) {
+            if (difficulty < 0 || difficulty > Difficulty.Hard.getValue()) {
                 wrapper.cancel();
                 return;
             }

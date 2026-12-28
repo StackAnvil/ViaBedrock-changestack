@@ -68,6 +68,18 @@ class DifficultyPacketsTest {
                 update.release();
             }
         }
+        for (final int value : new int[]{4, 5, 6, -1}) {
+            final var update = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(update, value);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.SET_DIFFICULTY, update, user);
+                protocol.clientbound(packet);
+                assertTrue(packet.isCancelled());
+                assertEquals(Difficulty.Normal, session.getDifficulty());
+            } finally {
+                update.release();
+            }
+        }
         final var invalid = Unpooled.buffer();
         try {
             Types.VAR_INT.writePrimitive(invalid, 4);

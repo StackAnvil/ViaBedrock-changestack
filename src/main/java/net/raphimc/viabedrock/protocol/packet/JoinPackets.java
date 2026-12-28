@@ -677,10 +677,12 @@ public final class JoinPackets {
         updateAttributes.write(Types.BYTE, (byte) 0); // add value
         updateAttributes.send(BedrockProtocol.class);
 
-        final PacketWrapper serverDifficulty = PacketWrapper.create(ClientboundPackets26_4.CHANGE_DIFFICULTY, user);
-        serverDifficulty.write(Types.VAR_INT, joinGameStorage.difficulty().getValue()); // difficulty
-        serverDifficulty.write(Types.BOOLEAN, false); // locked
-        serverDifficulty.send(BedrockProtocol.class);
+        if (joinGameStorage.difficulty().getValue() <= Difficulty.Hard.getValue()) {
+            final PacketWrapper serverDifficulty = PacketWrapper.create(ClientboundPackets26_4.CHANGE_DIFFICULTY, user);
+            serverDifficulty.write(Types.VAR_INT, joinGameStorage.difficulty().getValue()); // difficulty
+            serverDifficulty.write(Types.BOOLEAN, false); // locked
+            serverDifficulty.send(BedrockProtocol.class);
+        }
 
         final PacketWrapper tabList = PacketWrapper.create(ClientboundPackets26_4.TAB_LIST, user);
         tabList.write(Types.TAG, TextUtil.stringToNbt(joinGameStorage.levelName() + "\n")); // header
