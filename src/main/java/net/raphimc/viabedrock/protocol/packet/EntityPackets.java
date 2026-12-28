@@ -853,6 +853,23 @@ public final class EntityPackets {
                         }
                     }
                 }
+                case TREASURE_HUNT -> {
+                    wrapper.cancel();
+                    final BedrockMappingData.JavaParticle fireworks = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.Fireworks);
+                    if (fireworks == null) {
+                        return;
+                    }
+                    final Position3f origin = entity.position().subtract(0F, entity.eyeOffset(), 0F).add(viewVector(entity.rotation(), -1.5F));
+                    final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+                    final ThreadLocalRandom random = ThreadLocalRandom.current();
+                    final BedrockMappingData.JavaParticle spark = new BedrockMappingData.JavaParticle(fireworks.particle(), 0F, 0F, 0F, 0.01F, 1);
+                    for (int i = 0; i < 3; i++) {
+                        final Position3f point = origin.add((random.nextFloat() - 0.5F) * width * 0.5F,
+                                random.nextFloat() * height * 0.5F, (random.nextFloat() - 0.5F) * width * 0.5F);
+                        PacketFactory.sendJavaLevelParticles(wrapper.user(), point, spark);
+                    }
+                }
                 case BALLOON_POP -> {
                     wrapper.cancel();
                     final BedrockMappingData.JavaParticle gas = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.BalloonGas);
@@ -1473,7 +1490,6 @@ public final class EntityPackets {
             case SILVERFISH_MERGE_ANIM -> EntityEvent.SILVERFISH_MERGE_ANIM;
             case INSTANT_DEATH -> EntityEvent.POOF;
             case TALISMAN_ACTIVATE -> EntityEvent.PROTECTED_FROM_DEATH;
-            case TREASURE_HUNT -> EntityEvent.DOLPHIN_LOOKING_FOR_TREASURE;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
             case START_ATTACKING -> EntityEvent.START_ATTACKING;
             case SHAKE_WETNESS_STOP -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.CANCEL_SHAKE_WETNESS : null;

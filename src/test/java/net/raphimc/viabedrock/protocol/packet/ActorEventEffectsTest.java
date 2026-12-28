@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -36,6 +37,8 @@ import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
@@ -206,6 +209,28 @@ class ActorEventEffectsTest {
             assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
             verify(actor).playSound("eat");
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), argThat(p -> p.count() == 5)));
+        }
+    }
+
+    @Test
+    void treasureHuntSendsThreeFireworksBehindEvenANonDolphinActor() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var actor = mock(Entity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getEntityByRid(7L)).thenReturn(actor);
+        when(actor.javaType()).thenReturn(EntityTypes26_4.ARMOR_STAND);
+        when(actor.position()).thenReturn(new Position3f(2F, 4F, 6F));
+        when(actor.rotation()).thenReturn(new Position3f(0F, 90F, 0F));
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.Fireworks,
+                    new BedrockMappingData.JavaParticle(new Particle(9), 0F, 0F, 0F, 0F, 0)));
+            assertTrue(actorEvent(user, 7, 72).isCancelled());
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(3.5F, 4F, 6F)),
+                    argThat(p -> p.particle().id() == 9 && p.count() == 1 && p.speed() == 0.01F)), times(3));
+            particles.verifyNoMoreInteractions();
         }
     }
 
