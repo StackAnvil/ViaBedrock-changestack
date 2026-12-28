@@ -58,13 +58,22 @@ public class CrafterContainer extends Container {
                 9,
                 CustomBlockTags.CRAFTER);
 
-        final boolean[] disabledSlots = this.getCrafterMetadata();
-        for (short i = 0; i < 9; i++) {
-            final boolean disabled = disabledSlots[i];
+        final var blockEntity = user.get(ChunkTracker.class).getBlockEntity(position);
+        if (blockEntity != null) {
+            this.updateFromBlockEntity(blockEntity.tag());
+        }
+    }
 
+    public void updateFromBlockEntity(final CompoundTag tag) {
+        if (tag == null || !(tag.get("disabled_slots") instanceof ShortTag mask)) {
+            return;
+        }
+
+        for (short i = 0; i < 9; i++) {
+            final boolean disabled = (mask.asInt() & (1 << i)) != 0;
             final PacketWrapper setData =
-                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, user);
-            setData.write(Types.VAR_INT, (int) this.javaContainerId());
+                    PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_DATA, this.user);
+            setData.write(Types.VAR_INT, Byte.toUnsignedInt(this.javaContainerId()));
             setData.write(Types.SHORT, i);
             setData.write(Types.SHORT, (short) (disabled ? 1 : 0));
             setData.scheduleSend(BedrockProtocol.class);
@@ -76,26 +85,6 @@ public class CrafterContainer extends Container {
         // The native 1.26.60.5 client names the crafter grid LevelEntityContainer in its requests, and BDS rejects
         // CrafterLevelEntityContainer for them.
         return new FullContainerName(ContainerEnumName.LevelEntityContainer, null);
-    }
-
-    private boolean[] getCrafterMetadata() {
-        final ChunkTracker ct = this.user.get(ChunkTracker.class);
-
-        if (ct.getBlockEntity(position) == null) {
-            return new boolean[9];
-        }
-        final CompoundTag tag = ct.getBlockEntity(position).tag();
-        if (tag == null || !tag.contains("disabled_slots")) {
-            return new boolean[9];
-        }
-
-        final boolean[] disabledSlots = new boolean[9];
-        final int mask = ((ShortTag) tag.get("disabled_slots")).asInt();
-        for (int i = 0; i < 9; i++) {
-            disabledSlots[i] = (mask & (1 << i)) != 0;
-        }
-
-        return disabledSlots;
     }
 
     /**
@@ -117,7 +106,7 @@ public class CrafterContainer extends Container {
         }
         this.preview = result.copy();
         final PacketWrapper setSlot = PacketWrapper.create(ClientboundPackets26_4.CONTAINER_SET_SLOT, this.user);
-        setSlot.write(Types.VAR_INT, (int) this.javaContainerId());
+        setSlot.write(Types.VAR_INT, Byte.toUnsignedInt(this.javaContainerId()));
         setSlot.write(Types.VAR_INT, 0);
         setSlot.write(Types.SHORT, (short) JAVA_RESULT_SLOT);
         setSlot.write(VersionedTypes.V26_4.item, this.user.get(ItemRewriter.class).javaItem(result));

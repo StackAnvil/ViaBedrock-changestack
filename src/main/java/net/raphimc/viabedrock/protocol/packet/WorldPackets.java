@@ -53,6 +53,7 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.container.block.BeaconContainer;
+import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
 import net.raphimc.viabedrock.api.model.container.block.LecternContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -547,6 +548,11 @@ public final class WorldPackets {
                     final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(wrapper.get(Types.BLOCK_POSITION1_14, 0), (CompoundTag) tag);
                     final BedrockBlockEntity previousBlockEntity = chunkTracker.getBlockEntity(bedrockBlockEntity.position());
                     chunkTracker.addBlockEntity(bedrockBlockEntity);
+                    if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
+                            instanceof CrafterContainer crafter
+                            && bedrockBlockEntity.position().equals(crafter.position())) {
+                        crafter.updateFromBlockEntity(bedrockBlockEntity.tag());
+                    }
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
                             instanceof LecternContainer lectern
                             && bedrockBlockEntity.position().equals(lectern.position())) {

@@ -942,11 +942,12 @@ public final class InventoryPackets {
                     final int slot = wrapper.read(Types.VAR_INT);
                     final int windowId = wrapper.read(Types.VAR_INT);
                     final boolean enabled = wrapper.read(Types.BOOLEAN);
-                    final Container container =
-                            wrapper.user()
-                                    .get(InventoryTracker.class)
-                                    .getContainerServerbound((byte) windowId);
-                    if (!(container instanceof CrafterContainer) || slot < 0 || slot >= 9) {
+                    if (windowId < 0 || windowId > 255 || slot < 0 || slot >= 9) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final Container container = wrapper.user().get(InventoryTracker.class).getContainerServerbound((byte) windowId);
+                    if (!(container instanceof CrafterContainer) || container.position() == null || !container.getItem(slot).isEmpty()) {
                         wrapper.cancel();
                         return;
                     }
