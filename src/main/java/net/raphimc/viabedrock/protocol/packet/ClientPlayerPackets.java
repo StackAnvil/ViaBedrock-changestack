@@ -469,6 +469,15 @@ public final class ClientPlayerPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.CURRENT_STRUCTURE_FEATURE, null, wrapper -> {
+            wrapper.cancel();
+            final String identifier = wrapper.read(BedrockTypes.STRING);
+            final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
+            final ClientPlayerEntity player = tracker == null ? null : tracker.getClientPlayer();
+            if (player != null) {
+                player.setCurrentStructureFeature(identifier);
+            }
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_LAST_HURT_BY, null, wrapper -> {
             wrapper.cancel();
             final int type = wrapper.read(BedrockTypes.VAR_INT);

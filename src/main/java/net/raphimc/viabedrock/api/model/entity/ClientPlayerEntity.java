@@ -91,6 +91,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private volatile boolean waitingForTickingAreas;
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
+    private volatile String currentStructureFeature = "";
     private Integer lastHurtByActorType;
     private boolean showingCredits;
     private boolean wasInsideUnloadedChunk;
@@ -750,6 +751,15 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.showingCredits = showingCredits;
     }
 
+    /** The server sends an empty identifier when the player leaves a structure. */
+    public String currentStructureFeature() {
+        return this.currentStructureFeature;
+    }
+
+    public void setCurrentStructureFeature(final String identifier) {
+        this.currentStructureFeature = identifier;
+    }
+
     public DimensionChangeInfo dimensionChangeInfo() {
         return this.dimensionChangeInfo;
     }
@@ -758,6 +768,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.dimensionChangeInfo = dimensionChangeInfo;
         if (dimensionChangeInfo != null) {
             this.waitingForTickingAreas = false;
+            this.currentStructureFeature = "";
         }
         this.refreshVehiclePrediction();
     }
