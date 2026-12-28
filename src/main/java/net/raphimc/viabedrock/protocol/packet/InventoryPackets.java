@@ -59,6 +59,7 @@ import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -1229,6 +1230,8 @@ public final class InventoryPackets {
             final String edited = pages.get(index) + text.substring(visible.length());
             final String photo = page.getString("photoname", "");
             if (ByteBufUtil.utf8Bytes(edited) > MAX_BOOK_EDIT_STRING_BYTES || ByteBufUtil.utf8Bytes(photo) > MAX_BOOK_EDIT_STRING_BYTES) {
+                PacketFactory.sendJavaSystemChat(user, TextUtil.stringToNbt("Book not saved. Page " + (index + 1)
+                        + " exceeds the Bedrock limit of " + MAX_BOOK_EDIT_STRING_BYTES + " bytes."));
                 return false;
             }
             page.put("text", new StringTag(edited));

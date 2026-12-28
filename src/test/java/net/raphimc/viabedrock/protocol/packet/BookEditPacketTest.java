@@ -31,6 +31,7 @@ import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -159,6 +160,8 @@ class BookEditPacketTest {
 
             protocol.save(user, pages);
             factory.verify(() -> PacketFactory.sendJavaContainerSetContent(user, container), times(rejected ? 1 : 0));
+            factory.verify(() -> PacketFactory.sendJavaSystemChat(user, TextUtil.stringToNbt(
+                    "Book not saved. Page 2 exceeds the Bedrock limit of 768 bytes.")), times(rejected ? 1 : 0));
         }
         return sent;
     }
