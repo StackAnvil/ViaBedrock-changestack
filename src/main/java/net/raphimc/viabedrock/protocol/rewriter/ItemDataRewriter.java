@@ -294,15 +294,19 @@ public final class ItemDataRewriter {
         box.dataContainer().set(VersionedTypes.V26_4.structuredDataKeys().container, contents);
     }
 
-    static Item[] chargedProjectiles(final CompoundTag bedrockTag, final Function<CompoundTag, Item> convert) {
+    public static CompoundTag chargedProjectile(final CompoundTag bedrockTag) {
         final CompoundTag charged = bedrockTag == null ? null : bedrockTag.getCompoundTag("chargedItem");
         if (charged == null || charged.getByte("Count") == 0) {
-            return new Item[0];
+            return null;
         }
-        // Native stores one arrow or offhand rocket. Only these ammunition types
-        // reach the nested item converter; charged crossbows cannot recurse.
+        // Only native ammunition may reach the nested converter or trigger a predicted shot.
         final String identifier = charged.getString("Name", "");
-        if (!identifier.equals("minecraft:arrow") && !identifier.equals("minecraft:firework_rocket")) {
+        return identifier.equals("minecraft:arrow") || identifier.equals("minecraft:firework_rocket") ? charged : null;
+    }
+
+    static Item[] chargedProjectiles(final CompoundTag bedrockTag, final Function<CompoundTag, Item> convert) {
+        final CompoundTag charged = chargedProjectile(bedrockTag);
+        if (charged == null) {
             return new Item[0];
         }
         final Item projectile = convert.apply(charged);
