@@ -295,7 +295,7 @@ public class CommandsStorage extends StoredObject {
                                 argumentType = BlockStatesArgumentType.blockStates();
                                 argument = argument(parameter.name() + ": block states", argumentType);
                             }
-                            case ClockTimeMarkerName -> argument = argument(parameter.name() + ": time marker", new ResourceLocationArgumentType());
+                            case ClockTimeMarkerName -> argument = timeMarker(parameter.name() + ": time marker");
                             case PoiType -> argument = argument(parameter.name() + ": poi type", new ResourceLocationArgumentType());
                             // Java's registry-backed tag parser cannot resolve Bedrock's POI tags.
                             case PoiTag -> argument = argument(parameter.name() + ": poi tag", StringArgumentType.greedyString());
@@ -438,6 +438,18 @@ public class CommandsStorage extends StoredObject {
 
         final String value = parameter.enumData().values().keySet().iterator().next();
         return value.isEmpty() || value.chars().anyMatch(Character::isWhitespace) ? null : value;
+    }
+
+    static RequiredArgumentBuilder<UserConnection, String> timeMarker(final String name) {
+        return argument(name, new ResourceLocationArgumentType()).suggests((context, builder) -> {
+            final String prefix = builder.getRemainingLowerCase();
+            for (String marker : context.getSource().get(WorldClockTracker.class).markerNames()) {
+                if (marker.startsWith(prefix) || marker.startsWith(prefix, marker.indexOf(':') + 1)) {
+                    builder.suggest(marker);
+                }
+            }
+            return builder.buildFuture();
+        });
     }
 
     static ArgumentBuilder<UserConnection, ?> literalParameter(final String name, final Set<String> values) {

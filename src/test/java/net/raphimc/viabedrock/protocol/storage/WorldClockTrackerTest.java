@@ -17,8 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -28,9 +33,89 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class WorldClockTrackerTest {
+
+    @Test
+    void commandSuggestionsFollowRegistryAndMarkerChangesWithoutMovingTheClock() throws Exception {
+        final var tracker = new WorldClockTracker();
+        final var user = mock(UserConnection.class);
+        when(user.get(WorldClockTracker.class)).thenReturn(tracker);
+        final var dispatcher = new CommandDispatcher<UserConnection>();
+        dispatcher.register(LiteralArgumentBuilder.<UserConnection>literal("set").then(CommandsStorage.timeMarker("marker")));
+        final ByteBuf bytes = Unpooled.buffer();
+        try {
+            bytes.writeByte(1).writeByte(1).writeByte(7);
+            BedrockTypes.STRING.write(bytes, "minecraft:overworld");
+            BedrockTypes.VAR_INT.write(bytes, 6000);
+            bytes.writeBoolean(false).writeByte(1);
+            marker(bytes, 3, "minecraft:noon", true);
+            update(tracker, bytes);
+            assertEquals(List.of("minecraft:noon"), suggestions(dispatcher, user, "set noon"));
+            bytes.writeByte(2).writeByte(7).writeByte(2);
+            marker(bytes, 4, "custom:dusk", false);
+            marker(bytes, 5, "minecraft:day", true);
+            update(tracker, bytes);
+            assertEquals(List.of("minecraft:day", "minecraft:noon"), suggestions(dispatcher, user, "set mine"));
+            bytes.writeByte(3).writeByte(7).writeByte(1).writeByte(3);
+            update(tracker, bytes);
+            assertEquals(List.of("custom:dusk", "minecraft:day"), suggestions(dispatcher, user, "set "));
+            assertEquals(6020L, tracker.currentClocks(20).get(0).time());
+            bytes.writeByte(1).writeByte(0);
+            update(tracker, bytes);
+            assertTrue(suggestions(dispatcher, user, "set ").isEmpty());
+        } finally {
+            bytes.release();
+        }
+    }
+
+    @Test
+    void malformedUpdatesCannotReplaceTheLastCompleteClock() throws Exception {
+        final var tracker = new WorldClockTracker();
+        final ByteBuf bytes = Unpooled.buffer();
+        try {
+            bytes.writeByte(1).writeByte(1).writeByte(7);
+            BedrockTypes.STRING.write(bytes, "minecraft:overworld");
+            BedrockTypes.VAR_INT.write(bytes, 18000);
+            bytes.writeBoolean(true).writeByte(0);
+            update(tracker, bytes);
+            bytes.writeByte(1).writeByte(1).writeByte(7);
+            BedrockTypes.STRING.write(bytes, "x".repeat(129));
+            bytes.writeByte(0).writeBoolean(false).writeByte(0);
+            assertThrows(IllegalArgumentException.class, () -> update(tracker, bytes));
+            assertEquals(18000L, tracker.currentClocks(20).get(0).time());
+            bytes.clear().writeByte(0).writeByte(2).writeByte(7).writeByte(0).writeBoolean(false).writeByte(7);
+            assertThrows(InformativeException.class, () -> update(tracker, bytes));
+            assertEquals(18000L, tracker.currentClocks(20).get(0).time());
+        } finally {
+            bytes.release();
+        }
+    }
+
+    private static void marker(final ByteBuf bytes, final int id, final String name, final boolean periodic) {
+        bytes.writeByte(id);
+        BedrockTypes.STRING.write(bytes, name);
+        BedrockTypes.VAR_INT.write(bytes, 6000);
+        bytes.writeBoolean(periodic);
+        if (periodic) {
+            bytes.writeIntLE(24000);
+        }
+    }
+
+    private static void update(final WorldClockTracker tracker, final ByteBuf bytes) throws Exception {
+        tracker.readUpdates(new PacketWrapperImpl(ClientboundBedrockPackets.SYNC_WORLD_CLOCKS, bytes, mock(UserConnection.class, RETURNS_DEEP_STUBS)));
+        assertEquals(0, bytes.readableBytes());
+        bytes.clear();
+    }
+
+    private static List<String> suggestions(final CommandDispatcher<UserConnection> dispatcher, final UserConnection user, final String input) {
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(input, user)).join().getList().stream().map(Suggestion::getText).toList();
+    }
 
     @Test
     void daylightRuleFreezesExplicitOverworldAcrossSyncsAndResumesWithoutPausedElapsedTicks() throws Exception {

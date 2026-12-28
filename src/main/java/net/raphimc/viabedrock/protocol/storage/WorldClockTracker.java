@@ -36,10 +36,13 @@ public class WorldClockTracker implements StorableObject {
 
     private static final int SYNC_STATE = 0;
     private static final int INITIALIZE_REGISTRY = 1;
+    private static final int ADD_TIME_MARKERS = 2;
+    private static final int REMOVE_TIME_MARKERS = 3;
     private static final int MAX_CLOCKS = 256;
 
     private final Map<Long, String> clockNames = new HashMap<>();
     private final Map<Long, ClockSample> clocks = new LinkedHashMap<>();
+    private final Map<Long, Map<Long, TimeMarker>> markers = new LinkedHashMap<>();
     private LegacyClock legacyOverworld;
     private boolean daylightCycle = true;
 
@@ -82,45 +85,53 @@ public class WorldClockTracker implements StorableObject {
 
     public List<ClockUpdate> readUpdates(final PacketWrapper wrapper, final int clientTick) throws InformativeException {
         final int type = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-        final List<ClockUpdate> updates = new ArrayList<>();
-        if (type == INITIALIZE_REGISTRY) {
-            this.clockNames.clear();
-            this.clocks.clear();
-            final int count = readCount(wrapper);
-            for (int i = 0; i < count; i++) {
-                final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
-                final String name = wrapper.read(BedrockTypes.STRING);
-                final int time = wrapper.read(BedrockTypes.VAR_INT);
-                final boolean paused = wrapper.read(Types.BOOLEAN);
-                final ClockUpdate update = new ClockUpdate(name, time, paused);
-                this.clockNames.put(id, name);
-                this.clocks.put(id, new ClockSample(update, clientTick));
-                updates.add(this.resolve(update, 0L));
-
-                final int markerCount = readCount(wrapper);
-                for (int j = 0; j < markerCount; j++) {
-                    wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // marker id
-                    wrapper.read(BedrockTypes.STRING); // marker name
-                    wrapper.read(BedrockTypes.VAR_INT); // marker time
-                    if (wrapper.read(Types.BOOLEAN)) { // marker has period
-                        wrapper.read(BedrockTypes.INT_LE); // marker period
-                    }
+        if (type == ADD_TIME_MARKERS || type == REMOVE_TIME_MARKERS) {
+            final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            final Map<Long, TimeMarker> markers = new LinkedHashMap<>(this.markers.getOrDefault(id, Map.of()));
+            if (type == ADD_TIME_MARKERS) {
+                markers.putAll(readMarkers(wrapper));
+            } else {
+                final int count = readCount(wrapper);
+                for (int i = 0; i < count; i++) {
+                    markers.remove(wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG));
                 }
             }
-        } else if (type == SYNC_STATE) {
-            final int count = readCount(wrapper);
-            for (int i = 0; i < count; i++) {
-                final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
-                final int time = wrapper.read(BedrockTypes.VAR_INT);
-                final boolean paused = wrapper.read(Types.BOOLEAN);
-                final String name = this.clockNames.get(id);
-                if (name != null) {
-                    final ClockUpdate update = new ClockUpdate(name, time, paused);
-                    this.clocks.put(id, new ClockSample(update, clientTick));
-                    updates.add(this.resolve(update, 0L));
-                }
+            if (this.clockNames.containsKey(id)) {
+                this.markers.put(id, markers);
+            }
+            return List.of();
+        }
+        if (type != INITIALIZE_REGISTRY && type != SYNC_STATE) {
+            throw new IllegalArgumentException("Invalid world clock update type: " + type);
+        }
+
+        // A truncated registry or state list must not replace any part of the last usable sample.
+        final int count = readCount(wrapper);
+        final Map<Long, ClockSample> samples = new LinkedHashMap<>();
+        final Map<Long, Map<Long, TimeMarker>> markers = new LinkedHashMap<>();
+        final List<ClockUpdate> updates = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            final String name = type == INITIALIZE_REGISTRY ? readName(wrapper) : this.clockNames.get(id);
+            final int time = wrapper.read(BedrockTypes.VAR_INT);
+            final boolean paused = wrapper.read(Types.BOOLEAN);
+            if (type == INITIALIZE_REGISTRY) {
+                markers.put(id, readMarkers(wrapper));
+            }
+            if (name != null) {
+                final ClockUpdate update = new ClockUpdate(name, time, paused);
+                samples.put(id, new ClockSample(update, clientTick));
+                updates.add(this.resolve(update, 0L));
             }
         }
+        if (type == INITIALIZE_REGISTRY) {
+            this.clockNames.clear();
+            samples.forEach((id, sample) -> this.clockNames.put(id, sample.wireUpdate().name()));
+            this.clocks.clear();
+            this.markers.clear();
+            this.markers.putAll(markers);
+        }
+        this.clocks.putAll(samples);
         if (updates.stream().anyMatch(update -> Key.namespaced(update.name()).equals("minecraft:overworld"))) {
             this.legacyOverworld = null;
         }
@@ -155,12 +166,40 @@ public class WorldClockTracker implements StorableObject {
         return new ClockUpdate(update.name(), update.time() + (paused ? 0L : elapsed), paused);
     }
 
+    public List<String> markerNames() {
+        return this.markers.values().stream().flatMap(markers -> markers.values().stream()).map(TimeMarker::name).distinct().toList();
+    }
+
+    private static Map<Long, TimeMarker> readMarkers(final PacketWrapper wrapper) throws InformativeException {
+        final Map<Long, TimeMarker> markers = new LinkedHashMap<>();
+        final int count = readCount(wrapper);
+        for (int i = 0; i < count; i++) {
+            final long id = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            final String name = readName(wrapper);
+            final int time = wrapper.read(BedrockTypes.VAR_INT);
+            final Integer period = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.INT_LE) : null;
+            markers.put(id, new TimeMarker(name, time, period));
+        }
+        return markers;
+    }
+
+    private static String readName(final PacketWrapper wrapper) throws InformativeException {
+        final String name = wrapper.read(BedrockTypes.STRING);
+        if (name.length() > 128) {
+            throw new IllegalArgumentException("World clock or marker name exceeds 128 characters");
+        }
+        return name;
+    }
+
     private static int readCount(final PacketWrapper wrapper) throws InformativeException {
         final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-        if (count > MAX_CLOCKS) {
+        if (count < 0 || count > MAX_CLOCKS) {
             throw new IllegalArgumentException("Too many world clocks or time markers: " + count);
         }
         return count;
+    }
+
+    private record TimeMarker(String name, int time, Integer period) {
     }
 
     public record ClockUpdate(String name, long time, boolean paused) {
