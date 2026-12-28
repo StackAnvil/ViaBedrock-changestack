@@ -25,7 +25,6 @@ import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
 import com.viaversion.viaversion.libs.fastutil.longs.LongArrayList;
 import com.viaversion.viaversion.libs.fastutil.longs.LongList;
-import io.netty.buffer.ByteBufUtil;
 import net.jpountz.xxhash.XXHash64;
 import net.jpountz.xxhash.XXHashFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -34,7 +33,9 @@ import net.raphimc.viabedrock.protocol.provider.BlobCacheProvider;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public class BlobCache extends StoredObject {
@@ -68,23 +69,31 @@ public class BlobCache extends StoredObject {
         }
         clientCacheBlobStatus.sendToServer(BedrockProtocol.class);
 
-        this.missing.removeAll(missingSubSet);
-        this.acked.removeAll(ackedSubSet);
+        missingSubSet.clear();
+        ackedSubSet.clear();
     }
 
     public void addBlob(final long hash, final byte[] blob) {
-        // Blob validation: https://github.com/Mojang/bedrock-protocol-docs/blob/e8b16c2ada3de6946c2d09f76a477d37aa1c074b/additional_docs/ClientCacheMissResponsePacketValidation.md
-        if (!this.pending.containsKey(hash)) {
-            throw new IllegalStateException("Received unexpected blob: " + hash + " (" + ByteBufUtil.hexDump(blob) + ")");
-        }
-        final long expectedHash = XXHASH64.hash(blob, 0, blob.length, 0);
-        if (hash != expectedHash) {
-            throw new IllegalStateException("Received blob with unexpected hash: " + hash + " != " + expectedHash + " (" + ByteBufUtil.hexDump(blob) + ")");
-        }
+        this.addBlobs(Map.of(hash, blob));
+    }
 
-        Via.getManager().getProviders().get(BlobCacheProvider.class).addBlob(hash, blob);
-        this.acked.add(hash);
-        this.pending.remove(hash).complete(blob);
+    public void addBlobs(final Map<Long, byte[]> blobs) {
+        // Validate the entire packet before waking any chunk readers.
+        blobs.forEach((hash, blob) -> {
+            if (!this.pending.containsKey(hash.longValue())) {
+                throw new IllegalStateException("Received unexpected blob: " + hash);
+            }
+            final long expectedHash = XXHASH64.hash(blob, 0, blob.length, 0);
+            if (hash != expectedHash) {
+                throw new IllegalStateException("Received blob with unexpected hash: " + hash + " != " + expectedHash);
+            }
+        });
+        final BlobCacheProvider provider = Via.getManager().getProviders().get(BlobCacheProvider.class);
+        blobs.forEach((hash, blob) -> {
+            provider.addBlob(hash, blob);
+            this.acked.add(hash.longValue());
+            this.pending.remove(hash.longValue()).complete(blob);
+        });
     }
 
     public boolean hasBlob(final long... hashes) {
@@ -110,55 +119,39 @@ public class BlobCache extends StoredObject {
     }
 
     public CompletableFuture<byte[]> getBlob(final boolean acknowledge, final long... hashes) {
-        if (acknowledge) {
-            for (long hash : hashes) {
-                if (this.hasBlob(hash)) {
-                    this.acked.add(hash);
-                } else if (!this.pending.containsKey(hash)) {
-                    this.missing.add(hash);
-                }
-            }
-        }
-
-        if (this.hasBlob(hashes)) {
-            final ByteArrayOutputStream output = new ByteArrayOutputStream();
-            try {
-                for (long hash : hashes) {
-                    output.write(Via.getManager().getProviders().get(BlobCacheProvider.class).getBlob(hash));
-                }
-            } catch (final IOException ignored) {
-            }
-            return CompletableFuture.completedFuture(output.toByteArray());
-        }
-
-        final CompletableFuture<byte[]> rootFuture = new CompletableFuture<>();
+        final List<CompletableFuture<byte[]>> waiting = new ArrayList<>();
         for (long hash : hashes) {
             if (this.hasBlob(hash)) {
+                if (acknowledge) {
+                    this.acked.add(hash);
+                }
                 continue;
             }
 
-            final CompletableFuture<byte[]> subFuture = new CompletableFuture<>();
-            final CompletableFuture<byte[]> existing = this.pending.get(hash);
-            if (existing != null) {
-                subFuture.whenComplete((blob, throwable) -> {
-                    if (throwable != null) {
-                        existing.completeExceptionally(throwable);
-                    } else {
-                        existing.complete(blob);
-                    }
-                });
-            }
-            subFuture.whenComplete((blob, throwable) -> {
-                if (throwable != null) {
-                    rootFuture.completeExceptionally(throwable);
-                } else if (this.hasBlob(hashes)) {
-                    rootFuture.complete(this.getBlob(false, hashes).getNow(null));
+            // Each section can have many readers. Share the request, not a chain of callbacks.
+            CompletableFuture<byte[]> request = this.pending.get(hash);
+            if (request == null) {
+                request = new CompletableFuture<>();
+                this.pending.put(hash, request);
+                if (acknowledge) {
+                    this.missing.add(hash);
                 }
-            });
-            this.pending.put(hash, subFuture);
+            }
+            waiting.add(request);
         }
+        if (waiting.isEmpty()) {
+            return CompletableFuture.completedFuture(this.combine(hashes));
+        }
+        return CompletableFuture.allOf(waiting.toArray(CompletableFuture[]::new)).thenApply(ignored -> this.combine(hashes));
+    }
 
-        return rootFuture;
+    private byte[] combine(final long[] hashes) {
+        final BlobCacheProvider provider = Via.getManager().getProviders().get(BlobCacheProvider.class);
+        final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        for (long hash : hashes) {
+            output.writeBytes(provider.getBlob(hash));
+        }
+        return output.toByteArray();
     }
 
 }

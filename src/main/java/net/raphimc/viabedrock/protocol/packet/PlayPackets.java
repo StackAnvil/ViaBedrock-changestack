@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -54,11 +55,18 @@ public final class PlayPackets {
             wrapper.cancel();
             final BlobCache blobCache = wrapper.user().get(BlobCache.class);
             final int length = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // blob count
+            if (length < 0 || length > 4095) {
+                throw new IllegalStateException("Invalid blob count: " + length);
+            }
+            final Map<Long, byte[]> blobs = new LinkedHashMap<>();
             for (int i = 0; i < length; i++) {
                 final long hash = wrapper.read(BedrockTypes.LONG_LE); // blob hash
                 final byte[] blob = wrapper.read(BedrockTypes.BYTE_ARRAY); // blob data
-                blobCache.addBlob(hash, blob);
+                if (blobs.put(hash, blob) != null) {
+                    throw new IllegalStateException("Duplicate blob: " + hash);
+                }
             }
+            blobCache.addBlobs(blobs);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.TRANSFER, ClientboundPackets26_4.TRANSFER, new PacketHandlers() {
             @Override
