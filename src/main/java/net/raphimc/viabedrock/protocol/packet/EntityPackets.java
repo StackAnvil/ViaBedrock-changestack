@@ -98,6 +98,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
@@ -738,10 +739,22 @@ public final class EntityPackets {
                         final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, SQUID_SIZE);
                         final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, SQUID_SIZE);
                         final Position3f behind = viewVector(entity.rotation(), -0.25F);
-                        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(ink.particle()));
-                        for (int i = 0; i < ink.count(); i++) {
-                            PacketFactory.sendJavaLevelParticles(wrapper.user(), position, squidParticle(particle, behind, width, height, i < 5));
+                        final UserConnection user = wrapper.user();
+                        final Particle bubble = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:bubble"));
+                        for (int i = 0; i < 5; i++) {
+                            PacketFactory.sendJavaLevelParticles(user, position, squidParticle(bubble, behind, width, height, true));
                         }
+
+                        // The ink emitter activates after 0.45 seconds at the original world position.
+                        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(ink.particle()));
+                        user.getChannel().eventLoop().schedule(() -> {
+                            if (!user.getChannel().isActive() || user.get(EntityTracker.class) != entityTracker) {
+                                return;
+                            }
+                            for (int i = 0; i < ink.count(); i++) {
+                                PacketFactory.sendJavaLevelParticles(user, position, squidParticle(particle, behind, width, height, false));
+                            }
+                        }, 450, TimeUnit.MILLISECONDS);
                     }
                 }
                 case FEED -> {
@@ -1437,7 +1450,7 @@ public final class EntityPackets {
      * ink bubbles, and the class's ink squirt sound. Java ink particles stand in for both emitters.
      */
     static SquidInk squidInk(final EntityTypes26_4 javaEntityType, final boolean baby) {
-        final int count = (baby ? 8 : 15) + 5;
+        final int count = baby ? 8 : 15;
         if (javaEntityType == EntityTypes26_4.GLOW_SQUID) {
             return new SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", count);
         } else if (javaEntityType == EntityTypes26_4.SQUID) {

@@ -31,6 +31,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
@@ -69,6 +70,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -474,6 +476,9 @@ class ActorEventEffectsTest {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
         final var entities = mock(EntityTracker.class);
+        final var channel = new EmbeddedChannel();
+        channel.freezeTime();
+        when(user.getChannel()).thenReturn(channel);
         final var squid = mock(Entity.class);
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(entities.getEntityByRid(7L)).thenReturn(squid);
@@ -484,7 +489,7 @@ class ActorEventEffectsTest {
 
         try (var mappings = new MappingOverrides();
              var particles = mockStatic(PacketFactory.class)) {
-            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:squid_ink", 1, "minecraft:glow_squid_ink", 2)));
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:squid_ink", 1, "minecraft:glow_squid_ink", 2, "minecraft:bubble", 3)));
             when(squid.javaType()).thenReturn(EntityTypes26_4.SQUID);
             assertTrue(actorEvent(user, 7, 15).isCancelled());
             verify(squid).playSound("squid.ink_squirt");
@@ -500,18 +505,38 @@ class ActorEventEffectsTest {
                 assertEquals(100, (int) data.value());
             }
             verify(squid, times(2)).playSound("glow_squid.ink_squirt");
+            channel.advanceTimeBy(449, TimeUnit.MILLISECONDS);
+            channel.runScheduledPendingTasks();
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
-                    argThat(p -> p.particle().id() == 1 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(20));
+                    argThat(p -> p.particle().id() == 3 && p.count() == 0 && p.speed() == 1F)), times(15));
+            particles.verifyNoMoreInteractions();
+
+            // Ink belongs to the original location even when the actor moves away.
+            when(squid.position()).thenReturn(new Position3f(3F, 2F, 1F));
+            channel.advanceTimeBy(1, TimeUnit.MILLISECONDS);
+            channel.runScheduledPendingTasks();
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
-                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(40));
+                    argThat(p -> p.particle().id() == 1 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(15));
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
+                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.speed() == 1F && p.offsetY() > 0F)), times(30));
             particles.verifyNoMoreInteractions();
 
             particles.clearInvocations();
             when(squid.entityFlags()).thenReturn(Set.of(ActorFlags.BABY));
             actorEvent(user, 7, 15);
-            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(Position3f.ZERO),
-                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.offsetY() > 0F)), times(13));
-            particles.verifyNoMoreInteractions();
+            channel.advanceTimeBy(450, TimeUnit.MILLISECONDS);
+            channel.runScheduledPendingTasks();
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(3F, 2F, 1F)),
+                    argThat(p -> p.particle().id() == 2 && p.count() == 0 && p.offsetY() > 0F)), times(8));
+
+            actorEvent(user, 7, 15);
+            particles.clearInvocations();
+            when(user.get(EntityTracker.class)).thenReturn(mock(EntityTracker.class));
+            channel.advanceTimeBy(1, TimeUnit.SECONDS);
+            channel.runScheduledPendingTasks();
+            particles.verifyNoInteractions();
+        } finally {
+            channel.finishAndReleaseAll();
         }
     }
 
@@ -592,9 +617,9 @@ class ActorEventEffectsTest {
 
     @Test
     void fleeingSquidsUseTheirOwnInkAndSquirtSound() {
-        assertEquals(new EntityPackets.SquidInk("minecraft:squid_ink", "squid.ink_squirt", 20),
+        assertEquals(new EntityPackets.SquidInk("minecraft:squid_ink", "squid.ink_squirt", 15),
                 EntityPackets.squidInk(EntityTypes26_4.SQUID, false));
-        assertEquals(new EntityPackets.SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", 13),
+        assertEquals(new EntityPackets.SquidInk("minecraft:glow_squid_ink", "glow_squid.ink_squirt", 8),
                 EntityPackets.squidInk(EntityTypes26_4.GLOW_SQUID, true));
     }
 
