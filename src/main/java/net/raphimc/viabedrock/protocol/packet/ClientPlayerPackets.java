@@ -767,11 +767,12 @@ public final class ClientPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, null, wrapper -> {
             wrapper.cancel();
-            wrapper.read(Types.BOOLEAN); // no player vs mobs
-            wrapper.read(Types.BOOLEAN); // no mobs vs player
-            wrapper.user().get(GameSessionStorage.class).setImmutableWorld(wrapper.read(Types.BOOLEAN)); // immutable world
-            wrapper.read(Types.BOOLEAN); // show name tags
-            wrapper.read(Types.BOOLEAN); // auto jump
+            final byte[] flags = wrapper.read(Types.REMAINING_BYTES);
+            if (flags.length != 5) {
+                return;
+            }
+            wrapper.user().get(GameSessionStorage.class).setAdventureSettings(new GameSessionStorage.AdventureSettings(
+                    flags[0] != 0, flags[1] != 0, flags[2] != 0, flags[3] != 0, flags[4] != 0));
         });
         protocol.registerClientbound(ClientboundBedrockPackets.OPEN_SIGN, ClientboundPackets26_4.OPEN_SIGN_EDITOR, new PacketHandlers() {
             @Override

@@ -313,6 +313,22 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
+    void truncatedAdventureSettingsCannotEnableMining() throws Exception {
+        final var fixture = new Fixture();
+        final var position = new BlockPosition(4, 70, 5);
+        final var input = Unpooled.wrappedBuffer(new byte[]{0, 0, 1, 1, 1, 0, 0, 0, 0});
+        try {
+            fixture.translate(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, input.readSlice(5));
+            assertFalse(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+            fixture.translate(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, input);
+            assertEquals(new GameSessionStorage.AdventureSettings(false, false, true, true, true), fixture.user.get(GameSessionStorage.class).getAdventureSettings());
+            assertFalse(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void immutableWorldHonorsBuilderGrantsAndHigherLayerRevocations() throws Exception {
         final var fixture = new Fixture();
         final var position = new BlockPosition(4, 70, 5);
@@ -328,6 +344,7 @@ final class PlayerGameTypePacketTest {
             assertFalse(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
 
             fixture.translate(ClientboundBedrockPackets.UPDATE_ADVENTURE_SETTINGS, input);
+            assertEquals(new GameSessionStorage.AdventureSettings(true, true, false, true, true), fixture.user.get(GameSessionStorage.class).getAdventureSettings());
             assertTrue(ClientPlayerPackets.mayMine(fixture.user, fixture.local, position));
         } finally {
             input.release();

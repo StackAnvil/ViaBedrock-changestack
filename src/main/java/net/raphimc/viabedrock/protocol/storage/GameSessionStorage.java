@@ -65,7 +65,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean soundServerAuthoritative;
 
     private volatile ServerStats serverStats;
-    private boolean immutableWorld;
+    private AdventureSettings adventureSettings;
     private TextComponent deathMessage;
     private String deathMessageSource;
 
@@ -283,11 +283,15 @@ public class GameSessionStorage extends StoredObject {
     }
 
     public boolean isImmutableWorld() {
-        return this.immutableWorld;
+        return this.adventureSettings != null && this.adventureSettings.immutableWorld();
     }
 
-    public void setImmutableWorld(final boolean immutableWorld) {
-        this.immutableWorld = immutableWorld;
+    public AdventureSettings getAdventureSettings() {
+        return this.adventureSettings;
+    }
+
+    public void setAdventureSettings(final AdventureSettings adventureSettings) {
+        this.adventureSettings = adventureSettings;
     }
 
     public String getDeathMessageSource() {
@@ -304,6 +308,9 @@ public class GameSessionStorage extends StoredObject {
 
     public void setDeathMessage(final TextComponent deathMessage) {
         this.deathMessage = deathMessage;
+    }
+
+    public record AdventureSettings(boolean noPlayerVsMobs, boolean noMobsVsPlayer, boolean immutableWorld, boolean showNameTags, boolean autoJump) {
     }
 
     public record ServerStats(float serverTime, float networkTime) {
