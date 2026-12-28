@@ -63,6 +63,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -89,6 +90,29 @@ class NpcDialoguePacketTest {
             final GameType gameType,
             final byte permission,
             final boolean editor)
+            throws Exception {
+        this.checkConversation(nativeClient, editorCapability, gameType, permission, editor,
+                "{\"skin_list\":[{\"variant\":0}]}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "[]", "{", "{\"skin_list\":[null]}", "{\"skin_list\":false}"})
+    void opensServerDialogueWithoutUsableAppearanceData(final String appearance) throws Exception {
+        this.checkConversation(true, false, GameType.Survival, (byte) 0, false, appearance);
+    }
+
+    @Test
+    void opensAuthorizedEditorWithCurrentVariantWhenAppearanceIsNull() throws Exception {
+        this.checkConversation(true, true, GameType.Creative, (byte) 2, true, "null");
+    }
+
+    private void checkConversation(
+            final boolean nativeClient,
+            final boolean editorCapability,
+            final GameType gameType,
+            final byte permission,
+            final boolean editor,
+            final String appearance)
             throws Exception {
         final Map<Class<?>, Object> storages = new HashMap<>();
         final List<NpcDialogueStorage.Request> sent = new ArrayList<>();
@@ -217,7 +241,7 @@ class NpcDialoguePacketTest {
                         new EntityData(
                                 40,
                                 EntityDataTypesBedrock.STRING,
-                                "{\"skin_list\":[{\"variant\":0}]}"));
+                                appearance));
         final TestProtocol protocol = new TestProtocol();
         final ByteBuf input =
                 dialogue(npc.uniqueId(), 0, "[{\"button_name\":\"Next\",\"mode\":0,\"type\":1}]");

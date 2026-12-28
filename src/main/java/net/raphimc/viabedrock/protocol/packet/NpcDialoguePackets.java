@@ -25,7 +25,9 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
+import com.viaversion.viaversion.libs.gson.JsonParseException;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
@@ -144,13 +146,7 @@ public final class NpcDialoguePackets {
                     }
                     final var texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
                     if (nativeDialogue(wrapper.user())) {
-                        final var metadata = entity.entityData().get(ActorDataIds.NPC_DATA);
-                        final JsonObject appearance =
-                                metadata != null
-                                                && metadata.value() instanceof String json
-                                                && !json.isBlank()
-                                        ? JsonParser.parseString(json).getAsJsonObject()
-                                        : new JsonObject();
+                        final JsonObject appearance = appearance(entity);
                         final var variantData = entity.entityData().get(ActorDataIds.VARIANT);
                         final int variant =
                                 variantData != null && variantData.value() instanceof Number number
@@ -172,9 +168,17 @@ public final class NpcDialoguePackets {
                                     "actions",
                                     JsonParser.parseString(actions.isBlank() ? "[]" : actions));
                             source.add("actor_data", appearance);
+                            // The editor needs a selected skin even when the actor sends no choices.
+                            if (!appearance.has("skin_list")) {
+                                final var current = new JsonObject();
+                                current.addProperty("variant", variant);
+                                final var choices = new JsonArray();
+                                choices.add(current);
+                                appearance.add("skin_list", choices);
+                            }
                             final var skins = appearance.getAsJsonArray("skin_list");
                             int selected = 0;
-                            for (int index = 0; skins != null && index < skins.size(); index++) {
+                            for (int index = 0; index < skins.size(); index++) {
                                 if (skins.get(index).getAsJsonObject().get("variant").getAsInt()
                                         == variant) {
                                     selected = index;
@@ -299,6 +303,41 @@ public final class NpcDialoguePackets {
                 });
     }
 
+    private static JsonObject appearance(final Entity entity) {
+        final var data = entity.entityData().get(ActorDataIds.NPC_DATA);
+        if (data == null || !(data.value() instanceof String json) || json.isBlank()) {
+            return new JsonObject();
+        }
+        try {
+            final var parsed = JsonParser.parseString(json);
+            if (!parsed.isJsonObject()) {
+                return new JsonObject();
+            }
+            final var appearance = parsed.getAsJsonObject();
+            if (!appearance.has("skin_list")) {
+                return appearance;
+            }
+            final var skins = appearance.get("skin_list");
+            if (!skins.isJsonArray() || skins.getAsJsonArray().isEmpty()
+                    || skins.getAsJsonArray().size() > 256) {
+                appearance.remove("skin_list");
+                return appearance;
+            }
+            // Never drop individual entries. Skin indices belong to the server.
+            for (final var skin : skins.getAsJsonArray()) {
+                if (!skin.isJsonObject() || !skin.getAsJsonObject().has("variant")
+                        || !skin.getAsJsonObject().get("variant").isJsonPrimitive()) {
+                    appearance.remove("skin_list");
+                    break;
+                }
+                skin.getAsJsonObject().get("variant").getAsBigDecimal().intValueExact();
+            }
+            return appearance;
+        } catch (final JsonParseException | ArithmeticException | NumberFormatException invalid) {
+            return new JsonObject();
+        }
+    }
+
     private static boolean editorAllowed(final UserConnection user) {
         final var player = user.get(EntityTracker.class).getClientPlayer();
         if (player == null) {
@@ -368,21 +407,8 @@ public final class NpcDialoguePackets {
                         NpcRequestPacketPayload_RequestType.getByValue(type.asInt());
                 if (requestType != null) {
                     if (requestType == NpcRequestPacketPayload_RequestType.SetSkin) {
-                        final var metadata = entity.entityData().get(ActorDataIds.NPC_DATA);
-                        if (metadata == null || !(metadata.value() instanceof String json)) {
-                            return true;
-                        }
-                        try {
-                            final var skins =
-                                    JsonParser.parseString(json)
-                                            .getAsJsonObject()
-                                            .getAsJsonArray("skin_list");
-                            if (skins == null
-                                    || index.asInt() < 0
-                                    || index.asInt() >= skins.size()) {
-                                return true;
-                            }
-                        } catch (final RuntimeException invalid) {
+                        final var skins = appearance(entity).getAsJsonArray("skin_list");
+                        if (skins == null || index.asInt() < 0 || index.asInt() >= skins.size()) {
                             return true;
                         }
                     }
