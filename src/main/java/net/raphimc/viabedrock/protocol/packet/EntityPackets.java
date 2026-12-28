@@ -1424,14 +1424,11 @@ public final class EntityPackets {
 
     static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_4 javaEntityType) {
         return switch (event) {
-            case TAMING_FAILED -> EntityEvent.TAMING_FAILED;
-            case TAMING_SUCCEEDED -> EntityEvent.TAMING_SUCCEEDED;
-            case SHAKE_WETNESS -> EntityEvent.SHAKE_WETNESS;
+            case SHAKE_WETNESS -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.SHAKE_WETNESS : null;
             case EAT_GRASS -> EntityEvent.EAT_GRASS;
             case ZOMBIE_CONVERTING -> EntityEvent.ZOMBIE_CONVERTING;
             case START_OFFER_FLOWER -> EntityEvent.OFFER_FLOWER;
             case STOP_OFFER_FLOWER -> EntityEvent.STOP_OFFER_FLOWER;
-            case LOVE_HEARTS -> javaEntityType.is(EntityTypes26_4.VILLAGER) ? EntityEvent.LOVE_HEARTS : EntityEvent.IN_LOVE_HEARTS;
             case VILLAGER_ANGRY -> EntityEvent.VILLAGER_ANGRY;
             case VILLAGER_HAPPY -> EntityEvent.VILLAGER_HAPPY;
             case WITCH_HAT_MAGIC -> EntityEvent.WITCH_HAT_MAGIC;
@@ -1442,7 +1439,7 @@ public final class EntityPackets {
             case TREASURE_HUNT -> EntityEvent.DOLPHIN_LOOKING_FOR_TREASURE;
             case VIBRATION_DETECTED -> EntityEvent.TENDRILS_SHIVER;
             case START_ATTACKING -> EntityEvent.START_ATTACKING;
-            case SHAKE_WETNESS_STOP -> EntityEvent.CANCEL_SHAKE_WETNESS;
+            case SHAKE_WETNESS_STOP -> javaEntityType.is(EntityTypes26_4.WOLF) ? EntityEvent.CANCEL_SHAKE_WETNESS : null;
             default -> null;
         };
     }

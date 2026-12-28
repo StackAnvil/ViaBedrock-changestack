@@ -28,9 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class EntityPacketsTest {
 
     @Test
-    void loveHeartsUsesTheJavaEntityType() {
-        assertEquals(EntityEvent.LOVE_HEARTS, EntityPackets.javaEntityEvent(ActorEvent.LOVE_HEARTS, EntityTypes26_4.VILLAGER));
-        assertEquals(EntityEvent.IN_LOVE_HEARTS, EntityPackets.javaEntityEvent(ActorEvent.LOVE_HEARTS, EntityTypes26_4.PIG));
+    void onlyWolvesReceiveWetnessStatuses() {
+        assertEquals(EntityEvent.SHAKE_WETNESS, EntityPackets.javaEntityEvent(ActorEvent.SHAKE_WETNESS, EntityTypes26_4.WOLF));
+        assertEquals(EntityEvent.CANCEL_SHAKE_WETNESS, EntityPackets.javaEntityEvent(ActorEvent.SHAKE_WETNESS_STOP, EntityTypes26_4.WOLF));
+        assertNull(EntityPackets.javaEntityEvent(ActorEvent.SHAKE_WETNESS, EntityTypes26_4.PIG));
+        assertNull(EntityPackets.javaEntityEvent(ActorEvent.SHAKE_WETNESS_STOP, EntityTypes26_4.PIG));
     }
 
     @Test
