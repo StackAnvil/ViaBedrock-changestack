@@ -140,6 +140,19 @@ public abstract class Container {
         if (action == ContainerInput.QUICK_CRAFT && this.handleQuickCraftPhase(javaSlot, button)) {
             return true;
         }
+        // A single cursor press can arrive as PICKUP without Java quick-craft phases.
+        // Bedrock brackets even a swap or a rejected destination with Start and Stop.
+        if (action == ContainerInput.PICKUP && javaSlot >= 0 && (button == 0 || button == 1)) {
+            final var inventory = this.user.get(InventoryTracker.class);
+            if (!inventory.getHudContainer().getItem(0).isEmpty() && this.resolveJavaSlot(inventory, javaSlot) != null) {
+                inventory.setCursorItemDrag(true);
+                try {
+                    return this.handleClickRequest(revision, javaSlot, button, action);
+                } finally {
+                    inventory.setCursorItemDrag(false);
+                }
+            }
+        }
         try {
             return this.handleClickRequest(revision, javaSlot, button, action);
         } finally {

@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.StonecutterContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -96,6 +97,32 @@ class Protocol2225InventoryTest {
     }
 
     @Test
+    void rejectedCursorPlacementEndsTheDragWithoutMovingItems() {
+        try (var fixture = new Fixture()) {
+            final var furnace = new FurnaceContainer(fixture.user, (byte) 2, null, null);
+            fixture.inventory.setCurrentContainer(furnace);
+            assertFalse(furnace.handleClick(1, (short) 2, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of("drag:0", "drag:1"), fixture.events);
+            assertEquals(5, fixture.inventory.getHudContainer().getItem(0).amount());
+            assertTrue(furnace.getItem(2).isEmpty());
+        }
+    }
+
+    @Test
+    void cursorSwapBracketsTheRequestWithoutChangingItsAction() {
+        try (var fixture = new Fixture()) {
+            final var inventory = fixture.inventory.getInventoryContainer();
+            final var other = Fixture.item(2, 4);
+            other.setNetId(20);
+            inventory.setItem(9, other);
+            assertTrue(inventory.handleClick(1, (short) 9, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of("drag:0", "request", "drag:1"), fixture.events);
+            assertEquals(2, fixture.inventory.getHudContainer().getItem(0).identifier());
+            assertEquals(1, inventory.getItem(9).identifier());
+        }
+    }
+
+    @Test
     void takingFromTheHotbarNamesTheHotbarContainerLikeNative() {
         try (var fixture = new Fixture()) {
             fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
@@ -108,6 +135,7 @@ class Protocol2225InventoryTest {
             assertEquals(1, hotbarTake.source().slot());
             fixture.requests.removeRequest(fixture.requestsSent.getLast().requestId());
             assertTrue(inventory.handleClick(1, (short) 38, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of("request", "drag:0", "request", "drag:1"), fixture.events);
             final var hotbarPlace = (ItemStackRequestAction.PlaceAction) fixture.requestsSent.getLast().actions().getFirst();
             assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, hotbarPlace.destination().container().name());
         }
@@ -286,9 +314,9 @@ class Protocol2225InventoryTest {
             assertTrue(stonecutter.handleButtonClick(1));
             fixture.events.clear();
             assertTrue(stonecutter.handleClick(1, (short) 0, (byte) 0, ContainerInput.PICKUP));
-            assertEquals(List.of("select:0", "select:0", "request"), fixture.events);
+            assertEquals(List.of("drag:0", "select:0", "select:0", "request", "drag:1"), fixture.events);
             assertTrue(stonecutter.handleButtonClick(0));
-            assertEquals(List.of("select:0", "select:0", "request"), fixture.events);
+            assertEquals(List.of("drag:0", "select:0", "select:0", "request", "drag:1"), fixture.events);
         }
     }
 
