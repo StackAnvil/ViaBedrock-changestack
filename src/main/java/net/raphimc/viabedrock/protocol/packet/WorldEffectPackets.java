@@ -755,12 +755,25 @@ public final class WorldEffectPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_EVENT, ClientboundPackets26_4.BLOCK_EVENT, wrapper -> {
+            final BlockPosition position;
+            final int type;
+            final int data;
+            try {
+                position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+                type = wrapper.read(BedrockTypes.VAR_INT);
+                data = wrapper.read(BedrockTypes.VAR_INT);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
+
+            wrapper.write(Types.BLOCK_POSITION1_14, position);
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
             final BlockStateRewriter blockStateRewriter = wrapper.user().get(BlockStateRewriter.class);
-            final BlockPosition position = wrapper.passthroughAndMap(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
-            final int type = wrapper.read(BedrockTypes.VAR_INT); // event type
-            final int data = wrapper.read(BedrockTypes.VAR_INT); // event data
-
             final int blockState = chunkTracker.getBlockState(position);
             final String tag = blockStateRewriter.tag(blockState);
             if (tag == null) {
