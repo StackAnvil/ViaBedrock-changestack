@@ -94,6 +94,7 @@ import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.inventory.ItemStackRequestType;
 
+import java.math.BigInteger;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -652,6 +653,7 @@ public final class ClientPlayerPackets {
                         wrapper.cancel();
                         return;
                     }
+                    predictions.requestMovementSync();
                     clientPlayer.setPosition(position);
                     clientPlayer.setOnGround(onGround);
                     clientPlayer.writePlayerPositionPacketToClient(wrapper, Relative.ROTATION, true, correctedVelocity);
@@ -683,6 +685,7 @@ public final class ClientPlayerPackets {
                         vehiclePredictions.discardPending();
                         break;
                     }
+                    predictions.requestMovementSync();
                     vehicle.setPosition(position);
                     vehicle.setRotation(new Position3f(vehicleRotation.x(), vehicleRotation.y(), vehicleRotation.y()));
                     vehicle.setOnGround(onGround);
@@ -1291,6 +1294,11 @@ public final class ClientPlayerPackets {
             final Position2f interactRotation = camera.renderedRotation(wrapper.user(), clientPlayer.rotation());
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.cameraStep(interactRotation.x())); // interact pitch
             wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.interactYaw(interactRotation.y())); // interact yaw
+            if (predictionStorage.movementSyncDue(clientPlayer.age())) {
+                final var sync = PacketWrapper.create(ServerboundBedrockPackets.MOVEMENT_PREDICTION_SYNC, wrapper.user());
+                writeMovementSync(sync, clientPlayer, completedPrediction ? prediction.posture() : inputPosture);
+                sync.sendToServer(BedrockProtocol.class);
+            }
             predictionStorage.remember(clientPlayer.age(), predictions.clockFrame());
             wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, (long) clientPlayer.age()); // tick
             wrapper.write(BedrockTypes.POSITION_3F, velocity); // delta
@@ -1435,6 +1443,55 @@ public final class ClientPlayerPackets {
             clientPlayer.setGliding(false);
             clientPlayer.addAuthInputData(PlayerAuthInputData.StopGliding);
         }
+    }
+
+    static void writeMovementSync(final PacketWrapper packet, final ClientPlayerEntity player, final PlayerPosture posture) {
+        BigInteger flags = BigInteger.ZERO;
+        for (final ActorFlags flag : player.entityFlags()) {
+            flags = flags.setBit(flag.getValue());
+        }
+        if (posture.swimming()) {
+            flags = flags.setBit(ActorFlags.SWIMMING.getValue());
+        }
+        if (posture.crawling()) {
+            flags = flags.setBit(ActorFlags.CRAWLING.getValue());
+        }
+        if (posture.sneaking()) {
+            flags = flags.setBit(ActorFlags.SNEAKING.getValue());
+        }
+        if (player.isSprinting()) {
+            flags = flags.setBit(ActorFlags.SPRINTING.getValue());
+        }
+        if (player.isGliding()) {
+            flags = flags.setBit(ActorFlags.GLIDING.getValue());
+        }
+        // ActorDataFlagComponent is one compressed bitset, including flags above bit 63.
+        while (flags.bitLength() > 7) {
+            packet.write(Types.BYTE, (byte) (flags.intValue() | 0x80));
+            flags = flags.shiftRight(7);
+        }
+        packet.write(Types.BYTE, flags.byteValue());
+        final var dimensions = player.boundingBoxDimensions();
+        packet.write(BedrockTypes.FLOAT_LE, player.scale());
+        packet.write(BedrockTypes.FLOAT_LE, dimensions.width().orElse(0.6F));
+        packet.write(BedrockTypes.FLOAT_LE, dimensions.height().orElse(1.8F));
+        writeMovementAttribute(packet, player, "minecraft:movement", 0.1F);
+        writeMovementAttribute(packet, player, "minecraft:underwater_movement", 0.02F);
+        writeMovementAttribute(packet, player, "minecraft:lava_movement", 0.02F);
+        writeMovementAttribute(packet, player, "minecraft:horse.jump_strength", 0F);
+        writeMovementAttribute(packet, player, "minecraft:health", 20F);
+        writeMovementAttribute(packet, player, "minecraft:player.hunger", 20F);
+        writeMovementAttribute(packet, player, "minecraft:friction_modifier", 1F);
+        writeMovementAttribute(packet, player, "minecraft:bounciness", 0F);
+        writeMovementAttribute(packet, player, "minecraft:air_drag_modifier", 1F);
+        packet.write(BedrockTypes.VAR_LONG, player.uniqueId());
+        packet.write(Types.BOOLEAN, player.abilities().getBooleanValue(AbilitiesIndex.Flying));
+    }
+
+    private static void writeMovementAttribute(final PacketWrapper packet, final ClientPlayerEntity player,
+                                               final String name, final float fallback) {
+        final var attribute = player.attributes().get(name);
+        packet.write(BedrockTypes.FLOAT_LE, attribute != null ? attribute.computeClampedValue() : fallback);
     }
 
     static CompletedPredictions completedPredictions(final PlayerPredictionStorage players, final VehiclePredictionStorage vehicles,

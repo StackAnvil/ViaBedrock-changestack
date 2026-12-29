@@ -33,6 +33,7 @@ public final class PlayerPredictionStorage implements StorableObject {
     private static final int DEFAULT_HISTORY_SIZE = 512;
     private long[] inputTicks = new long[DEFAULT_HISTORY_SIZE];
     private long[] clientFrames = new long[DEFAULT_HISTORY_SIZE];
+    private int movementSyncTicks;
     private int historyIndex;
     private int historyCount;
     private PlayerPrediction pending;
@@ -57,6 +58,9 @@ public final class PlayerPredictionStorage implements StorableObject {
         }
         this.lastFrame = prediction.frameId();
         this.pending = prediction;
+        if (prediction.replayed()) {
+            this.requestMovementSync();
+        }
     }
 
     /** Discard unconsumed physics after an authoritative position change without reusing its frame identity. */
@@ -81,11 +85,27 @@ public final class PlayerPredictionStorage implements StorableObject {
 
     /** Direct Java teleports discard the add-on's replay snapshots, but frame IDs keep advancing. */
     public void clearHistory() {
+        this.movementSyncTicks = 0;
         this.historyIndex = 0;
         this.historyCount = 0;
         this.inputTick = 0;
         this.inputFrame = -1;
         this.discardPending();
+    }
+
+    public void requestMovementSync() {
+        if (this.movementSyncTicks == 0) {
+            this.movementSyncTicks = 200;
+        }
+    }
+
+    /** The native countdown runs once per second. The snapshot precedes the next input after tick 20n + 2. */
+    public boolean movementSyncDue(final int tick) {
+        if (this.movementSyncTicks == 0 || tick % 20 != 3) {
+            return false;
+        }
+        this.movementSyncTicks -= 20;
+        return this.movementSyncTicks == 0;
     }
 
     /** Record an emitted input tick and invalidate its clock binding when no matching frame exists. */

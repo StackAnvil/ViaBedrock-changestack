@@ -36,8 +36,10 @@ import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.RewindType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -53,10 +55,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PlayerCorrectionPacketTest {
 
@@ -314,6 +322,73 @@ class PlayerCorrectionPacketTest {
             assertTrue(player.isOnGround());
         } finally {
             input.release();
+        }
+    }
+
+    @Test
+    void correctionsShareOneCountdownAndDoNotSendContinuousReports() {
+        final var predictions = new PlayerPredictionStorage();
+        final List<Integer> reports = new ArrayList<>();
+        for (int tick = 1; tick <= 900; tick++) {
+            if (tick == 115 || tick == 161 || tick == 317) {
+                predictions.requestMovementSync();
+            }
+            if (predictions.movementSyncDue(tick)) {
+                reports.add(tick);
+            }
+        }
+        assertEquals(List.of(303, 503), reports);
+    }
+
+    @Test
+    void replayRequestsOneSnapshotAndDiscardedFramesCannotRearmIt() {
+        final var predictions = new PlayerPredictionStorage();
+        final var replay = new PlayerPrediction(42, Position3f.ZERO, Position3f.ZERO, PlayerPosture.STANDING,
+                false, false, false, false, 1F, false, false, true);
+        predictions.record(replay);
+        final List<Integer> reports = new ArrayList<>();
+        for (int tick = 380; tick <= 900; tick++) {
+            if (tick == 600) {
+                predictions.record(replay);
+            }
+            if (predictions.movementSyncDue(tick)) {
+                reports.add(tick);
+            }
+        }
+        assertEquals(List.of(563), reports);
+        predictions.requestMovementSync();
+        predictions.clearHistory();
+        for (int tick = 901; tick <= 1103; tick++) {
+            assertFalse(predictions.movementSyncDue(tick));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void movementSyncEncodesCapturedFlagsAttributesAndSignedUniqueId(final boolean damaged) throws Exception {
+        final var player = mock(ClientPlayerEntity.class);
+        when(player.entityFlags()).thenReturn(Set.of(ActorFlags.CANCLIMB, ActorFlags.BREATHING, ActorFlags.HAS_COLLISION,
+                ActorFlags.HAS_GRAVITY, ActorFlags.HIDDEN_WHEN_INVISIBLE, ActorFlags.PUSH_TOWARDS_CLOSEST_SPACE));
+        when(player.uniqueId()).thenReturn(-4294967295L);
+        when(player.scale()).thenReturn(1F);
+        when(player.boundingBoxDimensions()).thenReturn(new ClientPlayerEntity.BoundingBoxDimensions(Optional.of(0.6F), Optional.of(1.8F)));
+        when(player.abilities()).thenReturn(new PlayerAbilities(1, (byte) 0, (byte) 0));
+        when(player.attributes()).thenReturn(Map.of(
+                "minecraft:movement", new EntityAttribute("minecraft:movement", damaged ? 0.14F : 0.1F, 0F, 1F),
+                "minecraft:health", new EntityAttribute("minecraft:health", damaged ? 15F : 20F, 0F, 20F),
+                "minecraft:player.hunger", new EntityAttribute("minecraft:player.hunger", damaged ? 6F : 20F, 0F, 20F)));
+        final var packet = new PacketWrapperImpl(-1, null, mock(UserConnection.class));
+        ClientPlayerPackets.writeMovementSync(packet, player, PlayerPosture.STANDING);
+        final var output = Unpooled.buffer();
+        try {
+            packet.writeToBuffer(output);
+            final byte[] bytes = new byte[output.readableBytes()];
+            output.readBytes(bytes);
+            final String attributes = damaged ? "295c0f3e0ad7a33c0ad7a33c00000000000070410000c040" : "cdcccc3d0ad7a33c0ad7a33c000000000000a0410000a041";
+            assertArrayEquals(HexFormat.of().parseHex("8080a0808081c08180808080a08080100000803f9a99193f6666e63f"
+                    + attributes + "0000803f000000000000803ffdffffff1f00"), bytes);
+        } finally {
+            output.release();
         }
     }
 

@@ -30,7 +30,7 @@ import java.util.Objects;
  * {@code serverCrawling} is the CRAWLING actor flag that the client had received from the server when it evaluated the frame.
  * {@code stopGliding} reports that the frame ended a glide locally, before its travel, as native StopGlidingIntentSystem does.
  */
-public record PlayerPrediction(long frameId, Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale, boolean serverCrawling, boolean stopGliding) {
+public record PlayerPrediction(long frameId, Position3f position, Position3f motion, PlayerPosture posture, boolean horizontalCollision, boolean verticalCollision, boolean groundJump, boolean inWater, float itemUseScale, boolean serverCrawling, boolean stopGliding, boolean replayed) {
 
     public static final String CHANNEL = "viabedrock:player_prediction_v9";
     public static final Type<PlayerPrediction> TYPE = new Type<>(PlayerPrediction.class) {
@@ -44,7 +44,9 @@ public record PlayerPrediction(long frameId, Position3f position, Position3f mot
             final Position3f position = readVector(buffer);
             final Position3f motion = readVector(buffer);
             final int flags = buffer.readUnsignedByte();
-            return new PlayerPrediction(frameId, position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, buffer.readFloat(), (flags & 128) != 0, (buffer.readUnsignedByte() & 1) != 0);
+            final float itemUseScale = buffer.readFloat();
+            final int actions = buffer.readUnsignedByte();
+            return new PlayerPrediction(frameId, position, motion, new PlayerPosture((flags & 1) != 0, (flags & 16) != 0, (flags & 32) != 0), (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 64) != 0, itemUseScale, (flags & 128) != 0, (actions & 1) != 0, (actions & 2) != 0);
         }
 
         @Override
@@ -57,9 +59,15 @@ public record PlayerPrediction(long frameId, Position3f position, Position3f mot
             buffer.writeByte((value.posture().swimming() ? 1 : 0) | (value.horizontalCollision() ? 2 : 0) | (value.verticalCollision() ? 4 : 0) | (value.groundJump() ? 8 : 0)
                     | (value.posture().crawling() ? 16 : 0) | (value.posture().sneaking() ? 32 : 0) | (value.inWater() ? 64 : 0) | (value.serverCrawling() ? 128 : 0));
             buffer.writeFloat(value.itemUseScale());
-            buffer.writeByte(value.stopGliding() ? 1 : 0);
+            buffer.writeByte((value.stopGliding() ? 1 : 0) | (value.replayed() ? 2 : 0));
         }
     };
+
+    public PlayerPrediction(final long frameId, final Position3f position, final Position3f motion, final PlayerPosture posture,
+                            final boolean horizontalCollision, final boolean verticalCollision, final boolean groundJump,
+                            final boolean inWater, final float itemUseScale, final boolean serverCrawling, final boolean stopGliding) {
+        this(frameId, position, motion, posture, horizontalCollision, verticalCollision, groundJump, inWater, itemUseScale, serverCrawling, stopGliding, false);
+    }
 
     public PlayerPrediction {
         Objects.requireNonNull(posture, "posture");

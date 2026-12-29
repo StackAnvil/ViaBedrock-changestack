@@ -37,7 +37,7 @@ class PlayerPredictionTest {
         final var buffer = Unpooled.buffer();
         try {
             final var frame = new PlayerPrediction(42, new Position3f(-6.5F, 101.86157F, 1.5F),
-                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true, true, 0.35F * 0.35F, false, true);
+                    new Position3f(0.125F, -0.022315647F, -0.25F), new PlayerPosture(true, true, true), true, false, true, true, 0.35F * 0.35F, false, true, true);
             PlayerPrediction.TYPE.write(buffer, frame);
             assertEquals(frame, PlayerPrediction.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
