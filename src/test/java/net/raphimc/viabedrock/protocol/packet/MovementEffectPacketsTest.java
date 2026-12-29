@@ -83,18 +83,23 @@ class MovementEffectPacketsTest {
             final EntityTracker tracker = trackers[0] = new EntityTracker(user);
             final ClientPlayerEntity player = tracker.addEntity(new ClientPlayerEntity(user, 1, UUID.randomUUID(),
                     new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
-            for (int type : new int[]{0, 1, 2}) {
+            for (int type : new int[]{0, 1, 2, -1, 3}) {
                 for (long tick : new long[]{91, 92, 0}) {
                     final var input = Unpooled.buffer();
                     final var output = Unpooled.buffer();
                     try {
                         BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, player.runtimeId());
                         BedrockTypes.VAR_INT.writePrimitive(input, type);
-                        BedrockTypes.VAR_INT.writePrimitive(input, -1);
+                        BedrockTypes.VAR_INT.writePrimitive(input, tick == 92 ? -2 : -1);
                         BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, tick);
                         final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.MOVEMENT_EFFECT, input, user);
                         new TestProtocol().translate(packet);
-                        final MovementEffect effect = new MovementEffect(player.javaId(), type, -1, tick, tick == 91 ? 42 : -1, 91, 42, predictions.oldestInputTick());
+                        if (type == -1 || type == 3) {
+                            assertTrue(packet.isCancelled());
+                            continue;
+                        }
+                        final MovementEffect effect = new MovementEffect(player.javaId(), type, tick == 92 ? 0 : -1,
+                                tick, tick == 91 ? 42 : -1, 91, 42, predictions.oldestInputTick());
                         assertEquals(effect, player.movementEffect(MovementEffectType.getByValue(type)));
                         assertEquals(!supported, packet.isCancelled());
                         if (supported) {

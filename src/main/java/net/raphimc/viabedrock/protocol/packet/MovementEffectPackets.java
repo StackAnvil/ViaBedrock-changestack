@@ -23,6 +23,7 @@ import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
@@ -39,6 +40,10 @@ public final class MovementEffectPackets {
             if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
                 throw new IllegalArgumentException("Unexpected movement effect fields");
             }
+            if (MovementEffectType.getByValue(type) == null) {
+                wrapper.cancel();
+                return;
+            }
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
             if (entity == null) {
                 wrapper.cancel();
@@ -47,7 +52,8 @@ public final class MovementEffectPackets {
             final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
             final long frame = predictions.clientFrame(tick);
             final boolean localPlayer = entity == wrapper.user().get(EntityTracker.class).getClientPlayer();
-            final MovementEffect effect = new MovementEffect(entity.javaId(), type, duration, tick, frame,
+            // The native handler preserves -1 (indefinite) and clears the effect for lower values.
+            final MovementEffect effect = new MovementEffect(entity.javaId(), type, duration < -1 ? 0 : duration, tick, frame,
                     localPlayer ? predictions.inputTick() : 0, localPlayer ? predictions.inputFrame() : -1, predictions.oldestInputTick());
             entity.setMovementEffect(effect);
             if (wrapper.user().get(ChannelStorage.class).hasChannel(MovementEffect.CHANNEL)) {
