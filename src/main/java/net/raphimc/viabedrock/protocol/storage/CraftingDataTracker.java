@@ -545,7 +545,19 @@ public final class CraftingDataTracker extends StoredObject {
         final long revision = Math.incrementExact(this.catalogRevision);
         switch (type) {
             // Initial and newly unlocked batches both add IDs. Only the latter shows a toast.
-            case 1, 2 -> this.unlockedRecipeIds.addAll(ids);
+            case 1, 2 -> {
+                // A missing ID must not unlock a future registration with the same name.
+                final Set<String> requested = new HashSet<>(ids);
+                for (final CraftingDataStorage data : this.recipes) {
+                    final String id = data.recipe().getUniqueId();
+                    if (requested.remove(id)) {
+                        this.unlockedRecipeIds.add(id);
+                    }
+                    if (requested.isEmpty()) {
+                        break;
+                    }
+                }
+            }
             case 3 -> this.unlockedRecipeIds.removeAll(ids);
             case 4 -> this.unlockedRecipeIds.clear();
             default -> { }
