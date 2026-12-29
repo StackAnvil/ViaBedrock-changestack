@@ -745,7 +745,7 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.STRING); // store id
                 wrapper.read(BedrockTypes.STRING); // store name
             }
-            if (wrapper.read(Types.BOOLEAN)) { // has presence info
+            if (wrapper.read(Types.BOOLEAN) && wrapper.read(Types.BOOLEAN)) { // presence config and optional override
                 wrapper.read(BedrockTypes.STRING); // rich presence id
             }
             if (wrapper.read(Types.BOOLEAN)) { // has managed chat

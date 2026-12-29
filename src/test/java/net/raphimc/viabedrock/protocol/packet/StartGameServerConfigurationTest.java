@@ -23,15 +23,15 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class StartGameServerConfigurationTest {
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void optionalPresenceLeavesTheFollowingTelemetryFieldsAligned(final boolean presence) {
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void optionalPresenceLeavesTheFollowingTelemetryFieldsAligned(final boolean presence, final boolean override) {
         final ByteBuf buffer = Unpooled.buffer();
         try {
             buffer.writeBoolean(true); // server configuration
@@ -39,12 +39,13 @@ class StartGameServerConfigurationTest {
             buffer.writeBoolean(false); // store entry point
             buffer.writeBoolean(presence);
             if (presence) {
-                BedrockTypes.STRING.write(buffer, "override");
+                buffer.writeBoolean(override);
+                if (override) {
+                    BedrockTypes.STRING.write(buffer, "override");
+                }
             }
-            buffer.writeBoolean(presence); // managed chat settings
-            if (presence) {
-                buffer.writeBoolean(true);
-            }
+            buffer.writeBoolean(true); // managed chat settings
+            buffer.writeBoolean(true); // enabled
             final String[] telemetry = {"server", "scenario", "world", "owner"};
             for (final String field : telemetry) {
                 BedrockTypes.STRING.write(buffer, field);
