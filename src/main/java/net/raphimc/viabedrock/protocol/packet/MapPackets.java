@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -45,140 +46,18 @@ public final class MapPackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.MAP_ITEM_DATA, ClientboundPackets26_4.MAP_ITEM_DATA, wrapper -> {
-            final long bedrockId = wrapper.read(BedrockTypes.VAR_LONG);
-            final byte dimension = wrapper.read(Types.BYTE); // dimension
-            final boolean locked = wrapper.read(Types.BOOLEAN);
-            final BlockPosition origin = wrapper.read(BedrockTypes.BLOCK_POSITION); // origin
-
-            final List<Long> creationMapIds;
-            if (wrapper.read(Types.BOOLEAN)) { // creation map ids present
-                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (count < 0 || count > MAX_LIST_SIZE) {
-                    wrapper.cancel();
-                    return;
-                }
-                creationMapIds = new ArrayList<>(count);
-                for (int i = 0; i < count; i++) {
-                    creationMapIds.add(wrapper.read(BedrockTypes.VAR_LONG));
-                }
-            } else {
-                creationMapIds = null;
-            }
-
-            final Byte scale = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.BYTE) : null;
-            // Protocol 2225 pairs these ids with the decorations by index. They identify a decoration's
-            // owner and never draw a marker of their own, so the decorations alone carry what is drawn.
-            if (wrapper.read(Types.BOOLEAN)) { // tracked actor ids present
-                final int trackedCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (trackedCount < 0 || trackedCount > MAX_LIST_SIZE) {
-                    wrapper.cancel();
-                    return;
-                }
-                for (int i = 0; i < trackedCount; i++) {
-                    wrapper.read(BedrockTypes.INT_LE); // tracked actor type
-                    if (wrapper.read(Types.BOOLEAN)) {
-                        wrapper.read(BedrockTypes.VAR_LONG); // entity id
-                    }
-                    if (wrapper.read(Types.BOOLEAN)) {
-                        wrapper.read(BedrockTypes.BLOCK_POSITION); // block position
-                    }
-                }
-            }
-
-            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
-            final boolean nativeIcons = channels != null && channels.hasChannel(MapDecorationsMessage.CHANNEL);
-            final List<Decoration> decorations = new ArrayList<>();
-            final List<MapDecorationsMessage.Decoration> nativeDecorations = new ArrayList<>();
-            final boolean hasDecorations = wrapper.read(Types.BOOLEAN);
-            if (hasDecorations) {
-                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (count < 0 || count > MAX_LIST_SIZE) {
-                    wrapper.cancel();
-                    return;
-                }
-                for (int i = 0; i < count; i++) {
-                    final int type = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
-                    final byte rotation = wrapper.read(Types.BYTE);
-                    final byte x = wrapper.read(Types.BYTE);
-                    final byte y = wrapper.read(Types.BYTE);
-                    final String label = wrapper.read(BedrockTypes.STRING);
-                    final int color = wrapper.read(BedrockTypes.INT_LE); // ARGB
-                    final int javaType = javaDecorationType(type, nativeIcons);
-                    if (javaType != -1) {
-                        decorations.add(new Decoration(javaType, x, y, rotation, label));
-                        nativeDecorations.add(new MapDecorationsMessage.Decoration(type, color));
-                    }
-                }
-            }
-
-            final boolean hasWidth = wrapper.read(Types.BOOLEAN);
-            final int width = hasWidth ? wrapper.read(BedrockTypes.VAR_INT) : 0;
-            final boolean hasHeight = wrapper.read(Types.BOOLEAN);
-            final int height = hasHeight ? wrapper.read(BedrockTypes.VAR_INT) : 0;
-            final boolean hasStartX = wrapper.read(Types.BOOLEAN);
-            final int startX = hasStartX ? wrapper.read(BedrockTypes.VAR_INT) : 0;
-            final boolean hasStartY = wrapper.read(Types.BOOLEAN);
-            final int startY = hasStartY ? wrapper.read(BedrockTypes.VAR_INT) : 0;
-            final boolean hasPixels = wrapper.read(Types.BOOLEAN);
-            if (hasWidth != hasPixels || hasHeight != hasPixels || hasStartX != hasPixels || hasStartY != hasPixels) {
+            final MapUpdate update;
+            try {
+                update = MapUpdate.read(wrapper);
+            } catch (final InformativeException malformed) {
                 wrapper.cancel();
                 return;
             }
-
-            int[] bedrockColors = new int[0];
-            if (hasPixels) {
-                final int colorCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (width <= 0 || height <= 0 || startX < 0 || startY < 0
-                        || width > MAP_SIZE - startX || height > MAP_SIZE - startY || colorCount != width * height) {
-                    wrapper.cancel();
-                    return;
-                }
-
-                bedrockColors = new int[colorCount];
-                for (int i = 0; i < colorCount; i++) {
-                    bedrockColors[i] = (int) (long) wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
-                }
+            if (update == null) {
+                wrapper.cancel();
+                return;
             }
-
-            final MapTracker maps = wrapper.user().get(MapTracker.class);
-            final MapTracker.MapData mapData = maps.updateData(bedrockId, dimension, locked, origin, scale, creationMapIds);
-            if (width == MAP_SIZE && height == MAP_SIZE) {
-                maps.paintMissingPixels(bedrockId, mapData, bedrockColors);
-            }
-            if (nativeIcons && hasDecorations) {
-                final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
-                icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
-                icons.write(MapDecorationsMessage.TYPE, new MapDecorationsMessage(maps.javaId(bedrockId), nativeDecorations));
-                icons.send(BedrockProtocol.class);
-            }
-            if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
-                cartography.refresh();
-            }
-            wrapper.write(Types.VAR_INT, maps.javaId(bedrockId));
-            wrapper.write(Types.BYTE, mapData.javaScale());
-            wrapper.write(Types.BOOLEAN, locked);
-            wrapper.write(Types.BOOLEAN, hasDecorations);
-            if (hasDecorations) {
-                wrapper.write(Types.VAR_INT, decorations.size());
-                for (Decoration decoration : decorations) {
-                    wrapper.write(Types.VAR_INT, decoration.type());
-                    wrapper.write(Types.BYTE, decoration.x());
-                    wrapper.write(Types.BYTE, decoration.y());
-                    wrapper.write(Types.BYTE, decoration.rotation());
-                    wrapper.write(Types.OPTIONAL_TAG, decoration.label().isEmpty() ? null : TextUtil.stringToNbt(decoration.label()));
-                }
-            }
-            wrapper.write(Types.UNSIGNED_BYTE, (short) width);
-            if (width > 0) {
-                wrapper.write(Types.UNSIGNED_BYTE, (short) height);
-                wrapper.write(Types.UNSIGNED_BYTE, (short) startX);
-                wrapper.write(Types.UNSIGNED_BYTE, (short) startY);
-                final short[] colors = JavaMapPaletteUtil.convertToJavaPalette(bedrockColors);
-                wrapper.write(Types.VAR_INT, colors.length);
-                for (short color : colors) {
-                    wrapper.write(Types.UNSIGNED_BYTE, color);
-                }
-            }
+            update.apply(wrapper);
         });
     }
 
@@ -209,6 +88,151 @@ public final class MapPackets {
             case 29 -> 39; // ocean_ruin_warm
             default -> -1;
         };
+    }
+
+    private record MapUpdate(long bedrockId, byte dimension, boolean locked, BlockPosition origin, List<Long> creationMapIds, Byte scale,
+                             boolean nativeIcons, boolean hasDecorations, List<Decoration> decorations, List<MapDecorationsMessage.Decoration> nativeDecorations,
+                             int width, int height, int startX, int startY, int[] bedrockColors) {
+
+        private static MapUpdate read(final PacketWrapper wrapper) throws InformativeException {
+            final long bedrockId = wrapper.read(BedrockTypes.VAR_LONG);
+            final byte dimension = wrapper.read(Types.BYTE); // dimension
+            final boolean locked = wrapper.read(Types.BOOLEAN);
+            final BlockPosition origin = wrapper.read(BedrockTypes.BLOCK_POSITION); // origin
+
+            final List<Long> creationMapIds;
+            if (wrapper.read(Types.BOOLEAN)) { // creation map ids present
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0 || count > MAX_LIST_SIZE) {
+                    return null;
+                }
+                creationMapIds = new ArrayList<>(count);
+                for (int i = 0; i < count; i++) {
+                    creationMapIds.add(wrapper.read(BedrockTypes.VAR_LONG));
+                }
+            } else {
+                creationMapIds = null;
+            }
+
+            final Byte scale = wrapper.read(Types.BOOLEAN) ? wrapper.read(Types.BYTE) : null;
+            // Protocol 2225 pairs these ids with the decorations by index. They identify a decoration's
+            // owner and never draw a marker of their own, so the decorations alone carry what is drawn.
+            if (wrapper.read(Types.BOOLEAN)) { // tracked actor ids present
+                final int trackedCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (trackedCount < 0 || trackedCount > MAX_LIST_SIZE) {
+                    return null;
+                }
+                for (int i = 0; i < trackedCount; i++) {
+                    wrapper.read(BedrockTypes.INT_LE); // tracked actor type
+                    if (wrapper.read(Types.BOOLEAN)) {
+                        wrapper.read(BedrockTypes.VAR_LONG); // entity id
+                    }
+                    if (wrapper.read(Types.BOOLEAN)) {
+                        wrapper.read(BedrockTypes.BLOCK_POSITION); // block position
+                    }
+                }
+            }
+
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            final boolean nativeIcons = channels != null && channels.hasChannel(MapDecorationsMessage.CHANNEL);
+            final List<Decoration> decorations = new ArrayList<>();
+            final List<MapDecorationsMessage.Decoration> nativeDecorations = new ArrayList<>();
+            final boolean hasDecorations = wrapper.read(Types.BOOLEAN);
+            if (hasDecorations) {
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0 || count > MAX_LIST_SIZE) {
+                    return null;
+                }
+                for (int i = 0; i < count; i++) {
+                    final int type = Byte.toUnsignedInt(wrapper.read(Types.BYTE));
+                    final byte rotation = wrapper.read(Types.BYTE);
+                    final byte x = wrapper.read(Types.BYTE);
+                    final byte y = wrapper.read(Types.BYTE);
+                    final String label = wrapper.read(BedrockTypes.STRING);
+                    final int color = wrapper.read(BedrockTypes.INT_LE); // ARGB
+                    final int javaType = javaDecorationType(type, nativeIcons);
+                    if (javaType != -1) {
+                        decorations.add(new Decoration(javaType, x, y, rotation, label));
+                        nativeDecorations.add(new MapDecorationsMessage.Decoration(type, color));
+                    }
+                }
+            }
+
+            final boolean hasWidth = wrapper.read(Types.BOOLEAN);
+            final int width = hasWidth ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasHeight = wrapper.read(Types.BOOLEAN);
+            final int height = hasHeight ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasStartX = wrapper.read(Types.BOOLEAN);
+            final int startX = hasStartX ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasStartY = wrapper.read(Types.BOOLEAN);
+            final int startY = hasStartY ? wrapper.read(BedrockTypes.VAR_INT) : 0;
+            final boolean hasPixels = wrapper.read(Types.BOOLEAN);
+            if (hasWidth != hasPixels || hasHeight != hasPixels || hasStartX != hasPixels || hasStartY != hasPixels) {
+                return null;
+            }
+
+            int[] bedrockColors = new int[0];
+            if (hasPixels) {
+                final int colorCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (width <= 0 || height <= 0 || startX < 0 || startY < 0
+                        || width > MAP_SIZE - startX || height > MAP_SIZE - startY || colorCount != width * height) {
+                    return null;
+                }
+
+                bedrockColors = new int[colorCount];
+                for (int i = 0; i < colorCount; i++) {
+                    bedrockColors[i] = (int) (long) wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
+                }
+            }
+
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                return null;
+            }
+            return new MapUpdate(bedrockId, dimension, locked, origin, creationMapIds, scale, nativeIcons, hasDecorations,
+                    decorations, nativeDecorations, width, height, startX, startY, bedrockColors);
+        }
+
+        private void apply(final PacketWrapper wrapper) {
+            final MapTracker maps = wrapper.user().get(MapTracker.class);
+            final MapTracker.MapData mapData = maps.updateData(this.bedrockId, this.dimension, this.locked, this.origin, this.scale, this.creationMapIds);
+            if (this.width == MAP_SIZE && this.height == MAP_SIZE) {
+                maps.paintMissingPixels(this.bedrockId, mapData, this.bedrockColors);
+            }
+            if (this.nativeIcons && this.hasDecorations) {
+                final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
+                icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
+                icons.write(MapDecorationsMessage.TYPE, new MapDecorationsMessage(maps.javaId(this.bedrockId), this.nativeDecorations));
+                icons.send(BedrockProtocol.class);
+            }
+            if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {
+                cartography.refresh();
+            }
+            wrapper.write(Types.VAR_INT, maps.javaId(this.bedrockId));
+            wrapper.write(Types.BYTE, mapData.javaScale());
+            wrapper.write(Types.BOOLEAN, this.locked);
+            wrapper.write(Types.BOOLEAN, this.hasDecorations);
+            if (this.hasDecorations) {
+                wrapper.write(Types.VAR_INT, this.decorations.size());
+                for (Decoration decoration : this.decorations) {
+                    wrapper.write(Types.VAR_INT, decoration.type());
+                    wrapper.write(Types.BYTE, decoration.x());
+                    wrapper.write(Types.BYTE, decoration.y());
+                    wrapper.write(Types.BYTE, decoration.rotation());
+                    wrapper.write(Types.OPTIONAL_TAG, decoration.label().isEmpty() ? null : TextUtil.stringToNbt(decoration.label()));
+                }
+            }
+            wrapper.write(Types.UNSIGNED_BYTE, (short) this.width);
+            if (this.width > 0) {
+                wrapper.write(Types.UNSIGNED_BYTE, (short) this.height);
+                wrapper.write(Types.UNSIGNED_BYTE, (short) this.startX);
+                wrapper.write(Types.UNSIGNED_BYTE, (short) this.startY);
+                final short[] colors = JavaMapPaletteUtil.convertToJavaPalette(this.bedrockColors);
+                wrapper.write(Types.VAR_INT, colors.length);
+                for (short color : colors) {
+                    wrapper.write(Types.UNSIGNED_BYTE, color);
+                }
+            }
+        }
     }
 
     private record Decoration(int type, byte x, byte y, byte rotation, String label) {

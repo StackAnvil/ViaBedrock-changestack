@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -37,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -101,6 +103,25 @@ final class MapDecorationPacketsTest {
     }
 
     @Test
+    void extraDataAndTruncatedPixelsCannotReplaceTheTrackedMap() throws Exception {
+        final ByteBuf fields = Unpooled.buffer();
+        try {
+            fields.writeZero(9).writeByte(1); // metadata update followed by an unexpected byte
+            assertRejectedUpdate(fields);
+
+            fields.clear().writeInt(0);
+            for (final int value : new int[]{1, 1, 0, 0}) {
+                fields.writeBoolean(true);
+                BedrockTypes.VAR_INT.write(fields, value);
+            }
+            fields.writeBoolean(true).writeByte(1).writeMedium(0); // one byte short of an RGBA pixel
+            assertRejectedUpdate(fields);
+        } finally {
+            fields.release();
+        }
+    }
+
+    @Test
     void oversizedMapListsAreRejectedBeforeReadingEntries() throws Exception {
         final ByteBuf input = Unpooled.buffer();
         try {
@@ -116,6 +137,7 @@ final class MapDecorationPacketsTest {
 
     private static void assertRejectedUpdate(final ByteBuf fields) throws Exception {
         final UserConnection user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
         final MapTracker maps = new MapTracker(user);
         when(user.get(MapTracker.class)).thenReturn(maps);
         when(user.get(InventoryTracker.class)).thenReturn(mock(InventoryTracker.class));
