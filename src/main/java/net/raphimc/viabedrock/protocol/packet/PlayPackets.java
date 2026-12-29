@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ScriptMessageStorage;
+import net.raphimc.viabedrock.protocol.storage.TransferScreenOptions;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.LinkedHashMap;
@@ -151,6 +152,7 @@ public final class PlayPackets {
 
     private static void handleTransfer(final PacketWrapper wrapper) {
         final String address;
+        final TransferScreenOptions screen;
         final int port;
         try {
             address = wrapper.read(BedrockTypes.STRING);
@@ -170,29 +172,7 @@ public final class PlayPackets {
                 wrapper.read(BedrockTypes.STRING); // serverId
             }
 
-            if (wrapper.read(Types.BOOLEAN)) { // Transfer Player UI Options
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(BedrockTypes.STRING); // Title Text
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(BedrockTypes.STRING); // Body Text
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(Types.BOOLEAN); // Title Visible
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(Types.BOOLEAN); // Body Visible
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(BedrockTypes.STRING); // Cancel Button Text
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(Types.BOOLEAN); // Cancel Button Visible
-                }
-                if (wrapper.read(Types.BOOLEAN)) {
-                    wrapper.read(BedrockTypes.FLOAT_LE); // Cancel Button Delay Seconds
-                }
-            }
+            screen = wrapper.read(Types.BOOLEAN) ? TransferScreenOptions.read(wrapper, address, port) : null;
             if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
                 wrapper.cancel();
                 return;
@@ -202,6 +182,11 @@ public final class PlayPackets {
             return;
         }
 
+        if (screen != null) {
+            wrapper.user().put(screen);
+        } else {
+            wrapper.user().remove(TransferScreenOptions.class);
+        }
         wrapper.write(Types.STRING, address);
         wrapper.write(Types.VAR_INT, port);
         wrapper.write(Types.VAR_INT, 0); // properties

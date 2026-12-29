@@ -26,6 +26,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.TransferScreenOptions;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -67,12 +68,22 @@ final class TransferPacketTest {
                 handler.getValue().handle(malformed);
                 assertTrue(malformed.isCancelled());
             }
+            verify(user, never()).put(any(TransferScreenOptions.class));
             final var valid = new PacketWrapperImpl(85, data.slice(0, length), user);
             handler.getValue().handle(valid);
             assertFalse(valid.isCancelled());
             assertEquals("example.invalid", valid.get(Types.STRING, 0));
             assertEquals(49152, valid.get(Types.VAR_INT, 0));
             assertEquals(0, valid.get(Types.VAR_INT, 1));
+            verify(user).put(new TransferScreenOptions("example.invalid", 49152, "Moving", null, null, null, null, false, 1.5F));
+
+            data.clear();
+            BedrockTypes.STRING.write(data, "example.invalid");
+            data.writeShortLE(49152).writeZero(3);
+            final var plain = new PacketWrapperImpl(85, data, user);
+            handler.getValue().handle(plain);
+            assertFalse(plain.isCancelled());
+            verify(user).remove(TransferScreenOptions.class);
         } finally {
             data.release();
         }
