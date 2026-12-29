@@ -19,11 +19,13 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import net.pistonmaster.stackanvil.maps.MapPixels;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.DataPalette;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
+import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.BlockState;
@@ -41,9 +43,12 @@ final class MapTerrain {
     private static final int UNKNOWN = -1;
     private static final int TRANSPARENT = -2;
     private static final int WATER = -3;
-    private static final int TINTED = -4;
+    private static final int GRASS = -4;
+    private static final int FOLIAGE = -5;
     private final UserConnection user;
     private final Int2IntOpenHashMap waterColors = new Int2IntOpenHashMap();
+    private final Int2IntOpenHashMap grassColors = new Int2IntOpenHashMap();
+    private final Int2IntOpenHashMap foliageColors = new Int2IntOpenHashMap();
     private final ChunkTracker chunks;
     private final BlockStateRewriter states;
     private final Int2IntOpenHashMap colors = new Int2IntOpenHashMap();
@@ -125,8 +130,8 @@ final class MapTerrain {
                 final int surface = section * 16 + y;
                 if (color == WATER) {
                     this.sampleWater(sections, x, surface, z, index, samples);
-                } else if (color == TINTED) {
-                    samples.heightOnly();
+                } else if (color == GRASS || color == FOLIAGE) {
+                    this.sampleVegetation(x, surface, z, index, samples, color == GRASS ? MapPixels.Vegetation.GRASS : MapPixels.Vegetation.FOLIAGE);
                 } else {
                     samples.solid(index, color);
                 }
@@ -143,7 +148,8 @@ final class MapTerrain {
         int blue = 0;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                final int tint = this.waterTint(x + dx, surface, z + dz);
+                final int biome = this.biomeId(x + dx, surface, z + dz);
+                final int tint = biome == UNKNOWN ? UNKNOWN : this.waterColors.computeIfAbsent(biome, this::biomeWaterColor);
                 if (tint == UNKNOWN) {
                     samples.heightOnly();
                     return;
@@ -175,7 +181,33 @@ final class MapTerrain {
         samples.water(index, red, green, blue, depth);
     }
 
-    private int waterTint(final int x, final int surface, final int z) {
+    private void sampleVegetation(final int x, final int surface, final int z, final int index,
+                                  final MapPixels.Surfaces samples, final MapPixels.Vegetation vegetation) {
+        final Int2IntOpenHashMap colors = vegetation == MapPixels.Vegetation.GRASS ? this.grassColors : this.foliageColors;
+        final int radius = vegetation.radius();
+        int red = 0;
+        int green = 0;
+        int blue = 0;
+        for (int dx = -radius; dx <= radius; dx += radius) {
+            for (int dz = -radius; dz <= radius; dz += radius) {
+                if (!vegetation.samples(dx, dz)) {
+                    continue;
+                }
+                final int biome = this.biomeId(x + dx, surface, z + dz);
+                final int tint = biome == UNKNOWN ? UNKNOWN : colors.computeIfAbsent(biome, id -> this.biomeVegetationColor(id, vegetation));
+                if (tint == UNKNOWN) {
+                    samples.heightOnly();
+                    return;
+                }
+                red += tint >> 16 & 255;
+                green += tint >> 8 & 255;
+                blue += tint & 255;
+            }
+        }
+        samples.vegetation(index, vegetation, red, green, blue);
+    }
+
+    private int biomeId(final int x, final int surface, final int z) {
         final BedrockChunk chunk = this.chunks.getChunk(x >> 4, z >> 4);
         if (chunk == null || surface >> 4 >= chunk.getSections().length) {
             return UNKNOWN;
@@ -188,7 +220,7 @@ final class MapTerrain {
         if (biomes == null || biomes.size() == 0) {
             return UNKNOWN;
         }
-        return this.waterColors.computeIfAbsent(biomes.idAt(x & 15, surface & 15, z & 15), this::biomeWaterColor);
+        return biomes.idAt(x & 15, surface & 15, z & 15);
     }
 
     private int biomeWaterColor(final int id) {
@@ -196,6 +228,29 @@ final class MapTerrain {
         if (packs == null || packs.getBiomes() == null) {
             return UNKNOWN;
         }
+        final String name = this.biomeName(id);
+        final BiomeDefinitions.BiomeDefinition biome = name == null ? null : packs.getBiomes().get(name);
+        return biome == null || biome.waterSurfaceColor() == null ? UNKNOWN : biome.waterSurfaceColor() & 0xFFFFFF;
+    }
+
+    private int biomeVegetationColor(final int id, final MapPixels.Vegetation vegetation) {
+        final GameSessionStorage session = this.user.get(GameSessionStorage.class);
+        if (session == null) {
+            return UNKNOWN;
+        }
+        final String name = this.biomeName(id);
+        // Swamp tints use native overrides and positional noise instead of the climate gradient.
+        if (name == null || name.equals("swampland") || name.equals("swampland_mutated") || name.equals("mangrove_swamp")) {
+            return UNKNOWN;
+        }
+        final CompoundTag biome = session.getBedrockBiomeDefinitions().getCompoundTag(Key.namespaced(name));
+        if (biome == null || biome.getNumberTag("temperature") == null || biome.getNumberTag("downfall") == null) {
+            return UNKNOWN;
+        }
+        return vegetation.color(biome.getNumberTag("temperature").asFloat(), biome.getNumberTag("downfall").asFloat());
+    }
+
+    private String biomeName(final int id) {
         String name = BedrockProtocol.MAPPINGS.getBedrockBiomes().inverse().get(id);
         if (name == null) {
             final GameSessionStorage session = this.user.get(GameSessionStorage.class);
@@ -203,8 +258,7 @@ final class MapTerrain {
                 name = session.getServerBiomes().customBiomes().get(id);
             }
         }
-        final BiomeDefinitions.BiomeDefinition biome = name == null ? null : packs.getBiomes().get(name);
-        return biome == null || biome.waterSurfaceColor() == null ? UNKNOWN : biome.waterSurfaceColor() & 0xFFFFFF;
+        return name;
     }
 
     private int color(final int id) {
@@ -214,7 +268,8 @@ final class MapTerrain {
         }
         return switch (state.identifier()) {
             case "water", "flowing_water" -> WATER;
-            case "grass_block", "oak_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves" -> TINTED;
+            case "grass_block" -> GRASS;
+            case "oak_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves" -> FOLIAGE;
             default -> MapPixels.color(state.identifier());
         };
     }

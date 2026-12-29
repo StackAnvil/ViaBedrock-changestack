@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.google.common.collect.ImmutableBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
@@ -46,6 +47,58 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 final class MapTerrainTest {
+
+    @Test
+    void blendsGrassAndLeavesUsingDifferentBiomeFootprints() throws Exception {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final CompoundTag definitions = new CompoundTag();
+        final CompoundTag forest = new CompoundTag();
+        forest.putDouble("temperature", 0.7);
+        forest.putDouble("downfall", 0.8);
+        definitions.put("minecraft:roofed_forest", forest);
+        final CompoundTag river = new CompoundTag();
+        river.putDouble("temperature", 0.5);
+        river.putDouble("downfall", 0.5);
+        definitions.put("minecraft:river", river);
+        when(session.getBedrockBiomeDefinitions()).thenReturn(definitions);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("grass_block", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("oak_leaves", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        final var biomes = new BedrockDataPalette();
+        blocks.addId(0);
+        biomes.addId(29);
+        blocks.setIdAt(8, 2, 7, 1);
+        blocks.setIdAt(8, 6, 8, 3);
+        blocks.setIdAt(8, 10, 9, 4);
+        biomes.setIdAt(8, 6, 8, 7);
+        biomes.setIdAt(8, 10, 9, 7);
+        biomes.setIdAt(12, 10, 9, 7);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        section.addPalette(PaletteType.BIOMES, biomes);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+        final var neighbor = new BedrockChunkSectionImpl(true);
+        final var forestOnly = new BedrockDataPalette();
+        forestOnly.addId(29);
+        neighbor.addPalette(PaletteType.BIOMES, forestOnly);
+        for (int x = 0; x <= 1; x++) {
+            when(chunks.getChunk(x, 1)).thenReturn(new BedrockChunk(x, 1, new BedrockChunkSection[]{neighbor}));
+        }
+        when(chunks.getChunk(1, 0)).thenReturn(new BedrockChunk(1, 0, new BedrockChunkSection[]{neighbor}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            mappings.set("bedrockBiomes", ImmutableBiMap.of("roofed_forest", 29, "river", 7));
+            MapTerrain.paint(user, map, pixels, new BitSet());
+            assertEquals(0xFF5EBD7D, pixels[72 * 128 + 72]);
+            assertEquals(0xFF1B5D31, pixels[73 * 128 + 72]);
+        }
+    }
 
     @Test
     void paintsWaterAcrossSectionAndChunkBoundariesOnlyWithCompleteBiomes() throws Exception {
