@@ -97,7 +97,7 @@ class ClientPlayerMovementAttributeTest {
     }
 
     @Test
-    void localAndRemotePlayersReceiveTheClampedServerJumpStrengthOnce() {
+    void playerJumpStrengthUpdatesRetainTheServerValueWithoutChangingGroundJumps() {
         final PlayerEntity remote = new PlayerEntity(this.player.user(), 2, 7, UUID.randomUUID(), new PlayerAbilities(2, (byte) 0, (byte) 0));
         final EntityAttribute.Modifier modifier = new EntityAttribute.Modifier("custom", "custom", 0.1F,
                 AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_CURRENT, true);
@@ -107,12 +107,10 @@ class ClientPlayerMovementAttributeTest {
             player.updateAttributes(jump);
             final PacketWrapper packet = this.lastPacket();
             assertEquals(player.javaId(), packet.get(Types.VAR_INT, 0));
-            assertEquals(1, packet.get(Types.VAR_INT, 1));
-            assertEquals(2, packet.get(Types.VAR_INT, 2));
-            assertEquals(0, packet.get(Types.VAR_INT, 3));
-            assertEquals((double) 0.52F, packet.get(Types.DOUBLE, 0));
+            assertEquals(0, packet.get(Types.VAR_INT, 1));
+            assertEquals(jump, player.attributes().get(jump.name()));
             player.updateAttributes(jump.withValue(1F));
-            assertEquals((double) 0.7F, this.lastPacket().get(Types.DOUBLE, 0));
+            assertEquals(0, this.lastPacket().get(Types.VAR_INT, 1));
             assertEquals(1F, player.attributes().get(jump.name()).currentValue());
         }
     }
