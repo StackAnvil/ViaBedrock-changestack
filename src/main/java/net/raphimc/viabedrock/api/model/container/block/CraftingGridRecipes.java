@@ -25,20 +25,52 @@ import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker.RecipeMatch;
 
 import java.util.List;
-import java.util.UUID;
 
-/** The crafting grid creates a fresh item, unlike an anvil or grindstone. */
-public final class CraftingRepair {
+/** Resolve registered recipes whose outputs depend on the items in the grid. */
+public final class CraftingGridRecipes {
 
-    private static final UUID REPAIR = new UUID(0, 1);
-
-    private CraftingRepair() {
+    private CraftingGridRecipes() {
     }
 
     public static RecipeMatch match(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
-        if (!REPAIR.equals(data.recipe().getRecipeId())) {
+        if (!"crafting_table".equals(data.recipe().getRecipeTag())) {
             return null;
         }
+        return switch (data.recipe().getUniqueId()) {
+            case "RepairItemRecipe" -> repair(data, inputs, items);
+            case "MapCloningRecipe" -> cloneMap(data, inputs, items);
+            default -> null;
+        };
+    }
+
+    private static RecipeMatch cloneMap(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        BedrockItem filled = null;
+        int blanks = 0;
+        final int[] amounts = new int[inputs.length];
+        for (int i = 0; i < inputs.length; i++) {
+            final BedrockItem item = inputs[i];
+            if (item.isEmpty()) {
+                continue;
+            }
+            final String name = items.itemIdentifier(item);
+            if ("minecraft:filled_map".equals(name) && filled == null) {
+                filled = item;
+            } else if ("minecraft:empty_map".equals(name)) {
+                blanks++;
+            } else {
+                return null;
+            }
+            amounts[i] = 1;
+        }
+        if (filled == null || blanks == 0) {
+            return null;
+        }
+        final var result = new BedrockItem(filled.identifier(), filled.data(), (byte) (blanks + 1),
+                filled.tag() == null ? null : filled.tag().copy());
+        return new RecipeMatch(data, amounts, List.of(result));
+    }
+
+    private static RecipeMatch repair(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
         int first = -1;
         int second = -1;
         for (int i = 0; i < inputs.length; i++) {

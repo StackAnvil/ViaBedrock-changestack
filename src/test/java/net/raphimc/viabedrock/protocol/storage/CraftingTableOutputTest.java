@@ -36,12 +36,60 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class CraftingTableOutputTest {
+
+    @Test
+    void cloningCountsBlankSlotsAndCopiesOnlyOneFilledMap() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        storage.put(InventoryTracker.class, new InventoryTracker(user));
+        storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(user));
+        final var items = mock(ItemRewriter.class);
+        storage.put(ItemRewriter.class, items);
+        when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> switch (call.<BedrockItem>getArgument(0).identifier()) {
+            case 41 -> "minecraft:filled_map";
+            case 42 -> "minecraft:empty_map";
+            default -> "minecraft:paper";
+        });
+        final var tracker = new CraftingDataTracker(user);
+        storage.put(CraftingDataTracker.class, tracker);
+        final var table = new CraftingTableContainer(user, (byte) 5, null, null);
+        table.setItems(BedrockItem.emptyArray(table.size()));
+        final var clone = new MultiRecipe(UUID.fromString("85939755-ba10-4d9d-a4cc-efb7a8e943c4"));
+        tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, 2863, clone, true)), true);
+        final var tag = new CompoundTag();
+        tag.putLong("map_uuid", 317);
+        final var display = new CompoundTag();
+        display.putString("Name", "Harbor");
+        tag.put("display", display);
+        final var filled = new BedrockItem(41, (short) 0, (byte) 1, tag);
+        filled.setNetId(14);
+        table.setItem(32, new BedrockItem(42, (short) 0, (byte) 3));
+        table.setItem(39, filled);
+        assertEquals(2, table.getItem(50).amount());
+        table.setItem(40, new BedrockItem(42));
+        final var match = tracker.getRecipeMatch(table);
+        assertEquals(2863, match.data().networkId());
+        assertArrayEquals(new int[]{1, 0, 0, 0, 0, 0, 0, 1, 1}, match.amounts());
+        final var result = table.getItem(50);
+        assertEquals(41, result.identifier());
+        assertEquals(3, result.amount());
+        assertEquals(317, result.tag().getLong("map_uuid"));
+        assertEquals("Harbor", result.tag().getCompoundTag("display").getString("Name"));
+        assertNull(result.netId());
+        assertEquals(1, filled.amount());
+        table.setItem(33, filled.copy());
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(33, new BedrockItem(43));
+        assertTrue(table.getItem(50).isEmpty());
+    }
 
     @Test
     void repairUsesTheRegisteredRecipeAndKeepsOnlyCursesFromBothInputs() {

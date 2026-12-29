@@ -29,7 +29,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
-import net.raphimc.viabedrock.api.model.container.block.CraftingRepair;
+import net.raphimc.viabedrock.api.model.container.block.CraftingGridRecipes;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -657,7 +657,7 @@ public final class CraftingDataTracker extends StoredObject {
                 continue;
             }
             if (data.type() == RecipeType.MULTI) {
-                final RecipeMatch dynamic = CraftingRepair.match(data, inputs, this.user().get(ItemRewriter.class));
+                final RecipeMatch dynamic = CraftingGridRecipes.match(data, inputs, this.user().get(ItemRewriter.class));
                 if (dynamic != null) {
                     selected = dynamic;
                 }
