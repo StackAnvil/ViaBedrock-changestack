@@ -256,7 +256,7 @@ public final class StructureBlockPackets {
         }
     }
 
-    /** Writes the protocol 2225 StructureBlockUpdatePacket fields after the packet id. */
+    /** Writes the protocol 2259 StructureBlockUpdatePacket fields after the packet id. */
     static void writeUpdate(final PacketWrapper wrapper, final BlockPosition position, final CompoundTag state,
                             final long lastEditPlayer, final boolean trigger) {
         wrapper.write(BedrockTypes.BLOCK_POSITION, position); // block position
@@ -270,9 +270,10 @@ public final class StructureBlockPackets {
         wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, intValue(state, "redstoneSaveMode", 0)); // redstone save mode
         wrapper.write(Types.BOOLEAN, trigger); // trigger
         wrapper.write(Types.BOOLEAN, intValue(state, StructureBlockSettings.WATERLOG_KEY, 0) != 0); // waterlogged
+        wrapper.write(Types.BOOLEAN, intValue(state, "keepStructureVoid", 0) != 0); // keep structure void
     }
 
-    /** Writes the protocol 2225 StructureTemplateDataRequestPacket fields after the packet id. */
+    /** Writes the protocol 2259 StructureTemplateDataRequestPacket fields after the packet id. */
     static void writeTemplateRequest(final PacketWrapper wrapper, final BlockPosition position, final CompoundTag state,
                                      final StructureTemplateRequestOperation operation) {
         wrapper.write(BedrockTypes.STRING, state.getString("structureName", "")); // structure name

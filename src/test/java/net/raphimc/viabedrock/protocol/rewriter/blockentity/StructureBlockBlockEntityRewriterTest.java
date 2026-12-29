@@ -38,6 +38,7 @@ class StructureBlockBlockEntityRewriterTest {
         bedrock.putByte("mirror", (byte) 3);
         bedrock.putByte("rotation", (byte) 2);
         bedrock.putByte("removeBlocks", (byte) 1);
+        bedrock.putByte("keepStructureVoid", (byte) 1);
         bedrock.putFloat("integrity", 40F);
 
         final CompoundTag java = new StructureBlockBlockEntityRewriter().toJava(null, new BedrockBlockEntity(new BlockPosition(1, 2, 3), bedrock)).tag();
@@ -48,6 +49,7 @@ class StructureBlockBlockEntityRewriterTest {
         assertEquals("NONE", java.getString("mirror"));
         assertEquals("CLOCKWISE_180", java.getString("rotation"));
         assertEquals(0.4F, java.getFloat("integrity"));
+        assertEquals(1, java.getByte("keepStructureVoid"));
         assertFalse(java.contains("showair"));
     }
 

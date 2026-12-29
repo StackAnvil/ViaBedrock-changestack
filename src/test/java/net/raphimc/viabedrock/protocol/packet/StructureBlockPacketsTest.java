@@ -34,6 +34,8 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureTem
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Optional;
@@ -50,7 +52,7 @@ class StructureBlockPacketsTest {
     private static final BlockPosition ORIGIN = new BlockPosition(100, 64, -20);
 
     @Test
-    void writesTheProtocol2225StructureBlockUpdateLayout() throws Exception {
+    void writesTheProtocol2259StructureBlockUpdateLayout() throws Exception {
         final CompoundTag state = structureBlock(StructureBlockType.Save, "house");
         state.putString("dataField", "chest");
         state.putByte("includePlayers", (byte) 1);
@@ -88,6 +90,7 @@ class StructureBlockPacketsTest {
             assertEquals(1, BedrockTypes.UNSIGNED_VAR_INT.read(buffer)); // redstone save mode
             assertTrue(Types.BOOLEAN.read(buffer)); // trigger
             assertFalse(Types.BOOLEAN.read(buffer)); // waterlogged
+            assertFalse(Types.BOOLEAN.read(buffer)); // keep structure void
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
@@ -200,10 +203,11 @@ class StructureBlockPacketsTest {
         assertEquals(0, merged.getByte("ignoreEntities"));
     }
 
-    @Test
-    void nativeEditorSettingsReachTheNextStructureUpdate() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"false,true", "true,false"})
+    void nativeEditorSettingsReachTheNextStructureUpdate(final boolean waterlog, final boolean keepVoid) throws Exception {
         final ByteBuf wire = Unpooled.buffer();
-        StructureBlockSettings.TYPE.write(wire, new StructureBlockSettings(ORIGIN, true, 1, 2, 3.5F, true));
+        StructureBlockSettings.TYPE.write(wire, new StructureBlockSettings(ORIGIN, true, 1, 2, 3.5F, waterlog, keepVoid));
         final CompoundTag tracked = structureBlock(StructureBlockType.Load, "tower");
 
         StructureBlockSettings.TYPE.read(wire).applyTo(tracked);
@@ -214,13 +218,13 @@ class StructureBlockPacketsTest {
         assertEquals(1, merged.getInt("redstoneSaveMode"));
         assertEquals(2, merged.getByte("animationMode"));
         assertEquals(3.5F, merged.getFloat("animationSeconds"));
-        // The update packet ends with the waterlogged flag, which only the client's editor toggle supplies.
         final PacketWrapper update = new PacketWrapperImpl(ServerboundBedrockPackets.STRUCTURE_BLOCK_UPDATE, null, null);
         StructureBlockPackets.writeUpdate(update, ORIGIN, merged, -1L, true);
         final ByteBuf buffer = Unpooled.buffer();
         try {
             update.writeToBuffer(buffer);
-            assertTrue(buffer.getBoolean(buffer.writerIndex() - 1));
+            assertEquals(waterlog, buffer.getBoolean(buffer.writerIndex() - 2));
+            assertEquals(keepVoid, buffer.getBoolean(buffer.writerIndex() - 1));
         } finally {
             buffer.release();
             wire.release();
@@ -244,8 +248,8 @@ class StructureBlockPacketsTest {
 
     @Test
     void rejectsAnAnimationModeTheNativeEditorCannotSelect() {
-        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F, false));
-        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F, false));
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 3, 0F, false, false));
+        assertThrows(IllegalArgumentException.class, () -> new StructureBlockSettings(ORIGIN, false, 0, 0, -1F, false, false));
     }
 
     @Test
