@@ -29,15 +29,19 @@ public class UnsignedVarLongType extends Type<Long> implements TypeConverter<Lon
     }
 
     public long readPrimitive(final ByteBuf buffer) {
-        long val = 0;
-        int shift = 0;
-        byte in;
-        do {
-            in = buffer.readByte();
-            val |= (long) (in & 0x7F) << shift;
-            shift += 7;
-        } while ((in & 0x80) != 0);
-        return val;
+        return readUnsigned(buffer, Long.SIZE);
+    }
+
+    static long readUnsigned(final ByteBuf buffer, final int bits) {
+        long value = 0;
+        for (int shift = 0; shift < bits; shift += 7) {
+            final byte next = buffer.readByte();
+            value |= (long) (next & 0x7F) << shift;
+            if (next >= 0) {
+                return value;
+            }
+        }
+        throw new IllegalArgumentException("Unterminated " + bits + "-bit variable integer");
     }
 
     public void writePrimitive(final ByteBuf buffer, final long value) {

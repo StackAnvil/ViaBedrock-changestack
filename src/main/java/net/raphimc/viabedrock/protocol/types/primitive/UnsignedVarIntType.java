@@ -29,7 +29,7 @@ public class UnsignedVarIntType extends Type<Integer> implements TypeConverter<I
     }
 
     public int readPrimitive(final ByteBuf buffer) {
-        return (int) BedrockTypes.UNSIGNED_VAR_LONG.readPrimitive(buffer);
+        return (int) UnsignedVarLongType.readUnsigned(buffer, Integer.SIZE);
     }
 
     public void writePrimitive(final ByteBuf buffer, final int value) {
