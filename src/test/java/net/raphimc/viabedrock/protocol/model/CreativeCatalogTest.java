@@ -37,7 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;
-import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 import org.junit.jupiter.api.Test;
 

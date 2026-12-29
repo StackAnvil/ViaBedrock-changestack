@@ -51,7 +51,7 @@ import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
-import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.api.util.JavaItems;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.NativeSort;

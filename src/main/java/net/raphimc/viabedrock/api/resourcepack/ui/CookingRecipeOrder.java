@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.api.util.NativeSort;
 
 import java.nio.charset.StandardCharsets;

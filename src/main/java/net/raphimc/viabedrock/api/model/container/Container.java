@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
+import net.pistonmaster.stackanvil.inventory.NativeTransferQuantity;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.item.Item;
@@ -764,7 +766,7 @@ public abstract class Container {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final Container player = inventory.getInventoryContainer();
         final BedrockItem item = source.getItem(slot);
-        final InventoryPlacement.ReturnedInput returned = InventoryPlacement.returnInput(item, player.getItems(),
+        final InventoryPlacement.ReturnedInput<BedrockItem> returned = InventoryPlacement.returnInput(item, player.getItems(),
                 this.user.get(ItemRewriter.class)::maxStackSize, true);
         if (returned == null) {
             BedrockProtocol.kickForIllegalState(this.user, "Container items could not be synchronized. Reconnect to refresh your inventory.");

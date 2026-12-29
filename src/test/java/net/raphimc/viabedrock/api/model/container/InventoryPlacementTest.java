@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;

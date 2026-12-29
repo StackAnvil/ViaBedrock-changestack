@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItemCategory;
 
 import java.util.ArrayList;

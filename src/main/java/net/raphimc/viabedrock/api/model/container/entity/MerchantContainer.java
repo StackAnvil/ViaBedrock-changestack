@@ -22,7 +22,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
-import net.raphimc.viabedrock.api.model.container.InventoryPlacement;
+import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
 import net.raphimc.viabedrock.api.model.container.ResultDestination;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -236,7 +236,7 @@ public final class MerchantContainer extends InputContainer {
         }
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final Container player = inventory.getInventoryContainer();
-        final InventoryPlacement.Plan plan = InventoryPlacement.plan(offer,
+        final InventoryPlacement.Plan<BedrockItem> plan = InventoryPlacement.plan(offer,
                 new BedrockItem[]{this.items[0], this.items[1]}, player.getItems(),
                 this.user.get(ItemRewriter.class)::maxStackSize);
         if (plan == null) {

@@ -23,7 +23,7 @@ import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.model.container.NativeContainerTransfer;
+import net.pistonmaster.stackanvil.inventory.NativeContainerTransfer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ComponentItemStackingProperties;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;

@@ -55,7 +55,7 @@ import net.raphimc.viabedrock.protocol.storage.NativePlayerRecipeState;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.resourcepack.ui.PlayerInventoryUi;
 import net.raphimc.viabedrock.protocol.storage.PlayerInventoryScreenTracker;
-import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.inventory.InventoryStack;
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -29,7 +30,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type
 import java.util.Arrays;
 import java.util.Objects;
 
-public class BedrockItem implements Item {
+public class BedrockItem implements Item, InventoryStack<BedrockItem> {
 
     private int id;
     private NativeItemDefinitions.Definition<?> definition;
@@ -75,6 +76,11 @@ public class BedrockItem implements Item {
     /** Constructed ownership is independent of the numeric ID carried by the wire representation. */
     public NativeItemDefinitions.Definition<?> definition() {
         return this.definition;
+    }
+
+    @Override
+    public BedrockItem emptyStack() {
+        return empty();
     }
 
     public static BedrockItem empty() {

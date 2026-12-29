@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.inventory.NativeContainerTransfer;
+import net.pistonmaster.stackanvil.inventory.NativeTransferQuantity;
 import java.util.function.BiPredicate;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -98,7 +100,7 @@ public final class NativeContainerAutoPlacement {
         }
     }
 
-    public record Plan(int sourceSlot, NativeContainerTransfer.Plan transfer,
+    public record Plan(int sourceSlot, NativeContainerTransfer.Plan<BedrockItem> transfer,
                        ItemStackRequestAction.PlaceAction action) { }
 
 }

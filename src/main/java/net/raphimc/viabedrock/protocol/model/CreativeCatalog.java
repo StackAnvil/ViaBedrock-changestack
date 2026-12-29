@@ -31,7 +31,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.SuspiciousStewEffect;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectMap;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
-import net.raphimc.viabedrock.api.resourcepack.ui.RecipeCollection;
+import net.pistonmaster.stackanvil.inventory.RecipeCollection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CreativeItemCategory;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 

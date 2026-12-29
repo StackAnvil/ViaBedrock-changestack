@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.Tag;
@@ -26,7 +27,7 @@ import java.util.List;
 import java.util.function.Function;
 
 public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient second,
-                         BedrockItem result, int uses, int maxUses, int experience) {
+                         BedrockItem result, int uses, int maxUses, int experience) implements InventoryPlacement.Offer<BedrockItem> {
 
     public static List<TradeOffer> read(final CompoundTag data,
                                        final Function<CompoundTag, BedrockItem> decoder) {
@@ -99,7 +100,7 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
         return Math.min(this.maxUses - this.uses, Math.min(firstCrafts, secondCrafts));
     }
 
-    public record Ingredient(BedrockItem item, boolean wildcardDamage, int baseCount) {
+    public record Ingredient(BedrockItem item, boolean wildcardDamage, int baseCount) implements InventoryPlacement.Ingredient<BedrockItem> {
 
         public boolean matches(final BedrockItem candidate) {
             return !candidate.isEmpty() && candidate.identifier() == this.item.identifier()

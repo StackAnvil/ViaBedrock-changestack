@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.inventory.NativeContainerTransfer;
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.api.model.NativeItemStacking;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
