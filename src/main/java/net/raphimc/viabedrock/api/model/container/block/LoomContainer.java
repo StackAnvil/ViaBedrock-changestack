@@ -23,18 +23,25 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.NativeCraftingOutput;
+import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
+import java.util.Arrays;
 import java.util.List;
 
 public final class LoomContainer extends InputContainer {
@@ -103,6 +110,10 @@ public final class LoomContainer extends InputContainer {
         if (this.isClosing()) {
             return false;
         }
+        // The native grid reserves buttons after the Java options for replacing an occupied material slot.
+        if (button >= ContainerUi.Kind.MAX_OPTIONS) {
+            return this.replaceTemplate(button - ContainerUi.Kind.MAX_OPTIONS);
+        }
         final var registry = BedrockProtocol.MAPPINGS.getJavaRegistries().getCompoundTag(RegistryKeys.BANNER_PATTERN);
         final var tags = BedrockProtocol.MAPPINGS.getJavaTags().getCompoundTag(RegistryKeys.BANNER_PATTERN);
         final String requested = LoomPatterns.button(button, registry,
@@ -114,6 +125,53 @@ public final class LoomContainer extends InputContainer {
         this.selectedPattern = requested;
         this.refreshOutput();
         PacketFactory.sendJavaContainerSetContent(this.user, this);
+        return true;
+    }
+
+    private boolean replaceTemplate(final int javaSlot) {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final var requests = this.user.get(InventoryRequestTracker.class);
+        final var player = inventory.getInventoryContainer();
+        if (javaSlot < this.javaSize() || javaSlot >= this.javaSize() + player.size()
+                || inventory.getCurrentContainer() != this || inventory.getPendingCloseContainer() != null
+                || !inventory.getHudContainer().getItem(0).isEmpty() || !requests.canStartRecipePlacement()
+                || requests.isPredictingClick()) {
+            return false;
+        }
+        final int source = player.bedrockSlot(javaSlot - this.javaSize() + 9);
+        final BedrockItem next = player.getItem(source);
+        final BedrockItem current = this.getItem(11);
+        if (current.amount() != 1 || next.amount() != 1 || current.netId() == null || current.netId() <= 0
+                || next.netId() == null || next.netId() <= 0 || !player.canTakeItem(source, 1)
+                || this.inputSlot(current) != 11 || this.inputSlot(next) != 11 || current.identifier() == next.identifier()
+                || Arrays.stream(player.getItems()).noneMatch(BedrockItem::isEmpty)) {
+            return false;
+        }
+
+        requests.setPredictingClick(true);
+        try {
+            final var batch = this.prepareGridReturns(this, 11);
+            if (batch == null) {
+                return false;
+            }
+            // The second placement targets the empty slot created by the first request in the same batch.
+            final int clearedBy = batch.getFirst().requestInfo().requestId();
+            final int id = requests.nextRequestId();
+            final var action = new ItemStackRequestAction.PlaceAction(1, player.requestSlotInfo(source, next.netId()),
+                    this.requestSlotInfo(11, clearedBy));
+            final var placement = new InventoryRequestStorage(new ItemStackRequestInfo(id, List.of(action),
+                    List.of(), TextProcessingEventOrigin.unknown), 0, inventory.getHudContainer().copy(),
+                    List.of(this.copy(), player.copy()));
+            player.setItem(source, BedrockItem.empty());
+            this.setItem(11, next);
+            placement.capturePrediction(inventory);
+            batch.add(placement);
+            requests.sendTransferBatch(batch);
+        } finally {
+            requests.setPredictingClick(false);
+        }
+        PacketFactory.sendJavaContainerSetContent(this.user, this);
+        PacketFactory.sendJavaContainerSetContent(this.user, player);
         return true;
     }
 
