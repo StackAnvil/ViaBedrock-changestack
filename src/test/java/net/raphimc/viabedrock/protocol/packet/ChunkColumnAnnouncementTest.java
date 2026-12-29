@@ -21,6 +21,7 @@ import com.vdurmont.semver4j.Semver;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -35,6 +36,7 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.ChunkColumnState;
@@ -61,6 +63,21 @@ final class ChunkColumnAnnouncementTest {
 
     private static final int CHUNK_X = 937;
     private static final int CHUNK_Z = -938;
+
+    @Test
+    void extendsEachSurfaceBiomeAboveTheLastExplicitSection() throws Exception {
+        final var fixture = new Fixture(true);
+        final var surface = new BedrockDataPalette();
+        surface.addId(29);
+        surface.setIdAt(4, 15, 8, 7);
+        surface.setIdAt(5, 7, 8, 7);
+        fixture.levelChunk(9, surface);
+        final var sections = fixture.tracker.getChunk(CHUNK_X, CHUNK_Z).getSections();
+        assertEquals(29, sections[8].palette(PaletteType.BIOMES).idAt(4, 7, 8));
+        assertEquals(7, sections[9].palette(PaletteType.BIOMES).idAt(4, 0, 8));
+        assertEquals(7, sections[11].palette(PaletteType.BIOMES).idAt(4, 7, 8));
+        assertEquals(29, sections[11].palette(PaletteType.BIOMES).idAt(5, 7, 8));
+    }
 
     @Test
     void announcesRequestModeColumnBeforeItsSubchunksArrive() throws Exception {
@@ -148,6 +165,10 @@ final class ChunkColumnAnnouncementTest {
         }
 
         private void levelChunk(final int requestLimit) throws Exception {
+            this.levelChunk(requestLimit, null);
+        }
+
+        private void levelChunk(final int requestLimit, final BedrockDataPalette surface) throws Exception {
             final var protocol = mock(BedrockProtocol.class);
             WorldPackets.register(protocol);
             final var handler = ArgumentCaptor.forClass(PacketHandler.class);
@@ -164,7 +185,11 @@ final class ChunkColumnAnnouncementTest {
                 BedrockTypes.LONG_ARRAY.write(packet, new Long[0]);
                 final ByteBuf data = Unpooled.buffer();
                 for (int i = 0; i < 24; i++) {
-                    data.writeByte(i == 0 ? 1 : 255); // one biome palette, then "previous palette" markers
+                    if (i == 8 && surface != null) {
+                        BedrockTypes.RUNTIME_DATA_PALETTE.write(data, surface);
+                        continue;
+                    }
+                    data.writeByte(i == 0 ? 1 : 255);
                     if (i == 0) {
                         BedrockTypes.VAR_INT.writePrimitive(data, 1);
                     }

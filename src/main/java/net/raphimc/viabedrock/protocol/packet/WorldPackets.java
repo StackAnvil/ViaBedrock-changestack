@@ -300,15 +300,22 @@ public final class WorldPackets {
                             }
                         } else {
                             // Biomes cover the dimension height, independently of the block section count.
-                            for (int i = 0; i < sections.length; i++) {
-                                BedrockDataPalette biomePalette = BedrockTypes.RUNTIME_DATA_PALETTE.read(dataBuf); // biome palette
-                                if (biomePalette == null) {
-                                    if (i == 0) {
-                                        throw new RuntimeException("First biome palette can not point to previous biome palette");
+                            BedrockDataPalette previous = null;
+                            boolean extended = false;
+                            for (final BedrockChunkSection section : sections) {
+                                BedrockDataPalette palette = BedrockTypes.RUNTIME_DATA_PALETTE.read(dataBuf);
+                                if (palette == null) {
+                                    if (previous == null) {
+                                        throw new IllegalArgumentException("First biome palette can not point to previous biome palette");
                                     }
-                                    biomePalette = ((BedrockDataPalette) sections[i - 1].palette(PaletteType.BIOMES)).copy();
+                                    // Above the explicit volume, extend each column's top biome instead of tiling its caves.
+                                    palette = extended ? previous.copy() : previous.copyTopLayer();
+                                    extended = true;
+                                } else {
+                                    extended = false;
                                 }
-                                sections[i].addPalette(PaletteType.BIOMES, biomePalette);
+                                section.addPalette(PaletteType.BIOMES, palette);
+                                previous = palette;
                             }
                         }
 

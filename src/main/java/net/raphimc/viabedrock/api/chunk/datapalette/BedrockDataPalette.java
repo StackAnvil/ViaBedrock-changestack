@@ -134,6 +134,21 @@ public class BedrockDataPalette implements DefaultedDataPalette {
         return new BedrockDataPalette(new IntArrayList(this.palette), this.bitArray.copy());
     }
 
+    public BedrockDataPalette copyTopLayer() {
+        final BedrockDataPalette result = this.copy();
+        if (this.size() > 1) {
+            for (int x = 0; x < 16; x++) {
+                for (int z = 0; z < 16; z++) {
+                    final int top = this.paletteIndexAt(this.index(x, 15, z));
+                    for (int y = 0; y < 15; y++) {
+                        result.setPaletteIndexAt(result.index(x, y, z), top);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     public BitArray getBitArray() {
         return this.bitArray;
     }
