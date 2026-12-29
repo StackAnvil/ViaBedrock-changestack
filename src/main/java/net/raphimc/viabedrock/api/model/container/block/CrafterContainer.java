@@ -35,8 +35,6 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 
@@ -98,9 +96,7 @@ public class CrafterContainer extends Container {
             return;
         }
         final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this);
-        final BedrockItem result = match == null ? BedrockItem.empty() : match.data().recipe() instanceof ShapedRecipe shaped
-                ? shaped.getResults().get(0) : match.data().recipe() instanceof ShapelessRecipe shapeless
-                ? shapeless.getResults().get(0) : BedrockItem.empty();
+        final BedrockItem result = match == null ? BedrockItem.empty() : match.preview();
         if (!result.isDifferent(this.preview) && result.amount() == this.preview.amount()) {
             return;
         }

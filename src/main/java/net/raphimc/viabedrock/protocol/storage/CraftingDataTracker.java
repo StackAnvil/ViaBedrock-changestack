@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.block.CrafterContainer;
+import net.raphimc.viabedrock.api.model.container.block.CraftingRepair;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeDescriptor;
 import net.raphimc.viabedrock.api.model.container.NativeRecipeCounter;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
@@ -652,6 +653,16 @@ public final class CraftingDataTracker extends StoredObject {
             if (!contexts.contains(data.recipe().getRecipeTag())) {
                 continue;
             }
+            if (selected != null && data.recipe().getPriority() >= selected.data().recipe().getPriority()) {
+                continue;
+            }
+            if (data.type() == RecipeType.MULTI) {
+                final RecipeMatch dynamic = CraftingRepair.match(data, inputs, this.user().get(ItemRewriter.class));
+                if (dynamic != null) {
+                    selected = dynamic;
+                }
+                continue;
+            }
             final int[] amounts = switch (data.type()) {
                 case SHAPELESS, USER_DATA_SHAPELESS -> matchShapeless(
                         ((ShapelessRecipe) data.recipe()).getIngredients(), inputs,
@@ -661,8 +672,7 @@ public final class CraftingDataTracker extends StoredObject {
                         (index, descriptor, item) -> this.matchesRegisteredIngredient(data, index, descriptor, item));
                 default -> null;
             };
-            if (amounts != null && (selected == null
-                    || data.recipe().getPriority() < selected.data().recipe().getPriority())) {
+            if (amounts != null) {
                 selected = new RecipeMatch(data, amounts);
             }
         }
@@ -1429,7 +1439,21 @@ public final class CraftingDataTracker extends StoredObject {
         boolean matches(int index, ItemDescriptor descriptor, BedrockItem item);
     }
 
-    public record RecipeMatch(CraftingDataStorage data, int[] amounts) { }
+    public record RecipeMatch(CraftingDataStorage data, int[] amounts, List<BedrockItem> results) {
+
+        public RecipeMatch(final CraftingDataStorage data, final int[] amounts) {
+            this(data, amounts, switch (data.recipe()) {
+                case ShapedRecipe shaped -> shaped.getResults();
+                case ShapelessRecipe shapeless -> shapeless.getResults();
+                default -> List.of();
+            });
+        }
+
+        public BedrockItem preview() {
+            return this.results.isEmpty() ? BedrockItem.empty() : this.results.getFirst();
+        }
+
+    }
 
     public record RecipePreview(CraftingDataStorage recipe, Map<Integer, BedrockItem> slots) {
         public RecipePreview {

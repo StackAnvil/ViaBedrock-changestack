@@ -17,9 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.recipe.MultiRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -31,14 +34,70 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class CraftingTableOutputTest {
+
+    @Test
+    void repairUsesTheRegisteredRecipeAndKeepsOnlyCursesFromBothInputs() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
+        storage.put(InventoryTracker.class, new InventoryTracker(user));
+        storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(user));
+        final var items = mock(ItemRewriter.class);
+        storage.put(ItemRewriter.class, items);
+        when(items.itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:diamond_boots");
+        final var tracker = new CraftingDataTracker(user);
+        storage.put(CraftingDataTracker.class, tracker);
+        final var table = new CraftingTableContainer(user, (byte) 5, null, null);
+        table.setItems(BedrockItem.emptyArray(table.size()));
+        final var left = boots(250, 28, 0);
+        table.setItem(32, left);
+        table.setItem(39, boots(252, 27, 2));
+        assertTrue(table.getItem(50).isEmpty());
+
+        final var repair = new MultiRecipe(new UUID(0, 1));
+        tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, 2870, repair, true)), true);
+        table.setItem(39, BedrockItem.empty());
+        table.setItem(39, boots(252, 27, 2));
+        final var result = table.getItem(50);
+        assertEquals(30001, result.identifier());
+        assertEquals(52, result.tag().getInt("Damage"));
+        assertEquals(2, result.tag().size());
+        final var ench = result.tag().getListTag("ench", CompoundTag.class);
+        assertEquals(List.of((short) 28, (short) 27), ench.stream().map(entry -> entry.getShort("id")).toList());
+        assertEquals(250, left.tag().getInt("Damage"));
+        final var match = tracker.getRecipeMatch(table);
+        assertEquals(2870, match.data().networkId());
+        assertArrayEquals(new int[]{1, 0, 0, 0, 0, 0, 0, 1, 0}, match.amounts());
+        table.setItem(33, new BedrockItem(42));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(33, BedrockItem.empty());
+        table.setItem(39, new BedrockItem(42));
+        assertTrue(table.getItem(50).isEmpty());
+    }
+
+    private static BedrockItem boots(final int damage, final int curse, final int ordinary) {
+        final var tag = new CompoundTag();
+        tag.putInt("Damage", damage);
+        tag.putInt("RepairCost", 7);
+        tag.putString("custom", "discard");
+        final var ench = new ListTag<>(CompoundTag.class);
+        for (final int id : new int[]{curse, ordinary}) {
+            final var entry = new CompoundTag();
+            entry.putShort("id", (short) id);
+            entry.putShort("lvl", (short) 1);
+            ench.add(entry);
+        }
+        tag.put("ench", ench);
+        return new BedrockItem(30001, (short) 0, (byte) 1, tag);
+    }
 
     @Test
     void replayedIngredientAfterRestoredSnapshotShowsTheResult() {
@@ -55,7 +114,8 @@ class CraftingTableOutputTest {
         final CraftingDataTracker recipes = mock(CraftingDataTracker.class);
         storage.put(CraftingDataTracker.class, recipes);
         final var table = new CraftingTableContainer(user, (byte) 5, null, null);
-        when(recipes.getRecipeData(any(), eq("crafting_table"))).thenAnswer(call -> table.getItem(32).isEmpty() ? null : data);
+        when(recipes.getRecipeMatch(any())).thenAnswer(call -> table.getItem(32).isEmpty()
+                ? null : new CraftingDataTracker.RecipeMatch(data, new int[]{1}));
 
         // A completed transfer batch restores the snapshot taken before the log was placed, then replays the accepted place.
         table.setItems(BedrockItem.emptyArray(table.size()));

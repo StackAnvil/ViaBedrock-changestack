@@ -33,8 +33,6 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker.RecipeMatch;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
@@ -49,11 +47,7 @@ public final class NativeCraftingOutput {
     public static boolean handle(final UserConnection user, final Container owner, final Container grid,
                                  final int firstGridSlot, final RecipeMatch match, final int revision,
                                  final ContainerInput action, final int button, final Runnable updateOutput, final Runnable refreshOutput) {
-        final List<BedrockItem> results = switch (match.data().recipe()) {
-            case ShapedRecipe shaped -> shaped.getResults();
-            case ShapelessRecipe shapeless -> shapeless.getResults();
-            default -> List.of();
-        };
+        final List<BedrockItem> results = match.results();
         return handle(user, owner, grid, firstGridSlot, match.amounts(), results, revision, action, button, updateOutput, refreshOutput, crafts -> {
             final var recipe = new ItemStackRequestAction.CraftRecipeAction(match.data().networkId(), crafts);
             if (owner.type() == ContainerType.STONECUTTER) {

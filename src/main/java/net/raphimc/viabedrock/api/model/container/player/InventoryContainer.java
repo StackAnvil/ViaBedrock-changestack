@@ -40,8 +40,6 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.packet.ClientPlayerPackets;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
@@ -192,7 +190,7 @@ public class InventoryContainer extends Container {
             return;
         }
         final CraftingDataTracker.RecipeMatch match = recipes.getRecipeMatch(this);
-        final BedrockItem result = match == null ? BedrockItem.empty() : craftingResult(match.data());
+        final BedrockItem result = match == null ? BedrockItem.empty() : match.preview();
         this.craftingPreview = result.copy();
         final InventoryContainer inventory = this.user.get(InventoryTracker.class).getInventoryContainer();
         if (inventory != this) {
@@ -239,16 +237,6 @@ public class InventoryContainer extends Container {
         final var hud = this.user.get(InventoryTracker.class).getHudContainer();
         return NativeCraftingOutput.handle(this.user, this, hud, 28, match,
                 revision, action, button, this::updateCraftingOutput, this::refreshCraftingOutput);
-    }
-
-    private static BedrockItem craftingResult(final CraftingDataStorage data) {
-        if (data.recipe() instanceof ShapedRecipe recipe) {
-            return recipe.getResults().get(0);
-        }
-        if (data.recipe() instanceof ShapelessRecipe recipe) {
-            return recipe.getResults().get(0);
-        }
-        return BedrockItem.empty();
     }
 
     public byte getSelectedHotbarSlot() {

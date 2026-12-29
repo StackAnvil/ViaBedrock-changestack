@@ -34,8 +34,6 @@ import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
-import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
@@ -172,19 +170,8 @@ public final class CraftingTableContainer extends InputContainer {
     }
 
     private void updateOutput() {
-        final CraftingDataStorage recipe =
-                this.user.get(CraftingDataTracker.class).getRecipeData(this, "crafting_table");
-        this.setItem(50, recipe == null ? BedrockItem.empty() : result(recipe).copy());
-    }
-
-    private static BedrockItem result(final CraftingDataStorage data) {
-        if (data.recipe() instanceof ShapedRecipe recipe) {
-            return recipe.getResults().get(0);
-        }
-        if (data.recipe() instanceof ShapelessRecipe recipe) {
-            return recipe.getResults().get(0);
-        }
-        return BedrockItem.empty();
+        final RecipeMatch match = this.user.get(CraftingDataTracker.class).getRecipeMatch(this);
+        this.setItem(50, match == null ? BedrockItem.empty() : match.preview().copy());
     }
 
 }
