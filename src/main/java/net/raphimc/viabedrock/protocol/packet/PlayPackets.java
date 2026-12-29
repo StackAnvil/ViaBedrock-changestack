@@ -19,8 +19,8 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.connection.UserConnection;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -90,55 +90,7 @@ public final class PlayPackets {
             }
             blobCache.addBlobs(blobs);
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.TRANSFER, ClientboundPackets26_4.TRANSFER, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(BedrockTypes.STRING, Types.STRING); // address
-                map(BedrockTypes.UNSIGNED_SHORT_LE, Types.VAR_INT); // port
-                handler(wrapper -> {
-                    if (wrapper.read(Types.BOOLEAN)) { // reload world
-                        wrapper.cancel();
-                    }
-                });
-                handler(wrapper -> {
-                    if (wrapper.read(Types.BOOLEAN)) { // Gatherings Configuration
-                        wrapper.read(BedrockTypes.UUID); // experienceId
-                        wrapper.read(BedrockTypes.STRING); // experienceName
-                        wrapper.read(BedrockTypes.UUID); // worldId
-                        wrapper.read(BedrockTypes.STRING); // worldName
-                        wrapper.read(BedrockTypes.STRING); // creatorId
-                        wrapper.read(BedrockTypes.UUID); // targetId
-                        wrapper.read(BedrockTypes.STRING); // scenarioId
-                        wrapper.read(BedrockTypes.STRING); // serverId
-                    }
-
-                    if (wrapper.read(Types.BOOLEAN)) { // Transfer Player UI Options
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.STRING); // Title Text
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.STRING); // Body Text
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(Types.BOOLEAN); // Title Visible
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(Types.BOOLEAN); // Body Visible
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.STRING); // Cancel Button Text
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(Types.BOOLEAN); // Cancel Button Visible
-                        }
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            wrapper.read(BedrockTypes.FLOAT_LE); // Cancel Button Delay Seconds
-                        }
-                    }
-                });
-                create(Types.VAR_INT, 0); // properties
-            }
-        });
+        protocol.registerClientbound(ClientboundBedrockPackets.TRANSFER, ClientboundPackets26_4.TRANSFER, PlayPackets::handleTransfer);
         protocol.registerClientbound(ClientboundBedrockPackets.GAME_RULES_CHANGED, null, wrapper -> {
             wrapper.cancel();
             wrapper.user().get(GameRulesStorage.class).updateGameRules(wrapper.read(BedrockTypes.GAME_RULE_ARRAY)); // game rules
@@ -195,6 +147,64 @@ public final class PlayPackets {
             response.write(Types.STRING, entry.getKey());
             response.write(Types.STRING, entry.getValue());
         }
+    }
+
+    private static void handleTransfer(final PacketWrapper wrapper) {
+        final String address;
+        final int port;
+        try {
+            address = wrapper.read(BedrockTypes.STRING);
+            port = wrapper.read(BedrockTypes.UNSIGNED_SHORT_LE);
+            if (wrapper.read(Types.BOOLEAN)) { // reload world
+                wrapper.cancel();
+                return;
+            }
+            if (wrapper.read(Types.BOOLEAN)) { // Gatherings Configuration
+                wrapper.read(BedrockTypes.UUID); // experienceId
+                wrapper.read(BedrockTypes.STRING); // experienceName
+                wrapper.read(BedrockTypes.UUID); // worldId
+                wrapper.read(BedrockTypes.STRING); // worldName
+                wrapper.read(BedrockTypes.STRING); // creatorId
+                wrapper.read(BedrockTypes.UUID); // targetId
+                wrapper.read(BedrockTypes.STRING); // scenarioId
+                wrapper.read(BedrockTypes.STRING); // serverId
+            }
+
+            if (wrapper.read(Types.BOOLEAN)) { // Transfer Player UI Options
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.STRING); // Title Text
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.STRING); // Body Text
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(Types.BOOLEAN); // Title Visible
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(Types.BOOLEAN); // Body Visible
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.STRING); // Cancel Button Text
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(Types.BOOLEAN); // Cancel Button Visible
+                }
+                if (wrapper.read(Types.BOOLEAN)) {
+                    wrapper.read(BedrockTypes.FLOAT_LE); // Cancel Button Delay Seconds
+                }
+            }
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                wrapper.cancel();
+                return;
+            }
+        } catch (final InformativeException malformed) {
+            wrapper.cancel();
+            return;
+        }
+
+        wrapper.write(Types.STRING, address);
+        wrapper.write(Types.VAR_INT, port);
+        wrapper.write(Types.VAR_INT, 0); // properties
     }
 
     private PlayPackets() {
