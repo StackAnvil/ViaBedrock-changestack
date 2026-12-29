@@ -269,7 +269,7 @@ final class MapTerrain {
         return switch (state.identifier()) {
             case "water", "flowing_water" -> WATER;
             case "fern", "grass_block", "short_grass" -> GRASS;
-            case "oak_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves" -> FOLIAGE;
+            case "acacia_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves", "oak_leaves" -> FOLIAGE;
             default -> MapPixels.color(state.identifier());
         };
     }
