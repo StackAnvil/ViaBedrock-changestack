@@ -28,6 +28,7 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
@@ -389,6 +390,36 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
+    void incompleteOrTrailingModeChangesKeepInheritedSpectatorAndSendNothing() throws Exception {
+        final var fixture = new Fixture();
+        fixture.updatePlayer(10, GameType.Default);
+        fixture.updateDefault(GameType.Spectator);
+        fixture.sent.clear();
+        final var input = Unpooled.buffer();
+        try {
+            for (final var type : List.of(ClientboundBedrockPackets.SET_PLAYER_GAME_TYPE,
+                    ClientboundBedrockPackets.SET_DEFAULT_GAME_TYPE, ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE)) {
+                input.clear();
+                BedrockTypes.VAR_INT.write(input, GameType.Creative.getValue());
+                if (type == ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE) {
+                    BedrockTypes.VAR_LONG.write(input, 10L);
+                    BedrockTypes.UNSIGNED_VAR_LONG.write(input, 300L);
+                }
+                final int size = input.readableBytes();
+                input.writeByte(0);
+                assertTrue(fixture.translate(type, input.slice(0, size + 1)).isCancelled());
+                assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
+                assertTrue(fixture.translate(type, input.slice(0, size - 1)).isCancelled());
+                assertTrue(fixture.sent.isEmpty());
+            }
+            fixture.updateDefault(GameType.Adventure);
+            assertEquals(GameMode.ADVENTURE, fixture.local.javaGameMode());
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void unknownModesLeaveSpectatorsUnchangedAndSendNoRequest() throws Exception {
         final var fixture = new Fixture();
         fixture.local.setGameType(GameType.Spectator);
@@ -552,6 +583,7 @@ final class PlayerGameTypePacketTest {
             final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
                     new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "getPipeline" -> pipeline;
+                        case "protocolVersion", "serverProtocolVersion" -> ProtocolVersion.v26_4_1;
                         case "getServerState", "getClientState", "getState" -> State.PLAY;
                         default -> throw new UnsupportedOperationException(method.getName());
                     });

@@ -717,7 +717,7 @@ public final class ClientPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_PLAYER_GAME_TYPE, null, wrapper -> {
             wrapper.cancel();
-            final GameType gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT));
+            final GameType gameType = readGameType(wrapper);
             if (gameType == null) {
                 return;
             }
@@ -732,8 +732,8 @@ public final class ClientPlayerPackets {
                     wrapper.cancel();
                     final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
                     final GameType previousDefault = gameSession.getLevelGameType();
-                    final GameType nextDefault = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // game type
-                    if (nextDefault == GameType.Undefined || nextDefault == previousDefault) {
+                    final GameType nextDefault = readGameType(wrapper);
+                    if (nextDefault == null || nextDefault == GameType.Undefined || nextDefault == previousDefault) {
                         return;
                     }
                     gameSession.setLevelGameType(nextDefault);
@@ -763,11 +763,18 @@ public final class ClientPlayerPackets {
             final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
             final PlayerListStorage playerList = wrapper.user().get(PlayerListStorage.class);
 
-            final GameType gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // game type
-            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
-
-            if (gameType == null) {
+            final GameType gameType;
+            final long entityUniqueId;
+            final long tick;
+            try {
+                gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT));
+                entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (gameType == null || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
                 wrapper.cancel();
                 return;
             }
@@ -1559,6 +1566,15 @@ public final class ClientPlayerPackets {
         packet.sendToServer(BedrockProtocol.class);
         hotbar.setItem(slot, equipped.copy());
         offhand.setItem(0, held.copy());
+    }
+
+    private static GameType readGameType(final PacketWrapper wrapper) {
+        try {
+            final GameType mode = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT));
+            return wrapper.read(Types.REMAINING_BYTES).length == 0 ? mode : null;
+        } catch (final InformativeException malformed) {
+            return null;
+        }
     }
 
     private ClientPlayerPackets() {
