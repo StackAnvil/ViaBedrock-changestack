@@ -431,9 +431,18 @@ public final class HudPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.TOAST_REQUEST, null, wrapper -> {
             wrapper.cancel();
-            final String title = wrapper.read(BedrockTypes.STRING); // title
-            final String content = wrapper.read(BedrockTypes.STRING); // content
-            if (wrapper.user().get(ResourcePackStorage.class) == null || title.isEmpty() && content.isEmpty()) {
+            final String title;
+            final String content;
+            try {
+                title = wrapper.read(BedrockTypes.STRING);
+                content = wrapper.read(BedrockTypes.STRING);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                return;
+            }
+            if (wrapper.user().get(ResourcePackStorage.class) == null) {
                 return;
             }
             presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class).add(new NativeToastQueue.Toast(title, content)));
