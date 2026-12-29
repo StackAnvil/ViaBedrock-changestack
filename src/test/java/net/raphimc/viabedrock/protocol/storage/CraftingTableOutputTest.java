@@ -60,6 +60,7 @@ class CraftingTableOutputTest {
             case 44 -> "minecraft:compass";
             case 45 -> "minecraft:written_book";
             case 46 -> "minecraft:writable_book";
+            case 47 -> "minecraft:banner";
             default -> "minecraft:paper";
         });
         final var tracker = new CraftingDataTracker(user);
@@ -70,6 +71,40 @@ class CraftingTableOutputTest {
         final var maps = new MapTracker(user);
         storage.put(MapTracker.class, maps);
         return new RecipeTable(table, tracker, maps, items);
+    }
+
+    @Test
+    void bannerDuplicationRequiresOnePlainBannerOfTheSameBaseColor() {
+        final var recipe = new MultiRecipe(UUID.fromString("b5c5d105-75a2-4076-af2b-923ea2bf4bf0"));
+        final var fixture = recipeTable(recipe, 2859);
+        final var table = fixture.table();
+        final var tag = new CompoundTag();
+        final var flower = new CompoundTag();
+        flower.putString("Pattern", "flo");
+        flower.putInt("Color", 1);
+        tag.put("Patterns", new ListTag<>(List.of(flower)));
+        final var banner = new BedrockItem(47, (short) 4, (byte) 3, tag);
+        banner.setNetId(7);
+        table.setItem(33, new BedrockItem(47, (short) 4, (byte) 1));
+        table.setItem(37, banner);
+        final var match = fixture.tracker().getRecipeMatch(table);
+        assertEquals(2, match.preview().amount());
+        assertNull(match.preview().netId());
+        assertEquals(tag, match.preview().tag());
+        assertEquals(4, match.preview().data());
+        assertArrayEquals(new int[]{0, 1, 0, 0, 0, 1, 0, 0, 0}, match.amounts());
+        table.setItem(33, new BedrockItem(47, (short) 1, (byte) 1));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(33, banner.copy());
+        assertTrue(table.getItem(50).isEmpty());
+        final var base = new CompoundTag();
+        base.putInt("Base", 4);
+        table.setItem(33, new BedrockItem(47, (short) 1, (byte) 1, base));
+        assertEquals(2, table.getItem(50).amount());
+        final var special = base.copy();
+        special.putInt("Type", 1);
+        table.setItem(33, new BedrockItem(47, (short) 1, (byte) 1, special));
+        assertTrue(table.getItem(50).isEmpty());
     }
 
     @Test

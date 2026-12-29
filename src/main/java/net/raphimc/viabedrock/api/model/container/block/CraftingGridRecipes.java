@@ -43,6 +43,7 @@ public final class CraftingGridRecipes {
             return null;
         }
         return switch (data.recipe().getUniqueId()) {
+            case "BannerDuplicateRecipe" -> duplicateBanner(data, inputs, items);
             case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
             case "RepairItemRecipe" -> repair(data, inputs, items);
             case "MapCloningRecipe", "BookCloningRecipe" -> cloneItems(data, inputs, items);
@@ -50,6 +51,45 @@ public final class CraftingGridRecipes {
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
+    }
+
+    private static RecipeMatch duplicateBanner(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        final int[] amounts = new int[inputs.length];
+        BedrockItem patterned = null;
+        Integer base = null;
+        int count = 0;
+        for (int i = 0; i < inputs.length; i++) {
+            final var item = inputs[i];
+            if (item.isEmpty()) {
+                continue;
+            }
+            if (++count > 2 || !"minecraft:banner".equals(items.itemIdentifier(item))) {
+                return null;
+            }
+            final var tag = item.tag();
+            if (tag != null && tag.getInt("Type", 0) != 0) {
+                return null;
+            }
+            final int color = tag == null ? item.data() & 15 : tag.getInt("Base", item.data() & 15);
+            if (base != null && base != color) {
+                return null;
+            }
+            base = color;
+            if (tag != null && tag.get("Patterns") instanceof ListTag<?> patterns && !patterns.isEmpty()) {
+                if (patterned != null) {
+                    return null;
+                }
+                patterned = item;
+            }
+            amounts[i] = 1;
+        }
+        if (count != 2 || patterned == null) {
+            return null;
+        }
+        final var result = patterned.copy();
+        result.setNetId(null);
+        result.setAmount(2);
+        return new RecipeMatch(data, amounts, List.of(result));
     }
 
     private static RecipeMatch decoratedPot(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
