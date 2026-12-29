@@ -44,8 +44,7 @@ import static org.mockito.Mockito.when;
 
 class CraftingTableOutputTest {
 
-    @Test
-    void cloningCountsBlankSlotsAndCopiesOnlyOneFilledMap() {
+    private static MapTable mapTable(final MultiRecipe recipe, final int networkId) {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
@@ -56,14 +55,48 @@ class CraftingTableOutputTest {
         when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> switch (call.<BedrockItem>getArgument(0).identifier()) {
             case 41 -> "minecraft:filled_map";
             case 42 -> "minecraft:empty_map";
+            case 44 -> "minecraft:compass";
             default -> "minecraft:paper";
         });
         final var tracker = new CraftingDataTracker(user);
         storage.put(CraftingDataTracker.class, tracker);
         final var table = new CraftingTableContainer(user, (byte) 5, null, null);
         table.setItems(BedrockItem.emptyArray(table.size()));
+        tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, networkId, recipe, true)), true);
+        return new MapTable(table, tracker);
+    }
+
+    @Test
+    void aCompassUpgradesOnlyMapsWithoutPlayerTracking() {
+        final var recipe = new MultiRecipe(UUID.fromString("aecd2294-4b94-434b-8667-4499bb2c9327"));
+        final var table = mapTable(recipe, 2868).table();
+        table.setItem(32, new BedrockItem(44));
+        table.setItem(34, new BedrockItem(42));
+        final var empty = table.getItem(50);
+        assertEquals(42, empty.identifier());
+        assertEquals(2, empty.data());
+        table.setItem(34, empty);
+        assertTrue(table.getItem(50).isEmpty());
+
+        final var tag = new CompoundTag();
+        tag.putLong("map_uuid", 317);
+        table.setItem(34, new BedrockItem(41, (short) 0, (byte) 2, tag));
+        final var filled = table.getItem(50);
+        assertEquals(1, filled.amount());
+        assertEquals(317, filled.tag().getLong("map_uuid"));
+        assertEquals(1, filled.tag().getByte("map_display_players"));
+        assertNull(tag.get("map_display_players"));
+        table.setItem(34, filled);
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(34, new BedrockItem(42, (short) 0, (byte) 1, filled.tag()));
+        assertTrue(table.getItem(50).isEmpty());
+    }
+
+    @Test
+    void cloningCountsBlankSlotsAndCopiesOnlyOneFilledMap() {
         final var clone = new MultiRecipe(UUID.fromString("85939755-ba10-4d9d-a4cc-efb7a8e943c4"));
-        tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, 2863, clone, true)), true);
+        final var fixture = mapTable(clone, 2863);
+        final var table = fixture.table();
         final var tag = new CompoundTag();
         tag.putLong("map_uuid", 317);
         final var display = new CompoundTag();
@@ -75,7 +108,7 @@ class CraftingTableOutputTest {
         table.setItem(39, filled);
         assertEquals(2, table.getItem(50).amount());
         table.setItem(40, new BedrockItem(42));
-        final var match = tracker.getRecipeMatch(table);
+        final var match = fixture.tracker().getRecipeMatch(table);
         assertEquals(2863, match.data().networkId());
         assertArrayEquals(new int[]{1, 0, 0, 0, 0, 0, 0, 1, 1}, match.amounts());
         final var result = table.getItem(50);
@@ -174,6 +207,9 @@ class CraftingTableOutputTest {
         assertEquals(planks, table.getItem(50));
         table.setItem(32, BedrockItem.empty());
         assertTrue(table.getItem(50).isEmpty());
+    }
+
+    private record MapTable(CraftingTableContainer table, CraftingDataTracker tracker) {
     }
 
 }

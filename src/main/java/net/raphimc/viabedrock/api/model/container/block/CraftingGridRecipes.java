@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -39,6 +40,7 @@ public final class CraftingGridRecipes {
         return switch (data.recipe().getUniqueId()) {
             case "RepairItemRecipe" -> repair(data, inputs, items);
             case "MapCloningRecipe" -> cloneMap(data, inputs, items);
+            case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
     }
@@ -67,6 +69,46 @@ public final class CraftingGridRecipes {
         }
         final var result = new BedrockItem(filled.identifier(), filled.data(), (byte) (blanks + 1),
                 filled.tag() == null ? null : filled.tag().copy());
+        return new RecipeMatch(data, amounts, List.of(result));
+    }
+
+    static boolean hasLocator(final BedrockItem map, final boolean filled) {
+        return !filled && map.data() == 2 || map.tag() != null
+                && map.tag().get("map_display_players") instanceof ByteTag flag && flag.asByte() != 0;
+    }
+
+    private static RecipeMatch upgradeMap(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        BedrockItem map = null;
+        boolean compass = false;
+        boolean filled = false;
+        final int[] amounts = new int[inputs.length];
+        for (int i = 0; i < inputs.length; i++) {
+            final BedrockItem item = inputs[i];
+            if (item.isEmpty()) {
+                continue;
+            }
+            final String name = items.itemIdentifier(item);
+            if ("minecraft:compass".equals(name) && !compass) {
+                compass = true;
+            } else if (map == null && ("minecraft:empty_map".equals(name) || "minecraft:filled_map".equals(name))) {
+                map = item;
+                filled = "minecraft:filled_map".equals(name);
+            } else {
+                return null;
+            }
+            amounts[i] = 1;
+        }
+        if (map == null || !compass || hasLocator(map, filled)) {
+            return null;
+        }
+        final BedrockItem result;
+        if (filled) {
+            final var tag = map.tag() == null ? new CompoundTag() : map.tag().copy();
+            tag.putByte("map_display_players", (byte) 1);
+            result = new BedrockItem(map.identifier(), map.data(), (byte) 1, tag);
+        } else {
+            result = new BedrockItem(map.identifier(), (short) 2, (byte) 1);
+        }
         return new RecipeMatch(data, amounts, List.of(result));
     }
 

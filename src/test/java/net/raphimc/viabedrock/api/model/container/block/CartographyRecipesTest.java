@@ -106,6 +106,11 @@ class CartographyRecipesTest {
         final var empty = select(recipes, item(2, 4), "minecraft:empty_map", compass, "minecraft:compass", null, List.of(), "");
         assertEquals(2, empty.result().data());
         assertNull(select(recipes, empty.result(), "minecraft:empty_map", compass, "minecraft:compass", null, List.of(), ""));
+        final var tagged = item(2, 1);
+        final var flag = new CompoundTag();
+        flag.putByte("map_display_players", (byte) 1);
+        tagged.setTag(flag);
+        assertNull(select(recipes, tagged, "minecraft:empty_map", compass, "minecraft:compass", null, List.of(), ""));
         final var filled = select(recipes, map(40, false), "minecraft:filled_map", compass, "minecraft:compass", null, List.of(), "");
         assertEquals(40L, CartographyRecipes.mapId(filled.result()));
         assertEquals(1, filled.result().tag().getByte("map_display_players"));

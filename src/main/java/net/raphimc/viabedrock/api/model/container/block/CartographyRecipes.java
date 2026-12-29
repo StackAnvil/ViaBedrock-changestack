@@ -103,7 +103,7 @@ final class CartographyRecipes {
         } else if ("minecraft:glass_pane".equals(additionalName) && filled
                 && map != null && !map.locked() && mapId(input) != null) {
             operation = Operation.LOCK;
-        } else if ("minecraft:compass".equals(additionalName) && !hasLocator(input, filled)) {
+        } else if ("minecraft:compass".equals(additionalName) && !CraftingGridRecipes.hasLocator(input, filled)) {
             operation = Operation.LOCATOR;
         } else {
             return null;
@@ -146,11 +146,6 @@ final class CartographyRecipes {
 
     static Long mapId(final BedrockItem item) {
         return item.tag() != null && item.tag().get("map_uuid") instanceof NumberTag number ? number.asLong() : null;
-    }
-
-    private static boolean hasLocator(final BedrockItem map, final boolean filled) {
-        return filled ? map.tag() != null && map.tag().get("map_display_players") instanceof NumberTag flag && flag.asByte() != 0
-                : map.data() == 2;
     }
 
     private static BedrockItem named(final BedrockItem item, final String name) {
