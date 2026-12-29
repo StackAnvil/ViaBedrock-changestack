@@ -780,15 +780,19 @@ public final class WorldEffectPackets {
                     }
                 }
                 case CustomBlockTags.NOTE_BLOCK -> {
-                    final NoteBlockInstrument noteBlockInstrument = NoteBlockInstrument.getByValue(type);
-                    if (noteBlockInstrument != null) {
-                        wrapper.write(Types.UNSIGNED_BYTE, (short) type); // event type
-                        wrapper.write(Types.UNSIGNED_BYTE, (short) MathUtil.clamp(data, 0, 255)); // event data
-                    } else {
-                        ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unhandled note block block event: " + type + " " + data);
+                    if (NoteBlockInstrument.getByValue(type) == null || data < 0 || data > 24) {
                         wrapper.cancel();
                         return;
                     }
+
+                    // Java block events read the key from the block state and request local playback.
+                    // Bedrock supplies the key here and sends the sound separately in LevelSoundEvent.
+                    wrapper.clearPacket();
+                    wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
+                    final Particle note = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:note"));
+                    final Position3f origin = new Position3f(position.x() + 0.5F, position.y() + 1.2F, position.z() + 0.5F);
+                    PacketFactory.writeJavaLevelParticles(wrapper, origin, new BedrockMappingData.JavaParticle(note, data / 24F, 0F, 0F, 1F, 0));
+                    return;
                 }
                 case CustomBlockTags.MOB_SPAWNER -> {
                     if (type == 1) { // set spawn delay
