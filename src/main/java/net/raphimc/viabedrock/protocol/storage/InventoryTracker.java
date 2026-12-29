@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.api.model.container.block.BrewingStandContainer;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.container.HorseContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
 import net.raphimc.viabedrock.api.model.container.player.ArmorContainer;
@@ -219,7 +220,10 @@ public class InventoryTracker extends StoredObject {
     public void actorRemoved(final long actorUniqueId) {
         final Container owner = this.currentContainer;
         final ContainerOpenContext context = this.currentContainerOpenContext;
-        if (owner == null || context == null || context.actorUniqueId() == -1 || context.actorUniqueId() != actorUniqueId) {
+        // UPDATE_EQUIP can open a mount without a separate CONTAINER_OPEN.
+        final long ownerId = owner instanceof HorseContainer horse ? horse.entityUniqueId()
+                : context != null ? context.actorUniqueId() : -1;
+        if (owner == null || ownerId == -1 || ownerId != actorUniqueId) {
             return;
         }
         PacketFactory.sendJavaContainerClose(this.user(), Byte.toUnsignedInt(owner.javaContainerId()));

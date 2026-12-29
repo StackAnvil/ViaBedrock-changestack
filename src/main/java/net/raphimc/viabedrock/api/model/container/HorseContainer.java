@@ -147,8 +147,8 @@ public final class HorseContainer extends Container {
         }
     }
 
-    public boolean matches(final byte containerId, final long entityUniqueId) {
-        return this.containerId == containerId && this.entityUniqueId == entityUniqueId;
+    public long entityUniqueId() {
+        return this.entityUniqueId;
     }
 
     public void writeJavaOpen(final PacketWrapper wrapper) {

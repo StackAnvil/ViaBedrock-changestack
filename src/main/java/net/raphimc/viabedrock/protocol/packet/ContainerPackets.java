@@ -517,7 +517,7 @@ final class ContainerPackets {
                                           final ContainerOpenContext openContext) {
         final InventoryTracker tracker = wrapper.user().get(InventoryTracker.class);
         if (tracker.getCurrentContainer() instanceof HorseContainer horse
-                && entity != null && horse.matches(containerId, entity.uniqueId())) {
+                && entity != null && horse.containerId() == containerId && horse.entityUniqueId() == entity.uniqueId()) {
             if (equipment != null) {
                 horse.updateEquipment(equipment);
             }

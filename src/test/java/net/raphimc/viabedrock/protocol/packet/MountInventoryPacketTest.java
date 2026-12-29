@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -37,6 +38,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerTyp
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
@@ -49,6 +51,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 class MountInventoryPacketTest {
 
@@ -73,6 +76,28 @@ class MountInventoryPacketTest {
         } finally {
             input.release();
             output.release();
+        }
+    }
+
+    @Test
+    void removingTheMountClosesAnEquipmentOnlyMenuOnce() throws Exception {
+        final Fixture fixture = new Fixture();
+        fixture.storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(fixture.user));
+        final ByteBuf input = fixture.equipment(0);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            fixture.translate(ClientboundBedrockPackets.UPDATE_EQUIP, input);
+            final var menu = fixture.inventory.getCurrentContainer();
+            assertNotNull(menu);
+            fixture.inventory.actorRemoved(fixture.mule.uniqueId() + 1);
+            assertSame(menu, fixture.inventory.getCurrentContainer());
+            fixture.inventory.actorRemoved(fixture.mule.uniqueId());
+            fixture.inventory.actorRemoved(fixture.mule.uniqueId());
+            assertNull(fixture.inventory.getCurrentContainer());
+            assertSame(menu, fixture.inventory.getPendingCloseContainer());
+            packets.verify(() -> PacketFactory.sendJavaContainerClose(fixture.user, 8));
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(fixture.user, (byte) 8, ContainerType.NONE));
+        } finally {
+            input.release();
         }
     }
 
