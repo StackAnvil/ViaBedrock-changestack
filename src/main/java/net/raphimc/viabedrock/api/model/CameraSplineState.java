@@ -17,11 +17,13 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram.Keyframe;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram.Keyframe;
 
 import java.util.ArrayList;
 import java.util.List;

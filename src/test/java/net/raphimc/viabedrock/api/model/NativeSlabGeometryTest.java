@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

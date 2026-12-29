@@ -17,8 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import net.raphimc.viabedrock.api.model.CameraFadeState;
-import net.raphimc.viabedrock.api.model.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 
 import java.io.IOException;

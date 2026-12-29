@@ -27,7 +27,7 @@ import net.raphimc.viabedrock.api.model.CustomBlockCulling.Condition;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Direction;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Rectangle;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling.Rule;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual.Box;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual.Box;
 import net.raphimc.viabedrock.api.resourcepack.definition.BlockCullingDefinitions.Part;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 

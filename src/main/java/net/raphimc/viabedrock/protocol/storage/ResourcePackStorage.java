@@ -24,7 +24,7 @@ import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.pistonmaster.cubeconverter.resource.PackResources;
 import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.NativeActorLibrary;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;

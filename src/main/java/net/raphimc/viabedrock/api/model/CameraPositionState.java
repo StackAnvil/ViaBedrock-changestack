@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 

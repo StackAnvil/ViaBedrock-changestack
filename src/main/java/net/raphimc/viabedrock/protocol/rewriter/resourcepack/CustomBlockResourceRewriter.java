@@ -23,7 +23,7 @@ import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.model.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;

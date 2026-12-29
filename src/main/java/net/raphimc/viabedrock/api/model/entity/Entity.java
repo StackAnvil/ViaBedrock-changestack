@@ -38,7 +38,7 @@ import net.raphimc.viabedrock.api.model.ActorSpatialCommand;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
 import net.raphimc.viabedrock.api.model.NativeActorHitboxes;
-import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;

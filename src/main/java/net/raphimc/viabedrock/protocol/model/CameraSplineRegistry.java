@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import net.raphimc.viabedrock.api.model.CameraSplineProgram;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
 
 import java.util.List;
 

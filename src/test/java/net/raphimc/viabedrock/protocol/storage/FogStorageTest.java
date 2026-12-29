@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.model.FogStateCodec;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -24,7 +25,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.PacketFixtures;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePackFixtures;
@@ -95,7 +96,7 @@ class FogStorageTest {
             verifyNoInteractions(output);
             when(info.getServerState()).thenReturn(State.PLAY);
             storage.sendSnapshot();
-            verify(output).write(FogState.TYPE, storage.snapshot(resources));
+            verify(output).write(FogStateCodec.TYPE, storage.snapshot(resources));
         }
     }
 

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraAimAssistControls;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 

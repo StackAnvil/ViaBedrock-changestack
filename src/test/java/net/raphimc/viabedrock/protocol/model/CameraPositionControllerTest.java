@@ -24,11 +24,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 
-import net.raphimc.viabedrock.api.model.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram.Keyframe;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram.Keyframe;
 import net.raphimc.viabedrock.api.model.CameraSplineState;
 import net.raphimc.viabedrock.api.model.CameraTrackingRuntime;
 

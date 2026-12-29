@@ -16,6 +16,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package net.raphimc.viabedrock.api.model;
+
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import java.util.List;

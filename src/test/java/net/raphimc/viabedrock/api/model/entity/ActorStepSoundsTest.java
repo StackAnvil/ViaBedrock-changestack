@@ -28,9 +28,9 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import net.pistonmaster.cubeconverter.resource.SoundEvents;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.BlockState;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
-import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;

@@ -17,12 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.raphimc.viabedrock.api.model.BlockLightingJson;
+import net.raphimc.viabedrock.api.model.CustomBlockOffsets;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.libs.gson.*;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 import net.raphimc.viabedrock.api.util.JsonUtil;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.pistonmaster.cubeconverter.converter.BlockExporter;
@@ -222,7 +223,7 @@ public final class CustomBlockModel {
                 // Native 1.26.60.5 passes full sky light through a cross block that sets no dampening: a shaft
                 // capped by one lights its floor like an open shaft. Dampening 15 left the planes near black.
                 light(components, "minecraft:block_light_filter", "lightLevel",
-                        byteLight(components, "minecraft:light_dampening", "lightLevel", cross ? 0 : 15)), textureBindings, textureMethods, CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset")));
+                        byteLight(components, "minecraft:light_dampening", "lightLevel", cross ? 0 : 15)), textureBindings, textureMethods, CustomBlockOffsets.fromComponent(components.getCompoundTag("minecraft:random_offset")));
     }
 
     private static void markExtendedBounds(final JsonObject model) {
@@ -410,7 +411,7 @@ public final class CustomBlockModel {
             final JsonObject unshadedFaces = new JsonObject();
             for (Map.Entry<String, JsonElement> face : element.getAsJsonObject("faces").entrySet()) {
                 final CustomBlockLighting lighting = faceLighting.get(materialSlot(face.getValue()));
-                face.getValue().getAsJsonObject().add(CustomBlockLighting.KEY, lighting.json());
+                face.getValue().getAsJsonObject().add(CustomBlockLighting.KEY, BlockLightingJson.json(lighting));
                 (lighting.faceDimming() ? shadedFaces : unshadedFaces).add(face.getKey(), face.getValue());
             }
             if (!shadedFaces.isEmpty()) {

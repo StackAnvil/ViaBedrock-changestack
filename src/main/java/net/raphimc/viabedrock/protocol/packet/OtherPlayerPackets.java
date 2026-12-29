@@ -28,7 +28,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;

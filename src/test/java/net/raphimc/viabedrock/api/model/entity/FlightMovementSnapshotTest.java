@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
+import net.raphimc.viabedrock.api.model.FlightMovementContextCodec;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -30,7 +31,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
@@ -182,7 +183,7 @@ class FlightMovementSnapshotTest {
                     wrapper.writeToBuffer(packet);
                     assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD.getId(), Types.VAR_INT.readPrimitive(packet));
                     assertEquals(FlightMovementContext.CHANNEL, Types.STRING.read(packet));
-                    this.snapshots.add(FlightMovementContext.TYPE.read(packet));
+                    this.snapshots.add(FlightMovementContextCodec.TYPE.read(packet));
                     assertFalse(packet.isReadable());
                 } finally {
                     packet.release();

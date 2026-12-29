@@ -17,20 +17,17 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-/** Native 1.26.51 camera identifier/control-scheme interaction policy. */
-public final class CameraAimAssistControls {
+import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
+import net.pistonmaster.cubeconverter.molang.MoLangMath;
 
-    private CameraAimAssistControls() { }
+public final class SwimControl {
 
-    public static boolean allowsInteraction(final String cameraIdentifier, final int controlScheme) {
-        if (controlScheme < 0 || controlScheme > 4 || cameraIdentifier == null) {
-            return false;
-        }
-        return switch (cameraIdentifier) {
-            case "minecraft:free", "minecraft:fixed_boom" -> true;
-            case "minecraft:follow_orbit" -> controlScheme == 1 || controlScheme == 3;
-            default -> false;
-        };
+    private SwimControl() { }
+
+    /** Preserve the native wrapped pitch and float lookup used by SwimControl. */
+    public static float swimmingLookY(final float pitch, final float previousPitch) {
+        final float viewPitch = MoLangMath.minAngle(pitch - previousPitch) + previousPitch;
+        return BedrockTrigonometry.sine(viewPitch * -0.017453292F);
     }
 
 }

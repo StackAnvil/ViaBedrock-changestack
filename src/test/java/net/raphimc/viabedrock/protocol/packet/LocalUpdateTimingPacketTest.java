@@ -35,7 +35,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
 import net.raphimc.viabedrock.ViaManagerOverride;
-import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;

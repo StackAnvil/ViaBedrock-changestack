@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPoseTimeline;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -31,38 +34,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 class CameraPoseTimelineTest {
-
-    @Test
-    void yawCrossesBoundaryAndRenderingFieldsChangeAtEndpoint() {
-        final var timeline = new CameraPoseTimeline();
-        final var from = CameraPose.fromDegrees(CameraPose.Vector.ZERO, 0, 170, 1, 1);
-        final var to = CameraPose.fromDegrees(new CameraPose.Vector(10, 0, 0), 0, -170, 1, 4);
-        timeline.begin(from, 2, CameraEase.LINEAR);
-        final var halfway = timeline.advance(1, to, null);
-        assertEquals(5, halfway.position().x(), .00001F);
-        assertEquals(1, halfway.renderingMode());
-        final float yaw = 180 - halfway.orientation().angles().y() / CameraPose.DEGREES;
-        assertEquals(180, yaw, .0001F);
-        assertEquals(to, timeline.advance(1, to, null));
-        assertFalse(timeline.blending());
-    }
-
-    @Test
-    void interruptUsesRenderedPoseAndPreservesOvershoot() {
-        final var timeline = new CameraPoseTimeline();
-        final var from = CameraPose.fromDegrees(CameraPose.Vector.ZERO, 0, 0, 1, 1);
-        final var to = CameraPose.fromDegrees(new CameraPose.Vector(10, 0, 0), 0, 0, 1, 4);
-        timeline.begin(from, 2, CameraEase.OUT_BACK);
-        final var overshoot = timeline.advance(1, to, null);
-        assertTrue(overshoot.position().x() > 10);
-        timeline.begin(overshoot, 1, CameraEase.LINEAR);
-        assertEquals(overshoot.position(), timeline.advance(0, from, null).position());
-        assertEquals(
-                overshoot.position().x() / 2,
-                timeline.advance(.5F, from, null).position().x(),
-                .00001F);
-        assertEquals(from, timeline.advance(.5F, from, null));
-    }
 
     @Test
     void versionedTransportRetainsZeroFalseAndRejectsTrailingData() {

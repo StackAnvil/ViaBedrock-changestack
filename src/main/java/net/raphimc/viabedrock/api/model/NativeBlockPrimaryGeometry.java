@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import java.util.List;
 
 /** Primary bounds from the pinned native class providers, independent of Java block shapes. */

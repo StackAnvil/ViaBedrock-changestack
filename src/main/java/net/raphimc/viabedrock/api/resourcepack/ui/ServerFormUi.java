@@ -17,12 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import net.pistonmaster.stackanvil.forms.ServerForms;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonNull;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParseException;
-import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -38,9 +38,8 @@ import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 /** Form response identities and presentation over the shared JSON UI program. */
 public final class ServerFormUi {
 
-    public static final int MAX_BUTTONS = 1024;
+    public static final int MAX_BUTTONS = ServerForms.MAX_BUTTONS;
     private static final int MAX_EXPANDED_BYTES = 16 << 20;
-    private static final Set<String> CUSTOM_TYPES = Set.of("label", "header", "divider", "toggle", "input", "slider", "step_slider", "dropdown");
     private final JsonUiProgram program;
     private final boolean customized;
 
@@ -106,7 +105,7 @@ public final class ServerFormUi {
             return null;
         }
         for (final JsonElement element : form.getAsJsonArray(collection)) {
-            if (!element.isJsonObject() || !(custom ? CUSTOM_TYPES : Set.of("button", "header", "label", "divider"))
+            if (!element.isJsonObject() || !(custom ? ServerForms.CUSTOM_TYPES : ServerForms.ACTION_TYPES)
                     .contains(string(element.getAsJsonObject(), "type"))) {
                 return null;
             }
@@ -323,58 +322,9 @@ public final class ServerFormUi {
     }
 
     public static JsonArray responseValues(final JsonObject form, final JsonArray values) {
-        if (!"custom_form".equals(string(form, "type")) || !form.has("content") || !form.get("content").isJsonArray()
-                || form.getAsJsonArray("content").size() > MAX_BUTTONS) {
-            throw new IllegalArgumentException("Invalid custom form content");
-        }
-        final JsonArray content = form.getAsJsonArray("content");
-        if (values != null && values.size() != content.size()) {
-            throw new IllegalArgumentException("Custom form response length differs from its content");
-        }
-        final JsonArray result = new JsonArray();
-        for (int index = 0; index < content.size(); index++) {
-            final JsonObject element = content.get(index).getAsJsonObject();
-            final String type = string(element, "type");
-            if (!CUSTOM_TYPES.contains(type)) {
-                throw new IllegalArgumentException("Unsupported custom form element");
-            }
-            final JsonElement value = values == null ? initialValue(element) : values.get(index);
-            final boolean valid = switch (type) {
-                case "label", "header", "divider" -> value.isJsonNull();
-                case "toggle" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean();
-                case "input" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() && value.getAsString().length() <= 100;
-                case "slider" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber() && Float.isFinite(value.getAsFloat());
-                case "dropdown", "step_slider" -> value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
-                        && value.getAsDouble() == value.getAsInt() && value.getAsInt() >= 0
-                        && value.getAsInt() < Math.max(1, options(element).size());
-                default -> false;
-            };
-            if (!valid) {
-                throw new IllegalArgumentException("Invalid custom form response value at " + index);
-            }
-            result.add(value.deepCopy());
-        }
-        return result;
-    }
-
-    private static JsonElement initialValue(final JsonObject element) {
-        if (Set.of("label", "header", "divider").contains(string(element, "type"))) {
-            return JsonNull.INSTANCE;
-        }
-        if (element.has("default")) {
-            return element.get("default");
-        }
-        return switch (string(element, "type")) {
-            case "toggle" -> new JsonPrimitive(false);
-            case "input" -> new JsonPrimitive("");
-            case "slider" -> element.get("min");
-            default -> new JsonPrimitive(0);
-        };
-    }
-
-    private static JsonArray options(final JsonObject element) {
-        final String name = "step_slider".equals(string(element, "type")) ? "steps" : "options";
-        return element.has(name) && element.get(name).isJsonArray() ? element.getAsJsonArray(name) : new JsonArray();
+        // ViaVersion shades Gson. Keep its JSON types at the protocol boundary.
+        final String result = ServerForms.responseValues(form.toString(), values == null ? null : values.toString());
+        return JsonParser.parseString(result).getAsJsonArray();
     }
 
     public static Presentation presentation(final JsonObject scene) {

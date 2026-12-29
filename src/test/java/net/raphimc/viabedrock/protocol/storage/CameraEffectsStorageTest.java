@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.model.CameraFovStateCodec;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -24,7 +25,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.PacketFixtures;
-import net.raphimc.viabedrock.api.model.CameraFadeState;
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
@@ -33,7 +34,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import java.util.Map;
 import java.util.UUID;
-import net.raphimc.viabedrock.api.model.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
 import net.raphimc.viabedrock.api.model.CameraFollowState;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import net.raphimc.viabedrock.api.model.CameraSplineState;
@@ -339,7 +340,7 @@ class CameraEffectsStorageTest {
             storage.apply(new CameraInstruction(null, false, null, null, false, null, null, null, false));
             storage.apply(new CameraInstruction(null, true, null, null, null, null, null, null, null));
             final var states = ArgumentCaptor.forClass(CameraFovState.class);
-            verify(packet, times(3)).write(eq(CameraFovState.TYPE), states.capture());
+            verify(packet, times(3)).write(eq(CameraFovStateCodec.TYPE), states.capture());
             final var sent = states.getAllValues();
             assertEquals(List.of(1L, 2L, 3L), sent.stream().map(CameraFovState::sequence).toList());
             assertFalse(sent.get(0).command().clear());

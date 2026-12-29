@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.IntTag;
@@ -50,11 +52,11 @@ class CustomBlockOffsetTest {
         x.put("range", range);
         x.put("steps", new IntTag(-1));
         component.put("x", x);
-        final var decoded = CustomBlockOffset.fromComponent(component);
+        final var decoded = CustomBlockOffsets.fromComponent(component);
         assertEquals(new CustomBlockOffset.Axis(-0.1875F, 0.1875F, 0xFFFFFFFFL), decoded.x());
         assertEquals(CustomBlockOffset.ZERO, decoded.y());
         assertEquals(CustomBlockOffset.ZERO, decoded.z());
-        assertEquals(CustomBlockOffset.NONE, CustomBlockOffset.fromComponent(null));
+        assertEquals(CustomBlockOffset.NONE, CustomBlockOffsets.fromComponent(null));
         assertThrows(IllegalArgumentException.class, () -> new CustomBlockOffset.Axis(Float.NaN, 1, 0));
         assertThrows(IllegalArgumentException.class, () -> new CustomBlockOffset.Axis(0, 1, 0x100000000L));
     }

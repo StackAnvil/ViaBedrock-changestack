@@ -18,9 +18,9 @@
 package net.raphimc.viabedrock.protocol.rewriter.resourcepack;
 
 import com.viaversion.nbt.tag.CompoundTag;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockCulling;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.model.BlockProperties;

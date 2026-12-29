@@ -17,9 +17,11 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.FlightMovement;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.MotionVector;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import net.raphimc.viabedrock.protocol.model.Position3f;
 import com.viaversion.viaversion.api.type.Types;
 import org.junit.jupiter.api.Test;
 
@@ -49,7 +51,7 @@ class FlightMovementTest {
             {0xBDE147AE, 0x3A620802, 0xBCB4395B, 0xB9E20802},
             {0xBCB4395B, 0x3A1A4430, 0xBC5844D4, 0xB99A4430}
         };
-        Position3f motion = new Position3f(0.5F, 0.05F, -0.25F);
+        MotionVector motion = new MotionVector(0.5F, 0.05F, -0.25F);
         for (int i = 0; i < steps.length; i++) {
             final float[] step = steps[i];
             final int flags = (int) step[2];
@@ -57,7 +59,7 @@ class FlightMovementTest {
             final float vertical = FlightMovement.verticalInput(motion.y(), step[3], 0F, true,
                     (flags & 0x20080) != 0, (flags & 0x40001) != 0, (flags & 8) != 0, (flags & 4) != 0, context);
             assertEquals(expected[i][0], Float.floatToRawIntBits(vertical));
-            motion = FlightMovement.finish(new Position3f(motion.x(), vertical, motion.z()), step[8], step[3], 0F, context);
+            motion = FlightMovement.finish(new MotionVector(motion.x(), vertical, motion.z()), step[8], step[3], 0F, context);
             assertEquals(expected[i][1], Float.floatToRawIntBits(motion.x()));
             assertEquals(expected[i][2], Float.floatToRawIntBits(motion.y()));
             assertEquals(expected[i][3], Float.floatToRawIntBits(motion.z()));
@@ -78,7 +80,7 @@ class FlightMovementTest {
     @Test
     void preservesNativeFrictionCutoffSignsAndIndependentAttributes() {
         final FlightMovementContext context = new FlightMovementContext(1, 6, 0, 2F, false, 2F, 0.5F);
-        final Position3f result = FlightMovement.finish(new Position3f(-1.1920929E-7F, -0F, Math.nextUp(1.1920929E-7F)), 1F, 0F, 0F, context);
+        final MotionVector result = FlightMovement.finish(new MotionVector(-1.1920929E-7F, -0F, Math.nextUp(1.1920929E-7F)), 1F, 0F, 0F, context);
         assertEquals(0x80000000, Float.floatToRawIntBits(result.x()));
         assertEquals(0x80000000, Float.floatToRawIntBits(result.y()));
         assertEquals(0x33AEB853, Float.floatToRawIntBits(result.z()));
@@ -90,8 +92,8 @@ class FlightMovementTest {
         try {
             for (int mode : new int[]{-1, 0, 1, 2, 5, 6}) {
                 final FlightMovementContext context = new FlightMovementContext(1, mode, 1, -0.25F, true, 2F, 0.5F);
-                FlightMovementContext.TYPE.write(buffer, context);
-                assertEquals(context, FlightMovementContext.TYPE.read(buffer));
+                FlightMovementContextCodec.TYPE.write(buffer, context);
+                assertEquals(context, FlightMovementContextCodec.TYPE.read(buffer));
                 assertFalse(buffer.isReadable());
             }
         } finally {
@@ -104,15 +106,15 @@ class FlightMovementTest {
         final var buffer = Unpooled.buffer();
         try {
             Types.VAR_INT.writePrimitive(buffer, 2);
-            assertThrows(IllegalArgumentException.class, () -> FlightMovementContext.TYPE.read(buffer));
+            assertThrows(IllegalArgumentException.class, () -> FlightMovementContextCodec.TYPE.read(buffer));
             buffer.clear();
             Types.VAR_INT.writePrimitive(buffer, 1);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION - 1);
-            assertThrows(IllegalArgumentException.class, () -> FlightMovementContext.TYPE.read(buffer));
+            assertThrows(IllegalArgumentException.class, () -> FlightMovementContextCodec.TYPE.read(buffer));
             buffer.clear();
             Types.VAR_INT.writePrimitive(buffer, 1);
             Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-            assertThrows(IndexOutOfBoundsException.class, () -> FlightMovementContext.TYPE.read(buffer));
+            assertThrows(IndexOutOfBoundsException.class, () -> FlightMovementContextCodec.TYPE.read(buffer));
             assertThrows(IllegalArgumentException.class, () -> new FlightMovementContext(1, 1, 0, Float.NaN, false, 1F, 1F));
             assertThrows(IllegalArgumentException.class, () -> new FlightMovementContext(1, 1, 0, 1F, false, Float.POSITIVE_INFINITY, 1F));
             assertThrows(IllegalArgumentException.class, () -> new FlightMovementContext(1, 1, 0, 1F, false, 1F, Float.NEGATIVE_INFINITY));

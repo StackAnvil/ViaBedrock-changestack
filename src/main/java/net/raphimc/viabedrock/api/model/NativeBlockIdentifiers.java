@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;

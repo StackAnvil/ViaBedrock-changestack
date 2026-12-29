@@ -18,9 +18,9 @@
 package net.raphimc.viabedrock.api.resourcepack.http;
 
 import net.pistonmaster.cubeconverter.resource.PackManifest;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;

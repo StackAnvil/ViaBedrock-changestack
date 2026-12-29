@@ -17,8 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.model.CameraPose.Quaternion;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose.Quaternion;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 /** Per-preset target rotation. Inactive cameras must also receive frame updates. */

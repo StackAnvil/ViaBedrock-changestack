@@ -17,11 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
+import net.raphimc.viabedrock.api.model.BlockLightingJson;
 import com.viaversion.nbt.tag.*;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.model.CustomBlockLighting;
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
@@ -728,7 +729,7 @@ class CustomBlockModelSelectionTest {
             assertEquals(6, element.getAsJsonObject("faces").size());
             assertEquals(packed == 4, element.has("shade_direction_override"));
             for (var face : element.getAsJsonObject("faces").entrySet()) {
-                final var lighting = CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                final var lighting = BlockLightingJson.fromJson(face.getValue().getAsJsonObject()
                         .getAsJsonObject(CustomBlockLighting.KEY));
                 assertEquals(packed == 5, lighting.faceDimming());
                 assertEquals(1F, lighting.ambientOcclusion());
@@ -755,7 +756,7 @@ class CustomBlockModelSelectionTest {
         for (var element : model.getAsJsonArray("elements")) {
             for (var face : element.getAsJsonObject().getAsJsonObject("faces").entrySet()) {
                 final int index = directions.indexOf(face.getKey());
-                final var lighting = CustomBlockLighting.fromJson(face.getValue().getAsJsonObject()
+                final var lighting = BlockLightingJson.fromJson(face.getValue().getAsJsonObject()
                         .getAsJsonObject(CustomBlockLighting.KEY));
                 assertEquals(exponents[index], lighting.ambientOcclusion());
                 assertEquals(index % 2 != 0, lighting.faceDimming());

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
+
 /** Exact input bindings for a native tick-bound player event, including holes in retained history. */
 public record PlayerModeTiming(long tick, long inputTick, long inputFrame, long historyStartTick,
                                long sourceFrame, long followingFrame) {

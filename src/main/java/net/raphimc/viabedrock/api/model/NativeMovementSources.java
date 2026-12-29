@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
 /** Retained network position and interpolation inputs used by the native solid-shape refresh. */

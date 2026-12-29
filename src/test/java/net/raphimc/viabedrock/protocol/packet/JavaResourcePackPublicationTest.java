@@ -33,7 +33,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
 import net.raphimc.viabedrock.api.resourcepack.http.ResourcePackHttpServer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;

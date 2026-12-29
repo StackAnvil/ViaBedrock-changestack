@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.CustomBlockFaceLighting;
+import net.pistonmaster.stackanvil.blocks.CustomBlockLighting;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
@@ -176,7 +178,7 @@ class CustomBlockLightingTest {
                 }
                 assertEquals(1F, colors.get(corner * 4 + 3).getAsFloat());
             }
-            assertEquals(lighting, CustomBlockLighting.fromJson(lighting.json()));
+            assertEquals(lighting, BlockLightingJson.fromJson(BlockLightingJson.json(lighting)));
         }
     }
 

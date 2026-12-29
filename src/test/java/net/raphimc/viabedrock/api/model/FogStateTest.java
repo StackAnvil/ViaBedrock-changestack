@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.environment.FogState;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
@@ -56,15 +57,15 @@ class FogStateTest {
                         new FogState.Distance(0, 0.01F, 0x14559B, false), 0.25F, 5, 0.6F, 30))))), Map.of(), Map.of());
         final var buffer = Unpooled.buffer();
         try {
-            FogState.TYPE.write(buffer, state);
-            assertEquals(state, FogState.TYPE.read(buffer.duplicate()));
+            FogStateCodec.TYPE.write(buffer, state);
+            assertEquals(state, FogStateCodec.TYPE.read(buffer.duplicate()));
             buffer.writeByte(0);
-            assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
+            assertThrows(IllegalArgumentException.class, () -> FogStateCodec.TYPE.read(buffer.duplicate()));
             for (final int count : new int[]{-1, 17}) {
                 buffer.clear();
                 Types.VAR_INT.writePrimitive(buffer, FogState.VERSION);
                 Types.VAR_INT.writePrimitive(buffer, count);
-                assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
+                assertThrows(IllegalArgumentException.class, () -> FogStateCodec.TYPE.read(buffer.duplicate()));
             }
         } finally {
             buffer.release();
@@ -83,8 +84,8 @@ class FogStateTest {
         defaults.clear();
         final var buffer = Unpooled.buffer();
         try {
-            FogState.TYPE.write(buffer, state);
-            final var decoded = FogState.TYPE.read(buffer);
+            FogStateCodec.TYPE.write(buffer, state);
+            final var decoded = FogStateCodec.TYPE.read(buffer);
             assertEquals(state, decoded);
             assertEquals(distance, decoded.biomes().get("minecraft:the_end").distances().get("air"));
             assertEquals(8, decoded.defaults().get("water").end(192));
@@ -98,11 +99,11 @@ class FogStateTest {
                 Types.VAR_INT.writePrimitive(buffer, FogState.VERSION);
                 Types.VAR_INT.writePrimitive(buffer, 0);
                 Types.VAR_INT.writePrimitive(buffer, count);
-                assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer.duplicate()));
+                assertThrows(IllegalArgumentException.class, () -> FogStateCodec.TYPE.read(buffer.duplicate()));
             }
             buffer.clear();
             Types.VAR_INT.writePrimitive(buffer, FogState.VERSION - 1);
-            assertThrows(IllegalArgumentException.class, () -> FogState.TYPE.read(buffer));
+            assertThrows(IllegalArgumentException.class, () -> FogStateCodec.TYPE.read(buffer));
         } finally {
             buffer.release();
         }

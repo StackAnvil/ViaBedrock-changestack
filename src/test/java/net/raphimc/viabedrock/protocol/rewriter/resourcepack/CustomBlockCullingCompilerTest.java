@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.ArrayList;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual.Box;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual.Box;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;

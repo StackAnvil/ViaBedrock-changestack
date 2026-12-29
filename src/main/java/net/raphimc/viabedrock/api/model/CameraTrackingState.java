@@ -20,7 +20,7 @@ package net.raphimc.viabedrock.api.model;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.raphimc.viabedrock.api.model.CameraTargetTracker.Settings;
 
 import java.util.ArrayList;

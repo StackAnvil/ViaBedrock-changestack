@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 
 import java.util.ArrayList;

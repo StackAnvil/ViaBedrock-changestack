@@ -17,8 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.model.CameraAimAssistTargeting.Candidate;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistTargeting.Candidate;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.raphimc.viabedrock.api.model.CameraRaycast.Box;
 
 import java.util.ArrayList;

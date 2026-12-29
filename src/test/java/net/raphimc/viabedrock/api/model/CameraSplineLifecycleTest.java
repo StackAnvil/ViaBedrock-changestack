@@ -17,13 +17,17 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraSplinePlayback;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.model.CameraPose.Quaternion;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram.Keyframe;
+import net.pistonmaster.stackanvil.camera.CameraPose.Quaternion;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram.Keyframe;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 import net.raphimc.viabedrock.protocol.model.CameraSplineDefinition;
 import org.junit.jupiter.api.Test;

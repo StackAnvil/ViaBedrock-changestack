@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 /** Listener orientation is independent of the rendered camera when a preset selects the player. */

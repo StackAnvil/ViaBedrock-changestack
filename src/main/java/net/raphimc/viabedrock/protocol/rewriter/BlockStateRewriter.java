@@ -17,8 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter;
 
-import net.raphimc.viabedrock.api.model.CustomBlockOffset;
-import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.raphimc.viabedrock.api.model.CustomBlockOffsets;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.model.NativeBlockFriction;
 import com.viaversion.nbt.tag.*;
 import com.viaversion.viaversion.api.connection.StorableObject;
@@ -37,7 +38,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockRegistryNames;
 import net.raphimc.viabedrock.api.chunk.blockstate.RuntimeBlockPalette;
 import net.raphimc.viabedrock.api.chunk.blockstate.VanillaBlockStates;
-import net.raphimc.viabedrock.api.model.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.raphimc.viabedrock.api.resourcepack.definition.CustomBlockDefinition;
 import net.raphimc.viabedrock.api.util.BlockStateHasher;
 import net.raphimc.viabedrock.api.util.HashedPaletteComparator;
@@ -160,7 +161,7 @@ public class BlockStateRewriter implements StorableObject {
                     this.customBlockComponents.put(state, components);
                     if (this.genericCustomStates.contains(state)) {
                         this.customBlockGeometry.put(state, new NativeBlockGeometry(NativeBlockCollision.decode(components),
-                                CustomBlockOffset.fromComponent(components.getCompoundTag("minecraft:random_offset"))));
+                                CustomBlockOffsets.fromComponent(components.getCompoundTag("minecraft:random_offset"))));
                     }
                 } catch (final Exception e) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Failed to resolve custom block " + state.toBlockStateString(), e);

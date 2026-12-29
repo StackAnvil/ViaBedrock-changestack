@@ -17,16 +17,14 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
-/** Flight values that the standard Java abilities packet cannot represent. */
-public record FlightMovementContext(int entityId, int gameType, int levelGameType, float verticalSpeed, boolean legacyFriction,
-                                    float frictionModifier, float dragModifier) {
+public final class FlightMovementContextCodec {
 
-    public static final String CHANNEL = "viabedrock:flight_movement";
     public static final Type<FlightMovementContext> TYPE = new Type<>(FlightMovementContext.class) {
         @Override
         public FlightMovementContext read(final ByteBuf buffer) {
@@ -53,10 +51,6 @@ public record FlightMovementContext(int entityId, int gameType, int levelGameTyp
         }
     };
 
-    public FlightMovementContext {
-        if (!Float.isFinite(verticalSpeed) || !Float.isFinite(frictionModifier) || !Float.isFinite(dragModifier)) {
-            throw new IllegalArgumentException("Invalid flight movement attributes");
-        }
-    }
+    private FlightMovementContextCodec() { }
 
 }

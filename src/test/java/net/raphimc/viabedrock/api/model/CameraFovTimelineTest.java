@@ -17,11 +17,14 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFovTimeline;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.model.CameraFovState.Command;
-import net.raphimc.viabedrock.api.model.CameraFovState.Transition;
-import net.raphimc.viabedrock.api.model.CameraFovState.Value;
+import net.pistonmaster.stackanvil.camera.CameraFovState.Command;
+import net.pistonmaster.stackanvil.camera.CameraFovState.Transition;
+import net.pistonmaster.stackanvil.camera.CameraFovState.Value;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -62,8 +65,8 @@ class CameraFovTimelineTest {
         final var snapshot = new CameraFovState(4, .75F, timeline.state(), null);
         final var buffer = Unpooled.buffer();
         try {
-            CameraFovState.TYPE.write(buffer, snapshot);
-            final var decoded = CameraFovState.TYPE.read(buffer);
+            CameraFovStateCodec.TYPE.write(buffer, snapshot);
+            final var decoded = CameraFovStateCodec.TYPE.read(buffer);
             assertEquals(snapshot, decoded);
             final var client = new CameraFovTimeline();
             client.restore(decoded.transition().resolveLocal(degrees(95).radians()));

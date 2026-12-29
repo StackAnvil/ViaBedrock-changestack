@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.FlightMovement;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.WaterMovement;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

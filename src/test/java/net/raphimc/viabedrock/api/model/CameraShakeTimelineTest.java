@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraShakeNoise;
+import net.pistonmaster.stackanvil.camera.CameraShakeState;
+import net.pistonmaster.stackanvil.camera.CameraShakeTimeline;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -82,8 +85,8 @@ class CameraShakeTimelineTest {
         final var state = new CameraShakeState(3, .25F, original.snapshot(), null);
         final var b = Unpooled.buffer();
         try {
-            CameraShakeState.TYPE.write(b, state);
-            final var decoded = CameraShakeState.TYPE.read(b);
+            CameraShakeStateCodec.TYPE.write(b, state);
+            final var decoded = CameraShakeStateCodec.TYPE.read(b);
             assertEquals(state, decoded);
             final var restored = new CameraShakeTimeline();
             restored.restore(decoded.snapshot());
@@ -92,9 +95,9 @@ class CameraShakeTimelineTest {
             assertEquals(original.snapshot(), restored.snapshot());
             assertEquals(original.offset(0), restored.offset(0));
             assertEquals(original.offset(1), restored.offset(1));
-            CameraShakeState.TYPE.write(
+            CameraShakeStateCodec.TYPE.write(
                     b, new CameraShakeState(4, 0, original.snapshot(), add(1, .2F, 3)));
-            assertEquals(add(1, .2F, 3), CameraShakeState.TYPE.read(b).command());
+            assertEquals(add(1, .2F, 3), CameraShakeStateCodec.TYPE.read(b).command());
         } finally {
             b.release();
         }

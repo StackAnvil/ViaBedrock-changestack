@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.CollisionContact;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.model.Position3f;

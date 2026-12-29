@@ -17,7 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import net.pistonmaster.cubeconverter.molang.BedrockTrigonometry;
 
 /** Native odd-tick position/facing cache. Input producers must supply native actor components. */

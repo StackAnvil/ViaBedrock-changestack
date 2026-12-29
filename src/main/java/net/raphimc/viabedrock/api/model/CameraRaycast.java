@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 
 import java.util.Objects;
 

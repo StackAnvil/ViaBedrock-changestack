@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.protocol.data;
 
 import java.util.Map;
 import com.viaversion.nbt.tag.CompoundTag;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 import net.raphimc.viabedrock.api.resourcepack.definition.FogDefinitions.FogDefinition;
 import org.junit.jupiter.api.Test;
 

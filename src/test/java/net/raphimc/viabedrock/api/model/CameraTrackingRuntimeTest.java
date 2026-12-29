@@ -17,8 +17,9 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraPose;
 import io.netty.buffer.Unpooled;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

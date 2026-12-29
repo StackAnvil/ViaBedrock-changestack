@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import com.google.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import java.nio.file.Files;

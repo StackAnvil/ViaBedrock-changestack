@@ -19,11 +19,11 @@ package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.viaversion.api.type.Type;
 import io.netty.buffer.ByteBuf;
-import net.raphimc.viabedrock.api.model.CameraEase;
-import net.raphimc.viabedrock.api.model.CameraPose;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram.Keyframe;
+import net.pistonmaster.stackanvil.camera.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram.Keyframe;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction.Progress;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction.Rotation;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction.Vec3;

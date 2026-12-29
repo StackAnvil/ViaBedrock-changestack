@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
+import net.raphimc.viabedrock.api.model.FlightMovementContextCodec;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.GlobalBlockPosition;
@@ -50,9 +51,9 @@ import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.PlayerMiningInput;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import net.raphimc.viabedrock.api.model.LastDeathLocation;
-import net.raphimc.viabedrock.api.model.NativeBlockGeometry;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -692,7 +693,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user);
         packet.write(Types.STRING, FlightMovementContext.CHANNEL);
-        packet.write(FlightMovementContext.TYPE, new FlightMovementContext(this.javaId, this.gameType.getValue(),
+        packet.write(FlightMovementContextCodec.TYPE, new FlightMovementContext(this.javaId, this.gameType.getValue(),
                 this.gameSession.getLevelGameType().getValue(), this.abilities.getFloatValue(AbilitiesIndex.VerticalFlySpeed), this.entityFlags().contains(ActorFlags.USES_LEGACY_FRICTION),
                 this.flightModifier("minecraft:friction_modifier"), this.flightModifier("minecraft:air_drag_modifier")));
         packet.send(BedrockProtocol.class);

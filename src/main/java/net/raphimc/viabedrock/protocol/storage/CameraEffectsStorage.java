@@ -17,6 +17,9 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.raphimc.viabedrock.api.model.CameraFadeStateCodec;
+import net.raphimc.viabedrock.api.model.CameraFovStateCodec;
+import net.raphimc.viabedrock.api.model.CameraShakeStateCodec;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -32,21 +35,21 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistBridge;
-import net.raphimc.viabedrock.api.model.CameraEase;
+import net.pistonmaster.stackanvil.camera.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraMovement;
 import net.raphimc.viabedrock.api.model.CameraFollowState;
-import net.raphimc.viabedrock.api.model.CameraFadeState;
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
 import net.raphimc.viabedrock.api.model.CameraFadeTimeline;
-import net.raphimc.viabedrock.api.model.CameraFovState;
-import net.raphimc.viabedrock.api.model.CameraFovTimeline;
-import net.raphimc.viabedrock.api.model.CameraShakeState;
+import net.pistonmaster.stackanvil.camera.CameraFovState;
+import net.pistonmaster.stackanvil.camera.CameraFovTimeline;
+import net.pistonmaster.stackanvil.camera.CameraShakeState;
 import net.raphimc.viabedrock.api.model.CameraPositionState;
 import net.raphimc.viabedrock.api.model.CameraTrackingState;
-import net.raphimc.viabedrock.api.model.CameraSplineProgram;
-import net.raphimc.viabedrock.api.model.CameraSplinePlayback;
+import net.pistonmaster.stackanvil.camera.CameraSplineProgram;
+import net.pistonmaster.stackanvil.camera.CameraSplinePlayback;
 import net.raphimc.viabedrock.api.model.CameraSplineState;
 import net.raphimc.viabedrock.protocol.model.CameraPositionController;
-import net.raphimc.viabedrock.api.model.CameraShakeTimeline;
+import net.pistonmaster.stackanvil.camera.CameraShakeTimeline;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.CameraInstruction;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry;
@@ -301,7 +304,7 @@ public final class CameraEffectsStorage extends StoredObject {
                 PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraShakeState.CHANNEL);
         packet.write(
-                CameraShakeState.TYPE,
+                CameraShakeStateCodec.TYPE,
                 new CameraShakeState(
                         this.shakeSequence,
                         elapsed(this.shakeUpdatedAt, this.nanoTime.getAsLong()),
@@ -352,7 +355,7 @@ public final class CameraEffectsStorage extends StoredObject {
             final PacketWrapper packet =
                     PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
             packet.write(Types.STRING, CameraFadeState.CHANNEL);
-            packet.write(CameraFadeState.TYPE, this.fade.snapshot(this.elapsed(this.nanoTime.getAsLong())));
+            packet.write(CameraFadeStateCodec.TYPE, this.fade.snapshot(this.elapsed(this.nanoTime.getAsLong())));
             packet.send(BedrockProtocol.class);
         }
     }
@@ -365,7 +368,7 @@ public final class CameraEffectsStorage extends StoredObject {
                 PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
         packet.write(Types.STRING, CameraFovState.CHANNEL);
         packet.write(
-                CameraFovState.TYPE,
+                CameraFovStateCodec.TYPE,
                 new CameraFovState(
                         this.fovSequence,
                         elapsed(this.fovUpdatedAt, this.nanoTime.getAsLong()),

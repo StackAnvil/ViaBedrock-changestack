@@ -17,8 +17,10 @@
  */
 package net.raphimc.viabedrock.api.model;
 
-import net.raphimc.viabedrock.api.model.CameraPose.Quaternion;
-import net.raphimc.viabedrock.api.model.CameraPose.Vector;
+import net.pistonmaster.stackanvil.camera.CameraPose;
+import net.pistonmaster.stackanvil.camera.CameraSplinePlayback;
+import net.pistonmaster.stackanvil.camera.CameraPose.Quaternion;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
 
 import java.util.HashMap;
 import java.util.HashSet;

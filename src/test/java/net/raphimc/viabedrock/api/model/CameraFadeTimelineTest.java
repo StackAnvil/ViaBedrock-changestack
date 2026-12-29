@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraFadeState;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonArray;
 import io.netty.buffer.Unpooled;
@@ -63,8 +64,8 @@ class CameraFadeTimelineTest {
         final var state = fade.snapshot(.75F);
         final var buffer = Unpooled.buffer();
         try {
-            CameraFadeState.TYPE.write(buffer, state);
-            assertEquals(state, CameraFadeState.TYPE.read(buffer));
+            CameraFadeStateCodec.TYPE.write(buffer, state);
+            assertEquals(state, CameraFadeStateCodec.TYPE.read(buffer));
             assertFalse(buffer.isReadable());
         } finally {
             buffer.release();

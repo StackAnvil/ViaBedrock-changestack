@@ -19,7 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import io.netty.buffer.Unpooled;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
-import net.raphimc.viabedrock.api.model.FogState;
+import net.pistonmaster.stackanvil.environment.FogState;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.api.model.NativePlayerInventoryAction;
@@ -96,7 +96,7 @@ import net.raphimc.viabedrock.api.model.VehiclePrediction;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.MovementEffect;
 import net.raphimc.viabedrock.api.model.UnderwaterMovementAttribute;
-import net.raphimc.viabedrock.api.model.FlightMovementContext;
+import net.pistonmaster.stackanvil.movement.FlightMovementContext;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;

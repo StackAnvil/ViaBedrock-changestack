@@ -26,7 +26,7 @@ import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry;
 
 import net.raphimc.viabedrock.ViaBedrock;
-import net.raphimc.viabedrock.api.model.CameraShakeState;
+import net.pistonmaster.stackanvil.camera.CameraShakeState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CameraShakeAction;
