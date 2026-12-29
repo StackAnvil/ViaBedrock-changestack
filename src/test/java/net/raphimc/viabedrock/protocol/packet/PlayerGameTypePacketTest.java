@@ -79,6 +79,29 @@ import static org.junit.jupiter.api.Assertions.*;
 final class PlayerGameTypePacketTest {
 
     @Test
+    void samePacketReplacementKeepsTheNewActorsSpawnModeAndAcceptsUpdates() throws Exception {
+        final Fixture fixture = new Fixture();
+        final UUID remote = UUID.randomUUID();
+        fixture.players.addPlayer(remote, 19, "before");
+        final var tracker = fixture.user.get(EntityTracker.class);
+        tracker.addEntity(new PlayerEntity(fixture.user, 200, tracker.getNextJavaEntityId(), remote,
+                new PlayerAbilities(20, (byte) 0, (byte) 0)), false);
+        fixture.players.setGameType(remote, 20, GameType.Spectator);
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
+            writeRemoval(input, remote);
+            writeProfile(input, remote, 20, "after");
+            fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+        } finally {
+            input.release();
+        }
+        assertEquals(Map.of(remote, GameMode.SPECTATOR), fixture.addedProfileModes());
+        assertFalse(fixture.updatePlayer(20, GameType.Creative).isCancelled());
+        assertEquals(GameMode.CREATIVE, fixture.players.getJavaGameMode(remote, GameType.Survival));
+    }
+
+    @Test
     void mixedRosterEntriesLeaveTheLastProfileAndRemoveTheDepartedPlayer() throws Exception {
         final Fixture fixture = new Fixture();
         final UUID returning = UUID.randomUUID();
