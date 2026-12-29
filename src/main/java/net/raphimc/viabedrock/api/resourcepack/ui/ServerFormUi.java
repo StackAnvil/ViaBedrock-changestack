@@ -122,7 +122,7 @@ public final class ServerFormUi {
             return null;
         }
         if (!custom && bindings.actions.isEmpty()) {
-            if (!resolution.missingTemplates().isEmpty() || !onlyEmptySelections(root)) {
+            if (!resolution.missingTemplates().isEmpty() || !(onlyEmptySelections(root) || displayOnly(root))) {
                 return null;
             }
             root.addProperty("empty_action_collection", true);
@@ -177,6 +177,34 @@ public final class ServerFormUi {
             throw new IllegalArgumentException("UI scene exceeds the local expansion limit");
         }
         return scene;
+    }
+
+    // A pack can replace the response collection with a static display that the player closes with Escape.
+    // Do not mistake a failed or hidden response selector for such a layout.
+    private static boolean displayOnly(final JsonObject root) {
+        final var pending = new ArrayDeque<JsonObject>();
+        pending.push(root);
+        boolean content = false;
+        while (!pending.isEmpty()) {
+            final JsonObject node = pending.pop();
+            if (node.has("collection_name") || node.has("factory_name") || node.has("collection_index")
+                    || node.has("visible") && !node.get("visible").getAsBoolean()) {
+                return false;
+            }
+            switch (string(node, "type")) {
+                case "panel", "stack_panel", "screen" -> { }
+                case "custom", "image", "label" -> content = true;
+                default -> {
+                    return false;
+                }
+            }
+            if (node.has("children")) {
+                for (final JsonElement child : node.getAsJsonArray("children")) {
+                    pending.push(child.getAsJsonObject());
+                }
+            }
+        }
+        return content;
     }
 
     // Each selected layout must account for its missing actions. Reject unknown selectors

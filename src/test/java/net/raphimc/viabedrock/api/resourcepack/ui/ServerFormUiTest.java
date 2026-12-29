@@ -485,6 +485,22 @@ class ServerFormUiTest {
     }
 
     @Test
+    void displayOnlyLayoutsKeepTheirPortraitsWithoutInventingResponseButtons() {
+        final String layout = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                   {"subject":{"type":"custom","renderer":"live_horse_renderer","property_bag":{"#entity_id":"-42"}}},
+                   {"caption":{"type":"label","text":"Subject"}}]}}
+                """;
+        final var request = form("Close");
+        final var scene = new ServerFormUi(List.of(definitions(layout))).resolve(request);
+        assertNotNull(scene);
+        assertEquals("live_horse_renderer", named(scene.getAsJsonObject("root"), "subject").get("renderer").getAsString());
+        assertTrue(ServerFormUi.presentation(scene).buttons().isEmpty());
+        assertNull(new ServerFormUi(List.of(definitions(layout.replace("label", "button")))).resolve(request));
+    }
+
+    @Test
     void emptyFactorySelectionKeepsTheAuthoredScreenButMissingPropertiesStillFallBack() {
         final String selector = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
