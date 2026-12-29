@@ -680,12 +680,41 @@ public abstract class Container {
      */
     public void beginClose() {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        if (!inventory.getHudContainer().getItem(0).isEmpty() && !LegacyStorageClick.applies(this.user, this)
-                && this.returnToInventory(inventory.getHudContainer(), 0) == null) {
-            return;
+        final var hud = inventory.getHudContainer();
+        if (!LegacyStorageClick.applies(this.user, this)) {
+            if (this instanceof InventoryContainer player) {
+                final var requests = this.user.get(InventoryRequestTracker.class);
+                if (requests.deferClose(this, this::beginClose)) {
+                    return;
+                }
+                for (int slot = 28; slot <= 31; slot++) {
+                    if (!hud.getItem(slot).isEmpty()) {
+                        this.returnPersonalInput(player, hud, slot, requests);
+                        return;
+                    }
+                }
+            }
+            if (!hud.getItem(0).isEmpty() && this.returnToInventory(hud, 0) == null) {
+                return;
+            }
         }
         inventory.markPendingClose(this);
         this.sendClose();
+    }
+
+    private void returnPersonalInput(final InventoryContainer player, final Container hud, final int slot, final InventoryRequestTracker requests) {
+        if (this.returnToInventory(hud, slot) == null) {
+            return;
+        }
+        player.updateCraftingOutput();
+        // Wait for the destination's stack ID before placing another input. Never retry a restored stack.
+        requests.deferClose(this, () -> {
+            if (hud.getItem(slot).isEmpty()) {
+                this.beginClose();
+            } else {
+                BedrockProtocol.kickForIllegalState(this.user, "Container items could not be returned. Reconnect to synchronize your inventory.");
+            }
+        });
     }
 
     public void sendClose() {
