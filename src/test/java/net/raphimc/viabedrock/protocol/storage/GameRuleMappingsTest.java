@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.protocol.model.GameRule;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +27,34 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class GameRuleMappingsTest {
+
+    @Test
+    void malformedUpdatesKeepTheLastValidRuleAndDoNotBlockLaterEdits() {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getServerState()).thenReturn(State.PLAY);
+        final var storage = new GameRulesStorage(user, new GameRule[]{
+            new GameRule("doImmediateRespawn", true, false),
+            new GameRule("randomTickSpeed", true, 3)
+        }, Map.of("doimmediaterespawn", false, "randomtickspeed", 1, "playerwaypoints", 1));
+
+        storage.updateGameRules(new GameRule[]{
+            new GameRule("DOIMMEDIATERESPAWN", false, 1),
+            new GameRule("randomTickSpeed", false, true),
+            new GameRule("randomTickSpeed", true, 0.5F),
+            new GameRule("playerWaypoints", true, 0)
+        });
+
+        assertEquals(Boolean.FALSE, storage.getGameRule("doImmediateRespawn"));
+        assertEquals("3", storage.getJavaGameRuleValues().get("minecraft:random_tick_speed"));
+        assertEquals("false", storage.getJavaGameRuleValues().get("minecraft:locator_bar"));
+        storage.updateGameRules(new GameRule[]{new GameRule("randomTickSpeed", false, 3)});
+        assertNull(storage.toBedrockGameRuleCommand("minecraft:random_tick_speed", "4"));
+    }
 
     @Test
     void mapsOnlyEditableRulesWithCompatibleJavaTypes() {

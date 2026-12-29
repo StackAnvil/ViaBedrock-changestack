@@ -57,8 +57,8 @@ final class GameRuleMappings {
             Map.entry("tntexplosiondropdecay", "tnt_explosion_drop_decay")
     );
 
-    // Bedrock 1.26.60.5 registers playerWaypoints as an int rule that accepts only 0 (off) and 1 (on).
-    // It replaced the legacy locatorBar boolean, which the game rule registry migrates on load.
+    // Protocol 2259 broadcasts both rules. Use the integer playerWaypoints for edits,
+    // since locatorbar is the legacy boolean that Bedrock migrates on load.
     private static final String PLAYER_WAYPOINTS = "playerwaypoints";
 
     private static final Map<String, String> JAVA_TO_BEDROCK = BEDROCK_TO_JAVA.entrySet().stream()

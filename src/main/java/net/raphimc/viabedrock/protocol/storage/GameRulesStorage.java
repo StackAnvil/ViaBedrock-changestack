@@ -39,11 +39,16 @@ public class GameRulesStorage extends StoredObject {
 
     // Maybe important: recipesUnlock, showRecipeMessages, showBorderEffect
 
-    private final Map<String, Object> gameRules = new HashMap<>(BedrockProtocol.MAPPINGS.getBedrockGameRules());
+    private final Map<String, Object> gameRules;
     private final Map<String, GameRule> receivedGameRules = new HashMap<>();
 
     public GameRulesStorage(final UserConnection user, final GameRule[] gameRules) {
+        this(user, gameRules, BedrockProtocol.MAPPINGS.getBedrockGameRules());
+    }
+
+    GameRulesStorage(final UserConnection user, final GameRule[] gameRules, final Map<String, Object> defaults) {
         super(user);
+        this.gameRules = new HashMap<>(defaults);
 
         this.updateGameRules(gameRules);
     }
@@ -52,14 +57,21 @@ public class GameRulesStorage extends StoredObject {
         final State state = this.user().getProtocolInfo().getServerState();
         for (GameRule gameRule : gameRules) {
             if (gameRule.value() != null) {
-                this.receivedGameRules.put(gameRule.name().toLowerCase(Locale.ROOT), gameRule);
-                final Object previousValue = this.gameRules.put(gameRule.name().toLowerCase(Locale.ROOT), gameRule.value());
+                final String name = gameRule.name().toLowerCase(Locale.ROOT);
+                final Object previousValue = this.gameRules.get(name);
                 if (previousValue == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received unknown game rule: " + gameRule.name());
                     continue;
                 }
+                // Protocol 2259 registers only boolean and integer rules. JSON defaults use Number.
+                if (previousValue instanceof Boolean && !(gameRule.value() instanceof Boolean)
+                        || previousValue instanceof Number && !(gameRule.value() instanceof Integer)) {
+                    continue;
+                }
 
-                if (previousValue != gameRule.value() && state == State.PLAY) {
+                this.receivedGameRules.put(name, gameRule);
+                this.gameRules.put(name, gameRule.value());
+                if (!previousValue.equals(gameRule.value()) && state == State.PLAY) {
                     if (gameRule.name().equalsIgnoreCase("showTags")) {
                         this.refreshItemDescriptions();
                     } else if (gameRule.name().equalsIgnoreCase("showCoordinates") && ViaBedrock.getConfig().shouldTranslateShowCoordinatesGameRule()) {
