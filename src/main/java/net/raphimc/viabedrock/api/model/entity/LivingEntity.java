@@ -54,6 +54,7 @@ public class LivingEntity extends Entity {
     private int flowerTicks;
     private int flowerRefreshTicks;
     protected final Map<String, EntityEffect> effects = new HashMap<>();
+    private final Map<String, NavigableMap<Integer, EntityEffect>> hiddenEffects = new HashMap<>();
 
     public LivingEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, javaType);
@@ -82,14 +83,26 @@ public class LivingEntity extends Entity {
             this.spawnDeathCloud();
         }
 
-        final Set<String> effectsToRemove = new HashSet<>();
-        for (EntityEffect effect : this.effects.values()) {
-            if (effect.duration().get() != -1 && effect.duration().decrementAndGet() <= 0) {
-                effectsToRemove.add(effect.identifier());
+        // Weaker effects continue counting down while a stronger one is visible.
+        for (final var hidden : this.hiddenEffects.values()) {
+            hidden.values().removeIf(LivingEntity::tickEffect);
+        }
+        final Set<String> expired = new HashSet<>();
+        for (final EntityEffect effect : this.effects.values()) {
+            if (tickEffect(effect)) {
+                expired.add(effect.identifier());
             }
         }
-        // Bedrock client removes effects clientside, but Java Edition doesn't, so we need to send a remove packet for each effect
-        for (String identifier : effectsToRemove) {
+        for (final String identifier : expired) {
+            final var hidden = this.hiddenEffects.get(identifier);
+            if (hidden != null && !hidden.isEmpty()) {
+                final EntityEffect next = hidden.pollLastEntry().getValue();
+                this.effects.put(identifier, next);
+                final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_4.UPDATE_MOB_EFFECT, this.user);
+                this.writeEffect(next, update, false);
+                update.send(BedrockProtocol.class);
+                continue;
+            }
             final PacketWrapper removeMobEffect = PacketWrapper.create(ClientboundPackets26_4.REMOVE_MOB_EFFECT, this.user);
             this.removeEffect(identifier, removeMobEffect);
             removeMobEffect.send(BedrockProtocol.class);
@@ -162,10 +175,28 @@ public class LivingEntity extends Entity {
         packet.send(BedrockProtocol.class);
     }
 
+    private static boolean tickEffect(final EntityEffect effect) {
+        return effect.duration().get() != -1 && effect.duration().decrementAndGet() <= 0;
+    }
+
+    private static boolean outlasts(final EntityEffect first, final EntityEffect second) {
+        final int duration = first.duration().get();
+        final int other = second.duration().get();
+        return other != -1 && (duration == -1 || duration > other);
+    }
+
+    private void hideEffect(final EntityEffect effect) {
+        final var hidden = this.hiddenEffects.computeIfAbsent(effect.identifier(), ignored -> new TreeMap<>());
+        final EntityEffect previous = hidden.putIfAbsent(effect.amplifier(), effect);
+        if (previous != null && outlasts(effect, previous)) {
+            previous.duration().set(effect.duration().get());
+        }
+    }
+
     public final void sendEffects() {
         for (EntityEffect effect : this.effects.values()) {
             final PacketWrapper updateMobEffect = PacketWrapper.create(ClientboundPackets26_4.UPDATE_MOB_EFFECT, this.user);
-            this.updateEffect(effect, updateMobEffect, false);
+            this.writeEffect(effect, updateMobEffect, false);
             updateMobEffect.send(BedrockProtocol.class);
         }
     }
@@ -175,7 +206,28 @@ public class LivingEntity extends Entity {
      *              darkness in over about one second and nausea over several seconds after an add event.
      */
     public final void updateEffect(final EntityEffect effect, final PacketWrapper javaEffect, final boolean blend) {
+        final EntityEffect active = this.effects.get(effect.identifier());
+        if (active != null) {
+            if (effect.amplifier() < active.amplifier()) {
+                if (outlasts(effect, active)) {
+                    this.hideEffect(effect);
+                }
+                javaEffect.cancel();
+                return;
+            }
+            if (outlasts(active, effect)) {
+                if (effect.amplifier() == active.amplifier()) {
+                    effect.duration().set(active.duration().get());
+                } else {
+                    this.hideEffect(active);
+                }
+            }
+        }
         this.effects.put(effect.identifier(), effect);
+        this.writeEffect(effect, javaEffect, blend);
+    }
+
+    private void writeEffect(final EntityEffect effect, final PacketWrapper javaEffect, final boolean blend) {
         javaEffect.write(Types.VAR_INT, this.javaId); // entity id
         javaEffect.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEffects().get(BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().get(effect.identifier()))); // effect id
         javaEffect.write(Types.VAR_INT, effect.amplifier()); // amplifier
@@ -195,12 +247,14 @@ public class LivingEntity extends Entity {
 
     public final void removeEffect(final String identifier, final PacketWrapper javaEffect) {
         this.effects.remove(identifier);
+        this.hiddenEffects.remove(identifier);
         javaEffect.write(Types.VAR_INT, this.javaId); // entity id
         javaEffect.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaEffects().get(BedrockProtocol.MAPPINGS.getBedrockToJavaEffects().get(identifier))); // effect id
     }
 
     public final void clearEffects() {
         this.effects.clear();
+        this.hiddenEffects.clear();
     }
 
     /** Starts the death animation. The death cloud follows when it ends, as on the Bedrock client. */

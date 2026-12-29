@@ -33,7 +33,11 @@ public class GameRuleType extends Type<GameRule> {
     public GameRule read(final ByteBuf buffer) {
         final String name = BedrockTypes.STRING.read(buffer);
         final boolean editable = buffer.readBoolean();
-        final GameRule_Type type = GameRule_Type.getByValue(BedrockTypes.UNSIGNED_VAR_INT.read(buffer), GameRule_Type.Invalid);
+        final int variant = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+        final GameRule_Type type = GameRule_Type.getByValue(variant);
+        if (type == null) {
+            throw new IllegalArgumentException("Unknown game rule variant: " + variant);
+        }
         return switch (type) {
             case Bool -> new GameRule(name, editable, buffer.readBoolean());
             case Int -> new GameRule(name, editable, BedrockTypes.INT_LE.readPrimitive(buffer));

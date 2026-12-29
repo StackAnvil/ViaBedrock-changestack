@@ -1139,14 +1139,31 @@ public final class EntityPackets {
             wrapper.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOB_EFFECT, ClientboundPackets26_4.UPDATE_MOB_EFFECT, wrapper -> {
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            final MobEffectPacketPayload_Event event = MobEffectPacketPayload_Event.getByValue(wrapper.read(Types.BYTE), MobEffectPacketPayload_Event.Invalid); // event id
-            final int effectId = wrapper.read(BedrockTypes.VAR_INT); // effect id
-            final int amplifier = wrapper.read(BedrockTypes.VAR_INT); // amplifier
-            final boolean showParticles = wrapper.read(Types.BOOLEAN); // show particles
-            final int duration = wrapper.read(BedrockTypes.VAR_INT); // duration
-            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
-            final boolean ambient = wrapper.read(Types.BOOLEAN); // ambient
+            final long entityRuntimeId;
+            final MobEffectPacketPayload_Event event;
+            final int effectId;
+            final int amplifier;
+            final boolean showParticles;
+            final int duration;
+            final long tick;
+            final boolean ambient;
+            try {
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                event = MobEffectPacketPayload_Event.getByValue(wrapper.read(Types.BYTE), MobEffectPacketPayload_Event.Invalid);
+                effectId = wrapper.read(BedrockTypes.VAR_INT);
+                amplifier = wrapper.read(BedrockTypes.VAR_INT);
+                showParticles = wrapper.read(Types.BOOLEAN);
+                duration = wrapper.read(BedrockTypes.VAR_INT);
+                tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                ambient = wrapper.read(Types.BOOLEAN);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
             if (!(entity instanceof LivingEntity livingEntity) || effectId == 0) {
@@ -1162,20 +1179,26 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
-            final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, duration, showParticles, ambient);
-            if (event != MobEffectPacketPayload_Event.Invalid) {
-                // Bind the Java update that follows to the packet tick.
-                PlayerModeStorage.effectChanged(wrapper.user(), entityRuntimeId, tick);
-            }
             switch (event) {
                 case Invalid -> wrapper.cancel();
-                case Add -> livingEntity.updateEffect(effect, wrapper, true);
-                case Update -> livingEntity.updateEffect(effect, wrapper, false);
+                case Add, Update -> {
+                    final int remaining = remainingEffectDuration(wrapper.user(), entityRuntimeId, tick, duration);
+                    if (remaining == 0 && duration > 0) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final EntityEffect effect = new EntityEffect(bedrockIdentifier, amplifier, remaining, showParticles, ambient);
+                    livingEntity.updateEffect(effect, wrapper, event == MobEffectPacketPayload_Event.Add);
+                }
                 case Remove -> {
                     wrapper.setPacketType(ClientboundPackets26_4.REMOVE_MOB_EFFECT);
                     livingEntity.removeEffect(bedrockIdentifier, wrapper);
                 }
                 default -> throw new IllegalStateException("Unhandled MobEffectPacketPayload_Event: " + event);
+            }
+            if (!wrapper.isCancelled()) {
+                // A suppressed effect has no corresponding Java update to bind to this tick.
+                PlayerModeStorage.effectChanged(wrapper.user(), entityRuntimeId, tick);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.ANIMATE, ClientboundPackets26_4.ANIMATE, wrapper -> {
@@ -1482,6 +1505,22 @@ public final class EntityPackets {
         wrapper.write(Types.STRING, ActorMotionCommand.CHANNEL);
         wrapper.write(ActorMotionCommand.TYPE, new ActorMotionCommand(entity.javaId(), entity.javaUuid(),
                 entity.nativeActorSnapshot().lifetime(), vehicleEpoch, timing, motion));
+    }
+
+    private static int remainingEffectDuration(final UserConnection user, final long runtimeId, final long tick, final int duration) {
+        if (tick == 0 || duration <= 0) {
+            return duration;
+        }
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        if (player == null || player.runtimeId() != runtimeId) {
+            return duration;
+        }
+        final PlayerPredictionStorage predictions = user.get(PlayerPredictionStorage.class);
+        // Retained changes already count down when the add-on replays subsequent inputs.
+        if (predictions == null || Long.compareUnsigned(tick, predictions.inputTick()) >= 0 || predictions.timing(tick) != null) {
+            return duration;
+        }
+        return Math.max(0, duration + (int) (tick - predictions.inputTick()));
     }
 
     private static void writeEntityMotion(final PacketWrapper wrapper, final long runtimeId, final Position3f motion) {

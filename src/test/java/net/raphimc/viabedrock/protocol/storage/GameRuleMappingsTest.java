@@ -19,7 +19,13 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.GameRule;
+import net.raphimc.viabedrock.protocol.packet.PlayPackets;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -28,10 +34,66 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class GameRuleMappingsTest {
+
+    @Test
+    void incompleteOrTrailingUpdatesCannotChangeRuleValuesOrEditability() throws Exception {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getServerState()).thenReturn(State.PLAY);
+        final var rules = new GameRulesStorage(user, new GameRule[]{new GameRule("randomTickSpeed", true, 3)}, Map.of("randomtickspeed", 1));
+        doReturn(rules).when(user).get(GameRulesStorage.class);
+        final var protocol = new RuleProtocol();
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.GAME_RULE_ARRAY.write(input, new GameRule[]{new GameRule("randomTickSpeed", false, 9), new GameRule("randomTickSpeed", false, 7)});
+            final int size = input.writerIndex();
+            input.writeByte(0);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.GAME_RULES_CHANGED, input.duplicate(), user));
+            assertEquals(3, rules.<Integer>getGameRule("randomtickspeed"));
+            assertEquals("/gamerule randomTickSpeed 4", rules.toBedrockGameRuleCommand(40, "4"));
+            input.writerIndex(size - 1);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.GAME_RULES_CHANGED, input.duplicate(), user));
+            assertEquals(3, rules.<Integer>getGameRule("randomtickspeed"));
+            assertEquals("/gamerule randomTickSpeed 4", rules.toBedrockGameRuleCommand(40, "4"));
+            input.writerIndex(size);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.GAME_RULES_CHANGED, input.duplicate(), user));
+            assertEquals(7, rules.<Integer>getGameRule("randomtickspeed"));
+            assertNull(rules.toBedrockGameRuleCommand(40, "4"));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void unknownVariantsInvalidateTheBatchButNullAndUnrecognizedNamesDoNot() throws Exception {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getServerState()).thenReturn(State.PLAY);
+        final var rules = new GameRulesStorage(user, new GameRule[0], Map.of("randomtickspeed", 1));
+        doReturn(rules).when(user).get(GameRulesStorage.class);
+        final var protocol = new RuleProtocol();
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 3);
+            BedrockTypes.GAME_RULE.write(input, new GameRule("RANDOMTICKSPEED", true, 5));
+            // The Kelvin sign folds to ASCII k under Unicode case conversion.
+            BedrockTypes.GAME_RULE.write(input, new GameRule("randomTicKSpeed", false, 8));
+            BedrockTypes.STRING.write(input, "randomTickSpeed");
+            input.writeBoolean(false);
+            final int tag = input.writerIndex();
+            input.writeByte(4);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.GAME_RULES_CHANGED, input.duplicate(), user));
+            assertEquals(1, rules.<Integer>getGameRule("randomtickspeed"));
+            input.setByte(tag, 0);
+            protocol.receive(new PacketWrapperImpl(ClientboundBedrockPackets.GAME_RULES_CHANGED, input.duplicate(), user));
+            assertEquals(5, rules.<Integer>getGameRule("randomtickspeed"));
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void malformedUpdatesKeepTheLastValidRuleAndDoNotBlockLaterEdits() {
@@ -94,6 +156,16 @@ class GameRuleMappingsTest {
         assertEquals("/gamerule playerWaypoints everyone", GameRuleMappings.command(rules, 21, "true"));
         assertNull(GameRuleMappings.command(Map.of("playerwaypoints", new GameRule("playerWaypoints", true, 2)), 21, "true"));
         assertNull(GameRuleMappings.command(rules, 21, "1"));
+    }
+
+    private static final class RuleProtocol extends BedrockProtocol {
+        private RuleProtocol() {
+            PlayPackets.register(this);
+        }
+
+        private void receive(final PacketWrapperImpl packet) throws Exception {
+            this.clientboundMappings.mappedPacket(State.PLAY, packet.getId()).handler().handle(packet);
+        }
     }
 
 }

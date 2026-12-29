@@ -56,7 +56,8 @@ public class GameRulesStorage extends StoredObject {
     public void updateGameRules(final GameRule[] gameRules) {
         final State state = this.user().getProtocolInfo().getServerState();
         for (GameRule gameRule : gameRules) {
-            if (gameRule.value() != null) {
+            // Native rule names use ASCII case folding. Unicode lookalikes must not alias known rules.
+            if (gameRule.value() != null && gameRule.name().chars().allMatch(ch -> ch < 128)) {
                 final String name = gameRule.name().toLowerCase(Locale.ROOT);
                 final Object previousValue = this.gameRules.get(name);
                 if (previousValue == null) {

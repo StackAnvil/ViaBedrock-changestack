@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -28,11 +29,13 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -48,6 +51,103 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MobEffectPacketTest {
+
+    @Test
+    void weakerUpdatesCannotShortenAnInfiniteEffectOrChangeItsFlags() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.receive(1, 1, 0, 2, -1, false);
+            final var weaker = fixture.receive(2, 1, 0, 1, 45, true);
+            assertTrue(weaker.isCancelled());
+            final var speed = fixture.entity.effects().get("minecraft:speed");
+            assertEquals(2, speed.amplifier());
+            assertEquals(-1, speed.duration().get());
+            assertFalse(speed.ambient());
+
+            final var same = fixture.receive(2, 1, 0, 2, 45, true);
+            assertFalse(same.isCancelled());
+            assertEquals(-1, same.get(Types.VAR_INT, 3));
+            assertTrue(fixture.entity.effects().get("minecraft:speed").ambient());
+        }
+    }
+
+    @Test
+    void aShorterStrongerEffectRevealsOnlyTheRemainingTimeOfItsPredecessor() throws Exception {
+        try (var fixture = new Fixture();
+             var packets = mockStatic(PacketWrapper.class)) {
+            final var restored = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.UPDATE_MOB_EFFECT, fixture.user)).thenReturn(restored);
+            fixture.receive(1, 1, 0, 0, 10, true);
+            fixture.receive(2, 1, 0, 2, 2, false);
+            fixture.entity.tick();
+            assertEquals(2, fixture.entity.effects().get("minecraft:speed").amplifier());
+            fixture.entity.tick();
+            final var speed = fixture.entity.effects().get("minecraft:speed");
+            assertEquals(0, speed.amplifier());
+            assertEquals(8, speed.duration().get());
+            assertTrue(speed.ambient());
+            verify(restored).send(BedrockProtocol.class);
+        }
+    }
+
+    @Test
+    void removingAnEffectDiscardsLongerWeakerUpdatesToo() throws Exception {
+        try (var fixture = new Fixture();
+             var packets = mockStatic(PacketWrapper.class)) {
+            final var removed = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.REMOVE_MOB_EFFECT, fixture.user)).thenReturn(removed);
+            fixture.receive(1, 1, 0, 2, 2, true);
+            assertTrue(fixture.receive(2, 1, 0, 1, -1, false).isCancelled());
+            fixture.receive(3, 1);
+            fixture.receive(1, 1, 0, 2, 1, true);
+            fixture.entity.tick();
+            assertTrue(fixture.entity.effects().isEmpty());
+            verify(removed).send(BedrockProtocol.class);
+        }
+    }
+
+    @Test
+    void lateLocalEffectsOutsideReplayHistoryLoseElapsedTicksWithoutReplacingLiveEffects() throws Exception {
+        try (var fixture = new Fixture()) {
+            final var predictions = new PlayerPredictionStorage();
+            predictions.remember(500, null);
+            when(fixture.user.get(PlayerPredictionStorage.class)).thenReturn(predictions);
+            final var local = mock(ClientPlayerEntity.class);
+            when(local.runtimeId()).thenReturn(2L);
+            when(fixture.user.get(EntityTracker.class).getClientPlayer()).thenReturn(local);
+
+            fixture.tick = 1;
+            assertFalse(fixture.receive(1, 1, 0, 0, -1, false).isCancelled());
+            assertTrue(fixture.receive(2, 1, 0, 2, 499, true).isCancelled());
+            final var speed = fixture.entity.effects().get("minecraft:speed");
+            assertNotNull(speed);
+            assertEquals(-1, speed.duration().get());
+            assertFalse(speed.ambient());
+            assertEquals(31, fixture.receive(2, 1, 0, 2, 530, true).get(Types.VAR_INT, 3));
+            fixture.tick = 501;
+            assertEquals(60, fixture.receive(2, 1, 0, 2, 60, false).get(Types.VAR_INT, 3));
+            when(local.runtimeId()).thenReturn(3L);
+            fixture.tick = 1;
+            assertEquals(80, fixture.receive(1, 1, 0, 3, 80, false).get(Types.VAR_INT, 3));
+        }
+    }
+
+    @Test
+    void malformedUpdatesAndRemovalsLeaveThePreviousEffectIntact() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.receive(1, 1);
+            final var speed = fixture.entity.effects().get("minecraft:speed");
+            assertNotNull(speed);
+            for (int event = 1; event <= 3; event++) {
+                assertTrue(fixture.receive(event, 1, 1).isCancelled());
+                assertTrue(fixture.receive(event, 1, -1).isCancelled());
+                assertSame(speed, fixture.entity.effects().get("minecraft:speed"));
+            }
+            assertFalse(fixture.receive(2, 1).isCancelled());
+            assertNotSame(speed, fixture.entity.effects().get("minecraft:speed"));
+            assertFalse(fixture.receive(3, 1).isCancelled());
+            assertTrue(fixture.entity.effects().isEmpty());
+        }
+    }
 
     @Test
     void unsupportedEffectsLeaveSpeedActiveUntilItsOwnRemoval() throws Exception {
@@ -95,6 +195,7 @@ class MobEffectPacketTest {
         private final UserConnection user = mock(UserConnection.class);
         private final LivingEntity entity = new LivingEntity(this.user, 1, 2, "minecraft:player", 3, null, EntityTypes26_4.PLAYER);
         private final PacketHandler handler;
+        private long tick;
 
         private Fixture() throws Exception {
             this.mapping("bedrockEffects", registry("bedrock", 1));
@@ -104,6 +205,7 @@ class MobEffectPacketTest {
                 JsonParser.parseReader(reader).getAsJsonObject().entrySet().forEach(entry -> translations.put(entry.getKey(), entry.getValue().getAsString()));
             }
             this.mapping("bedrockToJavaEffects", translations);
+            when(this.user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
             final var tracker = mock(EntityTracker.class);
             when(this.user.get(EntityTracker.class)).thenReturn(tracker);
             when(tracker.getEntityByRid(2)).thenReturn(this.entity);
@@ -139,16 +241,30 @@ class MobEffectPacketTest {
         }
 
         private PacketWrapper receive(final int event, final int effect) throws Exception {
+            return this.receive(event, effect, 0);
+        }
+
+        private PacketWrapper receive(final int event, final int effect, final int extraBytes) throws Exception {
+            return this.receive(event, effect, extraBytes, 1, 1200, false);
+        }
+
+        private PacketWrapper receive(final int event, final int effect, final int extraBytes, final int amplifier,
+                                      final int duration, final boolean ambient) throws Exception {
             final var input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, 2);
                 input.writeByte(event);
                 BedrockTypes.VAR_INT.writePrimitive(input, effect);
-                BedrockTypes.VAR_INT.writePrimitive(input, 1);
+                BedrockTypes.VAR_INT.writePrimitive(input, amplifier);
                 input.writeBoolean(false);
-                BedrockTypes.VAR_INT.writePrimitive(input, 1200);
-                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, 0);
-                input.writeBoolean(false);
+                BedrockTypes.VAR_INT.writePrimitive(input, duration);
+                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, this.tick);
+                input.writeBoolean(ambient);
+                if (extraBytes > 0) {
+                    input.writeByte(0);
+                } else if (extraBytes < 0) {
+                    input.writerIndex(input.writerIndex() - 1);
+                }
                 final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.MOB_EFFECT, input, this.user);
                 this.handler.handle(packet);
                 assertFalse(input.isReadable());
