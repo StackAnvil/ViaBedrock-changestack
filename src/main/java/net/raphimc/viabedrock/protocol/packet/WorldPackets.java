@@ -32,6 +32,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -93,17 +94,31 @@ import java.util.logging.Level;
 
 public final class WorldPackets {
 
-    private static final PacketHandler UPDATE_BLOCK_HANDLER = wrapper -> {
-        final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
-        final BlockPosition position = wrapper.get(Types.BLOCK_POSITION1_14, 0);
-        final int blockState = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // block state
-        wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // flags
-        final int layer = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // layer
-        if (layer < 0 || layer > 1) {
+    private static void updateBlock(final PacketWrapper wrapper, final boolean synced) {
+        final BlockPosition position;
+        final int blockState;
+        final int layer;
+        try {
+            position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+            blockState = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // flags
+            layer = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            if (synced) {
+                // Both fields belong to the update. A truncated event must not acknowledge a prediction.
+                wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // unique actor id
+                wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // actor sync message
+            }
+            if (layer < 0 || layer > 1 || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                wrapper.cancel();
+                return;
+            }
+        } catch (final InformativeException malformed) {
             wrapper.cancel();
             return;
         }
 
+        wrapper.write(Types.BLOCK_POSITION1_14, position);
+        final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
         final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(position));
         final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(position, layer, blockState);
         if (remappedBlock == null) {
@@ -124,7 +139,7 @@ public final class WorldPackets {
             wrapper.cancel();
             PacketFactory.sendJavaBlockEntityData(wrapper.user(), position, remappedBlock.value());
         }
-    };
+    }
 
     static void writeRespawn(final PacketWrapper wrapper, final Dimension dimension, final ClientPlayerEntity clientPlayer,
                              final boolean flat) {
@@ -463,22 +478,8 @@ public final class WorldPackets {
                 }
             }
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_BLOCK, ClientboundPackets26_4.BLOCK_UPDATE, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
-                handler(UPDATE_BLOCK_HANDLER);
-            }
-        });
-        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_BLOCK_SYNCED, ClientboundPackets26_4.BLOCK_UPDATE, new PacketHandlers() {
-            @Override
-            protected void register() {
-                map(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
-                handler(UPDATE_BLOCK_HANDLER);
-                read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-                read(BedrockTypes.UNSIGNED_VAR_LONG); // block sync type
-            }
-        });
+        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_BLOCK, ClientboundPackets26_4.BLOCK_UPDATE, wrapper -> updateBlock(wrapper, false));
+        protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_BLOCK_SYNCED, ClientboundPackets26_4.BLOCK_UPDATE, wrapper -> updateBlock(wrapper, true));
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS, null, wrapper -> {
             wrapper.cancel(); // Need multiple packets because offsets can go over chunk boundaries
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
