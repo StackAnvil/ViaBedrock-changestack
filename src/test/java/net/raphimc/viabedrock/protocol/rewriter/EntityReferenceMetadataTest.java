@@ -54,6 +54,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.api.model.NativeProjectileOwnerMessage;
@@ -549,6 +550,7 @@ class EntityReferenceMetadataTest {
         final long runtimeId = 20L + EntityTypes26_4.END_CRYSTAL.ordinal();
         final var player = new ClientPlayerEntity(this.user, runtimeId, UUID.randomUUID(), new PlayerAbilities(101, (byte) 0, (byte) 0));
         this.tracker.addEntity(player, false);
+        assertTrue(this.tracker.conflictsWithClientPlayer(103, runtimeId + 1, player.javaUuid()));
         this.spawnActor(102, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
         this.spawnActor(101, EntityTypes26_4.PIG, new EntityData[0]);
         this.assertIgnoredRemoval(101);
@@ -556,6 +558,27 @@ class EntityReferenceMetadataTest {
         assertSame(player, this.tracker.getEntityByRid(runtimeId));
         assertNull(this.tracker.getEntityByUid(102));
         assertTrue(this.packetOrder.isEmpty());
+    }
+
+    @Test
+    void returningPlayerWithNewActorIdsRetiresOnlyThePreviousProfileOwner() {
+        final UUID uuid = UUID.randomUUID();
+        final var previous = this.tracker.addEntity(new PlayerEntity(this.user, 101, 2, uuid, new PlayerAbilities(21, (byte) 0, (byte) 0)), false);
+        final var peer = this.tracker.addEntity(new PlayerEntity(this.user, 102, 3, UUID.randomUUID(), new PlayerAbilities(22, (byte) 0, (byte) 0)), false);
+        this.packetOrder.clear();
+
+        final var returning = this.tracker.addEntity(new PlayerEntity(this.user, 103, 4, uuid, new PlayerAbilities(23, (byte) 0, (byte) 0)), false);
+        assertNull(this.tracker.getEntityByUid(previous.uniqueId()));
+        assertNull(this.tracker.getEntityByRid(previous.runtimeId()));
+        assertNull(this.tracker.getEntityByJid(previous.javaId()));
+        assertSame(peer, this.tracker.getEntityByRid(102));
+        assertSame(returning, this.tracker.getEntityByRid(103));
+        assertEquals(1, this.packetOrder.stream().filter(type -> type == ClientboundPackets26_4.REMOVE_ENTITIES).count());
+
+        this.tracker.removeEntity(returning);
+        this.packetOrder.clear();
+        this.tracker.addEntity(previous, false);
+        assertFalse(this.packetOrder.contains(ClientboundPackets26_4.REMOVE_ENTITIES));
     }
 
     @Test

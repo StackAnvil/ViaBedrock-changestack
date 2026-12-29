@@ -57,8 +57,8 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,6 +79,7 @@ public class EntityTracker extends StoredObject {
     private boolean nativeActorsJoined;
     private boolean nativeAttackAdvertised;
     private ClientPlayerEntity clientPlayerEntity = null;
+    private final Map<UUID, PlayerEntity> remotePlayersByUuid = new HashMap<>();
     private final Long2ObjectMap<Entity> entities = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectMap<Long> runtimeIdToUniqueId = new Long2ObjectOpenHashMap<>();
     private final Int2ObjectMap<Long> javaIdToUniqueId = new Int2ObjectOpenHashMap<>();
@@ -134,6 +135,13 @@ public class EntityTracker extends StoredObject {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate entity runtime ID: " + entity.runtimeId());
             this.retireReplacedEntity(runtimeOwner);
         }
+        if (entity instanceof PlayerEntity player && player != this.clientPlayerEntity) {
+            final PlayerEntity profileOwner = this.remotePlayersByUuid.get(player.javaUuid());
+            if (profileOwner != null) {
+                this.retireReplacedEntity(profileOwner);
+            }
+            this.remotePlayersByUuid.put(player.javaUuid(), player);
+        }
         this.entities.put(entity.uniqueId(), entity);
         if (this.javaIdToUniqueId.put(entity.javaId(), (Long) entity.uniqueId()) != null) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Duplicate Java entity ID: " + entity.javaId());
@@ -165,6 +173,11 @@ public class EntityTracker extends StoredObject {
                 || this.clientPlayerEntity.runtimeId() == runtimeId);
     }
 
+    public boolean conflictsWithClientPlayer(final long uniqueId, final long runtimeId, final UUID uuid) {
+        return this.conflictsWithClientPlayer(uniqueId, runtimeId)
+                || this.clientPlayerEntity != null && uuid.equals(this.clientPlayerEntity.javaUuid());
+    }
+
     private void retireReplacedEntity(final Entity entity) {
         this.removeEntity(entity);
         final PacketWrapper removeEntities = PacketWrapper.create(ClientboundPackets26_4.REMOVE_ENTITIES, this.user());
@@ -177,6 +190,9 @@ public class EntityTracker extends StoredObject {
             throw new IllegalArgumentException("Cannot remove client player entity");
         }
 
+        if (entity instanceof PlayerEntity player) {
+            this.remotePlayersByUuid.remove(player.javaUuid(), player);
+        }
         this.entities.remove(entity.uniqueId());
         final InventoryTracker inventory = this.user().get(InventoryTracker.class);
         if (inventory != null) {
