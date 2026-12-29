@@ -21,8 +21,8 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 
 /**
- * The server settings form of the settings screen that the frontend has open. Like the native settings screen, one
- * request yields at most one form, and that form gets exactly one ModalFormResponse.
+ * The server settings form of the settings screen that the frontend has open. Like the native settings screen, a
+ * settings request can supply a preview before the player opens the Server page.
  */
 public final class ServerSettingsFormStorage implements StorableObject {
 
@@ -30,12 +30,10 @@ public final class ServerSettingsFormStorage implements StorableObject {
     private int formId;
     private CustomForm form;
 
-    /** Starts a settings screen and returns the unanswered form of the previous one, if any. */
-    public Pending open() {
-        final Pending previous = this.form == null ? null : new Pending(this.formId, this.form);
+    /** The Server page starts a fresh request without answering the Options preview. */
+    public void open() {
         this.requested = true;
         this.form = null;
-        return previous;
     }
 
     /** Accepts the first form for the open settings screen. */
@@ -52,12 +50,10 @@ public final class ServerSettingsFormStorage implements StorableObject {
         return this.form != null && this.formId == formId ? this.form : null;
     }
 
-    /** Ends the settings screen after its form was answered. */
+    /** Discards any current form and stops accepting replies. */
     public void close() {
         this.requested = false;
         this.form = null;
     }
-
-    public record Pending(int formId, CustomForm form) { }
 
 }

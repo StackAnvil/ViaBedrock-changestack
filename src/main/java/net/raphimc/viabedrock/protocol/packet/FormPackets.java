@@ -602,7 +602,7 @@ final class FormPackets {
     /**
      * Translates the frontend's settings screen lifetime. Opening it requests the server settings form. Leaving the
      * form submits its values, as leaving the native settings screen does. Closing the settings screen without opening
-     * the form sends the native UserClosed cancellation.
+     * the form discards its preview without sending a ModalFormResponse.
      */
     static boolean handleServerSettingsClick(final PacketWrapper wrapper, final String id, final CompoundTag payload) {
         if (!id.equals(ServerSettingsFormMessage.REQUEST_IDENTIFIER) && !id.startsWith(ServerSettingsFormMessage.RESPONSE_PREFIX)) {
@@ -615,11 +615,12 @@ final class FormPackets {
             wrapper.user().put(settings);
         }
         if (id.equals(ServerSettingsFormMessage.REQUEST_IDENTIFIER)) {
-            final ServerSettingsFormStorage.Pending previous = settings.open();
-            if (previous != null) {
-                sendFormCancel(wrapper.user(), previous.formId());
-            }
+            settings.open();
             PacketWrapper.create(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, wrapper.user()).sendToServer(BedrockProtocol.class);
+            return true;
+        }
+        if (id.equals(ServerSettingsFormMessage.DISMISS_IDENTIFIER)) {
+            settings.close();
             return true;
         }
         final int formId;

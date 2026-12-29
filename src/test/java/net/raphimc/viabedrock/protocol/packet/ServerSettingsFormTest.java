@@ -167,7 +167,20 @@ final class ServerSettingsFormTest {
             assertTrue(sent.isEmpty(), "an answered form is not answered again");
 
             this.click(user, ServerSettingsFormMessage.REQUEST_IDENTIFIER, null);
-            sent.clear();
+            assertEquals(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, sent.removeFirst().getPacketType());
+            this.response(user, 8, FORM);
+            this.click(user, ServerSettingsFormMessage.RESPONSE_PREFIX + "dismiss", null);
+            assertNull(settings.form(8));
+            assertTrue(sent.isEmpty(), "leaving Options without opening Server sends no reply");
+            assertNull(this.response(user, 9, FORM));
+
+            this.click(user, ServerSettingsFormMessage.REQUEST_IDENTIFIER, null);
+            assertEquals(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, sent.removeFirst().getPacketType());
+            this.response(user, 8, FORM);
+            this.click(user, ServerSettingsFormMessage.REQUEST_IDENTIFIER, null);
+            assertEquals(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, sent.removeFirst().getPacketType());
+            assertTrue(sent.isEmpty(), "opening the Server page does not cancel the preview");
+            assertNull(settings.form(8));
             this.response(user, 9, FORM);
             final var closed = new CompoundTag();
             closed.putBoolean("closed", true);

@@ -34,6 +34,7 @@ public record ServerSettingsFormMessage(int context, int formId, String form) {
     public static final String CHANNEL = "viabedrock:server_settings_v1";
     public static final String REQUEST_IDENTIFIER = "viabedrock:server_settings";
     public static final String RESPONSE_PREFIX = "viabedrock:server_settings/";
+    public static final String DISMISS_IDENTIFIER = RESPONSE_PREFIX + "dismiss";
     private static final int FORMAT = 1;
     public static final Type<ServerSettingsFormMessage> TYPE = new Type<>(ServerSettingsFormMessage.class) {
         @Override
