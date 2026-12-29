@@ -68,6 +68,34 @@ final class LoomRequestTest {
     }
 
     @Test
+    void closingLoomChainsSplitBannerReturnsAndDyeInOneBatch() {
+        this.menu.setItem(9, stack(1, 13, 1));
+        this.menu.setItem(10, stack(2, 13, 2));
+        final var player = this.inventory.getInventoryContainer();
+        player.setItem(12, stack(1, 8, 4));
+        player.setItem(15, stack(1, 9, 7));
+        player.setItem(13, stack(2, 8, 5));
+        this.menu.beginClose();
+
+        final var first = this.requests.getRequest(-3).requestInfo();
+        final var second = this.requests.getRequest(-5).requestInfo();
+        final var dye = this.requests.getRequest(-7).requestInfo();
+        this.packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{first, second, dye}));
+        assertEquals(List.of(new ItemStackRequestAction.PlaceAction(8, this.menu.requestSlotInfo(9, 1),
+                player.requestSlotInfo(12, 4))), first.actions());
+        assertEquals(List.of(new ItemStackRequestAction.PlaceAction(5, this.menu.requestSlotInfo(9, -3),
+                player.requestSlotInfo(15, 7))), second.actions());
+        assertEquals(List.of(new ItemStackRequestAction.PlaceAction(13, this.menu.requestSlotInfo(10, 2),
+                player.requestSlotInfo(13, 5))), dye.actions());
+        assertEquals(16, player.getItem(12).amount());
+        assertEquals(14, player.getItem(15).amount());
+        assertEquals(21, player.getItem(13).amount());
+        assertTrue(this.menu.getItem(9).isEmpty());
+        assertTrue(this.menu.getItem(10).isEmpty());
+        assertNull(this.inventory.getPendingCloseContainer());
+    }
+
+    @Test
     void switchingTemplatesReturnsTheOldOneBeforePlacingTheNewOneInTheSameBatch() {
         this.prepare(1, 1);
         final var player = this.inventory.getInventoryContainer();

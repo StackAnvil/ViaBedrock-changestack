@@ -732,7 +732,7 @@ public abstract class Container {
      * fit, as the native client does when a screen closes. Returns null, after a kick, when the stack cannot be placed.
      */
     protected ItemStackRequestInfo returnToInventory(final Container source, final int slot) {
-        final var transfer = this.prepareReturn(source, slot);
+        final var transfer = this.prepareReturn(source, slot, false);
         if (transfer == null) {
             return null;
         }
@@ -745,20 +745,19 @@ public abstract class Container {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final List<InventoryRequestStorage> batch = new ArrayList<>();
         for (final int slot : slots) {
-            if (source.getItem(slot).isEmpty()) {
-                continue;
+            while (!source.getItem(slot).isEmpty()) {
+                final var transfer = this.prepareReturn(source, slot, this.type == ContainerType.LOOM);
+                if (transfer == null) {
+                    return null;
+                }
+                transfer.capturePrediction(inventory);
+                batch.add(transfer);
             }
-            final var transfer = this.prepareReturn(source, slot);
-            if (transfer == null) {
-                return null;
-            }
-            transfer.capturePrediction(inventory);
-            batch.add(transfer);
         }
         return batch;
     }
 
-    private InventoryRequestStorage prepareReturn(final Container source, final int slot) {
+    private InventoryRequestStorage prepareReturn(final Container source, final int slot, final boolean oneDestination) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final Container player = inventory.getInventoryContainer();
         final BedrockItem item = source.getItem(slot);
@@ -769,20 +768,34 @@ public abstract class Container {
             return null;
         }
         final List<ItemStackRequestAction> actions = new ArrayList<>();
-        for (final InventoryPlacement.ReturnTransfer transfer : returned.transfers()) {
+        final var placements = returned.transfers();
+        final boolean split = oneDestination && !placements.isEmpty() && placements.getFirst().amount() < item.amount();
+        for (final var transfer : placements) {
             final BedrockItem destination = player.getItem(transfer.destination());
             actions.add(new ItemStackRequestAction.PlaceAction(transfer.amount(), source.requestSlotInfo(slot, item.netId()),
                     player.requestSlotInfo(transfer.destination(), destination.isEmpty() ? 0 : destination.netId())));
+            if (split) {
+                break;
+            }
         }
-        if (returned.dropped() > 0) {
+        if (!split && returned.dropped() > 0) {
             actions.add(new ItemStackRequestAction.DropAction(returned.dropped(), source.requestSlotInfo(slot, item.netId()), false));
         }
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final ItemStackRequestInfo request = new ItemStackRequestInfo(requests.nextRequestId(), actions, List.of(), TextProcessingEventOrigin.unknown);
         final var previous = this == player ? List.of(player.copy()) : List.of(this.copy(), player.copy());
         final var transfer = new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), previous);
-        player.setItems(returned.inventory());
-        source.setItem(slot, BedrockItem.empty());
+        if (split) {
+            // The next request references this prediction, even when both transfers came from the same stack.
+            final var first = placements.getFirst();
+            final var remaining = this.itemAfterRemovingAmount(item, first.amount());
+            remaining.setNetId(request.requestId());
+            player.setItem(first.destination(), returned.inventory()[first.destination()]);
+            source.setItem(slot, remaining);
+        } else {
+            player.setItems(returned.inventory());
+            source.setItem(slot, BedrockItem.empty());
+        }
         return transfer;
     }
 

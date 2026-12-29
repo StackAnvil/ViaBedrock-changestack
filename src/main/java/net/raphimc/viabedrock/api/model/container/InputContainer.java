@@ -91,7 +91,7 @@ public abstract class InputContainer extends Container {
         this.closeQueued = false;
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final int[] inputs = this.inputSlots();
-        if (this instanceof CraftingTableContainer) {
+        if (this instanceof CraftingTableContainer || this.type == ContainerType.LOOM) {
             final var batch = this.prepareGridReturns(this, inputs);
             if (batch == null) {
                 return true;
