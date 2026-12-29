@@ -655,8 +655,13 @@ public final class CraftingDataTracker extends StoredObject {
             if (!contexts.contains(data.recipe().getRecipeTag())) {
                 continue;
             }
-            if (selected != null && data.recipe().getPriority() >= selected.data().recipe().getPriority()) {
-                continue;
+            if (selected != null) {
+                final int priority = Integer.compare(data.recipe().getPriority(), selected.data().recipe().getPriority());
+                // A matching dynamic recipe wins a tie with a static declaration, as for the compass map upgrade.
+                final boolean preferDynamic = data.type() == RecipeType.MULTI && selected.data().type() != RecipeType.MULTI;
+                if (priority > 0 || (priority == 0 && !preferDynamic)) {
+                    continue;
+                }
             }
             if (data.type() == RecipeType.MULTI) {
                 final RecipeMatch dynamic = CraftingGridRecipes.match(data, inputs, items, maps);

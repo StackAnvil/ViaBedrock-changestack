@@ -29,8 +29,10 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
+import net.raphimc.viabedrock.protocol.model.recipe.MultiRecipe;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
 import net.raphimc.viabedrock.protocol.model.recipe.ShapedRecipe;
+import net.raphimc.viabedrock.protocol.model.recipe.ShapelessRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,36 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeRecipeRetentionTest {
+
+    @Test
+    void compassUpgradeUsesRegisteredDynamicRecipeOnEqualPriorityAndFallsBackAfterClear() throws Exception {
+        final var context = NativeRecipeOutputIndexTest.context(new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("minecraft:empty_map", 30001, false, ItemVersion.Legacy, null),
+            new ItemEntry("minecraft:compass", 30002, false, ItemVersion.Legacy, null)
+        }));
+        final var tracker = context.tracker();
+        final var ordinary = new CraftingDataStorage(RecipeType.SHAPELESS, 4245,
+                new ShapelessRecipe("minecraft:empty_map_to_enhanced", UUID.randomUUID(), "crafting_table", 0,
+                        List.of(new ItemDescriptor.ItemNameDescriptor("minecraft:empty_map", 0),
+                                new ItemDescriptor.ItemNameDescriptor("minecraft:compass", 0)),
+                        List.of(new BedrockItem(30001, (short) 2, (byte) 1))), true);
+        final var dynamic = new CraftingDataStorage(RecipeType.MULTI, 2868,
+                new MultiRecipe(UUID.fromString("aecd2294-4b94-434b-8667-4499bb2c9327")), true);
+        final var inventory = mock(InventoryTracker.class);
+        final var hud = mock(HudContainer.class);
+        when(context.user().get(InventoryTracker.class)).thenReturn(inventory);
+        when(inventory.getHudContainer()).thenReturn(hud);
+        final var owner = mock(InventoryContainer.class);
+        when(hud.getItem(anyInt())).thenAnswer(call -> switch ((int) call.getArgument(0)) {
+            case 28 -> new BedrockItem(30001);
+            case 29 -> new BedrockItem(30002);
+            default -> BedrockItem.empty();
+        });
+        tracker.updateCraftingDataList(List.of(ordinary, dynamic), true);
+        assertSame(dynamic, tracker.getRecipeMatch(owner).data());
+        tracker.updateCraftingDataList(List.of(ordinary), true);
+        assertSame(ordinary, tracker.getRecipeMatch(owner).data());
+    }
 
     @Test
     void registeredGridKeepsTagAdmissionAndFirstNameResolutionAcrossRegistryReplacement() throws Exception {
