@@ -411,14 +411,18 @@ public final class JoinPackets {
         protocol.registerClientboundTransition(ClientboundBedrockPackets.DIMENSION_DATA,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
-                final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
-                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // entry count
-                for (int i = 0; i < count; i++) {
-                    final String dimensionIdentifier = wrapper.read(BedrockTypes.STRING); // dimension identifier
-                    final DimensionDefinition definition = readDimensionDefinition(wrapper);
-                    if (dimensionIdentifier.equals(Dimension.OVERWORLD.getKey())) { // Only Overworld overrides currently map to Java
-                        gameSession.putBedrockDimensionDefinition(dimensionIdentifier, definition);
-                    }
+                final DimensionDefinition overworld;
+                try {
+                    overworld = readOverworldDefinition(wrapper);
+                } catch (IllegalArgumentException | ArithmeticException e) {
+                    final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, wrapper.user());
+                    final ResourcePackStorage packs = wrapper.user().get(ResourcePackStorage.class);
+                    PacketFactory.writeJavaDisconnect(disconnect, packs.getTexts().get("disconnectionScreen.invalidOverworldDimensionHeights"));
+                    disconnect.send(BedrockProtocol.class);
+                    return;
+                }
+                if (overworld != null) {
+                    wrapper.user().get(GameSessionStorage.class).putBedrockDimensionDefinition(Dimension.OVERWORLD.getKey(), overworld);
                 }
             }, State.PLAY, (PacketHandler) PacketWrapper::cancel // Bedrock client ignores dimension data after start game
         );
@@ -750,16 +754,50 @@ public final class JoinPackets {
         }
     }
 
-    static DimensionDefinition readDimensionDefinition(final PacketWrapper wrapper) {
+    static DimensionDefinition readOverworldDefinition(final PacketWrapper wrapper) {
+        final long count = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+        if (count < 0 || count > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Invalid dimension count");
+        }
+        DimensionDefinition overworld = null;
+        for (int i = 0; i < count; i++) {
+            final String key = wrapper.read(BedrockTypes.STRING);
+            final boolean isOverworld = Dimension.OVERWORLD.getKey().equals(key);
+            final DimensionDefinition definition = readDimensionDefinition(wrapper, isOverworld);
+            if (isOverworld) {
+                if (overworld != null) {
+                    throw new IllegalArgumentException("Duplicate Overworld definition");
+                }
+                overworld = definition;
+            }
+        }
+        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+            throw new IllegalArgumentException("Trailing dimension data");
+        }
+        return overworld;
+    }
+
+    static DimensionDefinition readDimensionDefinition(final PacketWrapper wrapper, final boolean overworld) {
         final int minimumY = wrapper.read(BedrockTypes.VAR_INT);
         final int heightRange = wrapper.read(BedrockTypes.VAR_INT);
-        wrapper.read(BedrockTypes.VAR_INT); // generator type
+        final int generator = wrapper.read(BedrockTypes.VAR_INT); // generator type
         wrapper.read(BedrockTypes.VAR_INT); // dimension type
         wrapper.read(BedrockTypes.UUID); // pack id
         wrapper.read(BedrockTypes.STRING); // default biome
         final int cloudHeight = wrapper.read(BedrockTypes.VAR_INT);
         final boolean renderClouds = wrapper.read(Types.BOOLEAN);
-        return new DimensionDefinition(minimumY, heightRange, cloudHeight, renderClouds);
+        final DimensionDefinition definition = new DimensionDefinition(minimumY, heightRange, cloudHeight, renderClouds);
+        if (overworld) {
+            // The Void generator permits section-aligned custom bounds. Other generators use two fixed pairs.
+            if (generator == GeneratorType.Void.getValue()) {
+                if (minimumY < -512 || definition.maximumY() > 512 || (minimumY & 15) != 0 || (heightRange & 15) != 0) {
+                    throw new IllegalArgumentException("Invalid Void world height");
+                }
+            } else if (!(minimumY == 0 && heightRange == 256 || minimumY == -64 && heightRange == 320)) {
+                throw new IllegalArgumentException("Invalid Overworld height");
+            }
+        }
+        return definition;
     }
 
     private static void handleStructureData(final PacketWrapper wrapper) {

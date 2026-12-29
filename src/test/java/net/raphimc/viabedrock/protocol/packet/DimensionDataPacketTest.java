@@ -38,7 +38,7 @@ class DimensionDataPacketTest {
                 try {
                     buffer.writeByte(77);
                     final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, buffer, null);
-                    final var decoded = JoinPackets.readDimensionDefinition(wrapper);
+                    final var decoded = JoinPackets.readDimensionDefinition(wrapper, false);
                     assertEquals(range[0], decoded.minimumY());
                     assertEquals(range[1], decoded.height());
                     assertEquals(range[0] + range[1], decoded.maximumY());
@@ -59,7 +59,7 @@ class DimensionDataPacketTest {
             final ByteBuf buffer = definition(-64, range, 192, true);
             try {
                 final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, buffer, null);
-                assertThrows(IllegalArgumentException.class, () -> JoinPackets.readDimensionDefinition(wrapper));
+                assertThrows(IllegalArgumentException.class, () -> JoinPackets.readDimensionDefinition(wrapper, false));
             } finally {
                 buffer.release();
             }
@@ -71,7 +71,7 @@ class DimensionDataPacketTest {
         final ByteBuf buffer = definition(Integer.MAX_VALUE - 15, 16, 0, false);
         try {
             final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, buffer, null);
-            assertThrows(ArithmeticException.class, () -> JoinPackets.readDimensionDefinition(wrapper));
+            assertThrows(ArithmeticException.class, () -> JoinPackets.readDimensionDefinition(wrapper, false));
         } finally {
             buffer.release();
         }
@@ -83,7 +83,7 @@ class DimensionDataPacketTest {
             final ByteBuf buffer = definition(minimum, 16, 128, true);
             try {
                 final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, buffer, null);
-                final var decoded = JoinPackets.readDimensionDefinition(wrapper);
+                final var decoded = JoinPackets.readDimensionDefinition(wrapper, false);
                 assertEquals(minimum, decoded.minimumY());
                 assertEquals(minimum + 16, decoded.maximumY());
             } finally {
@@ -92,11 +92,59 @@ class DimensionDataPacketTest {
         }
     }
 
+    @Test
+    void acceptsOnlyNativeOverworldPairsOrSectionAlignedVoidBounds() {
+        for (int[] row : new int[][]{{0, 256, 1}, {-64, 320, 2}, {-512, 1024, 5}, {32, 96, 5}}) {
+            final ByteBuf bytes = packet(row[0], row[1], row[2]);
+            try {
+                final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, bytes, null);
+                final var overworld = JoinPackets.readOverworldDefinition(wrapper);
+                assertEquals(row[0] + row[1], overworld.maximumY());
+                assertEquals(192, overworld.cloudHeight());
+                assertTrue(overworld.renderClouds());
+            } finally {
+                bytes.release();
+            }
+        }
+        for (int[] row : new int[][]{{0, 320, 1}, {-64, 384, 2}, {-528, 32, 5}, {496, 32, 5}, {1, 16, 5}, {0, 17, 5}}) {
+            final ByteBuf bytes = packet(row[0], row[1], row[2]);
+            try {
+                final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, bytes, null);
+                assertThrows(IllegalArgumentException.class, () -> JoinPackets.readOverworldDefinition(wrapper));
+            } finally {
+                bytes.release();
+            }
+        }
+    }
+
+    @Test
+    void rejectsConflictingEntriesBeforeReturningAnOverworldOverride() {
+        final ByteBuf bytes = packet(0, 256, 1);
+        try {
+            bytes.setByte(0, 2);
+            BedrockTypes.STRING.write(bytes, "minecraft:overworld");
+            writeDefinition(bytes, -64, 320, 192, false, 1);
+            final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, bytes, null);
+            assertThrows(IllegalArgumentException.class, () -> JoinPackets.readOverworldDefinition(wrapper));
+        } finally {
+            bytes.release();
+        }
+    }
+
+    private static ByteBuf packet(final int minimum, final int range, final int generator) {
+        final ByteBuf bytes = Unpooled.buffer().writeByte(1);
+        BedrockTypes.STRING.write(bytes, "minecraft:overworld");
+        return writeDefinition(bytes, minimum, range, 192, true, generator);
+    }
+
     private static ByteBuf definition(final int minimum, final int range, final int cloudHeight, final boolean clouds) {
-        final ByteBuf buffer = Unpooled.buffer();
+        return writeDefinition(Unpooled.buffer(), minimum, range, cloudHeight, clouds, 1);
+    }
+
+    private static ByteBuf writeDefinition(final ByteBuf buffer, final int minimum, final int range, final int cloudHeight, final boolean clouds, final int generator) {
         BedrockTypes.VAR_INT.writePrimitive(buffer, minimum);
         BedrockTypes.VAR_INT.writePrimitive(buffer, range);
-        BedrockTypes.VAR_INT.writePrimitive(buffer, 1); // generator
+        BedrockTypes.VAR_INT.writePrimitive(buffer, generator); // generator
         BedrockTypes.VAR_INT.writePrimitive(buffer, 0); // dimension type
         BedrockTypes.UUID.write(buffer, UUID.randomUUID());
         BedrockTypes.STRING.write(buffer, "minecraft:plains");
