@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.containers.BundleLayout;
+
 import net.raphimc.viabedrock.api.model.NativeItemStorageData;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemStorageProperties;
@@ -124,26 +126,10 @@ public final class NativeBundleTransferPlan {
         if (amount == 0) {
             return state.result(false);
         }
-        for (int slot = 0; slot < contents.length; slot++) {
-            final var item = state.items[slot];
-            if (!item.isEmpty() && source.canMerge(incoming, item) && item.amount() < state.maximum(item)) {
-                if (!state.transfer(Kind.TAKE, state.external, Slot.bundle(slot), amount, false)) {
-                    return state.result(false);
-                }
-                // Native insertion moves a merged entry through adjacent occupied physical slots.
-                for (int next = slot + 1; next < contents.length && !state.items[next].isEmpty(); next++) {
-                    if (!state.transfer(Kind.PLACE, Slot.bundle(next - 1), Slot.bundle(next),
-                            state.items[next - 1].amount(), true)) {
-                        return state.result(false);
-                    }
-                }
-                return state.result(true);
-            }
-            if (item.isEmpty()) {
-                return state.result(state.transfer(Kind.TAKE, state.external, Slot.bundle(slot), amount, false));
-            }
-        }
-        return state.result(false);
+        return state.result(BundleLayout.insert(contents.length, slot -> state.items[slot].isEmpty(),
+                slot -> source.canMerge(incoming, state.items[slot]) && state.items[slot].amount() < state.maximum(state.items[slot]),
+                slot -> state.transfer(Kind.TAKE, state.external, Slot.bundle(slot), amount, false),
+                (from, to) -> state.transfer(Kind.PLACE, Slot.bundle(from), Slot.bundle(to), state.items[from].amount(), true)));
     }
 
     public enum Kind {
@@ -229,29 +215,9 @@ public final class NativeBundleTransferPlan {
         }
 
         private void cleanContents() {
-            for (int first = 0; first < this.items.length; first++) {
-                if (this.items[first].isEmpty()) {
-                    continue;
-                }
-                for (int next = first + 1; next < this.items.length; next++) {
-                    if (!this.items[next].isEmpty() && this.source.canMerge(this.items[next], this.items[first])
-                            && this.items[first].amount() < this.maximum(this.items[first])
-                            && !this.transfer(Kind.PLACE, Slot.bundle(next), Slot.bundle(first), this.items[next].amount(), false)) {
-                        break;
-                    }
-                }
-            }
-            int target = 0;
-            for (int slot = 0; slot < this.items.length; slot++) {
-                if (this.items[slot].isEmpty()) {
-                    continue;
-                }
-                if (slot != target && !this.transfer(Kind.PLACE, Slot.bundle(slot), Slot.bundle(target),
-                        this.items[slot].amount(), false)) {
-                    break;
-                }
-                target++;
-            }
+            BundleLayout.compact(this.items.length, slot -> this.items[slot].isEmpty(),
+                    (next, first) -> this.source.canMerge(this.items[next], this.items[first]) && this.items[first].amount() < this.maximum(this.items[first]),
+                    (from, to) -> this.transfer(Kind.PLACE, Slot.bundle(from), Slot.bundle(to), this.items[from].amount(), false));
         }
 
         private BedrockItem item(final Slot slot) {

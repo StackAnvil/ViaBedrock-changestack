@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import net.pistonmaster.stackanvil.containers.FurnaceSlots;
+
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -294,11 +296,8 @@ public class FurnaceContainer extends Container {
         }
         final ItemRewriter items = this.user.get(ItemRewriter.class);
         final String identifier = items.itemIdentifier(item);
-        if ("minecraft:bucket".equals(identifier)) {
-            return amount == 1;
-        }
-        return identifier != null && (BedrockProtocol.MAPPINGS.isBedrockFurnaceFuel(identifier)
-                || items.getItemRegistry().hasFuelComponent(item));
+        return FurnaceSlots.fuel(identifier, amount,
+                () -> BedrockProtocol.MAPPINGS.isBedrockFurnaceFuel(identifier) || items.getItemRegistry().hasFuelComponent(item));
     }
 
     public CookingUi.Family cookingFamily() {
@@ -312,13 +311,7 @@ public class FurnaceContainer extends Container {
 
     @Override
     public short translateContainerData(final int containerData) {
-        return switch (containerData) {
-            case 0 -> 2; // Progress arrow
-            case 1 -> 0; // Fuel progress
-            case 2 -> 1; // Max fuel progress
-            // Bedrock property 3 is stored experience. Java property 3 is the cook duration.
-            default -> -1; // Unknown
-        };
+        return FurnaceSlots.translateContainerData(containerData);
     }
 
     private record PhysicalSlot(Container owner, int slot) { }

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.crafting.IngredientAllocation;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -112,7 +114,7 @@ public final class NativeRecipeCrafting {
                 continue;
             }
             final var ingredient = round.get(index);
-            int remaining = crafts * recipe.ingredientAmount(index);
+            final int remaining = crafts * recipe.ingredientAmount(index);
             if (ingredient.sources().isEmpty()) {
                 return null;
             }
@@ -127,27 +129,19 @@ public final class NativeRecipeCrafting {
             }
             descriptors.add(new ItemDescriptor.ItemNameDescriptor(descriptor.definition().identifier(),
                     descriptor.metadata(), recipe.ingredientAmount(index)));
-            for (final var location : ingredient.sources()) {
-                if (remaining == 0) {
-                    break;
-                }
-                final var slot = source(location, owner, inventory);
-                final var previous = changes.getOrDefault(slot, slot.item());
-                final int count = Math.min(remaining, previous.amount());
-                if (count == 0) {
-                    continue;
-                }
-                if (slot.item().netId() == null || !slot.container.canDiscardItem(slot.index, count)) {
-                    return null;
-                }
-                consumption.add(new Transfer(slot, count));
-                final var next = previous.copy();
-                next.setAmount(previous.amount() - count);
-                changes.put(slot, next.isEmpty() ? BedrockItem.empty() : next);
-                remaining -= count;
-            }
-            if (remaining != 0) {
+            final var allocation = IngredientAllocation.plan(remaining,
+                    ingredient.sources().stream().map(location -> source(location, owner, inventory)).toList(),
+                    slot -> changes.getOrDefault(slot, slot.item()).amount(),
+                    (slot, count) -> slot.item().netId() != null && slot.container.canDiscardItem(slot.index, count));
+            if (allocation == null) {
                 return null;
+            }
+            for (final var take : allocation) {
+                final Slot slot = take.slot();
+                consumption.add(new Transfer(slot, take.count()));
+                final var next = changes.getOrDefault(slot, slot.item()).copy();
+                next.setAmount(next.amount() - take.count());
+                changes.put(slot, next.isEmpty() ? BedrockItem.empty() : next);
             }
         }
 

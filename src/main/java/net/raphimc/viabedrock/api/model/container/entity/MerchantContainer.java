@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container.entity;
 
+import net.pistonmaster.stackanvil.containers.TradeSession;
+
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
@@ -54,8 +56,7 @@ public final class MerchantContainer extends InputContainer {
     private int tier;
     private int experience;
     private int selected;
-    private long offerRevision;
-    private PendingTrade pendingTrade;
+    private final TradeSession trades = new TradeSession();
 
     public MerchantContainer(final UserConnection user, final byte containerId, final TextComponent title,
                              final long traderId, final boolean newTradeUi, final boolean economy,
@@ -124,7 +125,7 @@ public final class MerchantContainer extends InputContainer {
     public void replaceOffers(final int tier, final List<TradeOffer> offers) {
         this.tier = Math.max(0, tier);
         this.offers = List.copyOf(offers);
-        this.offerRevision++;
+        this.trades.offersReplaced();
         if (this.selected >= this.offers.size()) {
             this.selected = 0;
         }
@@ -274,7 +275,7 @@ public final class MerchantContainer extends InputContainer {
 
     private boolean takeResult(final int revision, final byte button, final ContainerInput action) {
         final TradeOffer offer = this.selectedOffer();
-        if (offer == null || this.pendingTrade != null || action == ContainerInput.PICKUP && button != 0) {
+        if (offer == null || this.trades.busy() || action == ContainerInput.PICKUP && button != 0) {
             return false;
         }
         final int available = offer.crafts(this.items[0], this.items[1], this.tier);
@@ -325,23 +326,22 @@ public final class MerchantContainer extends InputContainer {
 
     void trackResultRequest(final int requestId, final TradeOffer offer, final int crafts,
                             final int revision, final boolean quickMove) {
-        this.pendingTrade = new PendingTrade(requestId, offer.networkId(), crafts, this.offerRevision, revision, quickMove);
+        this.trades.begin(requestId, offer.networkId(), crafts, revision, quickMove);
     }
 
     public boolean handleResponse(final int requestId, final boolean success) {
         super.handleResponse(requestId, success);
-        final PendingTrade pending = this.pendingTrade;
-        if (pending == null || pending.requestId() != requestId) {
+        final TradeSession.Result pending = this.trades.respond(requestId, success, this.isClosing());
+        if (pending == null) {
             return false;
         }
-        this.pendingTrade = null;
-        final boolean changed = success && pending.offerRevision() == this.offerRevision;
+        final boolean changed = pending.changed();
         if (changed) {
             this.offers = this.offers.stream().map(offer -> offer.networkId() == pending.networkId()
                     ? offer.used(pending.crafts()) : offer).toList();
         }
         this.refreshOutput();
-        if (success && pending.quickMove() && !this.isClosing()) {
+        if (pending.continueQuickMove()) {
             this.user.get(InventoryRequestTracker.class).queueMerchantResult(this, pending.networkId(), pending.javaRevision());
         }
         return changed;
@@ -379,9 +379,6 @@ public final class MerchantContainer extends InputContainer {
 
     public boolean economy() {
         return this.economy;
-    }
-
-    private record PendingTrade(int requestId, int networkId, int crafts, long offerRevision, int javaRevision, boolean quickMove) {
     }
 
 }

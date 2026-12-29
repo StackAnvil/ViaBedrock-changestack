@@ -17,17 +17,15 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.skins.SkinGeometryMatch;
+
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
-import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonParser;
-import com.viaversion.viaversion.libs.gson.JsonParseException;
-import com.viaversion.viaversion.libs.gson.JsonPrimitive;
-import com.viaversion.viaversion.libs.gson.stream.JsonReader;
-import com.viaversion.viaversion.libs.gson.stream.JsonToken;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.NativeSkinAssembler;
 import net.raphimc.viabedrock.api.model.NativeSkinChange;
@@ -37,8 +35,6 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-import java.io.IOException;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -145,7 +141,7 @@ public final class SkinChangeStorage extends StoredObject {
                     this.finish(false);
                     return;
                 }
-                this.geometry = geometry(skin.geometryData());
+                this.geometry = SkinGeometryMatch.geometry(skin.geometryData());
                 this.appearanceHash = appearanceHash(skin);
                 this.restricted = this.user().get(NativeSkinStorage.class).restricted(skin);
                 this.armTimeout(10);
@@ -172,7 +168,7 @@ public final class SkinChangeStorage extends StoredObject {
             try {
                 if (this.current() && this.appearanceHash != null && player.equals(this.player)
                         && MessageDigest.isEqual(this.appearanceHash, appearanceHash(skin))
-                        && sameGeometry(this.geometry, geometry(skin.geometryData()))) {
+                        && SkinGeometryMatch.sameGeometry(this.geometry, SkinGeometryMatch.geometry(skin.geometryData()))) {
                     this.finish(true);
                 }
             } catch (final JsonParseException | IllegalArgumentException invalidGeometry) {
@@ -201,64 +197,6 @@ public final class SkinChangeStorage extends StoredObject {
             return MessageDigest.getInstance("SHA-256").digest(NativeSkinFragment.encode(appearance));
         } catch (final NoSuchAlgorithmException impossible) {
             throw new AssertionError(impossible);
-        }
-    }
-
-    /**
-     * Bedrock Dedicated Server 1.26.60.6 reorders object keys and prints every number with 16 significant
-     * digits, so a returned 4D skin differs from the request in the last digit of values near 1e-7.
-     * Compare structure exactly and numbers within a relative 1e-12, far below any visible model change.
-     */
-    static boolean sameGeometry(final JsonElement expected, final JsonElement actual) {
-        if (expected.isJsonObject() && actual.isJsonObject()) {
-            final var left = expected.getAsJsonObject();
-            final var right = actual.getAsJsonObject();
-            if (!left.keySet().equals(right.keySet())) {
-                return false;
-            }
-            for (final String key : left.keySet()) {
-                if (!sameGeometry(left.get(key), right.get(key))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (expected.isJsonArray() && actual.isJsonArray()) {
-            final var left = expected.getAsJsonArray();
-            final var right = actual.getAsJsonArray();
-            if (left.size() != right.size()) {
-                return false;
-            }
-            for (int index = 0; index < left.size(); index++) {
-                if (!sameGeometry(left.get(index), right.get(index))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (expected.isJsonPrimitive() && actual.isJsonPrimitive()
-                && expected.getAsJsonPrimitive().isNumber() && actual.getAsJsonPrimitive().isNumber()) {
-            final double left = expected.getAsDouble();
-            final double right = actual.getAsDouble();
-            return left == right || Math.abs(left - right) <= 1e-12 * Math.max(Math.abs(left), Math.abs(right));
-        }
-        return expected.equals(actual);
-    }
-
-    private static JsonElement geometry(final String data) {
-        if (data.isEmpty()) {
-            return new JsonPrimitive("");
-        }
-        try (JsonReader reader = new JsonReader(new StringReader(data))) {
-            // A transport parsing bound, separate from native model dimensions and bone counts.
-            reader.setNestingLimit(128);
-            final JsonElement geometry = JsonParser.parseReader(reader);
-            if (reader.peek() != JsonToken.END_DOCUMENT) {
-                throw new IllegalArgumentException("Unexpected skin geometry fields");
-            }
-            return geometry;
-        } catch (final IOException malformed) {
-            throw new IllegalArgumentException("Invalid skin geometry", malformed);
         }
     }
 

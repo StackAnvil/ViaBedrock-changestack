@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.packs.PackSession;
+
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -40,7 +42,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.function.Supplier;
 import java.util.function.BiConsumer;
@@ -50,15 +51,13 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     private final Map<PackManifest.Id, Info> requests = new HashMap<>();
     private final Map<PackManifest.Id, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
     private final Set<PackManifest.Id> remoteResourcePacks = ConcurrentHashMap.newKeySet();
-    private final AtomicInteger remainingResourcePackCount = new AtomicInteger();
+    private final PackSession<PackManifest.Id> session;
     private final ExecutorService executor = new ForkJoinPool(Runtime.getRuntime().availableProcessors(), pool -> {
         final ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
         thread.setName("ViaBedrock ResourcePack Executor");
         return thread;
     }, null, true);
-    private final CompletableFuture<Void> loadFuture = new CompletableFuture<>();
     private volatile boolean builtinRequested;
-    private volatile StackState stackState = StackState.PENDING;
     private ResourcePackExecutor downloadPreparationExecutor;
     private ResourcePackExecutor preparationExecutor;
 
@@ -67,7 +66,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         for (Info info : infos) {
             this.requests.put(info.key(), info);
         }
-        this.remainingResourcePackCount.set(this.requests.size());
+        this.session = new PackSession<>(this.requests.keySet());
     }
 
     public Info getRequest(final PackManifest.Id key) {
@@ -101,9 +100,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
 
     public void addLocalResourcePack(final ResourcePack resourcePack) {
         this.resourcePacks.put(resourcePack.key(), resourcePack);
-        if (this.remainingResourcePackCount.decrementAndGet() == 0) {
+        if (this.session.accept(resourcePack.key())) {
             ViaBedrock.getPlatform().getLogger().log(Level.INFO, "All resource packs have been loaded");
-            this.loadFuture.complete(null);
+            this.session.finish();
         }
     }
 
@@ -127,7 +126,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         }
         for (final PackManifest.Id key : keys) {
             if (this.requests.remove(key) != null) {
-                this.remainingResourcePackCount.decrementAndGet();
+                this.session.skip(key);
             }
         }
     }
@@ -139,7 +138,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     public CompletableFuture<Void> loadRequestedResourcePacks() {
         this.builtinRequested = true;
         if (this.requests.isEmpty()) {
-            this.loadFuture.complete(null);
+            this.session.finish();
             return this.loadedFuture();
         }
         final List<Callable<Void>> asyncTasks = new ArrayList<>();
@@ -200,10 +199,10 @@ public class ResourcePackLoadStateTracker extends StoredObject {
                 ResourcePackClientResponse.writeDownloading(resourcePackClientResponse, downloadList.stream().map(PackManifest.Id::toString).toArray(String[]::new));
                 resourcePackClientResponse.scheduleSendToServer(BedrockProtocol.class);
             } else {
-                this.loadFuture.complete(null);
+                this.session.finish();
             }
         }).exceptionally(e -> {
-            this.loadFuture.completeExceptionally(e);
+            this.session.fail(e);
             return null;
         });
         return this.loadedFuture();
@@ -227,11 +226,11 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public void failLoading(final Throwable error) {
-        this.loadFuture.completeExceptionally(error);
+        this.session.fail(error);
     }
 
     public CompletableFuture<Void> loadedFuture() {
-        return this.loadFuture;
+        return this.session.loadedFuture();
     }
 
     public List<ResourcePack> loadBuiltinResourcePacks(final BaseGameVersion version) {
@@ -246,22 +245,15 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     }
 
     public void markStackReceived(final boolean hasSelectedPacks) {
-        this.stackState = hasSelectedPacks ? StackState.SELECTED : StackState.EMPTY;
-        if (!hasSelectedPacks) {
-            this.loadFuture.complete(null);
-        }
+        this.session.markStackReceived(hasSelectedPacks);
     }
 
     public boolean hasReceivedStack() {
-        return this.stackState != StackState.PENDING;
+        return this.session.hasReceivedStack();
     }
 
     public boolean hasEmptyStack() {
-        return this.stackState == StackState.EMPTY;
-    }
-
-    private enum StackState {
-        PENDING, SELECTED, EMPTY
+        return this.session.hasEmptyStack();
     }
 
     /** Used when resource-pack translation has no HTTP server to own preparation workers. */

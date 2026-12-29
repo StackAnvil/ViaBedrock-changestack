@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.inventory.SlotRefresh;
+
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -31,13 +33,10 @@ import java.util.Set;
 /** Waits for full item data absent from a successful crafting acknowledgment. */
 final class CraftedItemSynchronization {
 
-    private final Set<Target> targets;
-    private final Set<Container> inventories;
-    private final Set<Target> refreshedTargets = new HashSet<>();
+    private final SlotRefresh<Container, Target> refresh;
 
     private CraftedItemSynchronization(final Set<Target> targets, final InventoryTracker inventory) {
-        this.targets = new HashSet<>(targets);
-        this.inventories = new HashSet<>(List.of(inventory.getInventoryContainer(),
+        this.refresh = new SlotRefresh<>(targets, List.of(inventory.getInventoryContainer(),
                 inventory.getHudContainer(), inventory.getArmorContainer(), inventory.getOffhandContainer()));
     }
 
@@ -57,7 +56,7 @@ final class CraftedItemSynchronization {
                 .anyMatch(ItemStackRequestAction.CraftCreativeAction.class::isInstance)) {
             return pending;
         }
-        final Set<Target> targets = pending == null ? new HashSet<>() : pending.targets;
+        final Set<Target> targets = pending == null ? new HashSet<>() : new HashSet<>(pending.refresh.targets());
         for (final ItemStackRequestAction action : request.requestInfo().actions()) {
             final ItemStackRequestSlotInfo source;
             final ItemStackRequestSlotInfo destination;
@@ -116,31 +115,25 @@ final class CraftedItemSynchronization {
         if (targets.isEmpty()) {
             return null;
         }
-        return pending == null ? new CraftedItemSynchronization(targets, inventory) : pending;
+        if (pending == null) {
+            return new CraftedItemSynchronization(targets, inventory);
+        }
+        pending.refresh.replace(targets);
+        return pending;
     }
 
     void observe(final Container container, final boolean fullContent, final int slot) {
-        if (fullContent) {
-            this.inventories.remove(container);
-        }
-        for (final Target target : this.targets) {
-            if (target.container() == container && (fullContent || target.slot() == slot)) {
-                if (target.matches()) {
-                    this.refreshedTargets.add(target);
-                } else {
-                    this.refreshedTargets.remove(target);
-                }
-            }
-        }
+        this.refresh.observe(container, fullContent, slot);
     }
 
     boolean isComplete() {
-        return this.refreshedTargets.containsAll(this.targets) && this.inventories.isEmpty();
+        return this.refresh.isComplete();
     }
 
-    private record Target(Container container, int slot, int networkId, int amount) {
+    private record Target(Container container, int slot, int networkId, int amount) implements SlotRefresh.Target<Container> {
 
-        boolean matches() {
+        @Override
+        public boolean matches() {
             final BedrockItem item = this.container.getItem(this.slot);
             return !item.isEmpty() && item.netId() != null
                     && item.netId() == this.networkId && item.amount() == this.amount;

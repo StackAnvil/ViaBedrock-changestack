@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.packs.PackOrder;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.pistonmaster.cubeconverter.resource.ClientItem;
@@ -129,22 +131,14 @@ public class ResourcePackStorage implements StorableObject {
                     throw new IllegalArgumentException("Built-in resource pack contains an unsupported resource: " + path);
                 }
             }
-            this.packStackBottomToTop.add(builtinImages);
         }
         final List<ResourcePack> orderedPacks = sourceServers == null ? PackManifest.orderTopToBottom(resourcePacksTopToBottom, ResourcePack::manifest) : resourcePacksTopToBottom;
         this.serverPacks.addAll(sourceServers == null ? orderedPacks : sourceServers);
         final List<ResourcePack> vanilla = sourceServers == null && BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks() != null
                 ? BedrockProtocol.MAPPINGS.getBedrockVanillaResourcePacks().stream().filter(baseGameVersion::includes).toList() : List.of();
-        this.packStackBottomToTop.addAll(vanilla);
-        for (int i = orderedPacks.size() - 1; i >= 0; i--) {
-            this.packStackBottomToTop.add(orderedPacks.get(i));
-        }
-        this.packStackTopToBottom.addAll(orderedPacks);
-        this.packStackTopToBottom.addAll(vanilla.reversed());
-
-        for (int i = selectedBuiltins.size() - 1; i >= 0; i--) {
-            this.packStackTopToBottom.add(selectedBuiltins.get(i));
-        }
+        final List<ResourcePack> order = PackOrder.topToBottom(selectedBuiltins, vanilla, orderedPacks);
+        this.packStackTopToBottom.addAll(order);
+        this.packStackBottomToTop.addAll(order.reversed());
 
         this.resources = new PackResources(this.packStackBottomToTop.stream()
                 .map(pack -> new PackResources.Layer(pack.key().toString(), pack.content())).toList(),

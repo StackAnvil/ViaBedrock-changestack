@@ -17,84 +17,48 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.hud.Waypoints;
+
+import java.util.Arrays;
+
 import net.raphimc.viabedrock.api.model.LocatorBarSnapshot;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.IconSize;
 import net.raphimc.viabedrock.api.model.LocatorBarWaypoint.WorldPosition;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class LocatorBarState {
 
-    private final Map<UUID, LocatorBarWaypoint> waypoints = new LinkedHashMap<>();
+    private final Waypoints<LocatorBarWaypoint> state = new Waypoints<>();
 
     public Map<UUID, LocatorBarWaypoint> waypoints() {
-        return Collections.unmodifiableMap(this.waypoints);
+        return this.state.waypoints();
     }
 
     public boolean apply(final LocatorBarUpdate[] updates, final Consumer<LocatorBarSnapshot> observer) {
-        final var removed = new HashSet<UUID>();
-        boolean changed = false;
-        boolean pending = false;
-        for (final LocatorBarUpdate update : updates) {
-            if (update.action() == LocatorBarUpdate.ADD && update.flags() == LocatorBarUpdate.ALL_FIELDS && removed.contains(update.group())) {
-                // Native removal destroys the group's visual interpolation state, even within one packet.
-                observer.accept(new LocatorBarSnapshot(this.waypoints));
-                removed.clear();
-                pending = false;
-            }
-            if (this.apply(update)) {
-                changed = true;
-                pending = true;
-                if (update.action() == LocatorBarUpdate.REMOVE) {
-                    removed.add(update.group());
-                }
-            }
-        }
-        if (pending) {
-            observer.accept(new LocatorBarSnapshot(this.waypoints));
-        }
-        return changed;
+        return this.state.apply(Arrays.stream(updates).map(LocatorBarState::change).toList(), values -> observer.accept(new LocatorBarSnapshot(values)));
     }
 
     public boolean apply(final LocatorBarUpdate update) {
-        final LocatorBarWaypoint previous = this.waypoints.get(update.group());
-        switch (update.action()) {
-            case LocatorBarUpdate.ADD -> {
-                // Native creates a group only from a complete Add; partial or duplicate Adds change nothing.
-                if (previous != null || update.flags() != LocatorBarUpdate.ALL_FIELDS) {
-                    return false;
-                }
-                this.waypoints.put(update.group(), merge(LocatorBarWaypoint.EMPTY, update, update.actorUniqueId()));
-                return true;
-            }
-            case LocatorBarUpdate.REMOVE -> {
-                return this.waypoints.remove(update.group()) != null;
-            }
-            case LocatorBarUpdate.UPDATE -> {
-                if (previous == null) {
-                    return false;
-                }
-                final LocatorBarWaypoint next = merge(previous, update, previous.actorUniqueId());
-                if (next.equals(previous)) {
-                    return false;
-                }
-                this.waypoints.put(update.group(), next);
-                return true;
-            }
-            default -> {
-                return false;
-            }
-        }
+        return this.state.apply(change(update));
     }
 
     public void clear() {
-        this.waypoints.clear();
+        this.state.clear();
+    }
+
+    private static Waypoints.Change<LocatorBarWaypoint> change(final LocatorBarUpdate update) {
+        final Waypoints.Action action = switch (update.action()) {
+            case LocatorBarUpdate.ADD -> Waypoints.Action.ADD;
+            case LocatorBarUpdate.REMOVE -> Waypoints.Action.REMOVE;
+            case LocatorBarUpdate.UPDATE -> Waypoints.Action.UPDATE;
+            default -> Waypoints.Action.UNKNOWN;
+        };
+        return new Waypoints.Change<>(update.group(), action, update.flags() == LocatorBarUpdate.ALL_FIELDS,
+                previous -> previous == null ? merge(LocatorBarWaypoint.EMPTY, update, update.actorUniqueId()) : merge(previous, update, previous.actorUniqueId()));
     }
 
     private static LocatorBarWaypoint merge(final LocatorBarWaypoint previous, final LocatorBarUpdate update, final Long actorId) {

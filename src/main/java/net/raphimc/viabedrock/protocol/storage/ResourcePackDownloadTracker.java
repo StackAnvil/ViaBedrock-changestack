@@ -17,13 +17,15 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.packs.DownloadBudget;
+
+import net.pistonmaster.stackanvil.packs.PackDownload;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PackType;
 
-import java.security.MessageDigest;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -33,15 +35,14 @@ public class ResourcePackDownloadTracker implements StorableObject {
     private static final long MAX_DOWNLOADED_BYTES = 1L << 30;
 
     private final Map<String, Download> downloads = new HashMap<>();
-    private final long maxDownloadedBytes;
-    private long downloadedBytes;
+    private final DownloadBudget budget;
 
     public ResourcePackDownloadTracker() {
         this(MAX_DOWNLOADED_BYTES);
     }
 
     ResourcePackDownloadTracker(final long maxDownloadedBytes) {
-        this.maxDownloadedBytes = maxDownloadedBytes;
+        this.budget = new DownloadBudget(maxDownloadedBytes);
     }
 
     /** Allocates a server-declared pack only while every pack of the connection stays within the download budget. */
@@ -51,7 +52,7 @@ public class ResourcePackDownloadTracker implements StorableObject {
         }
         final Download replaced = this.downloads.remove(key);
         if (replaced != null) {
-            this.release(replaced.data.length);
+            this.release(replaced.data().length);
         }
         this.reserve(size);
         final Download download = new Download(hash, premium, type, chunkSize, new boolean[Math.toIntExact((long) Math.ceil((double) size / chunkSize))], new byte[Math.toIntExact(size)]);
@@ -60,15 +61,12 @@ public class ResourcePackDownloadTracker implements StorableObject {
     }
 
     /** Counts pack bytes that this connection keeps, including packs downloaded over HTTP. */
-    public synchronized void reserve(final long bytes) {
-        if (bytes < 0 || bytes > this.maxDownloadedBytes - this.downloadedBytes) {
-            throw new IllegalStateException("Resource packs exceed the download limit of " + this.maxDownloadedBytes + " bytes");
-        }
-        this.downloadedBytes += bytes;
+    public void reserve(final long bytes) {
+        this.budget.reserve(bytes);
     }
 
-    public synchronized void release(final long bytes) {
-        this.downloadedBytes -= bytes;
+    public void release(final long bytes) {
+        this.budget.release(bytes);
     }
 
     public Download get(final String key) {
@@ -80,62 +78,10 @@ public class ResourcePackDownloadTracker implements StorableObject {
     }
 
     /** Chunk assembly is owned by the event loop; a completed buffer is read only by its decoder. */
-    public static final class Download {
-
-        private static final int MAX_PENDING_REQUESTS = 100;
-
-        private final byte[] hash;
-        private final boolean premium;
-        private final PackType type;
-        private final long chunkSize;
-        private final boolean[] receivedChunks;
-        private final byte[] data;
-        private int remainingChunks;
-        private int nextRequest;
-        private int pendingRequests;
+    public static final class Download extends PackDownload<PackType> {
 
         public Download(final byte[] hash, final boolean premium, final PackType type, final long chunkSize, final boolean[] receivedChunks, final byte[] data) {
-            this.hash = hash;
-            this.premium = premium;
-            this.type = type;
-            this.chunkSize = chunkSize;
-            this.receivedChunks = receivedChunks;
-            this.data = data;
-            for (final boolean received : receivedChunks) {
-                if (!received) {
-                    this.remainingChunks++;
-                }
-            }
-        }
-
-        /** Returns the next index to send, or -1 until another request can be issued. */
-        public int nextChunkRequest() {
-            while (this.pendingRequests < MAX_PENDING_REQUESTS && this.nextRequest < this.receivedChunks.length) {
-                final int index = this.nextRequest++;
-                if (!this.receivedChunks[index]) {
-                    this.pendingRequests++;
-                    return index;
-                }
-            }
-            return -1;
-        }
-
-        /** Copies one chunk without hashing or inflating the complete archive. */
-        public boolean acceptDataChunk(final long chunk, final byte[] data) {
-            if (chunk < 0 || chunk >= this.receivedChunks.length) {
-                throw new IllegalStateException("Received out of bounds chunk");
-            }
-            final int index = Math.toIntExact(chunk);
-            if (this.receivedChunks[index]) {
-                throw new IllegalStateException("Received duplicate chunk");
-            }
-
-            System.arraycopy(data, 0, this.data, Math.toIntExact(chunk * this.chunkSize), data.length);
-            this.receivedChunks[index] = true;
-            if (index < this.nextRequest) {
-                this.pendingRequests--;
-            }
-            return --this.remainingChunks == 0;
+            super(hash, premium, type, chunkSize, receivedChunks, data);
         }
 
         /** Retained for integrations using synchronous decoding; packet handlers use acceptDataChunk. */
@@ -144,51 +90,12 @@ public class ResourcePackDownloadTracker implements StorableObject {
         }
 
         public ResourcePack verifyAndParse() {
-            if (!this.isComplete()) {
-                throw new IllegalStateException("Resource pack data is incomplete");
-            }
+            this.verify();
             try {
-                final MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
-                final byte[] hash = sha256.digest(this.data);
-                if (!Arrays.equals(hash, this.hash)) {
-                    throw new IllegalStateException("Hash mismatch");
-                }
-            } catch (final Throwable e) {
-                throw new RuntimeException("Failed to verify data hash", e);
-            }
-            try {
-                return new ResourcePack(new ZipContent(this.data));
+                return new ResourcePack(new ZipContent(this.data()));
             } catch (final Throwable e) {
                 throw new RuntimeException("Failed to parse resource pack data", e);
             }
-        }
-
-        public boolean isComplete() {
-            return this.remainingChunks == 0;
-        }
-
-        public byte[] hash() {
-            return this.hash;
-        }
-
-        public boolean premium() {
-            return this.premium;
-        }
-
-        public PackType type() {
-            return this.type;
-        }
-
-        public long chunkSize() {
-            return this.chunkSize;
-        }
-
-        public boolean[] receivedChunks() {
-            return this.receivedChunks;
-        }
-
-        public byte[] data() {
-            return this.data;
         }
 
     }
