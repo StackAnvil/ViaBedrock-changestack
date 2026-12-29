@@ -74,6 +74,7 @@ public class GameSessionStorage extends StoredObject {
     private boolean soundServerAuthoritative;
 
     private volatile ServerStats serverStats;
+    private volatile long entitlementRevision;
     private AdventureSettings adventureSettings;
     private TextComponent deathMessage;
     private String deathMessageSource;
@@ -328,6 +329,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setSoundServerAuthoritative(final boolean soundServerAuthoritative) {
         this.soundServerAuthoritative = soundServerAuthoritative;
+    }
+
+    public long getEntitlementRevision() {
+        return this.entitlementRevision;
+    }
+
+    public void invalidateEntitlements() {
+        this.entitlementRevision++;
     }
 
     public ServerStats getServerStats() {

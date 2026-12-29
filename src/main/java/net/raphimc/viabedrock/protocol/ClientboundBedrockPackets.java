@@ -173,6 +173,7 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     TRIM_DATA(MinecraftPacketIds.TrimData.getValue()),
     OPEN_SIGN(MinecraftPacketIds.OpenSign.getValue()),
     AGENT_ANIMATION(MinecraftPacketIds.AgentAnimation.getValue()),
+    REFRESH_ENTITLEMENTS(MinecraftPacketIds.RefreshEntitlementsPacket.getValue()),
     SET_PLAYER_INVENTORY_OPTIONS(MinecraftPacketIds.SetPlayerInventoryOptions.getValue()),
     SET_HUD(MinecraftPacketIds.SetHudPacket.getValue()),
     AWARD_ACHIEVEMENT(MinecraftPacketIds.AwardAchievementPacket.getValue()),

@@ -51,6 +51,12 @@ public final class PlayPackets {
             final SimulationType type = SimulationType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
             wrapper.user().get(GameSessionStorage.class).setSimulationType(type);
         });
+        protocol.registerClientbound(ClientboundBedrockPackets.REFRESH_ENTITLEMENTS, null, wrapper -> {
+            wrapper.cancel();
+            if (wrapper.read(Types.REMAINING_BYTES).length == 0) {
+                wrapper.user().get(GameSessionStorage.class).invalidateEntitlements();
+            }
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SERVER_STATS, null, wrapper -> {
             wrapper.cancel();
             final float serverTime = wrapper.read(BedrockTypes.FLOAT_LE);
