@@ -22,6 +22,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
+import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -44,7 +45,7 @@ public final class CraftingGridRecipes {
         return switch (data.recipe().getUniqueId()) {
             case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
             case "RepairItemRecipe" -> repair(data, inputs, items);
-            case "MapCloningRecipe" -> cloneMap(data, inputs, items);
+            case "MapCloningRecipe", "BookCloningRecipe" -> cloneItems(data, inputs, items);
             case "MapExtendingRecipe" -> extendMap(data, inputs, items, maps);
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
@@ -88,7 +89,10 @@ public final class CraftingGridRecipes {
         return new RecipeMatch(data, amounts, List.of(result));
     }
 
-    private static RecipeMatch cloneMap(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+    private static RecipeMatch cloneItems(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        final boolean book = "BookCloningRecipe".equals(data.recipe().getUniqueId());
+        final String source = book ? "minecraft:written_book" : "minecraft:filled_map";
+        final String blank = book ? "minecraft:writable_book" : "minecraft:empty_map";
         BedrockItem filled = null;
         int blanks = 0;
         final int[] amounts = new int[inputs.length];
@@ -98,9 +102,9 @@ public final class CraftingGridRecipes {
                 continue;
             }
             final String name = items.itemIdentifier(item);
-            if ("minecraft:filled_map".equals(name) && filled == null) {
+            if (source.equals(name) && filled == null) {
                 filled = item;
-            } else if ("minecraft:empty_map".equals(name)) {
+            } else if (blank.equals(name)) {
                 blanks++;
             } else {
                 return null;
@@ -110,9 +114,29 @@ public final class CraftingGridRecipes {
         if (filled == null || blanks == 0) {
             return null;
         }
+        if (book) {
+            return cloneBook(data, amounts, filled, blanks);
+        }
         final var result = new BedrockItem(filled.identifier(), filled.data(), (byte) (blanks + 1),
                 filled.tag() == null ? null : filled.tag().copy());
         return new RecipeMatch(data, amounts, List.of(result));
+    }
+
+    private static RecipeMatch cloneBook(final CraftingDataStorage data, final int[] amounts, final BedrockItem book, final int blanks) {
+        if (book.tag() == null || book.tag().getInt("generation") > 1) {
+            return null;
+        }
+        final var tag = book.tag().copy();
+        tag.putInt("generation", tag.getInt("generation") + 1);
+        final String name = NativeItemNames.customName(tag, true);
+        if (name != null) {
+            final var display = tag.get("display") instanceof CompoundTag existing ? existing : new CompoundTag();
+            display.putString("Name", "§o§f" + name + "§r");
+            tag.put("display", display);
+        }
+        final var copies = new BedrockItem(book.identifier(), (short) 0, (byte) blanks, tag);
+        final var original = new BedrockItem(book.identifier(), book.data(), (byte) 1, book.tag().copy());
+        return new RecipeMatch(data, amounts, List.of(copies, original));
     }
 
     static boolean canExtend(final BedrockItem item, final MapTracker.MapData map) {

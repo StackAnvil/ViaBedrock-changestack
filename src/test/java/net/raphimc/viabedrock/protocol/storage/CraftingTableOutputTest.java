@@ -58,6 +58,8 @@ class CraftingTableOutputTest {
             case 41 -> "minecraft:filled_map";
             case 42 -> "minecraft:empty_map";
             case 44 -> "minecraft:compass";
+            case 45 -> "minecraft:written_book";
+            case 46 -> "minecraft:writable_book";
             default -> "minecraft:paper";
         });
         final var tracker = new CraftingDataTracker(user);
@@ -68,6 +70,47 @@ class CraftingTableOutputTest {
         final var maps = new MapTracker(user);
         storage.put(MapTracker.class, maps);
         return new RecipeTable(table, tracker, maps, items);
+    }
+
+    @Test
+    void cloningBooksReturnsTheOriginalAndStopsAfterTwoGenerations() {
+        final var recipe = new MultiRecipe(UUID.fromString("d1ca6b84-338e-4f2f-9c6b-76cc8b4bd98d"));
+        final var fixture = recipeTable(recipe, 2871);
+        final var table = fixture.table();
+        final var tag = new CompoundTag();
+        tag.putString("author", "Surveyor");
+        tag.putString("title", "Harbor");
+        tag.putInt("generation", 0);
+        final var page = new CompoundTag();
+        page.putString("text", "Ship log");
+        tag.put("pages", new ListTag<>(List.of(page)));
+        final var original = new BedrockItem(45, (short) 0, (byte) 1, tag);
+        original.setNetId(4);
+        table.setItem(32, original);
+        table.setItem(34, new BedrockItem(46));
+        table.setItem(35, new BedrockItem(46));
+        final var match = fixture.tracker().getRecipeMatch(table);
+        final var copies = match.preview();
+        assertEquals(2, copies.amount());
+        assertEquals(1, copies.tag().getInt("generation"));
+        assertEquals("Surveyor", copies.tag().getString("author"));
+        assertEquals("Ship log", copies.tag().getListTag("pages", CompoundTag.class).get(0).getString("text"));
+        assertEquals("§o§fHarbor§r", copies.tag().getCompoundTag("display").getString("Name"));
+        assertEquals(2, match.results().size());
+        final var returned = match.results().getLast();
+        assertEquals(1, returned.amount());
+        assertEquals(tag, returned.tag());
+        assertNull(returned.netId());
+        assertNull(tag.get("display"));
+        assertEquals(0, tag.getInt("generation"));
+        table.setItem(32, copies);
+        final var second = table.getItem(50);
+        assertEquals(2, second.tag().getInt("generation"));
+        table.setItem(32, second);
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(32, original);
+        table.setItem(33, original.copy());
+        assertTrue(table.getItem(50).isEmpty());
     }
 
     @Test
