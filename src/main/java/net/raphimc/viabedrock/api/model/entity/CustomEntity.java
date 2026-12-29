@@ -47,6 +47,7 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.CustomEntityResourceRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ItemModelResourceRewriter;
@@ -68,6 +69,7 @@ public class CustomEntity extends Entity {
     private final MoLangEngine.CompiledExpressions expressions = new MoLangEngine.CompiledExpressions();
     private final List<EvaluatedModel> models = new ArrayList<>();
     private final List<ItemDisplayEntity> partEntities = new ArrayList<>();
+    private int agentSwingTicks = 6;
     private boolean spawned;
     private float renderedScale = 1F;
 
@@ -83,6 +85,22 @@ public class CustomEntity extends Entity {
 
         this.rendering = new ActorRenderContext(entityDefinition, this.expressions, this.entityScope);
         this.entityScope.readOnly(true);
+    }
+
+    public void updateAgentMovement(final EntityAttribute[] attributes) {
+        if (!"minecraft:agent".equals(this.type())) {
+            return;
+        }
+        for (final EntityAttribute attribute : attributes) {
+            if ("minecraft:movement".equals(attribute.name())) {
+                final float scale = attribute.defaultValue() == 0F ? 1F : attribute.currentValue() / attribute.defaultValue();
+                this.agentSwingTicks = scale > 0F && Float.isFinite(scale) ? (int) (6F / scale) : 0;
+            }
+        }
+    }
+
+    public int agentSwingTicks() {
+        return this.agentSwingTicks;
     }
 
     @Override

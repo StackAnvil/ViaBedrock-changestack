@@ -44,6 +44,7 @@ import net.raphimc.viabedrock.api.model.ActorMotionCommand;
 import net.raphimc.viabedrock.api.model.ItemUsePrediction;
 import net.pistonmaster.stackanvil.movement.MovementCorrectionTiming;
 import net.raphimc.viabedrock.api.model.NativeActorMessage;
+import net.raphimc.viabedrock.api.model.NativeAgentAnimation;
 import net.raphimc.viabedrock.api.model.NativeAnimationMessage;
 import net.raphimc.viabedrock.api.model.NativeFishingEvent;
 import net.raphimc.viabedrock.api.model.NativeKineticHit;
@@ -177,6 +178,31 @@ public final class EntityPackets {
     }
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.AGENT_ANIMATION, ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper -> {
+            final int animation;
+            final long runtimeId;
+            try {
+                animation = wrapper.read(Types.UNSIGNED_BYTE);
+                runtimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0 || animation > 1) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
+            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+            final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
+            if (!channels.hasChannel(NativeAgentAnimation.CHANNEL) || !NativeActorMessage.hasStateChannel(channels::hasChannel)
+                    || !tracker.nativeActorsJoined() || !(tracker.getEntityByRid(runtimeId) instanceof CustomEntity agent)
+                    || !"minecraft:agent".equals(agent.type())) {
+                wrapper.cancel();
+                return;
+            }
+            wrapper.write(Types.STRING, NativeAgentAnimation.CHANNEL);
+            wrapper.write(NativeAgentAnimation.TYPE, new NativeAgentAnimation(runtimeId, agent.nativeLifetime(), animation == 1, agent.agentSwingTicks()));
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.ANIMATE_ENTITY, null, wrapper -> {
             wrapper.cancel();
             final AnimateEntity animation;
@@ -295,6 +321,8 @@ public final class EntityPackets {
 
                 if (entity instanceof LivingEntity livingEntity) {
                     livingEntity.updateAttributes(attributes);
+                } else if (entity instanceof CustomEntity customEntity) {
+                    customEntity.updateAgentMovement(attributes);
                 }
                 entity.updateEntityData(entityData, entityProperties);
             });
@@ -1105,6 +1133,9 @@ public final class EntityPackets {
                     PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                 }
             } else {
+                if (entity instanceof CustomEntity customEntity) {
+                    customEntity.updateAgentMovement(attributes);
+                }
                 wrapper.cancel();
             }
         });
