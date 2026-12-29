@@ -8,6 +8,27 @@ plugins {
     id "net.raphimc.class-token-replacer" version "1.1.7"
 }
 
+def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
+if (stackAnvilMavenRepo.present) {
+    configurations.configureEach {
+        withDependencies { declaredDependencies ->
+            declaredDependencies.findAll {
+                (it.group == "com.github.oryxel1" && it.name == "CubeConverter") ||
+                        (it.group in ["com.github.oryxel1.CubeConverter", "com.github.AlexProgrammerDE.CubeConverter"] && it.name in ["vv-json", "molang", "molang-modern", "vv-pack-io", "vv-json-ui", "image-io"])
+            }.each { upstreamCubeConverter ->
+                declaredDependencies.remove(upstreamCubeConverter)
+                def module = upstreamCubeConverter.name == "CubeConverter" ? "vv-json" : upstreamCubeConverter.name
+                def localCubeConverter = project.dependencies.create("org.oryxel.cube:${module}:${project.providers.gradleProperty('stackanvilCubeConverterVersion').get()}")
+                localCubeConverter.transitive = upstreamCubeConverter.transitive
+                upstreamCubeConverter.excludeRules.each { rule ->
+                    localCubeConverter.exclude(group: rule.group, module: rule.module)
+                }
+                declaredDependencies.add(localCubeConverter)
+            }
+        }
+    }
+}
+
 tasks.withType(Jar).configureEach {
     manifest.attributes("Implementation-Vendor": "StackAnvil")
 }
@@ -37,27 +58,6 @@ sourceSets {
 
     tool.compileClasspath += main.output + main.compileClasspath
     tool.runtimeClasspath += tool.compileClasspath + main.runtimeClasspath
-}
-
-def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
-if (stackAnvilMavenRepo.present) {
-    configurations.configureEach {
-        withDependencies { declaredDependencies ->
-            declaredDependencies.findAll {
-                (it.group == "com.github.oryxel1" && it.name == "CubeConverter") ||
-                        (it.group in ["com.github.oryxel1.CubeConverter", "com.github.AlexProgrammerDE.CubeConverter"] && it.name in ["vv-json", "molang", "molang-modern", "vv-pack-io", "vv-json-ui", "image-io"])
-            }.each { upstreamCubeConverter ->
-                declaredDependencies.remove(upstreamCubeConverter)
-                def module = upstreamCubeConverter.name == "CubeConverter" ? "vv-json" : upstreamCubeConverter.name
-                def localCubeConverter = project.dependencies.create("org.oryxel.cube:${module}:${project.providers.gradleProperty('stackanvilCubeConverterVersion').get()}")
-                localCubeConverter.transitive = upstreamCubeConverter.transitive
-                upstreamCubeConverter.excludeRules.each { rule ->
-                    localCubeConverter.exclude(group: rule.group, module: rule.module)
-                }
-                declaredDependencies.add(localCubeConverter)
-            }
-        }
-    }
 }
 
 repositories {
@@ -142,12 +142,12 @@ dependencies {
     api "com.vdurmont:semver4j:3.1.0"
     api "com.mojang:brigadier:1.3.10"
     api "at.yawk.lz4:lz4-java:1.16.0"
-    api "com.github.AlexProgrammerDE.CubeConverter:vv-json:2.9.6"
-    api "com.github.AlexProgrammerDE.CubeConverter:vv-pack-io:2.9.6"
-    api "com.github.AlexProgrammerDE.CubeConverter:image-io:2.9.6"
-    api "com.github.AlexProgrammerDE.CubeConverter:vv-json-ui:2.9.6"
-    api "com.github.AlexProgrammerDE.CubeConverter:molang:2.9.6"
-    runtimeOnly("com.github.AlexProgrammerDE.CubeConverter:molang-modern:2.9.6") {
+    api "com.github.AlexProgrammerDE.CubeConverter:vv-json:5f57b23264"
+    api "com.github.AlexProgrammerDE.CubeConverter:vv-pack-io:5f57b23264"
+    api "com.github.AlexProgrammerDE.CubeConverter:image-io:5f57b23264"
+    api "com.github.AlexProgrammerDE.CubeConverter:vv-json-ui:5f57b23264"
+    api "com.github.AlexProgrammerDE.CubeConverter:molang:5f57b23264"
+    runtimeOnly("com.github.AlexProgrammerDE.CubeConverter:molang-modern:5f57b23264") {
         transitive = false
     }
 
@@ -206,7 +206,7 @@ sourceSets {
 
 dependencies {
     uiImageGeneratorImplementation "org.tukaani:xz:1.12"
-    uiImageGeneratorImplementation("com.github.AlexProgrammerDE.CubeConverter:vv-json:2.9.6") { transitive = false }
+    uiImageGeneratorImplementation("com.github.AlexProgrammerDE.CubeConverter:vv-json:5f57b23264") { transitive = false }
 }
 
 tasks.named("compileUiImageGeneratorJava") {
