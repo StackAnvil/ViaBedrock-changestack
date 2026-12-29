@@ -19,9 +19,6 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntArrayTag;
-import com.viaversion.nbt.tag.ListTag;
-import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
-import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import java.util.List;
 import java.util.Map;
 
@@ -55,29 +52,6 @@ final class LoomPatterns {
         final int id = choices.getValue()[button];
         final List<String> identifiers = registry.keySet().stream().toList();
         return id < 0 || id >= identifiers.size() ? null : javaToBedrock.get(identifiers.get(id));
-    }
-
-    static BedrockItem result(final BedrockItem banner, final DyeColor color, final String pattern) {
-        if (banner.isEmpty() || color == null || pattern == null) {
-            return BedrockItem.empty();
-        }
-        final CompoundTag tag = banner.tag() == null ? new CompoundTag() : banner.tag().copy();
-        final ListTag<CompoundTag> existing = tag.getListTag("Patterns", CompoundTag.class);
-        if (tag.getInt("Type", 0) == 1 || tag.contains("Patterns") && existing == null
-                || existing != null && existing.size() >= 6) {
-            return BedrockItem.empty();
-        }
-        final ListTag<CompoundTag> patterns = existing == null ? new ListTag<>(CompoundTag.class) : existing;
-        final CompoundTag layer = new CompoundTag();
-        layer.putInt("Color", color.bedrockId());
-        layer.putString("Pattern", pattern);
-        patterns.add(layer);
-        tag.put("Patterns", patterns);
-        final BedrockItem result = banner.copy();
-        result.setAmount(1);
-        result.setNetId(null);
-        result.setTag(tag);
-        return result;
     }
 
 }

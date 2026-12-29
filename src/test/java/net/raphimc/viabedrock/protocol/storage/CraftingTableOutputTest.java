@@ -75,6 +75,48 @@ class CraftingTableOutputTest {
     }
 
     @Test
+    void bannerPatternsUseGridPositionsAndConsumeTheActualMaterial() {
+        final var recipe = new MultiRecipe(UUID.fromString("d81aaeaf-e172-4440-9225-868df030d27b"));
+        final var fixture = recipeTable(recipe, 2860);
+        final var table = fixture.table();
+        final var items = fixture.items();
+        when(items.itemIdentifier(new BedrockItem(61))).thenReturn("minecraft:red_dye");
+        when(items.itemIdentifier(new BedrockItem(62))).thenReturn("minecraft:oxeye_daisy");
+        when(items.itemIdentifier(new BedrockItem(63))).thenReturn("minecraft:flower_banner_pattern");
+        when(items.itemIdentifier(new BedrockItem(64))).thenReturn("minecraft:blue_dye");
+        final var banner = new BedrockItem(47, (short) 4, (byte) 2, null);
+        table.setItem(36, banner);
+        table.setItem(38, new BedrockItem(61));
+        final var square = table.getItem(50);
+        assertEquals(47, square.identifier());
+        assertEquals(4, square.data());
+        assertEquals(1, square.amount());
+        assertEquals("bl", square.tag().getListTag("Patterns", CompoundTag.class).get(0).getString("Pattern"));
+        assertNull(banner.tag());
+        table.setItem(39, new BedrockItem(64));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(40, new BedrockItem(61));
+        final var stripe = table.getItem(50).tag().getListTag("Patterns", CompoundTag.class).get(0);
+        assertEquals("bs", stripe.getString("Pattern"));
+        assertEquals(1, stripe.getInt("Color"));
+
+        table.setItem(39, BedrockItem.empty());
+        table.setItem(40, BedrockItem.empty());
+        table.setItem(36, square);
+        table.setItem(32, new BedrockItem(63));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(32, new BedrockItem(62));
+        final var layers = table.getItem(50).tag().getListTag("Patterns", CompoundTag.class);
+        assertEquals(2, layers.size());
+        assertEquals("bl", layers.get(0).getString("Pattern"));
+        assertEquals("flo", layers.get(1).getString("Pattern"));
+        assertEquals(1, layers.get(1).getInt("Color"));
+        assertArrayEquals(new int[]{1, 0, 0, 0, 1, 0, 1, 0, 0}, fixture.tracker().getRecipeMatch(table).amounts());
+        table.setItem(33, new BedrockItem(61));
+        assertTrue(table.getItem(50).isEmpty());
+    }
+
+    @Test
     void rocketCarriesTheFadedStarAndCountsOccupiedPowderSlots() {
         final var fixture = recipeTable(new MultiRecipe(new UUID(0, 2)), 2862);
         final var items = fixture.items();

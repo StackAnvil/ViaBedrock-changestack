@@ -65,7 +65,7 @@ class LoomPatternsTest {
         tag.put("Patterns", layers);
         final BedrockItem banner = new BedrockItem(24, (short) 15, (byte) 8, tag);
         banner.setNetId(123);
-        final var result = LoomPatterns.result(banner, DyeColor.BLUE, "cre");
+        final var result = BannerRecipes.addLayer(banner, DyeColor.BLUE, "cre");
         assertEquals(1, result.amount());
         assertEquals(banner.data(), result.data());
         assertNull(result.netId());
@@ -85,18 +85,18 @@ class LoomPatternsTest {
     void stopsAtSixLayersAndRejectsMalformedOrOminousInputs() {
         BedrockItem banner = new BedrockItem(24);
         for (int i = 0; i < 6; i++) {
-            banner = LoomPatterns.result(banner, DyeColor.RED, "hh");
+            banner = BannerRecipes.addLayer(banner, DyeColor.RED, "hh");
             assertFalse(banner.isEmpty());
         }
-        assertTrue(LoomPatterns.result(banner, DyeColor.RED, "hh").isEmpty());
+        assertTrue(BannerRecipes.addLayer(banner, DyeColor.RED, "hh").isEmpty());
         final var tag = new CompoundTag();
         tag.putInt("Patterns", 3);
         banner.setTag(tag);
-        assertTrue(LoomPatterns.result(banner, DyeColor.RED, "hh").isEmpty());
+        assertTrue(BannerRecipes.addLayer(banner, DyeColor.RED, "hh").isEmpty());
         tag.remove("Patterns");
         tag.putInt("Type", 1);
-        assertTrue(LoomPatterns.result(banner, DyeColor.RED, "hh").isEmpty());
-        assertTrue(LoomPatterns.result(BedrockItem.empty(), DyeColor.RED, "hh").isEmpty());
+        assertTrue(BannerRecipes.addLayer(banner, DyeColor.RED, "hh").isEmpty());
+        assertTrue(BannerRecipes.addLayer(BedrockItem.empty(), DyeColor.RED, "hh").isEmpty());
     }
 
     @Test

@@ -50,6 +50,7 @@ public final class CraftingGridRecipes {
         return switch (data.recipe().getUniqueId()) {
             case "FireworksRecipe" -> fireworks(data, inputs, items);
             case "ShieldRecipe" -> decorateShield(data, inputs, items);
+            case "BannerAddPatternRecipe" -> BannerRecipes.match(data, inputs, items);
             case "BannerDuplicateRecipe" -> duplicateBanner(data, inputs, items);
             case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
             case "RepairItemRecipe" -> repair(data, inputs, items);
