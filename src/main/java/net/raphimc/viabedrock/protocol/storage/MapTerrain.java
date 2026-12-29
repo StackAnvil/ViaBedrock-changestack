@@ -27,6 +27,8 @@ import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -38,14 +40,19 @@ final class MapTerrain {
     private static final int SIDE = 128;
     private static final int UNKNOWN = -1;
     private static final int TRANSPARENT = -2;
+    private static final int WATER = -3;
+    private static final int TINTED = -4;
+    private final UserConnection user;
+    private final Int2IntOpenHashMap waterColors = new Int2IntOpenHashMap();
     private final ChunkTracker chunks;
     private final BlockStateRewriter states;
     private final Int2IntOpenHashMap colors = new Int2IntOpenHashMap();
     private final int air;
 
-    private MapTerrain(final ChunkTracker chunks, final BlockStateRewriter states) {
+    private MapTerrain(final UserConnection user, final ChunkTracker chunks) {
+        this.user = user;
         this.chunks = chunks;
-        this.states = states;
+        this.states = user.get(BlockStateRewriter.class);
         this.air = chunks.bedrockAirId();
     }
 
@@ -65,12 +72,12 @@ final class MapTerrain {
         }
         final Position3f player = entities.getClientPlayer().position();
         final BlockPosition origin = map.origin();
-        final MapTerrain terrain = new MapTerrain(chunks, user.get(BlockStateRewriter.class));
-        return MapPixels.paint(map.scale(), origin.x(), origin.z(), player.x(), player.z(), pixels, sent, terrain::sample);
+        final MapTerrain terrain = new MapTerrain(user, chunks);
+        return MapPixels.paintSurfaces(map.scale(), origin.x(), origin.z(), player.x(), player.z(), pixels, sent, terrain::sample);
     }
 
     // A zoomed-out pixel covers a square of columns. Do not upload a guess for missing terrain.
-    private float sample(final int x, final int z, final int step, final int[] samples) {
+    private float sample(final int x, final int z, final int step, final MapPixels.Surfaces samples) {
         final BedrockChunk chunk = this.chunks.getChunk(x >> 4, z >> 4);
         if (chunk == null) {
             return Float.NaN;
@@ -79,7 +86,7 @@ final class MapTerrain {
         int count = 0;
         for (int dx = 0; dx < step; dx++) {
             for (int dz = 0; dz < step; dz++) {
-                final int surface = this.surface(chunk.getSections(), (x + dx) & 15, (z + dz) & 15, count++, samples);
+                final int surface = this.surface(chunk.getSections(), x + dx, z + dz, count++, samples);
                 if (surface < 0) {
                     return Float.NaN;
                 }
@@ -90,7 +97,7 @@ final class MapTerrain {
         return height;
     }
 
-    private int surface(final BedrockChunkSection[] sections, final int x, final int z, final int index, final int[] samples) {
+    private int surface(final BedrockChunkSection[] sections, final int x, final int z, final int index, final MapPixels.Surfaces samples) {
         for (int section = sections.length - 1; section >= 0; section--) {
             final BedrockChunkSection blocks = sections[section];
             if (blocks == null || blocks.hasPendingBlockUpdates()) {
@@ -104,7 +111,7 @@ final class MapTerrain {
                 continue;
             }
             for (int y = 15; y >= 0; y--) {
-                final int id = palette.idAt(x, y, z);
+                final int id = palette.idAt(x & 15, y, z & 15);
                 if (id == this.air) {
                     continue;
                 }
@@ -115,11 +122,89 @@ final class MapTerrain {
                 if (color == UNKNOWN) {
                     return -1;
                 }
-                samples[index] = color;
-                return section * 16 + y;
+                final int surface = section * 16 + y;
+                if (color == WATER) {
+                    this.sampleWater(sections, x, surface, z, index, samples);
+                } else if (color == TINTED) {
+                    samples.heightOnly();
+                } else {
+                    samples.solid(index, color);
+                }
+                return surface;
             }
         }
         return -1;
+    }
+
+    private void sampleWater(final BedrockChunkSection[] sections, final int x, final int surface, final int z,
+                             final int index, final MapPixels.Surfaces samples) {
+        int red = 0;
+        int green = 0;
+        int blue = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                final int tint = this.waterTint(x + dx, surface, z + dz);
+                if (tint == UNKNOWN) {
+                    samples.heightOnly();
+                    return;
+                }
+                red += tint >> 16 & 255;
+                green += tint >> 8 & 255;
+                blue += tint & 255;
+            }
+        }
+
+        // At nine blocks below the surface even the lighter checkerboard cells are dark.
+        // Zoomed pixels average all columns, so their counts cannot be clamped independently.
+        int depth = 0;
+        for (int y = surface - 1; y >= 0 && this.chunks.getMinY() + y > 0; y--) {
+            final BedrockChunkSection section = sections[y >> 4];
+            if (section == null || section.hasPendingBlockUpdates()) {
+                samples.heightOnly();
+                return;
+            }
+            if (section.palettesCount(PaletteType.BLOCKS) == 0) {
+                break;
+            }
+            final int id = section.palettes(PaletteType.BLOCKS).get(0).idAt(x & 15, y & 15, z & 15);
+            if (id == this.air || this.colors.computeIfAbsent(id, this::color) != WATER) {
+                break;
+            }
+            depth++;
+        }
+        samples.water(index, red, green, blue, depth);
+    }
+
+    private int waterTint(final int x, final int surface, final int z) {
+        final BedrockChunk chunk = this.chunks.getChunk(x >> 4, z >> 4);
+        if (chunk == null || surface >> 4 >= chunk.getSections().length) {
+            return UNKNOWN;
+        }
+        final BedrockChunkSection section = chunk.getSections()[surface >> 4];
+        if (section == null) {
+            return UNKNOWN;
+        }
+        final DataPalette biomes = section.palette(PaletteType.BIOMES);
+        if (biomes == null || biomes.size() == 0) {
+            return UNKNOWN;
+        }
+        return this.waterColors.computeIfAbsent(biomes.idAt(x & 15, surface & 15, z & 15), this::biomeWaterColor);
+    }
+
+    private int biomeWaterColor(final int id) {
+        final ResourcePackStorage packs = this.user.get(ResourcePackStorage.class);
+        if (packs == null || packs.getBiomes() == null) {
+            return UNKNOWN;
+        }
+        String name = BedrockProtocol.MAPPINGS.getBedrockBiomes().inverse().get(id);
+        if (name == null) {
+            final GameSessionStorage session = this.user.get(GameSessionStorage.class);
+            if (session != null && session.getServerBiomes() != null) {
+                name = session.getServerBiomes().customBiomes().get(id);
+            }
+        }
+        final BiomeDefinitions.BiomeDefinition biome = name == null ? null : packs.getBiomes().get(name);
+        return biome == null || biome.waterSurfaceColor() == null ? UNKNOWN : biome.waterSurfaceColor() & 0xFFFFFF;
     }
 
     private int color(final int id) {
@@ -127,7 +212,11 @@ final class MapTerrain {
         if (state == null || !"minecraft".equals(state.namespace())) {
             return UNKNOWN;
         }
-        return MapPixels.color(state.identifier());
+        return switch (state.identifier()) {
+            case "water", "flowing_water" -> WATER;
+            case "grass_block", "oak_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves" -> TINTED;
+            default -> MapPixels.color(state.identifier());
+        };
     }
 
 }

@@ -17,16 +17,19 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
@@ -43,6 +46,74 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 final class MapTerrainTest {
+
+    @Test
+    void paintsWaterAcrossSectionAndChunkBoundariesOnlyWithCompleteBiomes() throws Exception {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var packs = mock(ResourcePackStorage.class);
+        final var definitions = mock(BiomeDefinitions.class);
+        final var ocean = mock(BiomeDefinitions.BiomeDefinition.class);
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        when(packs.getBiomes()).thenReturn(definitions);
+        when(definitions.get("ocean")).thenReturn(ocean);
+        when(ocean.waterSurfaceColor()).thenReturn(0x1787D4);
+        when(user.get(BlockStateRewriter.class).blockState(3)).thenReturn(new BlockState("water", Map.of()));
+        final var bottom = new BedrockChunkSectionImpl(true);
+        final var top = new BedrockChunkSectionImpl(true);
+        final var lower = new BedrockDataPalette();
+        final var upper = new BedrockDataPalette();
+        final var biomes = new BedrockDataPalette();
+        lower.addId(0);
+        upper.addId(0);
+        biomes.addId(5);
+        for (int y = 8; y <= 15; y++) {
+            lower.setIdAt(15, y, 4, 3);
+        }
+        upper.setIdAt(15, 0, 4, 3);
+        upper.setIdAt(15, 1, 4, 3);
+        upper.setIdAt(14, 1, 4, 3);
+        bottom.addPalette(PaletteType.BLOCKS, lower);
+        top.addPalette(PaletteType.BLOCKS, upper);
+        top.addPalette(PaletteType.BIOMES, biomes);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{bottom, top}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            mappings.set("bedrockBiomes", ImmutableBiMap.of("ocean", 5));
+            MapTerrain.paint(user, map, pixels, new BitSet());
+            assertEquals(0xFFD4450A, pixels[68 * 128 + 78]);
+            assertEquals(0, pixels[68 * 128 + 79]);
+            final var east = new BedrockChunkSectionImpl(true);
+            east.addPalette(PaletteType.BIOMES, biomes);
+            when(chunks.getChunk(1, 0)).thenReturn(new BedrockChunk(1, 0, new BedrockChunkSection[]{bottom, east}));
+            MapTerrain.paint(user, map, pixels, new BitSet());
+            assertEquals(0xFF953107, pixels[68 * 128 + 79]);
+        }
+    }
+
+    @Test
+    void unpaintedGrassStillSetsTheSlopeOfTheFollowingCanopy() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("grass_block", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("spruce_leaves", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(0, 4, 0, 3);
+        blocks.setIdAt(0, 10, 1, 4);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0, pixels[8256]);
+        assertEquals(0xFF345234, pixels[8384]);
+    }
 
     @Test
     void glassRevealsTheFurnaceBelowWithoutRaisingTheMapSurface() {
