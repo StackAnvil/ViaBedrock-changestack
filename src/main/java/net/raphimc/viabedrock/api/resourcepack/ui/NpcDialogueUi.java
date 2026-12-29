@@ -46,7 +46,17 @@ public final class NpcDialogueUi {
             final String text,
             final int variant,
             final JsonObject actorData) {
-        final Controller controller = new Controller(session, name, text, variant, actorData);
+        return this.resolve(session, name, text, variant, 0, actorData);
+    }
+
+    private JsonObject resolve(
+            final NpcDialogueStorage.Session session,
+            final String name,
+            final String text,
+            final int variant,
+            final int markVariant,
+            final JsonObject actorData) {
+        final Controller controller = new Controller(session, name, text, variant, markVariant, actorData);
         final var resolution =
                 this.program.resolveScreen(
                         "npc_interact.npc_screen", "npc_interact.npc_screen_contents", controller);
@@ -73,7 +83,7 @@ public final class NpcDialogueUi {
 
     /** The inputs a frontend resolves into the same dialogue scene with its confirmed program. */
     public static JsonObject dialogueInputs(final NpcDialogueStorage.Session session, final String name, final String text,
-                                            final int variant, final JsonObject actorData) {
+                                            final int variant, final int markVariant, final JsonObject actorData) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("unique_id", session.uniqueId());
         inputs.addProperty("runtime_id", session.runtimeId());
@@ -93,6 +103,7 @@ public final class NpcDialogueUi {
         inputs.addProperty("name", name);
         inputs.addProperty("text", text);
         inputs.addProperty("variant", variant);
+        inputs.addProperty("mark_variant", markVariant);
         inputs.add("actor_data", actorData.deepCopy());
         return inputs;
     }
@@ -111,7 +122,29 @@ public final class NpcDialogueUi {
         final var session = new NpcDialogueStorage.Session(inputs.get("unique_id").getAsLong(), inputs.get("runtime_id").getAsLong(),
                 inputs.get("scene").getAsString(), inputs.get("response_id").getAsString(), List.copyOf(buttons), false);
         return this.resolve(session, inputs.get("name").getAsString(), inputs.get("text").getAsString(),
-                inputs.get("variant").getAsInt(), inputs.getAsJsonObject("actor_data"));
+                inputs.get("variant").getAsInt(), inputs.has("mark_variant") ? inputs.get("mark_variant").getAsInt() : 0,
+                inputs.getAsJsonObject("actor_data"));
+    }
+
+    /** A complete match wins immediately. Otherwise the last matching partial entry wins. */
+    public static int skinIndex(final JsonArray skins, final int variant, final int markVariant) {
+        int selected = -1;
+        for (int index = 0; index < skins.size(); index++) {
+            final JsonObject skin = skins.get(index).getAsJsonObject();
+            if (skin.has("variant") && skin.get("variant").getAsBigDecimal().intValueExact() != variant) {
+                continue;
+            }
+            if (skin.has("mark_variant")) {
+                if (skin.get("mark_variant").getAsBigDecimal().intValueExact() != markVariant) {
+                    continue;
+                }
+                if (skin.has("variant")) {
+                    return index;
+                }
+            }
+            selected = index;
+        }
+        return selected;
     }
 
     public String placeholder(final NpcEditorState state, final int input) {
@@ -159,11 +192,13 @@ public final class NpcDialogueUi {
                 final String name,
                 final String text,
                 final int variant,
+                final int markVariant,
                 final JsonObject actorData) {
             this.session = session;
             this.portrait = new JsonObject();
             this.portrait.addProperty("unique_id", session.uniqueId());
             this.portrait.addProperty("variant", variant);
+            this.portrait.addProperty("mark_variant", markVariant);
             this.portrait.add("actor_data", actorData.deepCopy());
             final JsonArray skinList =
                     actorData.has("skin_list")
@@ -172,18 +207,7 @@ public final class NpcDialogueUi {
             if (skinList.size() > 256) {
                 throw new IllegalArgumentException("NPC appearance list exceeds its limit");
             }
-            int selectedSkin = 0;
-            for (int index = 0; index < skinList.size(); index++) {
-                if (skinList.get(index)
-                                .getAsJsonObject()
-                                .get("variant")
-                                .getAsBigDecimal()
-                                .intValueExact()
-                        == variant) {
-                    selectedSkin = index;
-                    break;
-                }
-            }
+            final int selectedSkin = Math.max(0, skinIndex(skinList, variant, markVariant));
             this.skins =
                     IntStream.range(0, skinList.size())
                             .mapToObj(

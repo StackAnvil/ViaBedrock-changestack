@@ -70,6 +70,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.logging.Level;
 
 public final class NpcDialoguePackets {
@@ -158,6 +159,9 @@ public final class NpcDialoguePackets {
                                 variantData != null && variantData.value() instanceof Number number
                                         ? number.intValue()
                                         : 0;
+                        final var marking = entity.entityData().get(ActorDataIds.MARK_VARIANT);
+                        final int markVariant = marking != null && marking.value() instanceof Number number
+                                ? number.intValue() : 0;
                         final var resolver =
                                 new NpcDialogueUi(
                                         wrapper.user()
@@ -174,6 +178,8 @@ public final class NpcDialoguePackets {
                                     "actions",
                                     JsonParser.parseString(actions.isBlank() ? "[]" : actions));
                             source.add("actor_data", appearance);
+                            source.addProperty("variant", variant);
+                            source.addProperty("mark_variant", markVariant);
                             // The editor needs a selected skin even when the actor sends no choices.
                             if (!appearance.has("skin_list")) {
                                 final var current = new JsonObject();
@@ -183,14 +189,7 @@ public final class NpcDialoguePackets {
                                 appearance.add("skin_list", choices);
                             }
                             final var skins = appearance.getAsJsonArray("skin_list");
-                            int selected = 0;
-                            for (int index = 0; index < skins.size(); index++) {
-                                if (skins.get(index).getAsJsonObject().get("variant").getAsInt()
-                                        == variant) {
-                                    selected = index;
-                                    break;
-                                }
-                            }
+                            final int selected = Math.max(0, NpcDialogueUi.skinIndex(skins, variant, markVariant));
                             source.addProperty("skin_index", selected);
                             source.addProperty(
                                     "commands_enabled",
@@ -206,7 +205,7 @@ public final class NpcDialoguePackets {
                             nativeInputs = source;
                         } else {
                             nativeInputs = NpcDialogueUi.dialogueInputs(session, texts.translate(name),
-                                    texts.translate(dialogue), variant, appearance);
+                                    texts.translate(dialogue), variant, markVariant, appearance);
                             resolver.resolveDialogue(nativeInputs);
                         }
                         wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
@@ -331,12 +330,20 @@ public final class NpcDialoguePackets {
             }
             // Never drop individual entries. Skin indices belong to the server.
             for (final var skin : skins.getAsJsonArray()) {
-                if (!skin.isJsonObject() || !skin.getAsJsonObject().has("variant")
-                        || !skin.getAsJsonObject().get("variant").isJsonPrimitive()) {
+                if (!skin.isJsonObject()) {
                     appearance.remove("skin_list");
                     break;
                 }
-                skin.getAsJsonObject().get("variant").getAsBigDecimal().intValueExact();
+                final var entry = skin.getAsJsonObject();
+                for (final String field : List.of("variant", "mark_variant")) {
+                    if (entry.has(field)) {
+                        if (!entry.get(field).isJsonPrimitive() || !entry.getAsJsonPrimitive(field).isNumber()) {
+                            appearance.remove("skin_list");
+                            return appearance;
+                        }
+                        entry.get(field).getAsBigDecimal().intValueExact();
+                    }
+                }
             }
             return appearance;
         } catch (final JsonParseException | ArithmeticException | NumberFormatException invalid) {

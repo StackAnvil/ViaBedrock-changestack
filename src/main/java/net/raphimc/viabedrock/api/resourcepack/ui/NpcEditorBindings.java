@@ -267,14 +267,14 @@ final class NpcEditorBindings implements UiBindings {
                     index(scope, "skins_collection") >= 0 ? "picker_offsets" : "portrait_offsets");
             final int skinIndex = values.get("#skin_index").getAsBigDecimal().intValueExact();
             portrait.addProperty("skin_index", skinIndex);
-            portrait.add(
-                    "variant",
-                    this.state
-                            .appearance()
-                            .getAsJsonArray("skin_list")
-                            .get(skinIndex)
-                            .getAsJsonObject()
-                            .get("variant"));
+            final var skin = this.state.appearance().getAsJsonArray("skin_list").get(skinIndex).getAsJsonObject();
+            for (final String field : List.of("variant", "mark_variant")) {
+                if (skin.has(field)) {
+                    portrait.add(field, skin.get(field));
+                } else if (this.state.source().has(field)) {
+                    portrait.add(field, this.state.source().get(field));
+                }
+            }
             node.add("actor_portrait", portrait);
         }
         final int action = index(scope, "actions_collection");

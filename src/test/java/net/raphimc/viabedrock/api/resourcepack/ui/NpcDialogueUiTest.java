@@ -46,9 +46,10 @@ class NpcDialogueUiTest {
         final var appearance = JsonParser.parseString("""
                 {"portrait_offsets":{"scale":[1.75,1.75,1.75],"translate":[-7,50,0]},
                  "picker_offsets":{"scale":[1.7,1.7,1.7],"translate":[0,20,0]},
-                 "skin_list":[{"variant":0},{"variant":25},{"variant":20}]}
+                 "skin_list":[{"variant":25},{"variant":25,"mark_variant":9},{"mark_variant":9}]}
                 """).getAsJsonObject();
-        final var scene = ui.resolve(session(), "Core NPC probe", "First line\nSecond line", 25, appearance);
+        final var inputs = NpcDialogueUi.dialogueInputs(session(), "Core NPC probe", "First line\nSecond line", 25, 9, appearance);
+        final var scene = ui.resolveDialogue(inputs);
         assertTrue(scene.getAsJsonArray("missing_templates").isEmpty(), scene.get("missing_templates").toString());
         final var nodes = nodes(scene.getAsJsonObject("root"));
         assertEquals(List.of(1, 4), nodes.stream().filter(node -> node.has("action") && node.get("action").getAsInt() >= 0)
@@ -58,6 +59,7 @@ class NpcDialogueUiTest {
         final var portrait = nodes.stream().filter(node -> node.has("actor_portrait")).findFirst().orElseThrow().getAsJsonObject("actor_portrait");
         assertEquals(session().uniqueId(), portrait.get("unique_id").getAsLong());
         assertEquals(25, portrait.get("variant").getAsInt());
+        assertEquals(9, portrait.get("mark_variant").getAsInt());
         assertEquals(1, portrait.get("skin_index").getAsInt());
         assertEquals(appearance, portrait.getAsJsonObject("actor_data"));
         assertTrue(nodes.stream().anyMatch(node -> node.has("action") && node.get("action").getAsInt() == -1));
