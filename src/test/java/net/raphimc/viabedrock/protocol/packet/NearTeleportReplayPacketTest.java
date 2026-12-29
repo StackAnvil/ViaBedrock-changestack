@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PositionMode;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
@@ -180,6 +181,7 @@ class NearTeleportReplayPacketTest {
                         false, false, false, false, 1F, false, false));
             }
             final EntityTracker[] trackers = new EntityTracker[1];
+            final CameraEffectsStorage[] cameras = new CameraEffectsStorage[1];
             final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
                     new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> method.getName().equals("getServerState") ? State.PLAY : null);
             this.user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(), new Class<?>[]{UserConnection.class},
@@ -192,6 +194,8 @@ class NearTeleportReplayPacketTest {
                         }
                         if (args[0] == EntityTracker.class) {
                             return trackers[0];
+                        } else if (args[0] == CameraEffectsStorage.class) {
+                            return cameras[0];
                         } else if (args[0] == ChannelStorage.class) {
                             return channels;
                         } else if (args[0] == PlayerPredictionStorage.class) {
@@ -200,6 +204,7 @@ class NearTeleportReplayPacketTest {
                         return null;
                     });
             trackers[0] = new EntityTracker(this.user);
+            cameras[0] = new CameraEffectsStorage(this.user);
             this.player = trackers[0].addEntity(new ClientPlayerEntity(this.user, 1, UUID.randomUUID(),
                     new PlayerAbilities(1, (byte) 0, (byte) 0)), false);
             this.player.setPosition(CURRENT);
