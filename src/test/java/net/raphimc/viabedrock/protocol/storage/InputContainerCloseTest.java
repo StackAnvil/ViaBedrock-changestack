@@ -38,10 +38,13 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNet
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
@@ -262,42 +265,85 @@ class InputContainerCloseTest {
             final var paper = new BedrockItem(43);
             paper.setNetId(8);
             hud.setItem(31, paper);
-            packets.when(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), any())).thenAnswer(call -> {
-                final ItemStackRequestInfo[] batch = call.getArgument(1);
-                requests.getRequest(batch[0].requestId()).capturePrediction(inventory);
-                return null;
-            });
             inventory.closeTemporaryPlayerInventory();
             final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
             packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            assertEquals(2, sent.getValue().length);
+            final var second = sent.getValue()[1];
             final var first = sent.getValue()[0];
             final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, first.actions().getFirst());
             assertEquals(2, place.count());
             assertEquals(ContainerEnumName.CraftingInputContainer, place.source().container().name());
             assertEquals(30, place.source().slot());
             assertEquals(0, place.destination().slot());
-            assertEquals(paper, hud.getItem(31));
+            final var last = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, second.actions().getFirst());
+            assertEquals(31, last.source().slot());
+            assertEquals(1, last.destination().slot());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, first.requestId(),
+                    List.of(returnSlot(ContainerEnumName.CraftingInputContainer, 30, 0, 0),
+                            returnSlot(ContainerEnumName.CombinedHotbarAndInventoryContainer, 0, 2, 6))));
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
             requests.handleResponse(new ItemStackResponseInfo(rejected ? ItemStackNetResult.Error : ItemStackNetResult.Success,
-                    first.requestId(), List.of()));
+                    second.requestId(), rejected ? List.of() : List.of(returnSlot(ContainerEnumName.CraftingInputContainer, 31, 0, 0),
+                            returnSlot(ContainerEnumName.CombinedHotbarAndInventoryContainer, 1, 1, 8))));
             requests.drainQueuedInteractions();
+            assertEquals(blanks, inventory.getInventoryContainer().getItem(0));
+            assertTrue(hud.getItem(30).isEmpty());
             if (rejected) {
                 packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
                 packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), any()), times(1));
-                assertEquals(blanks, hud.getItem(30));
-                assertTrue(inventory.getInventoryContainer().getItem(0).isEmpty());
+                assertEquals(paper, hud.getItem(31));
+                assertTrue(inventory.getInventoryContainer().getItem(1).isEmpty());
                 protocol.verify(() -> BedrockProtocol.kickForIllegalState(eq(user), anyString()));
                 return;
             }
-            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()), times(2));
-            final var second = sent.getValue()[0];
-            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, second.requestId(), List.of()));
-            requests.drainQueuedInteractions();
-            assertEquals(blanks, inventory.getInventoryContainer().getItem(0));
             assertEquals(paper, inventory.getInventoryContainer().getItem(1));
-            assertTrue(hud.getItem(30).isEmpty());
             assertTrue(hud.getItem(31).isEmpty());
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 0, ContainerType.NONE));
+        }
+    }
+
+    private static ItemStackResponseContainerInfo returnSlot(final ContainerEnumName name, final int slot, final int amount, final int id) {
+        return new ItemStackResponseContainerInfo(new FullContainerName(name, null),
+                List.of(new ItemStackResponseSlotInfo((byte) slot, (byte) slot, (byte) amount, id, "", null, 0)));
+    }
+
+    @Test
+    void personalGridMergesIntoTheLastFreeSpaceAndDropsOnlyOverflow() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        ConnectionFixtures.mockMissingStorage(user, storage);
+        when(user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            when(user.get(ItemRewriter.class).maxStackSize(any())).thenReturn(64);
+            inventory.setCurrentContainer(inventory.getInventoryContainer());
+            requests.setPredictingClick(true);
+            final var player = inventory.getInventoryContainer();
+            for (int slot = 0; slot < player.size(); slot++) {
+                final var stack = new BedrockItem(42, (short) 0, (byte) (slot == 0 ? 63 : 64));
+                stack.setNetId(slot + 10);
+                player.setItem(slot, stack);
+            }
+            final var input = new BedrockItem(42, (short) 0, (byte) 3);
+            input.setNetId(6);
+            inventory.getHudContainer().setItem(28, input);
+            inventory.closeTemporaryPlayerInventory();
+            final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            final var actions = sent.getValue()[0].actions();
+            assertEquals(2, actions.size());
+            final var merge = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, actions.getFirst());
+            assertEquals(1, merge.count());
+            assertEquals(10, merge.destination().stackNetworkId());
+            final var drop = assertInstanceOf(ItemStackRequestAction.DropAction.class, actions.getLast());
+            assertEquals(2, drop.count());
+            assertEquals(28, drop.item().slot());
+            assertEquals(64, player.getItem(0).amount());
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
         }
     }
 

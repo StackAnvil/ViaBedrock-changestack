@@ -687,11 +687,8 @@ public abstract class Container {
                 if (requests.deferClose(this, this::beginClose)) {
                     return;
                 }
-                for (int slot = 28; slot <= 31; slot++) {
-                    if (!hud.getItem(slot).isEmpty()) {
-                        this.returnPersonalInput(player, hud, slot, requests);
-                        return;
-                    }
+                if (this.returnPersonalInputs(player, inventory, requests)) {
+                    return;
                 }
             }
             if (!hud.getItem(0).isEmpty() && this.returnToInventory(hud, 0) == null) {
@@ -702,19 +699,36 @@ public abstract class Container {
         this.sendClose();
     }
 
-    private void returnPersonalInput(final InventoryContainer player, final Container hud, final int slot, final InventoryRequestTracker requests) {
-        if (this.returnToInventory(hud, slot) == null) {
-            return;
+    private boolean returnPersonalInputs(final InventoryContainer player, final InventoryTracker inventory, final InventoryRequestTracker requests) {
+        final var hud = inventory.getHudContainer();
+        final List<InventoryRequestStorage> batch = new ArrayList<>();
+        for (int slot = 28; slot <= 31; slot++) {
+            if (hud.getItem(slot).isEmpty()) {
+                continue;
+            }
+            final var transfer = this.prepareReturn(hud, slot);
+            if (transfer == null) {
+                return true;
+            }
+            transfer.capturePrediction(inventory);
+            batch.add(transfer);
+        }
+        if (batch.isEmpty()) {
+            return false;
         }
         player.updateCraftingOutput();
-        // Wait for the destination's stack ID before placing another input. Never retry a restored stack.
+        requests.sendTransferBatch(batch);
         requests.deferClose(this, () -> {
-            if (hud.getItem(slot).isEmpty()) {
-                this.beginClose();
-            } else {
-                BedrockProtocol.kickForIllegalState(this.user, "Container items could not be returned. Reconnect to synchronize your inventory.");
+            // A rejected return restores only the unconfirmed inputs. Never send them a second time.
+            for (int slot = 28; slot <= 31; slot++) {
+                if (!hud.getItem(slot).isEmpty()) {
+                    BedrockProtocol.kickForIllegalState(this.user, "Container items could not be returned. Reconnect to synchronize your inventory.");
+                    return;
+                }
             }
+            this.beginClose();
         });
+        return true;
     }
 
     public void sendClose() {
@@ -726,6 +740,16 @@ public abstract class Container {
      * fit, as the native client does when a screen closes. Returns null, after a kick, when the stack cannot be placed.
      */
     protected ItemStackRequestInfo returnToInventory(final Container source, final int slot) {
+        final var transfer = this.prepareReturn(source, slot);
+        if (transfer == null) {
+            return null;
+        }
+        this.user.get(InventoryRequestTracker.class).addRequest(transfer);
+        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{transfer.requestInfo()});
+        return transfer.requestInfo();
+    }
+
+    private InventoryRequestStorage prepareReturn(final Container source, final int slot) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final Container player = inventory.getInventoryContainer();
         final BedrockItem item = source.getItem(slot);
@@ -746,11 +770,11 @@ public abstract class Container {
         }
         final InventoryRequestTracker requests = this.user.get(InventoryRequestTracker.class);
         final ItemStackRequestInfo request = new ItemStackRequestInfo(requests.nextRequestId(), actions, List.of(), TextProcessingEventOrigin.unknown);
-        requests.addRequest(new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), List.of(this.copy(), player.copy())));
+        final var previous = this == player ? List.of(player.copy()) : List.of(this.copy(), player.copy());
+        final var transfer = new InventoryRequestStorage(request, 0, inventory.getHudContainer().copy(), previous);
         player.setItems(returned.inventory());
         source.setItem(slot, BedrockItem.empty());
-        PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{request});
-        return request;
+        return transfer;
     }
 
     public void cancelQuickCraft() {

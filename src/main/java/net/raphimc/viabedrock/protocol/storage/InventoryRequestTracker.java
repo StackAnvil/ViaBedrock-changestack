@@ -161,7 +161,7 @@ public class InventoryRequestTracker extends StoredObject {
                     || !ids.add(request.requestInfo().requestId())
                     || request.requestInfo().actions().isEmpty()
                     || !(crafting ? craftingRequest(request.requestInfo())
-                    : request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::ordinaryTransfer))) {
+                    : request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::batchTransfer))) {
                 throw new IllegalArgumentException("A request batch requires distinct predictions and a supported action sequence");
             }
         }
@@ -261,6 +261,13 @@ public class InventoryRequestTracker extends StoredObject {
             }
         }
         return true;
+    }
+
+    private static boolean batchTransfer(final ItemStackRequestAction action) {
+        // Closing the personal grid drops only the overflow that could not fit in the inventory.
+        return ordinaryTransfer(action) || action instanceof ItemStackRequestAction.DropAction drop
+                && drop.item().container().name() == ContainerEnumName.CraftingInputContainer
+                && drop.item().slot() >= 28 && drop.item().slot() <= 31;
     }
 
     private static boolean ordinaryTransfer(final ItemStackRequestAction action) {
