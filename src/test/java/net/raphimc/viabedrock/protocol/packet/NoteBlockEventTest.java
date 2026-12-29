@@ -28,10 +28,14 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import java.util.Map;
+import net.raphimc.viabedrock.api.model.MolangVariables;
+import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -55,6 +59,9 @@ final class NoteBlockEventTest {
         final var states = mock(BlockStateRewriter.class);
         when(user.get(ChunkTracker.class)).thenReturn(chunks);
         when(user.get(BlockStateRewriter.class)).thenReturn(states);
+        final var channels = mock(ChannelStorage.class);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
         final var position = new BlockPosition(1, 111, 4);
         when(chunks.getBlockState(position)).thenReturn(7);
         when(states.tag(7)).thenReturn(CustomBlockTags.NOTE_BLOCK);
@@ -82,6 +89,27 @@ final class NoteBlockEventTest {
                 } finally {
                     input.release();
                 }
+            }
+
+            when(channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.BLOCK_POSITION.write(input, position);
+                BedrockTypes.VAR_INT.write(input, 6);
+                BedrockTypes.VAR_INT.write(input, 12);
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.BLOCK_EVENT, input, user);
+                handler.getValue().handle(packet);
+                final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
+                assertEquals("minecraft:note_particle", message.effect().identifier());
+                assertTrue(message.fallback().length > 0);
+                final var tint = message.variables().entries().getFirst();
+                assertEquals("variable.note_color", tint.name());
+                final var rgb = assertInstanceOf(MolangVariables.Members.class, tint.value()).entries();
+                assertEquals(0.35F, assertInstanceOf(MolangVariables.Scalar.class, rgb.get(0).value()).value(), 0.001F);
+                assertEquals(-0.213F, assertInstanceOf(MolangVariables.Scalar.class, rgb.get(1).value()).value(), 0.001F);
+                assertEquals(0.913F, assertInstanceOf(MolangVariables.Scalar.class, rgb.get(2).value()).value(), 0.001F);
+            } finally {
+                input.release();
             }
         } finally {
             particles.set(BedrockProtocol.MAPPINGS, previous);

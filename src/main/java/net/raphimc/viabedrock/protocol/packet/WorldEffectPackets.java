@@ -792,6 +792,19 @@ public final class WorldEffectPackets {
                     final Particle note = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:note"));
                     final Position3f origin = new Position3f(position.x() + 0.5F, position.y() + 1.2F, position.z() + 0.5F);
                     PacketFactory.writeJavaLevelParticles(wrapper, origin, new BedrockMappingData.JavaParticle(note, data / 24F, 0F, 0F, 1F, 0));
+                    if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+                        final int dimension = chunkTracker.getDimension().ordinal();
+                        final float phase = data / 24F;
+                        final String variables = """
+                                [{"name":"variable.note_color","value":{"type":"member_array","value":[
+                                 {"name":"r","value":{"type":"float","value":%s}},
+                                 {"name":"g","value":{"type":"float","value":%s}},
+                                 {"name":"b","value":{"type":"float","value":%s}},
+                                 {"name":"a","value":{"type":"float","value":1.0}}]}}]"""
+                                .formatted(noteColor(phase), noteColor(phase + 1F / 3F), noteColor(phase + 2F / 3F));
+                        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, "minecraft:note_particle", variables);
+                        writeNativeParticle(wrapper, effect, origin, null, true);
+                    }
                     return;
                 }
                 case CustomBlockTags.MOB_SPAWNER -> {
@@ -822,6 +835,12 @@ public final class WorldEffectPackets {
             }
             wrapper.write(Types.VAR_INT, BedrockProtocol.MAPPINGS.getJavaBlocks().get(BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(blockStateRewriter.javaId(blockState)).namespacedIdentifier())); // block
         });
+    }
+
+    private static float noteColor(final float phase) {
+        // Bedrock truncates each channel's phase to a 16-bit sine table index.
+        final int index = (int) (phase * (float) Math.PI * 2F * 10430.378F) & 0xFFFF;
+        return 0.35F + 0.65F * (float) Math.sin(index * (2D * Math.PI / 65536D));
     }
 
     static void writeGroundDust(final PacketWrapper wrapper, final Entity actor) {
