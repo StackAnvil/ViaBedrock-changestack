@@ -241,7 +241,25 @@ class CraftingDataTrackerTest {
     }
 
     @Test
-    void unlockUpdatesAddRemoveAndReplaceRecipeAvailability() {
+    void initialRecipeBatchesAccumulateUntilExplicitlyRemoved() {
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        final CraftingDataStorage first = recipe("first", UUID.randomUUID(), 1, false);
+        final CraftingDataStorage second = recipe("second", UUID.randomUUID(), 2, false);
+        tracker.updateUnlockedRecipes(1, List.of("first"));
+        tracker.updateUnlockedRecipes(1, List.of("second"));
+        tracker.updateUnlockedRecipes(1, List.of());
+        assertTrue(tracker.isRecipeUnlocked(first));
+        assertTrue(tracker.isRecipeUnlocked(second));
+
+        tracker.updateUnlockedRecipes(3, List.of("second"));
+        assertTrue(tracker.isRecipeUnlocked(first));
+        assertFalse(tracker.isRecipeUnlocked(second));
+        tracker.updateUnlockedRecipes(4, List.of());
+        assertFalse(tracker.isRecipeUnlocked(first));
+    }
+
+    @Test
+    void unlockUpdatesAddRemoveAndClearRecipeAvailability() {
         final CraftingDataTracker tracker = new CraftingDataTracker(user());
         final CraftingDataStorage locked = recipe("locked", UUID.randomUUID(), 1, false);
         final CraftingDataStorage automatic = recipe("automatic", UUID.randomUUID(), 2, true);

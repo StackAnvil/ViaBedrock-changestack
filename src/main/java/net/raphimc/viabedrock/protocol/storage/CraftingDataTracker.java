@@ -542,11 +542,8 @@ public final class CraftingDataTracker extends StoredObject {
         }
         final long revision = Math.incrementExact(this.catalogRevision);
         switch (type) {
-            case 1 -> {
-                this.unlockedRecipeIds.clear();
-                this.unlockedRecipeIds.addAll(ids);
-            }
-            case 2 -> this.unlockedRecipeIds.addAll(ids);
+            // Initial and newly unlocked batches both add IDs. Only the latter shows a toast.
+            case 1, 2 -> this.unlockedRecipeIds.addAll(ids);
             case 3 -> this.unlockedRecipeIds.removeAll(ids);
             case 4 -> this.unlockedRecipeIds.clear();
             default -> { }
