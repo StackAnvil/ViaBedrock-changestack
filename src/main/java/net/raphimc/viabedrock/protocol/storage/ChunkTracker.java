@@ -17,6 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.chunks.SubChunkRequests;
+
+import net.pistonmaster.stackanvil.blocks.SecondaryPlant;
+
+import net.pistonmaster.stackanvil.chunks.ChunkWindow;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -122,10 +128,7 @@ public class ChunkTracker extends StoredObject {
         return thread;
     });
 
-    private final PriorityQueue<SubChunkPosition> subChunkRequests = new PriorityQueue<>(this::compareSubChunkRequests);
-    private final Set<SubChunkPosition> queuedSubChunkRequests = new HashSet<>();
-    private BlockPosition requestBase;
-    private final Set<SubChunkPosition> pendingSubChunks = new HashSet<>();
+    private final SubChunkRequests<SubChunkPosition, BlockPosition> subChunkRequests = new SubChunkRequests<>(this::compareSubChunkRequests);
     private final BlockPredictionQueue blockPredictions = new BlockPredictionQueue();
     private final DeferredContainerOpens deferredContainerOpens = new DeferredContainerOpens();
 
@@ -169,9 +172,7 @@ public class ChunkTracker extends StoredObject {
             this.centerX = x;
             this.centerZ = z;
             // Queue priorities depend on the center, so rebuild the heap after it moves.
-            final List<SubChunkPosition> requests = new ArrayList<>(this.subChunkRequests);
-            this.subChunkRequests.clear();
-            this.subChunkRequests.addAll(requests);
+            this.subChunkRequests.reprioritize();
         }
         this.removeOutOfLoadDistanceChunks();
         for (final byte[] packet : this.chunksAheadOfCenter.takeLoadable(this::isInLoadDistance)) {
@@ -222,11 +223,7 @@ public class ChunkTracker extends StoredObject {
     public void unloadChunk(final ChunkPosition chunkPos) {
         final long chunkKey = chunkPos.chunkKey();
         this.chunks.remove(chunkKey);
-        this.subChunkRequests.removeIf(position -> position.chunkX == chunkPos.chunkX()
-            && position.chunkZ == chunkPos.chunkZ());
-        this.queuedSubChunkRequests.removeIf(position -> position.chunkX == chunkPos.chunkX()
-            && position.chunkZ == chunkPos.chunkZ());
-        this.pendingSubChunks.removeIf(position -> position.chunkX == chunkPos.chunkX()
+        this.subChunkRequests.forget(position -> position.chunkX == chunkPos.chunkX()
             && position.chunkZ == chunkPos.chunkZ());
         this.deferredContainerOpens.forgetChunk(chunkPos.chunkX(), chunkPos.chunkZ());
         this.dirtyChunks.remove(chunkKey);
@@ -415,7 +412,7 @@ public class ChunkTracker extends StoredObject {
         if (secondary != null && SnowloggedPlant.fromIdentifier(secondary.namespacedIdentifier()) != null) {
             // The server can restore the plant to the primary layer before clearing its secondary copy.
             final BlockState primary = rewriter.blockState(first);
-            if (first == second || primary != null && "minecraft:snow_layer".equals(primary.namespacedIdentifier())) {
+            if (SecondaryPlant.validLayer(primary == null ? null : primary.namespacedIdentifier(), secondary.namespacedIdentifier(), first == second)) {
                 return;
             }
         }
@@ -489,14 +486,14 @@ public class ChunkTracker extends StoredObject {
             }
             final int centerX = (int) Math.floor(entityTracker.getClientPlayer().position().x()) >> 4;
             final int centerZ = (int) Math.floor(entityTracker.getClientPlayer().position().z()) >> 4;
-            return Math.abs(chunkX - centerX) <= this.radius && Math.abs(chunkZ - centerZ) <= this.radius;
+            return ChunkWindow.contains(chunkX, chunkZ, centerX, centerZ, this.radius);
         }
 
         return true;
     }
 
     public boolean isInRenderDistance(final int chunkX, final int chunkZ) {
-        return Math.abs(chunkX - this.centerX) <= this.radius && Math.abs(chunkZ - this.centerZ) <= this.radius;
+        return ChunkWindow.contains(chunkX, chunkZ, this.centerX, this.centerZ, this.radius);
     }
 
     public void removeOutOfLoadDistanceChunks() {
@@ -525,7 +522,7 @@ public class ChunkTracker extends StoredObject {
             return;
         }
         final SubChunkPosition position = new SubChunkPosition(chunkX, subChunkY, chunkZ);
-        if (this.pendingSubChunks.contains(position)) {
+        if (this.subChunkRequests.pending(position)) {
             return;
         }
         final BedrockChunk chunk = this.getChunk(chunkX, chunkZ);
@@ -534,15 +531,13 @@ public class ChunkTracker extends StoredObject {
             || !chunk.getSections()[sectionIndex].hasPendingBlockUpdates()) {
             return;
         }
-        if (this.queuedSubChunkRequests.add(position)) {
-            this.subChunkRequests.add(position);
-        }
+        this.subChunkRequests.enqueue(position);
     }
 
     public void retrySubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
         // Native's subchunk callback erases a queued open whenever that subchunk is not loaded.
         this.deferredContainerOpens.forgetSubChunk(chunkX, subChunkY, chunkZ);
-        this.pendingSubChunks.remove(new SubChunkPosition(chunkX, subChunkY, chunkZ));
+        this.subChunkRequests.complete(new SubChunkPosition(chunkX, subChunkY, chunkZ));
         this.requestSubChunk(chunkX, subChunkY, chunkZ);
     }
 
@@ -552,11 +547,11 @@ public class ChunkTracker extends StoredObject {
         }
 
         final SubChunkPosition position = new SubChunkPosition(chunkX, subChunkY, chunkZ);
-        if (!this.pendingSubChunks.contains(position)) {
+        if (!this.subChunkRequests.pending(position)) {
             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Received sub chunk that was not requested: " + position);
             return false;
         }
-        this.pendingSubChunks.remove(position);
+        this.subChunkRequests.complete(position);
 
         final BedrockChunk chunk = this.getChunk(chunkX, chunkZ);
         if (chunk == null) {
@@ -1352,13 +1347,13 @@ public class ChunkTracker extends StoredObject {
 
     /** Approximate diagnostics without exposing the tracker's collection implementation. */
     public Statistics statistics() {
-        return new Statistics(this.queuedSubChunkRequests.size(), this.pendingSubChunks.size(), this.chunks.size());
+        return new Statistics(this.subChunkRequests.queuedCount(), this.subChunkRequests.pendingCount(), this.chunks.size());
     }
 
     public boolean isEmpty() {
         boolean empty = true;
         empty &= this.chunks.isEmpty();
-        empty &= this.queuedSubChunkRequests.isEmpty() && this.pendingSubChunks.isEmpty();
+        empty &= this.subChunkRequests.isEmpty();
         return empty;
     }
 
@@ -1386,25 +1381,11 @@ public class ChunkTracker extends StoredObject {
         if (canRequestSubChunks(entities)) {
             final Position3f player = entities.getClientPlayer().position();
             final BlockPosition basePosition = new BlockPosition((int) Math.floor(player.x()) >> 4, 0, (int) Math.floor(player.z()) >> 4);
-            this.queuedSubChunkRequests.removeIf(s -> !this.isInLoadDistance(s.chunkX, s.chunkZ));
-            if (!basePosition.equals(this.requestBase)) {
-                // A teleport destination can arrive before the player moves. Keep distant requests
-                // in the set and reconsider them when the packet origin changes.
-                this.requestBase = basePosition;
-                this.subChunkRequests.clear();
-                this.subChunkRequests.addAll(this.queuedSubChunkRequests);
-            }
-            this.subChunkRequests.removeIf(s -> !this.queuedSubChunkRequests.contains(s) || !s.fits(basePosition));
+            this.subChunkRequests.prepare(basePosition, s -> this.isInLoadDistance(s.chunkX, s.chunkZ), s -> s.fits(basePosition));
             final long requestDeadline = Math.min(deadline, System.nanoTime() + SUB_CHUNK_REQUEST_BUDGET_NANOS);
-            if (!this.subChunkRequests.isEmpty()) {
-                while (!this.subChunkRequests.isEmpty() && System.nanoTime() < requestDeadline) {
-                    final List<SubChunkPosition> requests = new ArrayList<>(Math.min(MAX_SUB_CHUNK_REQUEST_OFFSETS_PER_PACKET, this.subChunkRequests.size()));
-                    do {
-                        final SubChunkPosition position = this.subChunkRequests.remove();
-                        this.queuedSubChunkRequests.remove(position);
-                        requests.add(position);
-                    } while (requests.size() < MAX_SUB_CHUNK_REQUEST_OFFSETS_PER_PACKET && !this.subChunkRequests.isEmpty() && System.nanoTime() < requestDeadline);
-                    this.pendingSubChunks.addAll(requests);
+            if (this.subChunkRequests.hasReady()) {
+                while (this.subChunkRequests.hasReady() && System.nanoTime() < requestDeadline) {
+                    final List<SubChunkPosition> requests = this.subChunkRequests.take(MAX_SUB_CHUNK_REQUEST_OFFSETS_PER_PACKET, () -> System.nanoTime() < requestDeadline);
 
                     final PacketWrapper subChunkRequest = PacketWrapper.create(ServerboundBedrockPackets.SUB_CHUNK_REQUEST, this.user());
                     subChunkRequest.write(BedrockTypes.VAR_INT, this.dimension.ordinal()); // dimension id
@@ -1495,25 +1476,12 @@ public class ChunkTracker extends StoredObject {
     }
 
     private long distanceToCenterSquared(final int chunkX, final int chunkZ) {
-        final long dx = (long) chunkX - this.centerX;
-        final long dz = (long) chunkZ - this.centerZ;
-        return dx * dx + dz * dz;
+        return ChunkWindow.distanceSquared(chunkX, chunkZ, this.centerX, this.centerZ);
     }
 
     private int compareSubChunkRequests(final SubChunkPosition first, final SubChunkPosition second) {
-        int result = Long.compare(this.distanceToCenterSquared(first.chunkX, first.chunkZ), this.distanceToCenterSquared(second.chunkX, second.chunkZ));
-        if (result != 0) {
-            return result;
-        }
-        result = Integer.compare(first.chunkX, second.chunkX);
-        if (result != 0) {
-            return result;
-        }
-        result = Integer.compare(first.chunkZ, second.chunkZ);
-        if (result != 0) {
-            return result;
-        }
-        return Integer.compare(first.subChunkY, second.subChunkY);
+        return ChunkWindow.compare(this.centerX, this.centerZ, first.chunkX, first.subChunkY, first.chunkZ,
+                second.chunkX, second.subChunkY, second.chunkZ);
     }
 
     private Chunk remapChunk(final BedrockChunk chunk) {

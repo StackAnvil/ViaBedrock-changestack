@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.SecondaryPlant;
+
 /** Plants observed in the secondary layer beneath a native snow layer. */
 public enum SnowloggedPlant {
 
@@ -26,13 +28,8 @@ public enum SnowloggedPlant {
     BUSH;
 
     public static SnowloggedPlant fromIdentifier(final String identifier) {
-        return switch (identifier) {
-            case "minecraft:short_grass" -> SHORT_GRASS;
-            case "minecraft:fern" -> FERN;
-            case "minecraft:firefly_bush" -> FIREFLY_BUSH;
-            case "minecraft:bush" -> BUSH;
-            default -> null;
-        };
+        final SecondaryPlant plant = SecondaryPlant.fromIdentifier(identifier);
+        return plant == null ? null : valueOf(plant.name());
     }
 
 }

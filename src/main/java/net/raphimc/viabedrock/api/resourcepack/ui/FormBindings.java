@@ -17,6 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.forms.FormScene;
+
+import com.google.gson.JsonParser;
+
+import static com.viaversion.viaversion.libs.gson.JsonParser.parseString;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -46,7 +52,7 @@ final class FormBindings implements UiBindings {
     final JsonArray state;
     private final boolean custom;
     private final Set<Integer> expanded;
-    private final int[] buttonIndices;
+    private final FormScene scene;
     private final UnaryOperator<String> translator;
     private final Predicate<String> loadedImages;
     private final Map<String, JsonElement> initial = new HashMap<>();
@@ -67,54 +73,13 @@ final class FormBindings implements UiBindings {
         this.elements = form.getAsJsonArray(this.custom ? "content" : "elements");
         this.state = state;
         this.expanded = Set.copyOf(expanded);
-        final JsonArray elements = this.elements;
-        this.buttonIndices = new int[elements.size()];
-        final JsonArray types = new JsonArray();
-        int buttonIndex = 0;
-        for (int index = 0; index < elements.size(); index++) {
-            final String type = string(elements.get(index).getAsJsonObject(), "type");
-            types.add(type);
-            this.buttonIndices[index] = type.equals("button") ? buttonIndex++ : -1;
-        }
-        this.initial.put("#form_button_contents", this.custom ? new JsonArray() : types);
-        this.initial.put("#title_text", form.has("title") ? form.get("title") : new JsonPrimitive(""));
-        this.initial.put("#form_text", form.has("content") ? form.get("content") : new JsonPrimitive(""));
-        this.initial.put("#form_content_text", this.initial.get("#form_text"));
-        this.initial.put("#form_button_length", new JsonPrimitive(this.custom ? 0 : elements.size()));
-        this.initial.put("#custom_form_length", this.custom ? types : new JsonArray());
-        if (this.custom) {
-            this.initial.put("#submit_text", new JsonPrimitive(this.translator.apply("gui.submit")));
-        }
-        // Native 1.26.60 shows an authored submit control in action forms as well.
-        this.initial.put("#submit_button_visible", new JsonPrimitive(true));
-        this.initial.put("#close_button_visible", new JsonPrimitive(true));
-        this.initial.put("$desktop_screen", new JsonPrimitive(true));
-        this.initial.put("$pocket_screen", new JsonPrimitive(false));
-        this.initial.put("#is_using_gamepad", new JsonPrimitive(false));
-        this.initial.put("$is_console", new JsonPrimitive(false));
-        this.initial.put("#is_using_touch", new JsonPrimitive(false));
+        this.scene = new FormScene(JsonParser.parseString(form.toString()).getAsJsonObject(),
+                state == null ? null : JsonParser.parseString(state.toString()).getAsJsonArray(), translator);
+        this.scene.globals().forEach((key, value) -> this.initial.put(key, parseString(value.toString())));
     }
 
     JsonArray inputs() {
-        final JsonArray inputs = new JsonArray();
-        for (int index = 0; index < this.elements.size(); index++) {
-            final JsonObject element = this.elements.get(index).getAsJsonObject();
-            final JsonObject input = element.deepCopy();
-            input.addProperty("index", index);
-            input.add("value", this.state.get(index).deepCopy());
-            if ("input".equals(string(element, "type"))) {
-                input.addProperty("max_length", 100);
-            }
-            if (Set.of("step_slider", "dropdown").contains(string(element, "type"))) {
-                input.add("options", options(element).deepCopy());
-            }
-            if ("slider".equals(string(element, "type"))) {
-                input.addProperty("step", element.has("step") ? element.get("step").getAsFloat() : 1F);
-                input.addProperty("max", Math.max(element.get("min").getAsFloat(), element.get("max").getAsFloat()));
-            }
-            inputs.add(input);
-        }
-        return inputs;
+        return parseString(this.scene.inputs().toString()).getAsJsonArray();
     }
 
     @Override
@@ -230,8 +195,8 @@ final class FormBindings implements UiBindings {
             if (action.equals("button.menu_exit") || !this.custom && action.equals("button.form_button_click") && this.elementScope(scope) == null && !values.containsKey("#collection_index")) {
                 node.addProperty("action", -1);
             } else if (action.equals("button.form_button_click") && selectedElement >= 0
-                && this.buttonIndices[selectedElement] >= 0) {
-                final int responseIndex = this.buttonIndices[selectedElement];
+                && this.scene.buttonIndex(selectedElement) >= 0) {
+                final int responseIndex = this.scene.buttonIndex(selectedElement);
                 node.addProperty("action", responseIndex);
                 if (node.get("visible").getAsBoolean()) {
                     this.actions.add(responseIndex);
@@ -359,7 +324,7 @@ final class FormBindings implements UiBindings {
                 result.put("#custom_dropdown", new JsonPrimitive(this.expanded.contains(index)));
             }
             result.put("#form_button_text", element.has("text") ? element.get("text") : new JsonPrimitive(""));
-            result.put("#form_button_index", new JsonPrimitive(this.buttonIndices[index]));
+            result.put("#form_button_index", new JsonPrimitive(this.scene.buttonIndex(index)));
             result.put("#collection_index", new JsonPrimitive(index));
             final JsonObject image = element.has("image") && element.get("image").isJsonObject()
                 ? element.getAsJsonObject("image") : new JsonObject();

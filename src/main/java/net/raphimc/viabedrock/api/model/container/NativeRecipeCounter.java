@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.crafting.RecipePlanning;
+
 import net.pistonmaster.stackanvil.crafting.IngredientRounds;
 
 import net.raphimc.viabedrock.api.util.NativeSort;
@@ -138,10 +140,7 @@ public final class NativeRecipeCounter {
     /** Candidate order is already the recipe owner's native priority order. */
     public static int select(final List<Candidate> candidates, final boolean workbench, final List<Source> sources,
                              final ToIntFunction<BedrockItem> descriptorHash) {
-        int bestCount = -1;
-        int bestPartial = -1;
-        int counted = -1;
-        int partial = -1;
+        final RecipePlanning.Selection selection = new RecipePlanning.Selection();
         for (int index = 0; index < candidates.size(); index++) {
             final var candidate = candidates.get(index);
             if (candidate.requiresCraftingTable && !workbench) {
@@ -162,16 +161,9 @@ public final class NativeRecipeCounter {
                     }
                 }
             }
-            if (minimum > bestCount) {
-                bestCount = minimum;
-                counted = index;
-            }
-            if (matched > bestPartial) {
-                bestPartial = matched;
-                partial = index;
-            }
+            selection.consider(index, minimum, matched);
         }
-        return bestCount > 0 ? counted : partial;
+        return selection.selected();
     }
 
     private static boolean hasIngredient(final Recipe recipe, final int ingredientCount) {
@@ -190,10 +182,7 @@ public final class NativeRecipeCounter {
     }
 
     public static Quantity quantity(final List<Production> candidates, final Inventory inventory) {
-        final Map<Integer, Integer> available = inventory.available();
-        final Map<Integer, Integer> spent = new HashMap<>();
-        int outputCount = 0;
-        int craftCount = 0;
+        final var plan = new RecipePlanning.Production<>(inventory.available());
         for (final Production production : NativeSort.sorted(candidates,
                 Comparator.comparingInt(value -> value.candidate.priority))) {
             final Candidate candidate = production.candidate;
@@ -219,24 +208,10 @@ public final class NativeRecipeCounter {
                     positions.merge(hash, 1, Integer::sum);
                     consumption.merge(hash, candidate.recipe.ingredientAmount(index), Integer::sum);
                 }
-                if (crafts <= 0 || positions.isEmpty()) {
-                    continue;
-                }
-                for (final var entry : positions.entrySet()) {
-                    final int remaining = available.getOrDefault(entry.getKey(), 0) - spent.getOrDefault(entry.getKey(), 0);
-                    crafts = Math.min(crafts, Math.max(0, remaining) / entry.getValue());
-                }
-                if (crafts == 0) {
-                    continue;
-                }
-                outputCount += crafts * production.outputAmount;
-                craftCount += crafts;
-                for (final var entry : consumption.entrySet()) {
-                    spent.merge(entry.getKey(), crafts * entry.getValue(), Integer::sum);
-                }
+                plan.allocate(crafts, production.outputAmount, positions, consumption);
             }
         }
-        return new Quantity(outputCount, craftCount);
+        return new Quantity(plan.outputs(), plan.crafts());
     }
 
     public record Production(Candidate candidate, int outputAmount) {

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.commands.CommandTree;
+
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
@@ -216,6 +218,7 @@ public class CommandsStorage extends StoredObject {
             final LiteralArgumentBuilder<UserConnection> cmdBuilder = literal(name);
             for (CommandData.OverloadData overload : command.overloads()) {
                 ArgumentBuilder<UserConnection, ?> last = null;
+                final var terminals = CommandTree.terminals(overload.parameters(), CommandData.OverloadData.ParamData::optional);
                 boolean hasRedirect = false;
                 for (int i = overload.parameters().length - 1; i >= 0; i--) {
                     final CommandData.OverloadData.ParamData parameter = overload.parameters()[i];
@@ -322,7 +325,7 @@ public class CommandsStorage extends StoredObject {
                         hasRedirect = false;
                     } else if (last != null) {
                         argument.then(last);
-                        if (overload.parameters()[i + 1].optional()) {
+                        if (terminals.get(i + 1)) {
                             argument.executes(action);
                         }
                     } else {
@@ -334,7 +337,7 @@ public class CommandsStorage extends StoredObject {
                     cmdBuilder.redirect(this.dispatcher.getRoot());
                 } else if (last != null) {
                     cmdBuilder.then(last);
-                    if (Arrays.stream(overload.parameters()).allMatch(CommandData.OverloadData.ParamData::optional)) {
+                    if (terminals.get(0)) {
                         cmdBuilder.executes(action);
                     }
                 } else {
@@ -403,22 +406,7 @@ public class CommandsStorage extends StoredObject {
     }
 
     private Map<CommandNode<UserConnection>, Integer> getNodeIndices(final RootCommandNode<UserConnection> root) {
-        final Map<CommandNode<UserConnection>, Integer> nodes = new IdentityHashMap<>();
-        final Queue<CommandNode<UserConnection>> queue = new ArrayDeque<>();
-        queue.add(root);
-
-        CommandNode<UserConnection> node;
-        while ((node = queue.poll()) != null) {
-            if (!nodes.containsKey(node)) {
-                nodes.put(node, nodes.size());
-                queue.addAll(node.getChildren());
-                if (node.getRedirect() != null) {
-                    queue.add(node.getRedirect());
-                }
-            }
-        }
-
-        return nodes;
+        return CommandTree.indices(root, CommandNode::getChildren, CommandNode::getRedirect);
     }
 
     private static LiteralArgumentBuilder<UserConnection> literal(final String literal) {
@@ -430,21 +418,15 @@ public class CommandsStorage extends StoredObject {
     }
 
     private static String getLiteralEnumValue(final CommandData.OverloadData.ParamData parameter) {
-        if (parameter.enumData().soft()
-            || (parameter.flags() & CommandParameterOption.HasSemanticConstraint.getValue()) != 0
-            || parameter.enumData().values().size() != 1) {
-            return null;
-        }
-
-        final String value = parameter.enumData().values().keySet().iterator().next();
-        return value.isEmpty() || value.chars().anyMatch(Character::isWhitespace) ? null : value;
+        return CommandTree.literal(parameter.enumData().values().keySet(), parameter.enumData().soft(),
+                (parameter.flags() & CommandParameterOption.HasSemanticConstraint.getValue()) != 0);
     }
 
     static RequiredArgumentBuilder<UserConnection, String> timeMarker(final String name) {
         return argument(name, new ResourceLocationArgumentType()).suggests((context, builder) -> {
             final String prefix = builder.getRemainingLowerCase();
             for (String marker : context.getSource().get(WorldClockTracker.class).markerNames()) {
-                if (marker.startsWith(prefix) || marker.startsWith(prefix, marker.indexOf(':') + 1)) {
+                if (CommandTree.matchesMarker(marker, prefix)) {
                     builder.suggest(marker);
                 }
             }

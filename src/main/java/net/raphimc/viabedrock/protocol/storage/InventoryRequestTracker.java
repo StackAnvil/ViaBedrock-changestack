@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.inventory.PendingRequests;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -72,14 +74,11 @@ public class InventoryRequestTracker extends StoredObject {
     private static final long RECOVERY_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
     private static final int MAX_QUEUED_INTERACTIONS = 32;
 
-    private final Int2ObjectOpenHashMap<InventoryRequestStorage> requests =
-            new Int2ObjectOpenHashMap<>();
+    private final PendingRequests<InventoryRequestStorage> requests = new PendingRequests<>();
     private final InventoryRequestRecovery recovery = new InventoryRequestRecovery();
     private final ArrayDeque<QueuedInteraction> queuedInteractions = new ArrayDeque<>();
     private final PendingInventoryOpenClicks pendingInventoryOpenClicks =
             new PendingInventoryOpenClicks();
-    private int requestIdCounter = -1;
-    private long pendingSinceNanos;
     private boolean closeTemporaryInventory;
     private boolean predictingClick;
     private boolean partialDrop;
@@ -98,15 +97,14 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     public int nextRequestId() {
-        return this.requestIdCounter -= 2;
+        return this.requests.nextId();
     }
 
     public void addRequest(final InventoryRequestStorage info) {
         if (this.hasPending()) {
             throw new IllegalStateException("An inventory request is already pending");
         }
-        this.requests.put(info.requestInfo().requestId(), info);
-        this.pendingSinceNanos = System.nanoTime();
+        this.requests.begin(List.of(info), request -> request.requestInfo().requestId(), request -> true, System.nanoTime());
         this.recovery.reset();
     }
 
@@ -156,21 +154,12 @@ public class InventoryRequestTracker extends StoredObject {
         if (this.hasPending() || batch.isEmpty()) {
             throw new IllegalStateException("An inventory request batch cannot start");
         }
-        final Set<Integer> ids = new HashSet<>();
-        for (final var request : batch) {
-            if (!request.hasPrediction() || !request.hasCurrentMenu(this.user().get(InventoryTracker.class))
-                    || !ids.add(request.requestInfo().requestId())
-                    || request.requestInfo().actions().isEmpty()
-                    || !(crafting ? craftingRequest(request.requestInfo())
-                    : request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::batchTransfer))) {
-                throw new IllegalArgumentException("A request batch requires distinct predictions and a supported action sequence");
-            }
-        }
+        this.requests.begin(batch, request -> request.requestInfo().requestId(),
+                request -> request.hasPrediction() && request.hasCurrentMenu(this.user().get(InventoryTracker.class))
+                        && !request.requestInfo().actions().isEmpty()
+                        && (crafting ? craftingRequest(request.requestInfo())
+                        : request.requestInfo().actions().stream().allMatch(InventoryRequestTracker::batchTransfer)), System.nanoTime());
         this.transferBatch = new TransferBatch(List.copyOf(batch), new Int2ObjectOpenHashMap<>());
-        for (final var request : batch) {
-            this.requests.put(request.requestInfo().requestId(), request);
-        }
-        this.pendingSinceNanos = System.nanoTime();
         this.recovery.reset();
     }
 
@@ -680,7 +669,7 @@ public class InventoryRequestTracker extends StoredObject {
             }
             return;
         }
-        if (now - this.pendingSinceNanos < RESPONSE_TIMEOUT_NANOS) {
+        if (!this.requests.expired(now, RESPONSE_TIMEOUT_NANOS)) {
             return;
         }
 
@@ -750,7 +739,7 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     private void resetRecovery() {
-        this.pendingSinceNanos = 0;
+        this.requests.restart(0);
         this.recovery.reset();
     }
 
@@ -908,7 +897,7 @@ public class InventoryRequestTracker extends StoredObject {
         if (this.craftedItemSynchronization == null) {
             return false;
         }
-        this.pendingSinceNanos = System.nanoTime();
+        this.requests.restart(System.nanoTime());
         return true;
     }
 

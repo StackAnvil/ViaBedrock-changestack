@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.pistonmaster.stackanvil.assets.ConvertedPacks;
+
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -49,7 +51,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,10 +81,7 @@ public class ConvertedResourcePackCache {
 
     private final ResourcePackExecutor executor = new ResourcePackExecutor(2, 64, "ViaBedrock Resource Pack Converter");
     private final Map<String, CompletableFuture<Pack>> pending = new HashMap<>();
-    private final LinkedHashMap<String, Pack> completed = new LinkedHashMap<>(16, 0.75F, true);
-    private final int maxCompletedPacks;
-    private final long maxCompletedBytes;
-    private long completedBytes;
+    private final ConvertedPacks<Pack> completed;
     private boolean stopped;
     long maxDiskBytes = MAX_DISK_BYTES;
 
@@ -120,8 +118,7 @@ public class ConvertedResourcePackCache {
         this.directory = directory;
         this.mode = mode;
         this.converter = converter;
-        this.maxCompletedPacks = maxCompletedPacks;
-        this.maxCompletedBytes = maxCompletedBytes;
+        this.completed = new ConvertedPacks<>(maxCompletedPacks, maxCompletedBytes, ConvertedResourcePackCache::retainedBytes);
     }
 
     public CompletableFuture<Pack> prepare(final ResourcePackStorage storage) {
@@ -149,8 +146,8 @@ public class ConvertedResourcePackCache {
         this.executor.submit(() -> this.mode == ViaBedrockConfig.PackCacheMode.DISK ? this.loadOrConvert(key, storage, cached) : this.convert(storage)).whenComplete((pack, error) -> {
             synchronized (this) {
                 this.pending.remove(key, future);
-                if (cached != null && this.completed.remove(key, cached)) {
-                    this.completedBytes -= retainedBytes(cached);
+                if (cached != null) {
+                    this.completed.remove(key, cached);
                 }
                 if (error == null && !this.stopped) {
                     this.retain(key, pack);
@@ -167,36 +164,18 @@ public class ConvertedResourcePackCache {
     }
 
     private void retain(final String key, final Pack pack) {
-        final long bytes = retainedBytes(pack);
-        if (this.maxCompletedPacks <= 0 || bytes > this.maxCompletedBytes) {
-            return;
-        }
-        this.completed.put(key, pack);
-        this.completedBytes += bytes;
-        final var entries = this.completed.entrySet().iterator();
-        while (this.completed.size() > this.maxCompletedPacks || this.completedBytes > this.maxCompletedBytes) {
-            this.completedBytes -= retainedBytes(entries.next().getValue());
-            entries.remove();
-        }
+        this.completed.retain(key, pack);
     }
 
     // Include metadata in the budget even when the archive itself remains on disk.
     private static long retainedBytes(final Pack pack) {
-        long bytes = 256L + (pack.bytes() == null ? 0 : pack.bytes().length);
-        for (final Map.Entry<String, Object> entry : pack.converterData().entrySet()) {
-            bytes += 128L + 2L * entry.getKey().length();
-            if (entry.getValue() instanceof String text) {
-                bytes += 2L * text.length();
-            }
-        }
-        return bytes;
+        return ConvertedPacks.retainedBytes(pack.bytes(), pack.converterData());
     }
 
     public void stop() {
         synchronized (this) {
             this.stopped = true;
             this.completed.clear();
-            this.completedBytes = 0;
         }
         this.executor.stop();
     }

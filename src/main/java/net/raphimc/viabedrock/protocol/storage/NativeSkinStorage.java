@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.skins.SkinUpdates;
+
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -42,27 +44,21 @@ import java.util.function.Consumer;
 /** Keeps ordered wire snapshots until the Java play listener advertises native skin support. */
 public final class NativeSkinStorage extends StoredObject {
 
-    private static final int MAX_PENDING_RECORDS = 10000;
-    private static final long MAX_PENDING_BYTES = 128L * 1024 * 1024;
-    private final Deque<Update> pending = new ArrayDeque<>();
-    private long pendingBytes;
+    private final SkinUpdates<Update> pending = new SkinUpdates<>(update -> update.data().length);
     private final Deque<DeferredPacket> beforeJoin = new ArrayDeque<>();
     private long beforeJoinBytes;
     private boolean joined;
-    private boolean personasDisabled;
-    private boolean customSkinsDisabled;
 
     public NativeSkinStorage(final UserConnection user) {
         super(user);
     }
 
     public void setRestrictions(final boolean personasDisabled, final boolean customSkinsDisabled) {
-        this.personasDisabled = personasDisabled;
-        this.customSkinsDisabled = customSkinsDisabled;
+        this.pending.setRestrictions(personasDisabled, customSkinsDisabled);
     }
 
     boolean restricted(final SkinData skin) {
-        return skin.persona() ? this.personasDisabled : this.customSkinsDisabled && TrustedSkinFlag.getByName(skin.trustedSkinFlag()) != TrustedSkinFlag.True;
+        return this.pending.restricted(skin.persona(), !skin.persona() && TrustedSkinFlag.getByName(skin.trustedSkinFlag()) == TrustedSkinFlag.True);
     }
 
     /** Player-list and skin packets can arrive before StartGame initializes their Java state. */
@@ -70,8 +66,8 @@ public final class NativeSkinStorage extends StoredObject {
         if (type != ClientboundBedrockPackets.PLAYER_LIST && type != ClientboundBedrockPackets.PLAYER_SKIN) {
             throw new IllegalArgumentException("Not a skin or player-list packet");
         }
-        if (this.joined || input.readableBytes() == 0 || this.beforeJoin.size() >= MAX_PENDING_RECORDS
-                || this.beforeJoinBytes + input.readableBytes() > MAX_PENDING_BYTES) {
+        if (this.joined || input.readableBytes() == 0 || this.beforeJoin.size() >= SkinUpdates.MAX_PENDING_RECORDS
+                || this.beforeJoinBytes + input.readableBytes() > SkinUpdates.MAX_PENDING_BYTES) {
             throw new IllegalArgumentException("Invalid pre-join skin packet queue");
         }
         final byte[] payload = new byte[input.readableBytes()];
@@ -91,13 +87,8 @@ public final class NativeSkinStorage extends StoredObject {
 
     public void update(final UUID player, final boolean localPlayer, final SkinData skin) {
         final byte[] encoded = NativeSkinFragment.encode(skin);
-        this.pending.addLast(new Update(player, localPlayer, encoded));
-        this.pendingBytes += encoded.length;
-        while (this.pendingBytes > MAX_PENDING_BYTES || this.pending.size() > MAX_PENDING_RECORDS) {
-            final Update oldest = this.pending.removeFirst();
-            this.pendingBytes -= oldest.data().length;
-            ViaBedrock.getPlatform().getLogger().warning("Native skin negotiation cache is full; discarded pending skin for " + oldest.player());
-        }
+        this.pending.add(new Update(player, localPlayer, encoded), oldest ->
+                ViaBedrock.getPlatform().getLogger().warning("Native skin negotiation cache is full; discarded pending skin for " + oldest.player()));
         this.flush();
     }
 
@@ -128,12 +119,7 @@ public final class NativeSkinStorage extends StoredObject {
                 || !this.user().get(ChannelStorage.class).hasChannel(NativeSkinFragment.CHANNEL)) {
             return;
         }
-        while (!this.pending.isEmpty()) {
-            final Update update = this.pending.getFirst();
-            send.accept(update);
-            this.pendingBytes -= update.data().length;
-            this.pending.removeFirst();
-        }
+        this.pending.flush(send);
     }
 
     private record DeferredPacket(ClientboundBedrockPackets type, byte[] payload) {

@@ -17,43 +17,25 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.skins.SkinTransfer;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-import java.io.ByteArrayOutputStream;
-import java.util.UUID;
-
 /** One ordered transfer per client connection. Allocate only bytes that actually arrive. */
 public final class NativeSkinAssembler {
 
-    private UUID player;
-    private UUID transfer;
-    private boolean localPlayer;
-    private int totalLength;
-    private ByteArrayOutputStream bytes;
+    private final SkinTransfer transfer = new SkinTransfer();
 
     public SkinData accept(final NativeSkinFragment fragment) {
-        if (fragment.offset() == 0) {
-            this.clear();
-            this.player = fragment.player();
-            this.transfer = fragment.transfer();
-            this.localPlayer = fragment.localPlayer();
-            this.totalLength = fragment.totalLength();
-            this.bytes = new ByteArrayOutputStream(Math.min(this.totalLength, NativeSkinFragment.FRAGMENT_BYTES));
-        }
-        if (this.bytes == null || !fragment.player().equals(this.player) || !fragment.transfer().equals(this.transfer)
-                || fragment.localPlayer() != this.localPlayer || fragment.totalLength() != this.totalLength || fragment.offset() != this.bytes.size()) {
-            this.clear();
-            throw new IllegalArgumentException("Out-of-order native skin fragment");
-        }
-        this.bytes.writeBytes(fragment.data());
-        if (this.bytes.size() != this.totalLength) {
+        final byte[] data = this.transfer.accept(fragment.player(), fragment.transfer(), fragment.localPlayer(),
+                fragment.totalLength(), fragment.offset(), fragment.data());
+        if (data == null) {
             return null;
         }
-        final ByteBuf buffer = Unpooled.wrappedBuffer(this.bytes.toByteArray());
-        this.clear();
+        final ByteBuf buffer = Unpooled.wrappedBuffer(data);
         try {
             final SkinData skin = BedrockTypes.SKIN.read(buffer);
             if (buffer.isReadable()) {
@@ -66,10 +48,7 @@ public final class NativeSkinAssembler {
     }
 
     public void clear() {
-        this.player = null;
-        this.transfer = null;
-        this.totalLength = 0;
-        this.bytes = null;
+        this.transfer.clear();
     }
 
 }

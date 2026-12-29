@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.structures.StructureSettings;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -254,7 +256,7 @@ public final class StructureBlockPackets {
         for (int i = 0; i < axes.length; i++) {
             final String key = axes[i] + suffix;
             final int bedrock = intValue(original, key, 0);
-            state.putInt(key, values[i] == Math.max(min, Math.min(max, bedrock)) ? bedrock : values[i]);
+            state.putInt(key, StructureSettings.mergeAxis(bedrock, values[i], min, max));
         }
     }
 
@@ -330,42 +332,19 @@ public final class StructureBlockPackets {
      */
     static Optional<DetectedArea> detectArea(final BlockPosition origin, final String name,
                                                        final Iterable<BedrockBlockEntity> candidates) {
-        final List<BlockPosition> corners = new ArrayList<>();
+        final List<StructureSettings.Position> corners = new ArrayList<>();
         for (BedrockBlockEntity candidate : candidates) {
             final BlockPosition position = candidate.position();
             if (Math.abs(position.x() - origin.x()) <= DETECT_RADIUS && Math.abs(position.z() - origin.z()) <= DETECT_RADIUS
                     && "StructureBlock".equals(candidate.tag().getString("id"))
                     && intValue(candidate.tag(), "data", -1) == StructureBlockType.Corner.getValue()
                     && Objects.equals(name, candidate.tag().getString("structureName", ""))) {
-                corners.add(position);
+                corners.add(new StructureSettings.Position(position.x(), position.y(), position.z()));
             }
         }
-        if (corners.isEmpty()) {
-            return Optional.empty();
-        }
-        if (corners.size() == 1) {
-            corners.add(origin);
-        }
-        int minX = Integer.MAX_VALUE;
-        int minY = Integer.MAX_VALUE;
-        int minZ = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int maxY = Integer.MIN_VALUE;
-        int maxZ = Integer.MIN_VALUE;
-        for (BlockPosition corner : corners) {
-            minX = Math.min(minX, corner.x());
-            minY = Math.min(minY, corner.y());
-            minZ = Math.min(minZ, corner.z());
-            maxX = Math.max(maxX, corner.x());
-            maxY = Math.max(maxY, corner.y());
-            maxZ = Math.max(maxZ, corner.z());
-        }
-        if (maxX - minX < 2 || maxY - minY < 2 || maxZ - minZ < 2) {
-            return Optional.empty();
-        }
-        return Optional.of(new DetectedArea(
-                new BlockPosition(minX - origin.x() + 1, minY - origin.y() + 1, minZ - origin.z() + 1),
-                new BlockPosition(maxX - minX - 1, maxY - minY - 1, maxZ - minZ - 1)));
+        return StructureSettings.detect(new StructureSettings.Position(origin.x(), origin.y(), origin.z()), corners)
+                .map(area -> new DetectedArea(new BlockPosition(area.offset().x(), area.offset().y(), area.offset().z()),
+                        new BlockPosition(area.size().x(), area.size().y(), area.size().z())));
     }
 
     static int[] structureSize(final Tag structure) {

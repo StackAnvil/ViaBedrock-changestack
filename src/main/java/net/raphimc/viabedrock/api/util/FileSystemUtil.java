@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.util;
 
+import net.pistonmaster.stackanvil.assets.PackFiles;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -27,7 +29,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -67,21 +68,7 @@ public final class FileSystemUtil {
      * modified at or after {@code keepModifiedSince} stay even above the budget. Eviction errors never fail the caller.
      */
     public static void evictLeastRecentlyUsed(final Collection<Path> files, final long maxBytes, final Set<Path> retained, final long keepModifiedSince) {
-        final List<CacheFile> entries = files.stream().map(CacheFile::of).sorted(Comparator.comparingLong(CacheFile::modified)).toList();
-        long bytes = entries.stream().mapToLong(CacheFile::bytes).sum();
-        for (final CacheFile entry : entries) {
-            if (bytes <= maxBytes) {
-                break;
-            }
-            if (entry.modified() < keepModifiedSince && !retained.contains(entry.path())) {
-                try {
-                    Files.deleteIfExists(entry.path());
-                    bytes -= entry.bytes();
-                } catch (final IOException | RuntimeException unavailable) {
-                    // Another process may hold or have removed the file.
-                }
-            }
-        }
+        PackFiles.evictLeastRecentlyUsed(files, maxBytes, retained, keepModifiedSince);
     }
 
     public static Map<Path, byte[]> getFilesInDirectory(final String assetPath) throws IOException, URISyntaxException {
@@ -117,17 +104,6 @@ public final class FileSystemUtil {
     }
 
     private FileSystemUtil() {
-    }
-
-    private record CacheFile(Path path, long bytes, long modified) {
-
-        private static CacheFile of(final Path path) {
-            try {
-                return new CacheFile(path, Files.size(path), Files.getLastModifiedTime(path).toMillis());
-            } catch (final IOException missing) {
-                return new CacheFile(path, 0, Long.MAX_VALUE);
-            }
-        }
     }
 
 }
