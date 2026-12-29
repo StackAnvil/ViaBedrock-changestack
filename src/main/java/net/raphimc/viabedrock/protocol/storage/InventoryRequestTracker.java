@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
+import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -1017,9 +1018,13 @@ public class InventoryRequestTracker extends StoredObject {
         final CompoundTag tag = item.tag() == null ? new CompoundTag() : item.tag();
         final CompoundTag display = tag.getCompoundTag("display");
         if (slotInfo.customName() != null && !slotInfo.customName().isEmpty()) {
-            final CompoundTag updatedDisplay = display == null ? new CompoundTag() : display;
-            updatedDisplay.putString("Name", slotInfo.customName());
-            tag.put("display", updatedDisplay);
+            // The server also echoes a written book's title when the original has no display name.
+            final boolean book = item.definition() != null && "minecraft:written_book".equals(item.definition().identifier());
+            if (!slotInfo.customName().equals(NativeItemNames.customName(tag, book))) {
+                final CompoundTag updatedDisplay = display == null ? new CompoundTag() : display;
+                updatedDisplay.putString("Name", slotInfo.customName());
+                tag.put("display", updatedDisplay);
+            }
         } else if (!preserveName && display != null) {
             // Geyser sends an empty name for transfers and drops, even when the stack is named.
             display.remove("Name");

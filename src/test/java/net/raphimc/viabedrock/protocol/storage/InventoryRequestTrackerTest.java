@@ -32,6 +32,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnu
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.protocol.model.ItemEntry;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
@@ -583,6 +586,23 @@ class InventoryRequestTrackerTest {
         assertEquals(7, InventoryRequestTracker.reconcileResponseItem(current, slot(7, null)).tag().getInt("Damage"));
         assertEquals(-1, InventoryRequestTracker.reconcileResponseItem(current, slot(-1, null)).tag().getInt("Damage"));
         assertNull(InventoryRequestTracker.reconcileResponseItem(current, slot(0, null)).tag());
+    }
+
+    @Test
+    void echoedBookTitleLeavesTheOriginalNameTagAbsent() {
+        final var registry = new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("minecraft:written_book", 30001, false, ItemVersion.Legacy, null)
+        });
+        final var book = registry.createNamedItem("minecraft:written_book", 0, 1, (definition, data) -> null);
+        final var tag = new CompoundTag();
+        tag.putString("title", "Harbor");
+        book.setTag(tag);
+        final var echoed = InventoryRequestTracker.reconcileResponseItem(book, slot(0, "Harbor"));
+        assertEquals(29, echoed.netId());
+        assertEquals(tag, echoed.tag());
+        assertNull(echoed.tag().get("display"));
+        final var renamed = InventoryRequestTracker.reconcileResponseItem(echoed, slot(0, "Survey"));
+        assertEquals("Survey", renamed.tag().getCompoundTag("display").getString("Name"));
     }
 
     private static ItemStackResponseSlotInfo slot(final int durability, final String name) {
