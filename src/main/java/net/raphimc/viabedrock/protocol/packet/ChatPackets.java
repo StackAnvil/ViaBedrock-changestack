@@ -388,6 +388,9 @@ public final class ChatPackets {
                     if (gameSession.getChatRestrictionLevel() != ChatRestrictionLevel.None || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Muted)) {
                         wrapper.cancel();
                         sendSystemChat(wrapper.user(), "§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("permissions.chatmute"));
+                    } else if (gameSession.requiresChatSignIn()) {
+                        wrapper.cancel();
+                        sendSystemChat(wrapper.user(), "§e" + wrapper.user().get(ResourcePackStorage.class).getTexts().get("chat.managedChat.signInRequired"));
                     }
                 });
             }

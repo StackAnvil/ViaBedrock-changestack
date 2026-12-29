@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.AuthenticationType;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 import net.raphimc.viabedrock.protocol.provider.SkinProvider;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
 import net.raphimc.viabedrock.protocol.storage.NetworkSettingsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -71,6 +72,7 @@ public final class LoginPackets {
                 isSelfSigned = false;
             }
 
+            wrapper.user().get(GameSessionStorage.class).setSelfSigned(isSelfSigned);
             final JsonObject authInfoObj = new JsonObject();
             authInfoObj.addProperty("AuthenticationType", (!isSelfSigned ? AuthenticationType.Full : AuthenticationType.SelfSigned).ordinal());
             authInfoObj.addProperty("Certificate", "{\"chain\":[\"..\"]}\n");

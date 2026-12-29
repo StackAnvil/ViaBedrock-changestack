@@ -52,7 +52,7 @@ class StartGameServerConfigurationTest {
             }
 
             final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.START_GAME, buffer, null);
-            JoinPackets.readServerConfiguration(wrapper);
+            assertTrue(JoinPackets.readServerConfiguration(wrapper));
             for (final String field : telemetry) {
                 assertEquals(field, wrapper.read(BedrockTypes.STRING));
             }

@@ -63,6 +63,8 @@ public class GameSessionStorage extends StoredObject {
     private long levelTime;
     private boolean hardcoreMode;
     private ChatRestrictionLevel chatRestrictionLevel;
+    private boolean selfSigned;
+    private boolean managedChat;
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
     private boolean offhandParity;
@@ -80,6 +82,18 @@ public class GameSessionStorage extends StoredObject {
         super(user);
 
         this.bedrockDimensionDefinitions.put("minecraft:the_nether", new DimensionDefinition(0, 128, 0, false));
+    }
+
+    public void setSelfSigned(final boolean selfSigned) {
+        this.selfSigned = selfSigned;
+    }
+
+    public void setManagedChat(final boolean managedChat) {
+        this.managedChat = managedChat;
+    }
+
+    public boolean requiresChatSignIn() {
+        return this.managedChat && this.selfSigned;
     }
 
     public boolean isEmoteChatMuted() {

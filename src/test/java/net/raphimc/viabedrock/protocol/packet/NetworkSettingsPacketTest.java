@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.HandshakeStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketCompressionAlgorithm;
@@ -102,6 +103,7 @@ final class NetworkSettingsPacketTest {
             final var auth = AuthData.createSelfSigned("Player");
             auth.setSkinJwt("client.properties.test");
             user.put(auth);
+            user.put(mock(GameSessionStorage.class));
             user.put(new HandshakeStorage(ProtocolConstants.BEDROCK_PROTOCOL_VERSION, "localhost", 19132));
             for (final var type : new ServerboundBedrockPackets[]{ServerboundBedrockPackets.LOGIN, ServerboundBedrockPackets.CLIENT_TO_SERVER_HANDSHAKE}) {
                 packets.when(() -> PacketWrapper.create(type, user)).thenAnswer(call -> {

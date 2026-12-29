@@ -318,7 +318,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // client side generation
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
                 final boolean soundServerAuthoritative = wrapper.read(Types.BOOLEAN); // server authoritative sounds
-                readServerConfiguration(wrapper);
+                gameSession.setManagedChat(readServerConfiguration(wrapper));
                 wrapper.read(BedrockTypes.STRING); // server id
                 wrapper.read(BedrockTypes.STRING); // scenario id
                 wrapper.read(BedrockTypes.STRING); // world id
@@ -719,7 +719,7 @@ public final class JoinPackets {
         return dayCycleStopTime >= 0 ? dayCycleStopTime : levelTime;
     }
 
-    static void readServerConfiguration(final PacketWrapper wrapper) {
+    static boolean readServerConfiguration(final PacketWrapper wrapper) {
         if (wrapper.read(Types.BOOLEAN)) { // has server join information
             if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
                 wrapper.read(BedrockTypes.UUID); // experience id
@@ -749,9 +749,10 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.STRING); // rich presence id
             }
             if (wrapper.read(Types.BOOLEAN)) { // has managed chat
-                wrapper.read(Types.BOOLEAN); // managed chat enabled
+                return wrapper.read(Types.BOOLEAN); // managed chat enabled
             }
         }
+        return false;
     }
 
     static DimensionDefinition readOverworldDefinition(final PacketWrapper wrapper) {
