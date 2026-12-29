@@ -92,6 +92,34 @@ class CameraAimAssistBridgeTest {
     }
 
     @Test
+    void incompleteCameraUpdatesDoNotDisconnectOrReplaceTheCurrentView() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        CameraPackets.register(protocol);
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final var storage = mock(CameraEffectsStorage.class);
+        doReturn(storage).when(user).get(CameraEffectsStorage.class);
+        for (final var packet : List.of(ClientboundBedrockPackets.CAMERA_PRESETS, ClientboundBedrockPackets.CAMERA_SPLINE,
+                ClientboundBedrockPackets.CAMERA_INSTRUCTION, ClientboundBedrockPackets.CAMERA_AIM_ASSIST,
+                ClientboundBedrockPackets.CAMERA_AIM_ASSIST_PRESETS, ClientboundBedrockPackets.CAMERA_AIM_ASSIST_ACTOR_PRIORITY,
+                ClientboundBedrockPackets.CAMERA_SHAKE, ClientboundBedrockPackets.CONTROL_SCHEME_SET)) {
+            final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+            verify(protocol).registerClientbound(eq(packet), isNull(), handler.capture());
+            final var b = Unpooled.buffer();
+            try {
+                if (packet != ClientboundBedrockPackets.CONTROL_SCHEME_SET) {
+                    b.writeByte(1);
+                }
+                final var wrapper = new PacketWrapperImpl(packet, b, user);
+                handler.getValue().handle(wrapper);
+                assertTrue(wrapper.isCancelled());
+            } finally {
+                b.release();
+            }
+        }
+        verifyNoInteractions(storage);
+    }
+
+    @Test
     void controlSchemeHandlerRetainsEveryRawByteAndRejectsTrailingFieldsBeforeMutation() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         CameraPackets.register(protocol);
@@ -115,7 +143,7 @@ class CameraAimAssistBridgeTest {
         }
         final var trailing = Unpooled.buffer().writeByte(1).writeByte(2);
         try {
-            assertThrows(IllegalArgumentException.class, () -> handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.CONTROL_SCHEME_SET, trailing, user)));
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.CONTROL_SCHEME_SET, trailing, user));
             assertEquals(255, storage.controlScheme());
         } finally {
             trailing.release();
