@@ -124,7 +124,7 @@ class EntityReferenceMetadataTest {
         final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(), new Class<?>[]{ProtocolInfo.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getServerState", "getClientState" -> State.PLAY;
-                    case "protocolVersion" -> ProtocolVersion.v26_4;
+                    case "protocolVersion", "serverProtocolVersion" -> ProtocolVersion.v26_4;
                     default -> null;
                 });
         final Map<Class<?>, Object> integrations = new HashMap<>();
@@ -605,10 +605,25 @@ class EntityReferenceMetadataTest {
         assertSame(replacement, this.tracker.getEntityByRid(original.runtimeId()));
     }
 
+    @Test
+    void malformedRemovalLeavesTheTrackedActorAvailableByAllIds() throws Exception {
+        this.spawnActor(101, EntityTypes26_4.END_CRYSTAL, new EntityData[0]);
+        final Entity original = this.tracker.getEntityByUid(101);
+        this.assertIgnoredRemoval(Unpooled.buffer().writeByte(0xCA));
+        this.assertIgnoredRemoval(Unpooled.buffer().writeByte(0xCA).writeByte(1).writeByte(0));
+        assertSame(original, this.tracker.getEntityByUid(101));
+        assertSame(original, this.tracker.getEntityByRid(original.runtimeId()));
+        assertSame(original, this.tracker.getEntityByJid(original.javaId()));
+    }
+
     private void assertIgnoredRemoval(final long uniqueId) {
         final var input = Unpooled.buffer();
+        BedrockTypes.VAR_LONG.write(input, uniqueId);
+        this.assertIgnoredRemoval(input);
+    }
+
+    private void assertIgnoredRemoval(final ByteBuf input) {
         try {
-            BedrockTypes.VAR_LONG.write(input, uniqueId);
             final PacketWrapper removal = PacketWrapper.create(ClientboundBedrockPackets.REMOVE_ENTITY, input, this.user);
             assertThrows(CancelException.class, () -> new TestProtocol().transform(Direction.CLIENTBOUND, State.PLAY, removal));
         } finally {

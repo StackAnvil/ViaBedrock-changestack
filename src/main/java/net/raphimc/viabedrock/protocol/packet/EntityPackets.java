@@ -523,7 +523,17 @@ public final class EntityPackets {
         protocol.cancelClientbound(ClientboundBedrockPackets.MOTION_PREDICTION_HINTS);
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_ENTITY, ClientboundPackets26_4.REMOVE_ENTITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
+            final long entityUniqueId;
+            try {
+                entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
 
             final Entity entity = entityTracker.getEntityByUid(entityUniqueId);
             if (entity == null) {
