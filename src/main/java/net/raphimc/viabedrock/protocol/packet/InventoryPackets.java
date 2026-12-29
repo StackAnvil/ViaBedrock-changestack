@@ -632,6 +632,10 @@ public final class InventoryPackets {
                 ClientboundBedrockPackets.CLOSE_FORM,
                 ClientboundPackets26_4.CLEAR_DIALOG,
                 wrapper -> {
+                    if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     if (inventoryTracker.getCurrentForm() == null) {

@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -60,6 +61,43 @@ final class ServerSettingsFormTest {
     private static final String FORM = "{\"type\":\"custom_form\",\"title\":\"Server\",\"content\":[{\"type\":\"toggle\",\"text\":\"PvP\",\"default\":false}]}";
 
     @Test
+    void malformedRequestsDoNotClaimTheDialogOrCloseAnActiveForm() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var close = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.CLOSE_FORM),
+                eq(ClientboundPackets26_4.CLEAR_DIALOG), close.capture());
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
+            BedrockTypes.STRING.write(input, FORM);
+            final int length = input.readableBytes();
+            input.writeByte(0);
+            for (int size : List.of(length - 1, length + 1)) {
+                final var request = new PacketWrapperImpl(100, input.slice(0, size), user);
+                FormPackets.handleModalFormRequest(request);
+                assertTrue(request.isCancelled());
+                assertNull(inventory.getCurrentForm());
+            }
+
+            FormPackets.handleModalFormRequest(new PacketWrapperImpl(100, input.slice(0, length), user));
+            final var active = inventory.getCurrentForm();
+            assertEquals(17, active.leftInt());
+            final var invalid = new PacketWrapperImpl(ClientboundBedrockPackets.CLOSE_FORM, input.slice(length, 1), user);
+            close.getValue().handle(invalid);
+            assertTrue(invalid.isCancelled());
+            assertSame(active, inventory.getCurrentForm());
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void settingsScreenSurvivesUnrelatedModalCloseAndAnswersOnceWithItsId() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         InventoryPackets.register(protocol);
@@ -91,11 +129,23 @@ final class ServerSettingsFormTest {
             assertTrue(this.click(user, ServerSettingsFormMessage.REQUEST_IDENTIFIER, null));
             assertEquals(ServerboundBedrockPackets.SERVER_SETTINGS_REQUEST, sent.removeFirst().getPacketType());
 
+            final var malformed = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(malformed, 6);
+                BedrockTypes.STRING.write(malformed, FORM);
+                malformed.writeByte(0);
+                final var response = new PacketWrapperImpl(115, malformed, user);
+                FormPackets.handleServerSettingsResponse(response);
+                assertTrue(response.isCancelled());
+            } finally {
+                malformed.release();
+            }
+
             final var message = this.response(user, 7, FORM);
             assertEquals(new ServerSettingsFormMessage(3, 7, message.form()), message);
             assertNull(this.response(user, 8, FORM), "one settings screen shows one form");
 
-            final var close = new PacketWrapperImpl(ClientboundBedrockPackets.CLOSE_FORM, null, user);
+            final var close = new PacketWrapperImpl(ClientboundBedrockPackets.CLOSE_FORM, Unpooled.EMPTY_BUFFER, user);
             handler.getValue().handle(close);
             assertTrue(close.isCancelled(), "clearing a Java dialog here would discard the settings edits");
             assertTrue(sent.isEmpty());

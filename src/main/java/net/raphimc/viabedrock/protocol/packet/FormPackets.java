@@ -41,6 +41,7 @@ import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectPair;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.core.Identifier;
@@ -93,8 +94,13 @@ final class FormPackets {
     static void handleModalFormRequest(final PacketWrapper wrapper) {
         final InventoryTracker inventoryTracker =
                 wrapper.user().get(InventoryTracker.class);
-        final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
-        final String data = wrapper.read(BedrockTypes.STRING); // data
+        final FormRequest request = readRequest(wrapper);
+        if (request == null) {
+            wrapper.cancel();
+            return;
+        }
+        final int id = request.id();
+        final String data = request.data();
 
         if (inventoryTracker.isFormBlocked()) {
             final PacketWrapper modalFormResponse =
@@ -135,6 +141,16 @@ final class FormPackets {
             return;
         }
         writeForm(wrapper, id, form);
+    }
+
+    private static FormRequest readRequest(final PacketWrapper wrapper) {
+        try {
+            final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final String data = wrapper.read(BedrockTypes.STRING);
+            return wrapper.read(Types.REMAINING_BYTES).length == 0 ? new FormRequest(id, data) : null;
+        } catch (final InformativeException malformed) {
+            return null;
+        }
     }
 
     private static Form readForm(final ResourcePackStorage packs, final String data) {
@@ -539,8 +555,13 @@ final class FormPackets {
      * form. A frontend without a confirmed UI program still receives the form and asks for the ordinary controls.
      */
     static void handleServerSettingsResponse(final PacketWrapper wrapper) {
-        final int id = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // id
-        final String data = wrapper.read(BedrockTypes.STRING); // data
+        final FormRequest request = readRequest(wrapper);
+        if (request == null) {
+            wrapper.cancel();
+            return;
+        }
+        final int id = request.id();
+        final String data = request.data();
         final ServerSettingsFormStorage settings = wrapper.user().get(ServerSettingsFormStorage.class);
         final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
         if (settings == null || channels == null || !channels.hasChannel(ServerSettingsFormMessage.CHANNEL)) {
@@ -739,6 +760,9 @@ final class FormPackets {
             }
         }
         return response.toString();
+    }
+
+    private record FormRequest(int id, String data) {
     }
 
 }

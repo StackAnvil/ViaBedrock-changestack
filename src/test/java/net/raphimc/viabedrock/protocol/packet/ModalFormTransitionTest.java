@@ -285,7 +285,7 @@ class ModalFormTransitionTest {
         final var menu = new VirtualContainer(user, (byte) 8, null, 10, 42L);
         inventory.setCurrentContainer(menu);
         menu.requestScreenClose();
-        final var request = new PacketWrapperImpl(100, null, user);
+        final var request = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
         request.write(BedrockTypes.UNSIGNED_VAR_INT, 451);
         request.write(BedrockTypes.STRING, """
                 {"type":"form","title":"Selection","content":"","buttons":[{"text":"Choose"}]}
