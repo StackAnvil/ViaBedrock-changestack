@@ -307,17 +307,32 @@ public final class EntityPackets {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
 
-            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+            final long entityUniqueId;
+            final long entityRuntimeId;
+            final BedrockItem item;
+            final Position3f position;
+            final Position3f motion;
+            final EntityData[] entityData;
+            try {
+                entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+                    wrapper.cancel();
+                    return;
+                }
+                item = wrapper.read(itemRewriter.newItemType());
+                position = wrapper.read(BedrockTypes.POSITION_3F);
+                motion = wrapper.read(BedrockTypes.POSITION_3F);
+                entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY);
+                wrapper.read(Types.BOOLEAN); // from fishing
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
                 wrapper.cancel();
                 return;
             }
-            final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
-            final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
-            wrapper.read(Types.BOOLEAN); // from fishing
 
             final var stack = itemRewriter.javaItem(item);
             final Entity entity = entityTracker.addEntity(new DroppedItemEntity(wrapper.user(), entityUniqueId, entityRuntimeId,
