@@ -163,12 +163,20 @@ public final class CreativeCatalog {
     public Entry creativeEntry(final Item javaItem) {
         final CompoundTag data = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
         final int entryId = data != null && data.get(ENTRY_KEY) instanceof IntTag id ? id.asInt() : 0;
-        if (entryId != 0) {
-            final Entry entry = this.byEntryId.get(entryId);
-            return entry != null && entry.javaItem().identifier() == javaItem.identifier() ? entry : null;
-        }
         final NativeItemStackData nativeStack = data == null ? null
                 : NativeItemStackData.fromTag(data.getCompoundTag(ItemDataRewriter.BEDROCK_STACK_TAG));
+        if (entryId != 0) {
+            final Entry entry = this.byEntryId.get(entryId);
+            if (entry == null || entry.javaItem().identifier() != javaItem.identifier()) {
+                return null;
+            }
+            // A replacement catalog can reuse the same network ID and Java carrier for another native stack.
+            // The Java codec discards element types on empty lists. Compare decoded snapshots.
+            if (data.contains(ItemDataRewriter.BEDROCK_STACK_TAG)) {
+                return NativeItemStackData.fromItem(entry.bedrockItem()).equals(nativeStack) ? entry : null;
+            }
+            return entry.javaItem().dataContainer().get(StructuredDataKey.CUSTOM_DATA).contains(ItemDataRewriter.BEDROCK_STACK_TAG) ? null : entry;
+        }
         if (nativeStack != null) {
             for (final Entry entry : this.entries) {
                 final BedrockItem item = entry.bedrockItem();

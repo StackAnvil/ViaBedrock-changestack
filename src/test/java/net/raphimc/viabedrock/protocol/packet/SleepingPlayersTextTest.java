@@ -17,11 +17,39 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class SleepingPlayersTextTest {
+
+    @Test
+    void preJoinCountsSurviveUntilThePlayerEntersBedWithoutSendingChat() {
+        final var user = mock(UserConnection.class);
+        final var bytes = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_INT.writePrimitive(bytes, 9801);
+            final CompoundTag data = new CompoundTag();
+            data.putInt("sleepingPlayerCount", 2);
+            data.putInt("overworldPlayerCount", 5);
+            data.putInt("ableToSleep", 1);
+            BedrockTypes.COMPOUND_TAG_VALUE.write(bytes, data);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.LEVEL_EVENT_GENERIC, bytes, user);
+            assertTrue(WorldEffectPackets.storeEarlySleepingPlayers(packet));
+            assertFalse(bytes.isReadable());
+            verify(user).put(new WorldEffectPackets.SleepingPlayers(2, 5, true));
+            verifyNoMoreInteractions(user);
+        } finally {
+            bytes.release();
+        }
+    }
 
     @Test
     void aLonePlayerSkipsTheNightEvenWhenSleepingIsNotPossible() {

@@ -1,0 +1,94 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package net.raphimc.viabedrock.protocol.packet;
+
+import com.google.common.collect.HashBiMap;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.libs.fastutil.ints.IntObjectImmutablePair;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.model.BlockChangeEntry;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class SubChunkBlockUpdatesTest {
+
+    @Test
+    void replacesWaterAndTemporaryBlockEntityWithOneFinalSectionChange() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        WorldPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS), isNull(), handler.capture());
+
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(ChunkTracker.class);
+        final var input = mock(PacketWrapper.class);
+        final var output = mock(PacketWrapper.class);
+        when(input.user()).thenReturn(user);
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        when(input.create(ClientboundPackets26_4.SECTION_BLOCKS_UPDATE)).thenReturn(output);
+        final BlockPosition pos = new BlockPosition(-17, -31, 32);
+        final BlockChangeEntry[] primary = {new BlockChangeEntry(pos, 5, 3, -1, 0), new BlockChangeEntry(pos, 6, 3, -1, 0)};
+        final BlockChangeEntry[] extra = {new BlockChangeEntry(pos, 7, 3, -1, 0)};
+        when(input.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY)).thenReturn(primary, extra);
+        when(tracker.handleBlockChange(pos, 1, 7)).thenReturn(new IntObjectImmutablePair<>(12, null));
+        when(tracker.handleBlockChange(pos, 0, 5)).thenReturn(new IntObjectImmutablePair<>(13, mock(BlockEntity.class)));
+        when(tracker.handleBlockChange(pos, 0, 6)).thenReturn(new IntObjectImmutablePair<>(14, null));
+
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketFactory.class)) {
+            mappings.set("javaBlockStates", HashBiMap.create());
+            handler.getValue().handle(input);
+            packets.verifyNoInteractions();
+        }
+        final var order = inOrder(tracker);
+        order.verify(tracker).handleBlockChange(pos, 1, 7);
+        order.verify(tracker).handleBlockChange(pos, 0, 5);
+        order.verify(tracker).handleBlockChange(pos, 0, 6);
+        final var records = ArgumentCaptor.forClass(BlockChangeRecord[].class);
+        verify(output).write(eq(Types.VAR_LONG_BLOCK_CHANGE_ARRAY), records.capture());
+        verify(output).send(BedrockProtocol.class);
+        assertEquals(1, records.getValue().length);
+        final BlockChangeRecord change = records.getValue()[0];
+        assertEquals(14, change.getBlockId());
+        assertEquals(15, change.getSectionX());
+        assertEquals(1, change.getSectionY());
+        assertEquals(0, change.getSectionZ());
+    }
+
+}

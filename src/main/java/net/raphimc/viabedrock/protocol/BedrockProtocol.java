@@ -297,6 +297,10 @@ public class BedrockProtocol
                     && !BEFORE_PLAY_STATE_WHITELIST.contains(
                             packet)) { // Bedrock client ignores most packets before receiving the
                 // START_GAME packet
+                if (serverState == State.CONFIGURATION && packet == ClientboundBedrockPackets.LEVEL_EVENT_GENERIC
+                        && WorldEffectPackets.storeEarlySleepingPlayers(wrapper)) {
+                    throw CancelException.generate();
+                }
                 ViaBedrock.getPlatform()
                         .getLogger()
                         .log(

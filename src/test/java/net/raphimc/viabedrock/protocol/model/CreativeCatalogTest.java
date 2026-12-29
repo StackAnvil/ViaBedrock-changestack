@@ -69,6 +69,28 @@ class CreativeCatalogTest {
     }
 
     @Test
+    void reusedEntryIdRejectsStaleSelectionsAfterTheNativeStackChanges() throws ReflectiveOperationException {
+        final ItemRegistry registry = new ItemRegistry(new ItemEntry[0]);
+        final CreativeCatalog original = new CreativeCatalog(List.of(), List.of(markedPotion(31)), registry);
+        final Item selection = original.entries().get(0).javaItem().copy();
+        selection.setAmount(16);
+
+        final CreativeCatalog refreshed = new CreativeCatalog(List.of(), List.of(markedPotion(31)), registry);
+        assertEquals(11, refreshed.creativeEntry(selection).netId());
+        final CreativeCatalog replaced = new CreativeCatalog(List.of(), List.of(markedPotion(43)), registry);
+        assertNull(replaced.creativeEntry(selection));
+    }
+
+    private static CreativeCatalog.Entry markedPotion(final int variant) throws ReflectiveOperationException {
+        final BedrockItem nativeItem = new BedrockItem(100, (short) variant, (byte) 1);
+        final Item item = javaItem(3);
+        final CompoundTag data = new CompoundTag();
+        data.put(ItemDataRewriter.BEDROCK_STACK_TAG, NativeItemStackData.fromItem(nativeItem).toTag());
+        item.dataContainer().set(StructuredDataKey.CUSTOM_DATA, data);
+        return new CreativeCatalog.Entry(11, 0, nativeItem, item, false, true);
+    }
+
+    @Test
     void prefersCanonicalEntryForUntaggedJavaItems() throws ReflectiveOperationException {
         final Item mapped = javaItem(2);
         final CreativeCatalog catalog = new CreativeCatalog(List.of(), List.of(

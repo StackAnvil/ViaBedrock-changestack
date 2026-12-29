@@ -84,6 +84,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.Map;
@@ -479,10 +480,9 @@ public final class WorldPackets {
             blockUpdatesArray[0] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // standard blocks
             blockUpdatesArray[1] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // extra blocks
 
-            final Map<BlockPosition, List<BlockChangeRecord>> blockChanges = new HashMap<>();
-            final Map<BlockPosition, BlockEntity> blockEntities = new HashMap<>();
-            final List<BlockPosition> changedPositions = new ArrayList<>();
-            for (int layer = 0; layer < blockUpdatesArray.length; layer++) {
+            // Bedrock applies extras before standard blocks. Java needs one final state per position.
+            final Map<BlockPosition, IntObjectPair<BlockEntity>> updates = new LinkedHashMap<>();
+            for (int layer = blockUpdatesArray.length - 1; layer >= 0; layer--) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
                     final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(entry.position()));
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
@@ -492,29 +492,21 @@ public final class WorldPackets {
                     if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
                         WorldEffectPackets.stopJukeboxSong(wrapper.user(), entry.position());
                     }
-                    changedPositions.add(entry.position());
-                    if (remappedBlock.value() != null) {
-                        blockEntities.put(entry.position(), remappedBlock.value());
-                    }
-
-                    final BlockPosition chunkPosition = new BlockPosition(entry.position().x() >> 4, entry.position().y() >> 4, entry.position().z() >> 4);
-                    final BlockPosition relative = new BlockPosition(entry.position().x() & 0xF, entry.position().y() & 0xF, entry.position().z() & 0xF);
-                    blockChanges.computeIfAbsent(chunkPosition, k -> new ArrayList<>()).add(new BlockChangeRecord1_16_2(relative.x(), relative.y(), relative.z(), remappedBlock.keyInt()));
-                }
-            }
-
-            // A single packet may replace several neighboring blocks. Resolve their shapes after all changes are stored.
-            for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
-                final BlockPosition section = entry.getKey();
-                final List<BlockChangeRecord> changes = entry.getValue();
-                for (BlockChangeRecord change : changes) {
-                    final BlockPosition position = new BlockPosition((section.x() << 4) + change.getSectionX(),
-                            (section.y() << 4) + change.getSectionY(), (section.z() << 4) + change.getSectionZ());
-                    if (chunkTracker.isConnectedBlock(position)) {
-                        change.setBlockId(chunkTracker.getJavaBlockState(position));
+                    final IntObjectPair<BlockEntity> previous = updates.get(entry.position());
+                    if (previous == null || previous.keyInt() != remappedBlock.keyInt() || remappedBlock.value() != null) {
+                        updates.put(entry.position(), remappedBlock);
                     }
                 }
             }
+
+            // Resolve connected shapes only once all neighboring changes are stored.
+            final Map<BlockPosition, List<BlockChangeRecord>> blockChanges = new HashMap<>();
+            updates.forEach((position, update) -> {
+                final BlockPosition section = new BlockPosition(position.x() >> 4, position.y() >> 4, position.z() >> 4);
+                final int state = chunkTracker.isConnectedBlock(position) ? chunkTracker.getJavaBlockState(position) : update.keyInt();
+                blockChanges.computeIfAbsent(section, k -> new ArrayList<>()).add(
+                        new BlockChangeRecord1_16_2(position.x() & 15, position.y() & 15, position.z() & 15, state));
+            });
 
             for (Map.Entry<BlockPosition, List<BlockChangeRecord>> entry : blockChanges.entrySet()) {
                 final BlockPosition chunkPosition = entry.getKey();
@@ -526,12 +518,15 @@ public final class WorldPackets {
                 multiBlockChange.write(Types.VAR_LONG_BLOCK_CHANGE_ARRAY, changes.toArray(new BlockChangeRecord[0])); // block change records
                 multiBlockChange.send(BedrockProtocol.class);
             }
-            for (Map.Entry<BlockPosition, BlockEntity> entry : blockEntities.entrySet()) {
-                PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), entry.getValue());
+            for (Map.Entry<BlockPosition, IntObjectPair<BlockEntity>> entry : updates.entrySet()) {
+                final BlockEntity blockEntity = entry.getValue().value();
+                if (blockEntity != null) {
+                    PacketFactory.sendJavaBlockEntityData(wrapper.user(), entry.getKey(), blockEntity);
+                }
             }
-            chunkTracker.sendNearbyConnectedUpdates(changedPositions);
-            chunkTracker.sendUpperDoorUpdates(changedPositions);
-            chunkTracker.observeBlockUpdates(changedPositions);
+            chunkTracker.sendNearbyConnectedUpdates(updates.keySet());
+            chunkTracker.sendUpperDoorUpdates(updates.keySet());
+            chunkTracker.observeBlockUpdates(updates.keySet());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_4.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override

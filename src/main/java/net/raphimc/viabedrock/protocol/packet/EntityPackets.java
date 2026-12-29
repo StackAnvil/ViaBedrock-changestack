@@ -1092,7 +1092,12 @@ public final class EntityPackets {
 
             final List<EntityData> javaEntityData = new ArrayList<>();
             final int previousSeat = entity.controllingSeat();
+            final boolean local = entity == entityTracker.getClientPlayer();
+            final boolean sleeping = local && entity.entityFlags().contains(ActorFlags.SLEEPING);
             entity.updateEntityData(entityData, javaEntityData);
+            if (local && !sleeping && entity.entityFlags().contains(ActorFlags.SLEEPING)) {
+                WorldEffectPackets.showSleepingPlayers(wrapper.user());
+            }
             if (previousSeat != entity.controllingSeat() && entity.passengers().size() > 1 && !entityTracker.nativeSeatSelection()) {
                 PlayerActionPacketFactory.sendJavaSetPassengers(wrapper.user(), entity);
             }

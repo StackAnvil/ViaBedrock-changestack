@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;
+import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Holder;
@@ -715,21 +716,14 @@ public final class WorldEffectPackets {
                     }
                 }
                 case SleepingPlayers -> {
-                    // The native client only stores these counts for the in-bed screen's #wake_up_label_panel label
-                    // and posts no message, so a death or a player joining shows nothing outside a bed.
-                    final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
-                    if (clientPlayer == null || !clientPlayer.entityFlags().contains(ActorFlags.SLEEPING)) {
-                        wrapper.cancel();
-                    } else {
+                    final SleepingPlayers counts = SleepingPlayers.read(data);
+                    wrapper.user().put(counts);
+                    final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+                    if (player != null && player.entityFlags().contains(ActorFlags.SLEEPING)) {
                         wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
-                        final LanguageTable textDefinitions = wrapper.user().get(ResourcePackStorage.class).getTexts();
-                        final int sleepingPlayerCount = data.getInt("sleepingPlayerCount");
-                        final int playerCount = data.getInt("overworldPlayerCount");
-                        final String key = sleepingPlayersKey(sleepingPlayerCount, playerCount, data.getInt("ableToSleep") != 0);
-                        final String message = key.equals("multiplayer.playersSleeping")
-                                ? textDefinitions.translate(key, sleepingPlayerCount, playerCount) : textDefinitions.get(key);
-                        wrapper.write(Types.TAG, TextUtil.stringToNbt(message)); // message
-                        wrapper.write(Types.BOOLEAN, true); // overlay
+                        counts.writeLabel(wrapper);
+                    } else {
+                        wrapper.cancel();
                     }
                 }
                 case ParticleCreakingHeartTrail -> {
@@ -1169,7 +1163,25 @@ public final class WorldEffectPackets {
         return particle;
     }
 
-    /** The in-bed label's text key, in the native order: a lone player or a full bed count skips the night first. */
+    /** BDS can send the initial counts before START_GAME, while there is no player or Java world yet. */
+    public static boolean storeEarlySleepingPlayers(final PacketWrapper wrapper) {
+        if (wrapper.read(BedrockTypes.VAR_INT) != LevelEvent.SleepingPlayers.getValue()) {
+            return false;
+        }
+        final CompoundTag data = (CompoundTag) wrapper.read(BedrockTypes.COMPOUND_TAG_VALUE);
+        wrapper.user().put(SleepingPlayers.read(data));
+        return true;
+    }
+
+    static void showSleepingPlayers(final UserConnection user) {
+        final SleepingPlayers counts = user.get(SleepingPlayers.class);
+        if (counts != null) {
+            final PacketWrapper label = PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
+            counts.writeLabel(label);
+            label.scheduleSend(BedrockProtocol.class);
+        }
+    }
+
     static String sleepingPlayersKey(final int sleepingPlayerCount, final int playerCount, final boolean ableToSleep) {
         if (playerCount < 2) {
             return "multiplayer.playersSkippingNight";
@@ -1178,6 +1190,22 @@ public final class WorldEffectPackets {
             return "multiplayer.playersSleepingNotPossible";
         }
         return sleepingPlayerCount >= playerCount ? "multiplayer.playersSkippingNight" : "multiplayer.playersSleeping";
+    }
+
+    record SleepingPlayers(int sleeping, int total, boolean allowed) implements StorableObject {
+
+        static SleepingPlayers read(final CompoundTag data) {
+            return new SleepingPlayers(data.getInt("sleepingPlayerCount"), data.getInt("overworldPlayerCount"), data.getInt("ableToSleep") != 0);
+        }
+
+        void writeLabel(final PacketWrapper wrapper) {
+            final LanguageTable texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
+            final String key = sleepingPlayersKey(this.sleeping, this.total, this.allowed);
+            final String message = key.equals("multiplayer.playersSleeping")
+                    ? texts.translate(key, this.sleeping, this.total) : texts.get(key);
+            wrapper.write(Types.TAG, TextUtil.stringToNbt(message));
+            wrapper.write(Types.BOOLEAN, true);
+        }
     }
 
     record PointCloudParticle(Position3f position, Position3f direction) {
