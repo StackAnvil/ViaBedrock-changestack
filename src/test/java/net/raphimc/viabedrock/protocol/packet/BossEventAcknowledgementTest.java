@@ -30,6 +30,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import net.raphimc.viabedrock.ConnectionFixtures;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -74,6 +75,23 @@ final class BossEventAcknowledgementTest {
         fixture.receive(REMOVE);
         assertNull(bars.get(LOCAL_PLAYER));
         assertEquals(List.of(PLAYER_ADDED, PLAYER_REMOVED), fixture.sent);
+    }
+
+    @Test
+    void ignoresBossRegistrationBeforeSpawnButAcceptsLaterAdds() throws Exception {
+        final var fixture = new Fixture(LOCAL_PLAYER);
+        final var bars = fixture.user.get(NativeHudBossBars.class);
+        when(fixture.player.isInitiallySpawned()).thenReturn(false);
+        fixture.receive(ADD);
+        when(fixture.player.isInitiallySpawned()).thenReturn(true);
+        fixture.receive(UPDATE_PERCENT);
+        assertNull(bars.get(LOCAL_PLAYER));
+        fixture.receive(REMOVE);
+        assertTrue(fixture.sent.isEmpty());
+
+        fixture.receive(ADD);
+        assertNotNull(bars.get(LOCAL_PLAYER));
+        assertEquals(List.of(PLAYER_ADDED), fixture.sent);
     }
 
     @Test
@@ -124,11 +142,14 @@ final class BossEventAcknowledgementTest {
     private static final class Fixture {
 
         private final List<String> sent = new ArrayList<>();
+        private final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
         private final UserConnection user = mock(UserConnection.class);
         private final TestProtocol protocol = new TestProtocol();
 
         private Fixture(final long trackedActor) {
             final var tracker = mock(EntityTracker.class);
+            when(tracker.getClientPlayer()).thenReturn(this.player);
+            when(this.player.isInitiallySpawned()).thenReturn(true);
             when(tracker.getEntityByUid(trackedActor)).thenReturn(mock(Entity.class));
             final Map<Class<?>, Object> storage = Map.of(
                     EntityTracker.class, tracker,

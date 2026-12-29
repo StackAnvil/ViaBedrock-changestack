@@ -818,8 +818,10 @@ public final class HudPackets {
             }
 
             final UserConnection user = wrapper.user();
-            final Entity entity = user.get(EntityTracker.class).getEntityByUid(bossEntityUniqueId);
-            if (entity == null) {
+            final EntityTracker tracker = user.get(EntityTracker.class);
+            final ClientPlayerEntity player = tracker.getClientPlayer();
+            final Entity entity = tracker.getEntityByUid(bossEntityUniqueId);
+            if (player == null || !player.isInitiallySpawned() || entity == null) {
                 return;
             }
             final NativeHudBossBars bossBars = user.get(NativeHudBossBars.class);
