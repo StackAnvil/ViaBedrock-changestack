@@ -38,9 +38,12 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOriginType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOutputType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextPacketType;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.CommandOriginData;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.JukeboxPopupQueue;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -239,6 +242,29 @@ final class BedrockTextTest {
         assertTrue(pick.resolve(program).scene().contains("Grass Block\\nSilk Touch I"));
         final var replacement = this.send(2, TextPacketType.popup, "Next", null, false).get(NativeHudInputs.TYPE, 0);
         assertEquals(-1, replacement.pickedSlot());
+    }
+
+    @Test
+    void javaPickShowsTheServerLabelWhenTheSelectedStackCannotSupplyIt() throws Exception {
+        final var inventory = mock(InventoryTracker.class, RETURNS_DEEP_STUBS);
+        doReturn(inventory).when(this.user).get(InventoryTracker.class);
+        final var hotbar = inventory.getInventoryContainer();
+        when(hotbar.getSelectedHotbarSlot()).thenReturn((byte) 4);
+        when(hotbar.getSelectedHotbarItem().isEmpty()).thenReturn(true);
+        final var packet = this.pickItem();
+        assertEquals(ClientboundPackets26_4.SYSTEM_CHAT, packet.getPacketType());
+        assertTrue(packet.get(Types.BOOLEAN, 0));
+        assertEquals(TextUtil.stringToNbt("Grass Block Silk Touch I"), packet.get(Types.TAG, 0));
+
+        when(hotbar.getSelectedHotbarItem().isEmpty()).thenReturn(false);
+        assertTrue(this.pickItem().isCancelled());
+        when(hotbar.getSelectedHotbarSlot()).thenReturn((byte) 2);
+        assertFalse(this.pickItem().isCancelled());
+
+        final var entities = mock(EntityTracker.class, RETURNS_DEEP_STUBS);
+        doReturn(entities).when(this.user).get(EntityTracker.class);
+        when(entities.getClientPlayer().javaGameMode()).thenReturn(GameMode.SPECTATOR);
+        assertTrue(this.pickItem().isCancelled());
     }
 
     @Test

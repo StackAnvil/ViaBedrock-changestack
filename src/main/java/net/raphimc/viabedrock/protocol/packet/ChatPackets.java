@@ -237,11 +237,18 @@ public final class ChatPackets {
             }
         }
         if (pickedSlot != null) {
-            // Java already shows the selected stack. Do not duplicate its label in overlay chat.
-            wrapper.cancel();
-        } else {
-            writeChat(wrapper, message, true);
+            final var tracker = wrapper.user().get(InventoryTracker.class);
+            final var hotbar = tracker != null ? tracker.getInventoryContainer() : null;
+            if (hotbar == null || hotbar.getSelectedHotbarSlot() == pickedSlot && !hotbar.getSelectedHotbarItem().isEmpty()) {
+                wrapper.cancel();
+                return;
+            }
+            // Java's overlay is a single line. Keep the effects when no stack supplies a label.
+            wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
+            writeChat(wrapper, message.replace('\n', ' ').stripTrailing(), true);
+            return;
         }
+        writeChat(wrapper, message, true);
     }
 
     private static void handlePickedItem(final PacketWrapper wrapper) {
@@ -260,7 +267,9 @@ public final class ChatPackets {
             wrapper.cancel();
             return;
         }
-        if (ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.Kind.POPUP.channel()) == 0) {
+        final EntityTracker tracker = wrapper.user().get(EntityTracker.class);
+        final ClientPlayerEntity player = tracker != null ? tracker.getClientPlayer() : null;
+        if (player != null && player.javaGameMode() == GameMode.SPECTATOR) {
             wrapper.cancel();
             return;
         }
