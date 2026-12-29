@@ -701,17 +701,9 @@ public abstract class Container {
 
     private boolean returnPersonalInputs(final InventoryContainer player, final InventoryTracker inventory, final InventoryRequestTracker requests) {
         final var hud = inventory.getHudContainer();
-        final List<InventoryRequestStorage> batch = new ArrayList<>();
-        for (int slot = 28; slot <= 31; slot++) {
-            if (hud.getItem(slot).isEmpty()) {
-                continue;
-            }
-            final var transfer = this.prepareReturn(hud, slot);
-            if (transfer == null) {
-                return true;
-            }
-            transfer.capturePrediction(inventory);
-            batch.add(transfer);
+        final var batch = this.prepareGridReturns(hud, 28, 29, 30, 31);
+        if (batch == null) {
+            return true;
         }
         if (batch.isEmpty()) {
             return false;
@@ -747,6 +739,23 @@ public abstract class Container {
         this.user.get(InventoryRequestTracker.class).addRequest(transfer);
         PacketFactory.sendBedrockInventoryRequest(this.user, new ItemStackRequestInfo[]{transfer.requestInfo()});
         return transfer.requestInfo();
+    }
+
+    protected final List<InventoryRequestStorage> prepareGridReturns(final Container source, final int... slots) {
+        final InventoryTracker inventory = this.user.get(InventoryTracker.class);
+        final List<InventoryRequestStorage> batch = new ArrayList<>();
+        for (final int slot : slots) {
+            if (source.getItem(slot).isEmpty()) {
+                continue;
+            }
+            final var transfer = this.prepareReturn(source, slot);
+            if (transfer == null) {
+                return null;
+            }
+            transfer.capturePrediction(inventory);
+            batch.add(transfer);
+        }
+        return batch;
     }
 
     private InventoryRequestStorage prepareReturn(final Container source, final int slot) {

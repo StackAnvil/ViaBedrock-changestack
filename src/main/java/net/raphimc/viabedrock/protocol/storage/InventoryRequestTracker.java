@@ -265,10 +265,10 @@ public class InventoryRequestTracker extends StoredObject {
     }
 
     private static boolean batchTransfer(final ItemStackRequestAction action) {
-        // Closing the personal grid drops only the overflow that could not fit in the inventory.
+        // Closing either crafting grid drops only the overflow that could not fit in the inventory.
         return ordinaryTransfer(action) || action instanceof ItemStackRequestAction.DropAction drop
                 && drop.item().container().name() == ContainerEnumName.CraftingInputContainer
-                && drop.item().slot() >= 28 && drop.item().slot() <= 31;
+                && drop.item().slot() >= 28 && drop.item().slot() <= 40;
     }
 
     private static boolean ordinaryTransfer(final ItemStackRequestAction action) {

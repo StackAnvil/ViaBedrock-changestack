@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -196,8 +197,9 @@ class InputContainerCloseTest {
             assertEquals(log, inventory.getInventoryContainer().getItem(0));
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
 
-            table.handleResponse(request.requestId(), true);
-            requests.removeRequest(request.requestId());
+            requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, request.requestId(),
+                    List.of(returnSlot(ContainerEnumName.CraftingInputContainer, 32, 0, 0),
+                            returnSlot(ContainerEnumName.CombinedHotbarAndInventoryContainer, 0, 1, 7))));
             requests.drainQueuedInteractions();
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE), times(1));
         }
@@ -239,8 +241,8 @@ class InputContainerCloseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void personalGridReturnsWaitForConfirmationAndStopOnRejection(final boolean rejected) {
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void gridReturnsWaitForConfirmationAndStopOnRejection(final boolean table, final boolean rejected) {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = mock(UserConnection.class);
         ConnectionFixtures.mockMissingStorage(user, storage);
@@ -257,15 +259,21 @@ class InputContainerCloseTest {
             storage.put(InventoryRequestTracker.class, requests);
             requests.setPredictingClick(true);
             when(user.get(ItemRewriter.class).maxStackSize(any())).thenReturn(64);
-            inventory.setCurrentContainer(inventory.getInventoryContainer());
-            final var hud = inventory.getHudContainer();
+            final var menu = new CraftingTableContainer(user, (byte) 5, null, null);
+            inventory.setCurrentContainer(table ? menu : inventory.getInventoryContainer());
+            final Container grid = table ? menu : inventory.getHudContainer();
+            final int start = table ? 37 : 30;
             final var blanks = new BedrockItem(42, (short) 0, (byte) 2);
             blanks.setNetId(6);
-            hud.setItem(30, blanks);
+            grid.setItem(start, blanks);
             final var paper = new BedrockItem(43);
             paper.setNetId(8);
-            hud.setItem(31, paper);
-            inventory.closeTemporaryPlayerInventory();
+            grid.setItem(start + 1, paper);
+            if (table) {
+                menu.beginClose();
+            } else {
+                inventory.closeTemporaryPlayerInventory();
+            }
             final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
             packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
             assertEquals(2, sent.getValue().length);
@@ -274,32 +282,32 @@ class InputContainerCloseTest {
             final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, first.actions().getFirst());
             assertEquals(2, place.count());
             assertEquals(ContainerEnumName.CraftingInputContainer, place.source().container().name());
-            assertEquals(30, place.source().slot());
+            assertEquals(start, place.source().slot());
             assertEquals(0, place.destination().slot());
             final var last = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, second.actions().getFirst());
-            assertEquals(31, last.source().slot());
+            assertEquals(start + 1, last.source().slot());
             assertEquals(1, last.destination().slot());
             requests.handleResponse(new ItemStackResponseInfo(ItemStackNetResult.Success, first.requestId(),
-                    List.of(returnSlot(ContainerEnumName.CraftingInputContainer, 30, 0, 0),
+                    List.of(returnSlot(ContainerEnumName.CraftingInputContainer, start, 0, 0),
                             returnSlot(ContainerEnumName.CombinedHotbarAndInventoryContainer, 0, 2, 6))));
             packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
             requests.handleResponse(new ItemStackResponseInfo(rejected ? ItemStackNetResult.Error : ItemStackNetResult.Success,
-                    second.requestId(), rejected ? List.of() : List.of(returnSlot(ContainerEnumName.CraftingInputContainer, 31, 0, 0),
+                    second.requestId(), rejected ? List.of() : List.of(returnSlot(ContainerEnumName.CraftingInputContainer, start + 1, 0, 0),
                             returnSlot(ContainerEnumName.CombinedHotbarAndInventoryContainer, 1, 1, 8))));
             requests.drainQueuedInteractions();
             assertEquals(blanks, inventory.getInventoryContainer().getItem(0));
-            assertTrue(hud.getItem(30).isEmpty());
+            assertTrue(grid.getItem(start).isEmpty());
             if (rejected) {
                 packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
                 packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), any()), times(1));
-                assertEquals(paper, hud.getItem(31));
+                assertEquals(paper, grid.getItem(start + 1));
                 assertTrue(inventory.getInventoryContainer().getItem(1).isEmpty());
                 protocol.verify(() -> BedrockProtocol.kickForIllegalState(eq(user), anyString()));
                 return;
             }
             assertEquals(paper, inventory.getInventoryContainer().getItem(1));
-            assertTrue(hud.getItem(31).isEmpty());
-            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 0, ContainerType.NONE));
+            assertTrue(grid.getItem(start + 1).isEmpty());
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) (table ? 5 : 0), ContainerType.NONE));
         }
     }
 

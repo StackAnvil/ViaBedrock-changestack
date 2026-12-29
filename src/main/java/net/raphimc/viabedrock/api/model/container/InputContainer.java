@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.model.container;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
+import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
@@ -28,12 +29,16 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /** Returns temporary inputs and the cursor before acknowledging a screen close. */
 public abstract class InputContainer extends Container {
 
     private boolean closing;
     private boolean closeQueued;
-    private Integer closingRequestId;
+    private final Set<Integer> closingRequests = new HashSet<>();
+    private boolean returnFailed;
 
     protected InputContainer(final UserConnection user, final byte containerId, final ContainerType type,
                              final TextComponent title, final BlockPosition position, final int size,
@@ -44,12 +49,12 @@ public abstract class InputContainer extends Container {
     protected abstract int[] inputSlots();
 
     public boolean handleResponse(final int requestId, final boolean success) {
-        if (this.closingRequestId != null && this.closingRequestId == requestId) {
-            this.closingRequestId = null;
-            if (success) {
-                this.queueClose();
-            } else {
+        if (this.closingRequests.remove(requestId)) {
+            if (!success && !this.returnFailed) {
+                this.returnFailed = true;
                 BedrockProtocol.kickForIllegalState(this.user, "Container items could not be returned. Reconnect to synchronize your inventory.");
+            } else if (this.closingRequests.isEmpty() && !this.returnFailed) {
+                this.queueClose();
             }
             return false;
         }
@@ -62,7 +67,7 @@ public abstract class InputContainer extends Container {
 
     public void beginClose() {
         // A close the interaction queue refused, such as one forced during a deferred drag close, resumes here.
-        if (this.closing && (this.closeQueued || this.closingRequestId != null
+        if (this.closing && (this.closeQueued || this.returnFailed || !this.closingRequests.isEmpty()
                 || this.user.get(InventoryTracker.class).getCurrentContainer() != this)) {
             return;
         }
@@ -86,6 +91,19 @@ public abstract class InputContainer extends Container {
         this.closeQueued = false;
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
         final int[] inputs = this.inputSlots();
+        if (this instanceof CraftingTableContainer) {
+            final var batch = this.prepareGridReturns(this, inputs);
+            if (batch == null) {
+                return true;
+            }
+            if (!batch.isEmpty()) {
+                for (final var transfer : batch) {
+                    this.closingRequests.add(transfer.requestInfo().requestId());
+                }
+                this.user.get(InventoryRequestTracker.class).sendTransferBatch(batch);
+                return true;
+            }
+        }
         for (int index = 0; index <= inputs.length; index++) {
             final Container source = index == inputs.length ? inventory.getHudContainer() : this;
             final int slot = index == inputs.length ? 0 : inputs[index];
@@ -95,7 +113,7 @@ public abstract class InputContainer extends Container {
             }
             final ItemStackRequestInfo request = this.returnToInventory(source, slot);
             if (request != null) {
-                this.closingRequestId = request.requestId();
+                this.closingRequests.add(request.requestId());
             }
             return true;
         }
