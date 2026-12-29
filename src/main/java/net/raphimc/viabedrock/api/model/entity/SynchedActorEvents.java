@@ -23,14 +23,14 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 
-/** ClientSynchedActorEventComponent. Each event follows its own interpolation countdown. */
+/** Actor events and sounds have separate capacities and share the movement sample. */
 final class SynchedActorEvents {
 
     private static final int CAPACITY = 10;
     private static final float RADIUS = 0.5F;
-    private final List<Pending> pending = new ArrayList<>();
+    private final List<Pending> events = new ArrayList<>();
+    private final List<Pending> sounds = new ArrayList<>();
     private NativeMovementSources movement;
     private Position3f current;
 
@@ -52,30 +52,27 @@ final class SynchedActorEvents {
         this.movement = null;
     }
 
-    void enqueue(final short event, final int data, final Position3f position) {
-        if (this.pending.size() == CAPACITY) {
-            this.pending.removeFirst();
-        }
-        this.pending.add(new Pending(event, data, position));
+    void enqueueEvent(final Position3f position, final Runnable fire) {
+        enqueue(this.events, position, fire);
     }
 
-    boolean tick(final Consumer<Pending> fire) {
+    void enqueueSound(final Position3f position, final Runnable fire) {
+        enqueue(this.sounds, position, fire);
+    }
+
+    private static void enqueue(final List<Pending> queue, final Position3f position, final Runnable fire) {
+        if (queue.size() == CAPACITY) {
+            queue.removeFirst();
+        }
+        queue.add(new Pending(position, fire));
+    }
+
+    boolean tick() {
         final var interpolation = this.movement == null ? NativeMovementSources.Interpolation.EMPTY : this.movement.interpolation();
         final int steps = interpolation.positionSteps();
         final Position3f target = interpolation.target();
-        for (final var iterator = this.pending.iterator(); iterator.hasNext(); ) {
-            final Pending entry = iterator.next();
-            if (steps > entry.remaining && entry.remaining != 0 && steps > 0
-                    && entry.position.distanceTo(target) <= RADIUS && entry.position.distanceTo(this.current) > RADIUS) {
-                entry.remaining = steps + 1;
-            }
-            if (entry.remaining > 0) {
-                entry.remaining--;
-            } else {
-                iterator.remove();
-                fire.accept(entry);
-            }
-        }
+        this.tick(this.events, steps, target);
+        this.tick(this.sounds, steps, target);
         if (this.movement != null && steps <= 0) {
             this.movement = null;
         } else if (steps > 0) {
@@ -87,20 +84,36 @@ final class SynchedActorEvents {
                 this.movement = null;
             }
         }
-        return this.pending.isEmpty() && this.movement == null;
+        return this.events.isEmpty() && this.sounds.isEmpty() && this.movement == null;
     }
 
-    static final class Pending {
-        final short event;
-        final int data;
+    private void tick(final List<Pending> queue, final int steps, final Position3f target) {
+        for (final var iterator = queue.iterator(); iterator.hasNext(); ) {
+            final Pending entry = iterator.next();
+            if (steps > entry.remaining && entry.remaining != 0 && steps > 0
+                    && entry.position.distanceTo(target) <= RADIUS && entry.position.distanceTo(this.current) > RADIUS) {
+                entry.remaining = steps + 1;
+            }
+            if (entry.remaining > 0) {
+                entry.remaining--;
+            } else {
+                iterator.remove();
+                entry.fire.run();
+            }
+        }
+    }
+
+    private static final class Pending {
+
         private final Position3f position;
+        private final Runnable fire;
         private int remaining = -1;
 
-        private Pending(final short event, final int data, final Position3f position) {
-            this.event = event;
-            this.data = data;
+        private Pending(final Position3f position, final Runnable fire) {
             this.position = position;
+            this.fire = fire;
         }
+
     }
 
 }

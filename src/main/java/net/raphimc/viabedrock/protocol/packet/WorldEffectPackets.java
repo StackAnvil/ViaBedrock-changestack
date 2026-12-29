@@ -233,7 +233,15 @@ public final class WorldEffectPackets {
             final boolean isBabyMob = wrapper.read(Types.BOOLEAN); // is baby mob
             final boolean isGlobal = wrapper.read(Types.BOOLEAN); // is global sound
             final long actorUniqueId = wrapper.read(BedrockTypes.LONG_LE); // entity unique id
-            wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F); // fire at position
+            final Position3f fireAt = wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F);
+            if (fireAt != null) {
+                final Entity actor = wrapper.user().get(EntityTracker.class).getEntityByUid(actorUniqueId);
+                if (actor != null) {
+                    actor.queueSoundEvent(fireAt, soundEvent, position, data, entityIdentifier, isBabyMob, isGlobal);
+                }
+                wrapper.cancel();
+                return;
+            }
 
             final BlockInteractionSoundTracker soundTracker = wrapper.user().get(BlockInteractionSoundTracker.class);
             final ClientPlayerEntity localPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();

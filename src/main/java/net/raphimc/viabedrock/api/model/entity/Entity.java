@@ -213,25 +213,44 @@ public class Entity {
     }
 
     public final void queueActorEvent(final short event, final int data, final Position3f position) {
-        this.synchedEvents().enqueue(event, data, position);
+        this.synchedEvents().enqueueEvent(position, () -> this.fireActorEvent(event, data));
     }
 
-    private void fireActorEvent(final SynchedActorEvents.Pending entry) {
+    public final void queueSoundEvent(final Position3f fireAt, final String sound, final Position3f position, final int data,
+                                      final String identifier, final boolean baby, final boolean global) {
+        this.synchedEvents().enqueueSound(fireAt, () -> {
+            if (this.user.get(EntityTracker.class).getEntityByUid(this.uniqueId()) != this) {
+                return;
+            }
+            final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user);
+            packet.write(BedrockTypes.STRING, sound);
+            packet.write(BedrockTypes.POSITION_3F, position);
+            packet.write(BedrockTypes.VAR_INT, data);
+            packet.write(BedrockTypes.STRING, identifier);
+            packet.write(Types.BOOLEAN, baby);
+            packet.write(Types.BOOLEAN, global);
+            packet.write(BedrockTypes.LONG_LE, this.uniqueId());
+            packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+            packet.send(BedrockProtocol.class, false);
+        });
+    }
+
+    private void fireActorEvent(final short event, final int data) {
         if (this.user.get(EntityTracker.class).getEntityByRid(this.runtimeId) != this) {
             return;
         }
         // Re-enter the normal event handler with no position so it reads current metadata exactly once.
         final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.ENTITY_EVENT, this.user);
         packet.write(BedrockTypes.UNSIGNED_VAR_LONG, this.runtimeId);
-        packet.write(Types.UNSIGNED_BYTE, entry.event);
-        packet.write(BedrockTypes.VAR_INT, entry.data);
+        packet.write(Types.UNSIGNED_BYTE, event);
+        packet.write(BedrockTypes.VAR_INT, data);
         packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
         packet.send(BedrockProtocol.class, false);
     }
 
     public void tick() {
         this.age++;
-        if (this.synchedEvents != null && this.synchedEvents.tick(this::fireActorEvent)) {
+        if (this.synchedEvents != null && this.synchedEvents.tick()) {
             this.synchedEvents = null;
         }
         if (this.npcSkinDirty) {
