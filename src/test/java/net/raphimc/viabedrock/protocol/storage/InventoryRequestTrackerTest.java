@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
@@ -416,7 +417,8 @@ class InventoryRequestTrackerTest {
                 final InventoryRequestStorage request = requests.getRequest(sent[0].requestId());
                 assertEquals(input ? 1 : 2, request.prevContainers().size());
                 assertEquals(List.of(new ItemStackRequestAction.TakeAction(4,
-                        source.requestSlotInfo(nativeSlot, 17),
+                        new ItemStackRequestSlotInfo(new FullContainerName(input ? ContainerEnumName.CraftingInputContainer
+                                : ContainerEnumName.InventoryContainer, null), (byte) nativeSlot, 17),
                         inventory.getHudContainer().requestSlotInfo(0, 0))), sent[0].actions());
                 assertTrue(source.getItem(nativeSlot).isEmpty());
                 assertEquals(4, inventory.getHudContainer().getItem(0).amount());

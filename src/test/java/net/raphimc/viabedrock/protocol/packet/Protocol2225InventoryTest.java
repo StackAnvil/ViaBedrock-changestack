@@ -123,7 +123,7 @@ class Protocol2225InventoryTest {
     }
 
     @Test
-    void takingFromTheHotbarNamesTheHotbarContainerLikeNative() {
+    void movingStacksBetweenCursorAndHotbarNamesTheHotbarContainer() {
         try (var fixture = new Fixture()) {
             fixture.inventory.getHudContainer().setItem(0, BedrockItem.empty());
             final var inventory = fixture.inventory.getInventoryContainer();
@@ -137,7 +137,7 @@ class Protocol2225InventoryTest {
             assertTrue(inventory.handleClick(1, (short) 38, (byte) 0, ContainerInput.PICKUP));
             assertEquals(List.of("request", "drag:0", "request", "drag:1"), fixture.events);
             final var hotbarPlace = (ItemStackRequestAction.PlaceAction) fixture.requestsSent.getLast().actions().getFirst();
-            assertEquals(ContainerEnumName.CombinedHotbarAndInventoryContainer, hotbarPlace.destination().container().name());
+            assertEquals(ContainerEnumName.HotbarContainer, hotbarPlace.destination().container().name());
         }
     }
 

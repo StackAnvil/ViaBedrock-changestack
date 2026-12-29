@@ -552,6 +552,26 @@ final class InventoryMergeActionTest {
     }
 
     @Test
+    void cursorTransfersNameThePhysicalPlayerSectionInBothDirections() throws Exception {
+        final var fixture = new Fixture(false, false, 64);
+        for (final int slot : new int[]{9, 0}) {
+            fixture.reset();
+            final var section = slot == 9 ? ContainerEnumName.InventoryContainer : ContainerEnumName.HotbarContainer;
+            final int javaSlot = slot == 9 ? 27 : 54;
+            fixture.inventory.getInventoryContainer().setItem(slot, fixture.item((short) 0, 4, 11));
+            final var pickup = fixture.click(javaSlot, 0, ContainerInput.PICKUP);
+            final var take = assertInstanceOf(ItemStackRequestAction.TakeAction.class, pickup.actions().getFirst());
+            assertEquals(section, take.source().container().name());
+            assertEquals(slot, take.source().slot());
+            fixture.requests.removeRequest(pickup.requestId());
+            final var putBack = fixture.click(javaSlot, 0, ContainerInput.PICKUP);
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, putBack.actions().getFirst());
+            assertEquals(section, place.destination().container().name());
+            assertEquals(slot, place.destination().slot());
+        }
+    }
+
+    @Test
     void pickupRetainsDestinationMetadataAndRestoresRejectedPrediction() throws Exception {
         final var fixture = new Fixture(false, false, 64);
         final var source = fixture.item((short) 1, 4, 11);

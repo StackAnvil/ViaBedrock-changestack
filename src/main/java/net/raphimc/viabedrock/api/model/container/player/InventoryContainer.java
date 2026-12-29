@@ -82,10 +82,13 @@ public class InventoryContainer extends Container {
         return new FullContainerName(ContainerEnumName.CombinedHotbarAndInventoryContainer, null);
     }
 
-    /**
-     * Native journals name a hotbar slot {@code HotbarContainer} when they take from it onto the cursor, and
-     * {@code CombinedHotbarAndInventoryContainer} when they place into it.
-     */
+    // Direct clicks name the visible section. Automatic transfers can target the combined inventory.
+    @Override
+    protected ItemStackRequestSlotInfo cursorSlotInfo(final int slot, final int stackNetworkId) {
+        final var section = slot < 9 ? ContainerEnumName.HotbarContainer : ContainerEnumName.InventoryContainer;
+        return new ItemStackRequestSlotInfo(new FullContainerName(section, null), (byte) this.requestSlot(slot), stackNetworkId);
+    }
+
     @Override
     public ItemStackRequestSlotInfo takeSlotInfo(final int slot, final int stackNetworkId) {
         if (slot >= 0 && slot < 9) {

@@ -434,7 +434,7 @@ public abstract class Container {
         }
         return new ItemStackRequestAction.TakeAction(
                 amountToTake,
-                container.takeSlotInfo(bedrockSlot, item.netId()),
+                container.cursorSlotInfo(bedrockSlot, item.netId()),
                 cursor.requestSlotInfo(0, cursorItem.isEmpty() ? 0 : cursorItem.netId()));
     }
 
@@ -476,7 +476,7 @@ public abstract class Container {
         return new ItemStackRequestAction.PlaceAction(
                 amountToPlace,
                 clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
-                container.requestSlotInfo(bedrockSlot, item.isEmpty() ? 0 : item.netId()));
+                container.cursorSlotInfo(bedrockSlot, item.isEmpty() ? 0 : item.netId()));
     }
 
     private ItemStackRequestAction handlePickupSwap(
@@ -504,7 +504,7 @@ public abstract class Container {
         }
         return new ItemStackRequestAction.SwapAction(
                 clickContext.inventoryTracker.getHudContainer().requestSlotInfo(0, cursorItem.netId()),
-                container.requestSlotInfo(bedrockSlot, item.netId()));
+                container.cursorSlotInfo(bedrockSlot, item.netId()));
     }
 
     private ItemStackRequestAction handleSwapClick(
@@ -1501,6 +1501,10 @@ public abstract class Container {
 
     /** Name the source of a take onto the cursor; the player inventory names hotbar slots differently there. */
     public ItemStackRequestSlotInfo takeSlotInfo(final int slot, final int stackNetworkId) {
+        return this.requestSlotInfo(slot, stackNetworkId);
+    }
+
+    protected ItemStackRequestSlotInfo cursorSlotInfo(final int slot, final int stackNetworkId) {
         return this.requestSlotInfo(slot, stackNetworkId);
     }
 
