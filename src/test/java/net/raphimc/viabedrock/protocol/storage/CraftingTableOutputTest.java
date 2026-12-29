@@ -61,6 +61,7 @@ class CraftingTableOutputTest {
             case 45 -> "minecraft:written_book";
             case 46 -> "minecraft:writable_book";
             case 47 -> "minecraft:banner";
+            case 48 -> "minecraft:shield";
             default -> "minecraft:paper";
         });
         final var tracker = new CraftingDataTracker(user);
@@ -71,6 +72,49 @@ class CraftingTableOutputTest {
         final var maps = new MapTracker(user);
         storage.put(MapTracker.class, maps);
         return new RecipeTable(table, tracker, maps, items);
+    }
+
+    @Test
+    void shieldKeepsDamageAndNameWhenDecoratedAndRejectsAnotherBanner() {
+        final var recipe = new MultiRecipe(UUID.fromString("00000000-0000-0000-0000-0000000000c8"));
+        final var fixture = recipeTable(recipe, 2861);
+        final var table = fixture.table();
+        final var shield = new CompoundTag();
+        shield.putInt("Damage", 37);
+        final var display = new CompoundTag();
+        display.putString("Name", "Harbor");
+        shield.put("display", display);
+        table.setItem(32, new BedrockItem(48, (short) 0, (byte) 1, shield));
+        final var banner = new CompoundTag();
+        banner.putInt("Type", 0);
+        table.setItem(33, new BedrockItem(47, (short) 4, (byte) 1, banner));
+        final var decorated = table.getItem(50);
+        assertEquals(48, decorated.identifier());
+        assertEquals(4, decorated.tag().getInt("Base"));
+        assertEquals(37, decorated.tag().getInt("Damage"));
+        assertEquals("Harbor", decorated.tag().getCompoundTag("display").getString("Name"));
+        assertNull(shield.get("Base"));
+        table.setItem(32, decorated);
+        assertTrue(table.getItem(50).isEmpty());
+
+        table.setItem(32, new BedrockItem(48));
+        final var special = new CompoundTag();
+        special.putInt("Type", 1);
+        table.setItem(33, new BedrockItem(47, (short) 15, (byte) 1, special));
+        final var converted = table.getItem(50).tag();
+        assertNull(converted.get("Type"));
+        final var pattern = converted.getListTag("Patterns", CompoundTag.class).get(0);
+        assertEquals("ill", pattern.getString("Pattern"));
+        assertEquals(15, pattern.getInt("Color"));
+
+        final var layers = new ListTag<>(CompoundTag.class);
+        for (int i = 0; i < 7; i++) {
+            layers.add(pattern.copy());
+        }
+        final var excessive = new CompoundTag();
+        excessive.put("Patterns", layers);
+        table.setItem(33, new BedrockItem(47, (short) 0, (byte) 1, excessive));
+        assertTrue(table.getItem(50).isEmpty());
     }
 
     @Test

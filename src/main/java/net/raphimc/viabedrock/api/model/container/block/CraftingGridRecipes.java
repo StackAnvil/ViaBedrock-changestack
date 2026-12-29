@@ -43,6 +43,7 @@ public final class CraftingGridRecipes {
             return null;
         }
         return switch (data.recipe().getUniqueId()) {
+            case "ShieldRecipe" -> decorateShield(data, inputs, items);
             case "BannerDuplicateRecipe" -> duplicateBanner(data, inputs, items);
             case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
             case "RepairItemRecipe" -> repair(data, inputs, items);
@@ -51,6 +52,52 @@ public final class CraftingGridRecipes {
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
+    }
+
+    private static RecipeMatch decorateShield(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        final int[] amounts = new int[inputs.length];
+        BedrockItem shield = null;
+        BedrockItem banner = null;
+        for (int i = 0; i < inputs.length; i++) {
+            final var item = inputs[i];
+            if (item.isEmpty()) {
+                continue;
+            }
+            final var name = items.itemIdentifier(item);
+            if ("minecraft:shield".equals(name) && shield == null && (item.tag() == null || !item.tag().contains("Base"))) {
+                shield = item;
+            } else if ("minecraft:banner".equals(name) && banner == null) {
+                banner = item;
+            } else {
+                return null;
+            }
+            amounts[i] = 1;
+        }
+        if (shield == null || banner == null) {
+            return null;
+        }
+        final var result = shield.copy();
+        result.setNetId(null);
+        result.setAmount(1);
+        final var tag = result.tag() == null ? new CompoundTag() : result.tag();
+        if (banner.tag() != null) {
+            if (banner.tag().get("Patterns") instanceof ListTag<?> patterns && patterns.size() > 6) {
+                return null;
+            }
+            if (banner.tag().getInt("Type", 0) == 1) {
+                final var pattern = new CompoundTag();
+                pattern.putString("Pattern", "ill");
+                pattern.putInt("Color", 15);
+                tag.put("Patterns", new ListTag<>(List.of(pattern)));
+            } else {
+                for (final var entry : banner.tag()) {
+                    tag.put(entry.getKey(), entry.getValue().copy());
+                }
+            }
+        }
+        tag.putInt("Base", banner.data());
+        result.setTag(tag);
+        return new RecipeMatch(data, amounts, List.of(result));
     }
 
     private static RecipeMatch duplicateBanner(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
