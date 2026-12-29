@@ -73,6 +73,9 @@ import java.util.function.Supplier;
 
 public final class CraftingDataTracker extends StoredObject {
 
+    private static final Set<String> EXCLUDED_UNLOCK_STATIONS = Set.of(
+            "cartography_table", "smithing_table", "stonecutter", "deprecated", "campfire", "soul_campfire");
+
     private List<CraftingDataStorage> recipes = List.of();
     private List<BedrockItem> brewingReagents = List.of();
     private Map<CraftingDataStorage, List<NativeRecipeDescriptor>> recipeIngredients = new IdentityHashMap<>();
@@ -550,7 +553,7 @@ public final class CraftingDataTracker extends StoredObject {
                 final Set<String> requested = new HashSet<>(ids);
                 for (final CraftingDataStorage data : this.recipes) {
                     final String id = data.recipe().getUniqueId();
-                    if (requested.remove(id)) {
+                    if (!EXCLUDED_UNLOCK_STATIONS.contains(data.recipe().getRecipeTag()) && requested.remove(id)) {
                         this.unlockedRecipeIds.add(id);
                     }
                     if (requested.isEmpty()) {

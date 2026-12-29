@@ -241,6 +241,19 @@ class CraftingDataTrackerTest {
     }
 
     @Test
+    void stationOnlyRecipeCannotGrantLaterCraftingRecipesWithTheSameName() {
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        final CraftingDataStorage station = toastRecipe("cut", "stonecutter", new BedrockItem(2));
+        final CraftingDataStorage table = recipe("cut", UUID.randomUUID(), 2, false);
+        tracker.updateCraftingDataList(List.of(station), true);
+        tracker.updateUnlockedRecipes(1, List.of("cut"));
+        tracker.updateCraftingDataList(List.of(table), false);
+        assertFalse(tracker.isRecipeUnlocked(table));
+        tracker.updateUnlockedRecipes(2, List.of("cut"));
+        assertTrue(tracker.isRecipeUnlocked(table));
+    }
+
+    @Test
     void unknownUnlockDoesNotGrantRecipesRegisteredLater() {
         final CraftingDataTracker tracker = new CraftingDataTracker(user());
         final CraftingDataStorage known = recipe("known", UUID.randomUUID(), 1, false);

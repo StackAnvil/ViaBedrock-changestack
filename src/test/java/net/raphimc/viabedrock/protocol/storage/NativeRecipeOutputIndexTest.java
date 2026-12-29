@@ -68,6 +68,8 @@ class NativeRecipeOutputIndexTest {
         assertEquals(List.of(cut, craft), context.tracker.outputCandidates(query, contexts));
         assertFalse(context.tracker.isOutputUnlocked(query, contexts));
         context.tracker.updateUnlockedRecipes(1, List.of(cut.recipe().getUniqueId()));
+        assertFalse(context.tracker.isOutputUnlocked(query, contexts));
+        context.tracker.updateUnlockedRecipes(2, List.of(craft.recipe().getUniqueId()));
         assertTrue(context.tracker.isOutputUnlocked(query, contexts));
         assertEquals(List.of(cut, craft), context.tracker.outputCandidates(query, contexts));
 
