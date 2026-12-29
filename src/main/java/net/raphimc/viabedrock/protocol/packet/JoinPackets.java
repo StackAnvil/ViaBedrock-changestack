@@ -245,10 +245,18 @@ public final class JoinPackets {
                 final GameType levelGameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // level game type
                 final boolean hardcore = wrapper.read(Types.BOOLEAN); // hardcore
                 final Difficulty difficulty = Difficulty.getByValue(wrapper.read(BedrockTypes.VAR_INT), Difficulty.Unknown); // difficulty
-                wrapper.user().get(GameSessionStorage.class).setDifficulty(difficulty);
-                wrapper.user().put(new SpawnPositionStorage(wrapper.read(BedrockTypes.BLOCK_POSITION))); // default spawn position
+                final var defaultSpawn = wrapper.read(BedrockTypes.BLOCK_POSITION);
                 wrapper.read(Types.BOOLEAN); // achievements disabled
                 final EditorWorldType editorWorldType = EditorWorldType.getByValue(wrapper.read(BedrockTypes.VAR_INT)); // world editor type
+                if (editorWorldType == EditorWorldType.EditorProject) {
+                    final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, wrapper.user());
+                    PacketFactory.writeJavaDisconnect(disconnect, resourcePackStorage.getTexts().get("disconnectionScreen.editor.mismatchEditorWorld"));
+                    disconnect.send(BedrockProtocol.class);
+                    return;
+                }
+
+                gameSession.setDifficulty(difficulty);
+                wrapper.user().put(new SpawnPositionStorage(defaultSpawn));
                 wrapper.read(Types.BOOLEAN); // created in world editor
                 wrapper.read(Types.BOOLEAN); // exported from world editor
                 wrapper.read(Types.BYTE); // editor level migration version
@@ -321,13 +329,6 @@ public final class JoinPackets {
                 wrapper.read(BedrockTypes.STRING); // scenario id
                 wrapper.read(BedrockTypes.STRING); // world id
                 wrapper.read(BedrockTypes.STRING); // owner id
-
-                if (editorWorldType == EditorWorldType.EditorProject) {
-                    final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, wrapper.user());
-                    PacketFactory.writeJavaDisconnect(wrapper, resourcePackStorage.getTexts().get("disconnectionScreen.editor.mismatchEditorWorld"));
-                    disconnect.send(BedrockProtocol.class);
-                    return;
-                }
 
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Server feature version: " + vanillaVersion);
                 Semver version;
