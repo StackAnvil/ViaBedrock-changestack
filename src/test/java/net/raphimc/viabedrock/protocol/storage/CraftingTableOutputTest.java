@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
@@ -45,7 +46,7 @@ import static org.mockito.Mockito.when;
 
 class CraftingTableOutputTest {
 
-    private static MapTable mapTable(final MultiRecipe recipe, final int networkId) {
+    private static RecipeTable recipeTable(final MultiRecipe recipe, final int networkId) {
         final Map<Class<?>, Object> storage = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? storage.get(args[0]) : null);
@@ -66,13 +67,50 @@ class CraftingTableOutputTest {
         tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, networkId, recipe, true)), true);
         final var maps = new MapTracker(user);
         storage.put(MapTracker.class, maps);
-        return new MapTable(table, tracker, maps);
+        return new RecipeTable(table, tracker, maps, items);
+    }
+
+    @Test
+    void decoratedPotPreservesTheFourSidePatternsAndRejectsExtraIngredients() {
+        final var recipe = new MultiRecipe(UUID.fromString("685a742a-c42e-4a4e-88ea-5eb83fc98e5b"));
+        final var fixture = recipeTable(recipe, 2872);
+        final var table = fixture.table();
+        final var items = fixture.items();
+        final var names = List.of("minecraft:angler_pottery_sherd", "minecraft:archer_pottery_sherd",
+                "minecraft:blade_pottery_sherd", "minecraft:brewer_pottery_sherd");
+        when(items.createNamedItem("minecraft:decorated_pot", 0, 1)).thenAnswer(call -> new BedrockItem(61));
+        for (int i = 0; i < names.size(); i++) {
+            final var sherd = new BedrockItem(50 + i);
+            when(items.matchesRecipeTag("minecraft:decorated_pot_sherds", sherd)).thenReturn(true);
+            when(items.itemIdentifier(sherd)).thenReturn(names.get(i));
+            table.setItem(33 + 2 * i, sherd);
+        }
+        final var result = table.getItem(50);
+        assertEquals(61, result.identifier());
+        assertEquals(names, result.tag().getListTag("sherds", StringTag.class).stream().map(StringTag::getValue).toList());
+        assertArrayEquals(new int[]{0, 1, 0, 1, 0, 1, 0, 1, 0}, fixture.tracker().getRecipeMatch(table).amounts());
+        table.setItem(36, new BedrockItem(43));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(36, BedrockItem.empty());
+        table.setItem(37, new BedrockItem(43));
+        assertTrue(table.getItem(50).isEmpty());
+
+        final var brick = new BedrockItem(60);
+        when(items.matchesRecipeTag("minecraft:decorated_pot_sherds", brick)).thenReturn(true);
+        when(items.itemIdentifier(brick)).thenReturn("minecraft:brick");
+        table.setItem(37, brick);
+        assertEquals("minecraft:brick", table.getItem(50).tag().getListTag("sherds", StringTag.class).get(2).getValue());
+        for (final int slot : List.of(33, 35, 39)) {
+            table.setItem(slot, brick.copy());
+        }
+        assertEquals(61, table.getItem(50).identifier());
+        assertNull(table.getItem(50).tag().get("sherds"));
     }
 
     @Test
     void eightPaperSlotsEnlargeTheCenterMapUsingTheServerFamily() {
         final var recipe = new MultiRecipe(UUID.fromString("d392b075-4ba1-40ae-8789-af868d56f6ce"));
-        final var fixture = mapTable(recipe, 2865);
+        final var fixture = recipeTable(recipe, 2865);
         final var table = fixture.table();
         final var tag = new CompoundTag();
         tag.putLong("map_uuid", 317);
@@ -107,7 +145,7 @@ class CraftingTableOutputTest {
     @Test
     void aCompassUpgradesOnlyMapsWithoutPlayerTracking() {
         final var recipe = new MultiRecipe(UUID.fromString("aecd2294-4b94-434b-8667-4499bb2c9327"));
-        final var table = mapTable(recipe, 2868).table();
+        final var table = recipeTable(recipe, 2868).table();
         table.setItem(32, new BedrockItem(44));
         table.setItem(34, new BedrockItem(42));
         final var empty = table.getItem(50);
@@ -133,7 +171,7 @@ class CraftingTableOutputTest {
     @Test
     void cloningCountsBlankSlotsAndCopiesOnlyOneFilledMap() {
         final var clone = new MultiRecipe(UUID.fromString("85939755-ba10-4d9d-a4cc-efb7a8e943c4"));
-        final var fixture = mapTable(clone, 2863);
+        final var fixture = recipeTable(clone, 2863);
         final var table = fixture.table();
         final var tag = new CompoundTag();
         tag.putLong("map_uuid", 317);
@@ -247,7 +285,7 @@ class CraftingTableOutputTest {
         assertTrue(table.getItem(50).isEmpty());
     }
 
-    private record MapTable(CraftingTableContainer table, CraftingDataTracker tracker, MapTracker maps) {
+    private record RecipeTable(CraftingTableContainer table, CraftingDataTracker tracker, MapTracker maps, ItemRewriter items) {
     }
 
 }

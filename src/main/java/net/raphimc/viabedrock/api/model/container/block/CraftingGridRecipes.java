@@ -19,7 +19,9 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.NumberTag;
+import com.viaversion.nbt.tag.StringTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -40,12 +42,50 @@ public final class CraftingGridRecipes {
             return null;
         }
         return switch (data.recipe().getUniqueId()) {
+            case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
             case "RepairItemRecipe" -> repair(data, inputs, items);
             case "MapCloningRecipe" -> cloneMap(data, inputs, items);
             case "MapExtendingRecipe" -> extendMap(data, inputs, items, maps);
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
+    }
+
+    private static RecipeMatch decoratedPot(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        if (inputs.length != 9) {
+            return null;
+        }
+        final var sherds = new ListTag<>(StringTag.class);
+        boolean decorated = false;
+        final int[] amounts = new int[9];
+        for (int i = 0; i < inputs.length; i++) {
+            if (i % 2 == 0) {
+                if (!inputs[i].isEmpty()) {
+                    return null;
+                }
+                continue;
+            }
+            if (!items.matchesRecipeTag("minecraft:decorated_pot_sherds", inputs[i])) {
+                return null;
+            }
+            final String name = items.itemIdentifier(inputs[i]);
+            if (name == null) {
+                return null;
+            }
+            sherds.add(new StringTag(name));
+            decorated |= !"minecraft:brick".equals(name);
+            amounts[i] = 1;
+        }
+        final var result = items.createNamedItem("minecraft:decorated_pot", 0, 1);
+        if (result.isEmpty()) {
+            return null;
+        }
+        final var tag = new CompoundTag();
+        if (decorated) {
+            tag.put("sherds", sherds);
+        }
+        result.setTag(tag);
+        return new RecipeMatch(data, amounts, List.of(result));
     }
 
     private static RecipeMatch cloneMap(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
