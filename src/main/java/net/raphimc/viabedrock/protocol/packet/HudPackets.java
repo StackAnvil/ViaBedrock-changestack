@@ -793,19 +793,29 @@ public final class HudPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.BOSS_EVENT, null, wrapper -> {
             wrapper.cancel();
-            final long bossEntityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // boss entity unique id
-            final int rawUpdateType = wrapper.read(Types.BYTE); // update type
-            final BossEventUpdateType updateType = BossEventUpdateType.getByValue(rawUpdateType);
-            if (updateType == null) {
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown BossEventUpdateType: " + rawUpdateType);
+            final long bossEntityUniqueId;
+            final BossEventUpdateType updateType;
+            final String bossName;
+            final String filteredBossName;
+            final float healthPercent;
+            final int color;
+            try {
+                bossEntityUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                updateType = BossEventUpdateType.getByValue(wrapper.read(Types.BYTE));
+                bossName = wrapper.read(BedrockTypes.STRING);
+                filteredBossName = wrapper.read(BedrockTypes.STRING);
+                healthPercent = wrapper.read(BedrockTypes.FLOAT_LE);
+                color = wrapper.read(Types.BYTE) & 0xFF;
+                wrapper.read(Types.BYTE); // Bedrock always draws a continuous bar, regardless of the overlay.
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0 || updateType == null) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
                 return;
             }
-
-            final String bossName = wrapper.read(BedrockTypes.STRING);
-            final String filteredBossName = wrapper.read(BedrockTypes.STRING); // filtered boss name
-            final float healthPercent = wrapper.read(BedrockTypes.FLOAT_LE);
-            final int color = wrapper.read(Types.BYTE) & 0xFF;
-            final int overlay = BossBarOverlay.getByValue(wrapper.read(Types.BYTE), BossBarOverlay.PROGRESS).getValue();
+            if ((updateType == BossEventUpdateType.Add || updateType == BossEventUpdateType.Update_Percent) && !Float.isFinite(healthPercent)) {
+                return;
+            }
 
             final UserConnection user = wrapper.user();
             final Entity entity = user.get(EntityTracker.class).getEntityByUid(bossEntityUniqueId);
@@ -819,7 +829,7 @@ public final class HudPackets {
             final String displayName = useFiltered ? filteredBossName : bossName;
             switch (updateType) {
                 case Add -> {
-                    if (!bossBars.add(bossEntityUniqueId, displayName, healthPercent, color, overlay)) {
+                    if (!bossBars.add(bossEntityUniqueId, displayName, healthPercent, color, BossBarOverlay.PROGRESS.getValue())) {
                         return;
                     }
                     acknowledgeBossEvent(wrapper, bossEntityUniqueId, BossEventUpdateType.PlayerAdded, bossName, filteredBossName);
@@ -853,7 +863,7 @@ public final class HudPackets {
                 }
                 case Update_Style -> {
                     if (bar != null) {
-                        bar.setStyle(color, overlay);
+                        bar.setStyle(color, BossBarOverlay.PROGRESS.getValue());
                         if (entity.hasBossBar()) {
                             sendJavaBossEvent(user, entity, BossEventOperationType.UPDATE_STYLE, bar);
                             sendBossBarTints(user);

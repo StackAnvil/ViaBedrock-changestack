@@ -46,21 +46,51 @@ import static org.mockito.Mockito.*;
 final class BossEventAcknowledgementTest {
 
     private static final long LOCAL_PLAYER = 36357902279722580L;
+    // Galaxite's 1.26.60 load probe for the local player, and the official client's replies.
+    private static final String ADD = "a899caa2b9d49581010003c2a77203c2a772000000000000";
+    private static final String REMOVE = "a899caa2b9d4958101020000000000000000";
+    private static final String PLAYER_ADDED = "a899caa2b9d49581010103c2a77203c2a772000000000100";
+    private static final String PLAYER_REMOVED = "a899caa2b9d4958101030000000000000100";
+    private static final String UPDATE_PERCENT = "a899caa2b9d49581010400000000003f0000";
 
     @Test
-    void changesTheBarOnlyOnStyleUpdatesAndKeepsUnknownOverlaysOutOfJava() throws Exception {
+    void malformedBossEventsLeaveRegistrationAndProgressIntact() throws Exception {
+        final var fixture = new Fixture(LOCAL_PLAYER);
+        final var bars = fixture.user.get(NativeHudBossBars.class);
+        fixture.receive(ADD + "00");
+        fixture.receive(ADD.substring(0, ADD.length() - 2));
+        assertNull(bars.get(LOCAL_PLAYER));
+        assertTrue(fixture.sent.isEmpty());
+
+        fixture.receive(ADD);
+        fixture.receive(UPDATE_PERCENT + "00");
+        fixture.receive("a899caa2b9d49581010400000000c07f0000");
+        fixture.receive(REMOVE + "00");
+        assertEquals(0F, bars.get(LOCAL_PLAYER).progress());
+        assertEquals(List.of(PLAYER_ADDED), fixture.sent);
+
+        fixture.receive(UPDATE_PERCENT);
+        assertEquals(0.5F, bars.get(LOCAL_PLAYER).progress());
+        fixture.receive(REMOVE);
+        assertNull(bars.get(LOCAL_PLAYER));
+        assertEquals(List.of(PLAYER_ADDED, PLAYER_REMOVED), fixture.sent);
+    }
+
+    @Test
+    void keepsTheBarSmoothAndChangesColorOnlyOnStyleUpdates() throws Exception {
         final var fixture = new Fixture(LOCAL_PLAYER);
         final String actor = "a899caa2b9d4958101";
-        fixture.receive(actor + "00014101420000003f0300");
+        fixture.receive(actor + "00014101420000003f0301");
         final var bar = fixture.user.get(NativeHudBossBars.class).get(LOCAL_PLAYER);
 
+        assertEquals(0, bar.overlay());
         fixture.receive(actor + "060000000000000203");
         assertEquals(3, bar.color());
         assertEquals(0, bar.overlay());
 
-        fixture.receive(actor + "070000000000000102");
+        fixture.receive(actor + "070000000000000103");
         assertEquals(1, bar.color());
-        assertEquals(2, bar.overlay());
+        assertEquals(0, bar.overlay());
 
         fixture.receive(actor + "0700000000000002ff");
         assertEquals(2, bar.color());
@@ -106,7 +136,7 @@ final class BossEventAcknowledgementTest {
                     ChannelStorage.class, new ChannelStorage());
             ConnectionFixtures.bindStorage(this.user, storage);
             when(this.user.has(any())).thenAnswer(call -> storage.containsKey(call.getArgument(0)));
-            final var info = mock(ProtocolInfo.class);
+            final var info = mock(ProtocolInfo.class, RETURNS_DEEP_STUBS);
             when(info.getClientState()).thenReturn(State.PLAY);
             when(this.user.getProtocolInfo()).thenReturn(info);
         }
