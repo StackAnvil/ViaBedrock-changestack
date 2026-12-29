@@ -191,9 +191,26 @@ public class ClientPlayerEntity extends PlayerEntity {
         attributes.send(BedrockProtocol.class);
     }
 
+    public boolean correctGroundedFlight() {
+        if (this.initiallySpawned && this.dimensionChangeInfo == null && !this.isDead()
+                && this.abilities.stopGroundedFlight(this.onGround, this.gameType, this.gameSession.getLevelGameType())) {
+            // The native landing correction uses RequestAbility, independently of manual auth-input toggles.
+            final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.REQUEST_ABILITY, this.user);
+            request.write(BedrockTypes.VAR_INT, AbilitiesIndex.Flying.getValue());
+            request.write(Types.BYTE, (byte) RequestAbilityPacketPayload_Type.Bool.getValue());
+            request.write(Types.BOOLEAN, false);
+            request.write(Types.FLOAT, 0F);
+            request.sendToServer(BedrockProtocol.class);
+            this.setAbilities(this.abilities);
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public void tick() {
         super.tick();
+        this.correctGroundedFlight();
         if (this.swingingHand != null && ++this.swingTicks >= this.swingDuration()) {
             this.swingingHand = null;
         }

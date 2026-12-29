@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.packet.ClientPlayerPackets;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -122,6 +123,27 @@ class PlayerAbilitiesTest {
         assertEquals((byte) 0, packet.get(Types.BYTE, 0));
         assertEquals(0, Float.floatToRawIntBits(packet.get(Types.FLOAT, 0)));
         assertEquals(0x3DCCCCCD, Float.floatToRawIntBits(packet.get(Types.FLOAT, 1)));
+    }
+
+    @Test
+    void landingStopsStaleFlightOnceButKeepsPermittedCreativeAndSpectatorFlight() {
+        final var abilities = new PlayerAbilities(7, (byte) 1, (byte) 0);
+        final var base = abilities.getOrCreateLayer(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        base.setAbility(AbilitiesIndex.Flying, true);
+        assertFalse(abilities.stopGroundedFlight(false, GameType.Survival, GameType.Survival));
+        assertTrue(abilities.getBooleanValue(AbilitiesIndex.Flying));
+        assertTrue(abilities.stopGroundedFlight(true, GameType.Survival, GameType.Survival));
+        assertFalse(abilities.getBooleanValue(AbilitiesIndex.Flying));
+        assertFalse(abilities.stopGroundedFlight(true, GameType.Survival, GameType.Survival));
+
+        base.setAbility(AbilitiesIndex.Flying, true);
+        base.setAbility(AbilitiesIndex.MayFly, true);
+        assertFalse(abilities.stopGroundedFlight(true, GameType.Default, GameType.Creative));
+        base.setAbility(AbilitiesIndex.MayFly, false);
+        assertTrue(abilities.stopGroundedFlight(true, GameType.Creative, GameType.Survival));
+        abilities.applyGameType(GameType.Spectator, GameType.Survival);
+        assertFalse(abilities.stopGroundedFlight(true, GameType.Spectator, GameType.Survival));
+        assertTrue(abilities.getBooleanValue(AbilitiesIndex.Flying));
     }
 
     @Test

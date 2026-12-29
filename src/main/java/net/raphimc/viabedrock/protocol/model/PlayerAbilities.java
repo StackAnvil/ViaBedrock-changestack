@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.model;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
+import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -62,6 +63,20 @@ public record PlayerAbilities(long entityUniqueId, byte playerPermission, byte c
             case VerticalFlySpeed -> layer.verticalFlySpeed();
             default -> throw new IllegalArgumentException("Ability " + ability + " is not a float value");
         };
+    }
+
+    /** Clear stale Base flight on landing without disturbing a higher layer such as Spectator. */
+    public boolean stopGroundedFlight(final boolean grounded, final GameType playerMode, final GameType levelMode) {
+        if (!grounded || !this.getBooleanValue(AbilitiesIndex.Flying)
+                || GameTypeRewriter.isCreativeMode(playerMode, levelMode) && this.getBooleanValue(AbilitiesIndex.MayFly)) {
+            return false;
+        }
+        final AbilitiesLayer base = this.abilityLayers.get(SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
+        if (base == null || this.layer(AbilitiesIndex.Flying) != base) {
+            return false;
+        }
+        base.setAbility(AbilitiesIndex.Flying, false);
+        return true;
     }
 
     private AbilitiesLayer layer(final AbilitiesIndex ability) {
