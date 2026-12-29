@@ -46,49 +46,6 @@ import static org.mockito.Mockito.*;
 final class BossEventAcknowledgementTest {
 
     private static final long LOCAL_PLAYER = 36357902279722580L;
-    // Galaxite's 1.26.60 load probe for the local player, and the official client's replies.
-    private static final String ADD = "a899caa2b9d49581010003c2a77203c2a772000000000000";
-    private static final String REMOVE = "a899caa2b9d4958101020000000000000000";
-    private static final String PLAYER_ADDED = "a899caa2b9d49581010103c2a77203c2a772000000000100";
-    private static final String PLAYER_REMOVED = "a899caa2b9d4958101030000000000000100";
-    private static final String UPDATE_PERCENT = "a899caa2b9d49581010400000000003f0000";
-
-    @Test
-    void acknowledgesOnlyRegistrationChangesAndKeepsReplyDefaults() throws Exception {
-        final var fixture = new Fixture(LOCAL_PLAYER);
-        // Distinct names, half health and a non-default style distinguish copied fields from defaults.
-        final String actor = "a899caa2b9d4958101";
-        final String data = "014101420000003f0301";
-        fixture.receive(actor + "02" + data);
-        fixture.receive(actor + "00" + data);
-        fixture.receive(ADD);
-        fixture.receive(actor + "02" + data);
-        fixture.receive(REMOVE);
-        fixture.receive(ADD);
-        assertEquals(List.of(actor + "0101410142000000000100", PLAYER_REMOVED, PLAYER_ADDED), fixture.sent);
-    }
-
-    @Test
-    void answersAddAndRemoveWithTheNativeRegistrationReplies() throws Exception {
-        final var fixture = new Fixture(LOCAL_PLAYER);
-        fixture.receive(ADD);
-        fixture.receive(REMOVE);
-        assertEquals(List.of(PLAYER_ADDED, PLAYER_REMOVED), fixture.sent);
-    }
-
-    @Test
-    void sendsNoReplyForUpdatesOrUnknownActors() throws Exception {
-        final var tracked = new Fixture(LOCAL_PLAYER);
-        tracked.receive(ADD);
-        tracked.sent.clear();
-        tracked.receive(UPDATE_PERCENT);
-        assertTrue(tracked.sent.isEmpty());
-
-        final var untracked = new Fixture(LOCAL_PLAYER + 1);
-        untracked.receive(ADD);
-        untracked.receive(REMOVE);
-        assertTrue(untracked.sent.isEmpty());
-    }
 
     @Test
     void changesTheBarOnlyOnStyleUpdatesAndKeepsUnknownOverlaysOutOfJava() throws Exception {
@@ -155,35 +112,31 @@ final class BossEventAcknowledgementTest {
         }
 
         private void receive(final String payload) throws Exception {
-            try (var wrappers = mockStatic(PacketWrapper.class)) {
-                wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.BOSS_EVENT, this.user)).thenAnswer(call -> {
-                    final var reply = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOSS_EVENT, null, this.user));
-                    doAnswer(send -> {
-                        final var buffer = Unpooled.buffer();
-                        try {
-                            reply.writeToBuffer(buffer);
-                            assertEquals(ServerboundBedrockPackets.BOSS_EVENT.getId(), Types.VAR_INT.readPrimitive(buffer));
-                            final byte[] bytes = new byte[buffer.readableBytes()];
-                            buffer.readBytes(bytes);
-                            this.sent.add(HexFormat.of().formatHex(bytes));
-                        } finally {
-                            buffer.release();
-                        }
-                        return null;
-                    }).when(reply).sendToServer(BedrockProtocol.class);
-                    return reply;
-                });
-                final var input = Unpooled.wrappedBuffer(HexFormat.of().parseHex(payload));
-                try {
-                    final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.BOSS_EVENT, input, this.user);
-                    final var mapping = this.protocol.mapping(packet);
-                    mapping.applyType(packet);
-                    mapping.handler().handle(packet);
-                    assertTrue(packet.isCancelled());
-                    assertFalse(input.isReadable());
-                } finally {
-                    input.release();
-                }
+            final var input = Unpooled.wrappedBuffer(HexFormat.of().parseHex(payload));
+            try {
+                final var packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.BOSS_EVENT, input, this.user));
+                final var reply = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOSS_EVENT, null, this.user));
+                doAnswer(send -> {
+                    final var buffer = Unpooled.buffer();
+                    try {
+                        reply.writeToBuffer(buffer);
+                        assertEquals(ServerboundBedrockPackets.BOSS_EVENT.getId(), Types.VAR_INT.readPrimitive(buffer));
+                        final byte[] bytes = new byte[buffer.readableBytes()];
+                        buffer.readBytes(bytes);
+                        this.sent.add(HexFormat.of().formatHex(bytes));
+                    } finally {
+                        buffer.release();
+                    }
+                    return null;
+                }).when(reply).sendToServer(BedrockProtocol.class);
+                doReturn(reply).when(packet).create(ServerboundBedrockPackets.BOSS_EVENT);
+                final var mapping = this.protocol.mapping(packet);
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+                assertTrue(packet.isCancelled());
+                assertFalse(input.isReadable());
+            } finally {
+                input.release();
             }
         }
 

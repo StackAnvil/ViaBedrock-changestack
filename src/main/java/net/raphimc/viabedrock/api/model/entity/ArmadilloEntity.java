@@ -29,7 +29,7 @@ import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import java.util.List;
 import java.util.UUID;
 
-public final class ArmadilloEntity extends MobEntity {
+public class ArmadilloEntity extends MobEntity {
 
     private static final int IDLE = 0;
     private static final int ROLLING = 1;

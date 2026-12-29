@@ -988,7 +988,7 @@ public final class ClientPlayerPackets {
                 }
                 return;
             }
-            final Entity entity = entityTracker.getEntityByJid(entityId);
+            final Entity entity = entityTracker.getAttackTarget(entityId);
             if (entity == null) {
                 wrapper.cancel();
                 return;

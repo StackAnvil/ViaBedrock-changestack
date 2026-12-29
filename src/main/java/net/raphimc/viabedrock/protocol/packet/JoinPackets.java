@@ -180,8 +180,6 @@ public final class JoinPackets {
                     final PacketWrapper setLocalPlayerAsInitialized = PacketWrapper.create(ServerboundBedrockPackets.SET_LOCAL_PLAYER_AS_INITIALIZED, wrapper.user());
                     setLocalPlayerAsInitialized.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
                     setLocalPlayerAsInitialized.sendToServer(BedrockProtocol.class);
-
-                    PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);
                 } else {
                     wrapper.setPacketType(ClientboundPackets26_4.DISCONNECT);
                     writePlayStatusKickMessage(wrapper, status);
@@ -554,6 +552,7 @@ public final class JoinPackets {
         }
         user.get(ChunkRadiusNegotiation.class).start(settings.viewDistance());
         PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, null);
+        PacketFactory.sendJavaGameEvent(user, GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);
     }
 
     private static void handleJavaClientGameJoin(final UserConnection user) {

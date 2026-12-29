@@ -37,9 +37,9 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
-import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.util.MathUtil;
@@ -601,6 +601,9 @@ public final class EntityMetadataRewriter {
                     break; // The Java client gets horse taming state from the horse flags.
                 }
                 final long ownerId = readNumber(entityData).longValue();
+                if (entity.javaType().is(EntityTypes26_4.ITEM)) {
+                    break; // The Bedrock server enforces who can pick up a dropped item.
+                }
                 if (entity.javaType().isOrHasParent(EntityTypes26_4.TAMABLE_ANIMAL)) {
                     javaEntityData.add(entityTracker.references().update(entity, EntityReferenceTracker.Kind.OWNER, ownerId));
                 } else if (EntityReferenceTracker.isProjectile(entity.javaType())) {
@@ -1164,6 +1167,8 @@ public final class EntityMetadataRewriter {
                     case "minecraft:armadillo_state" -> {
                         if (entity instanceof ArmadilloEntity armadillo) {
                             armadillo.translateState(value, javaEntityData);
+                        } else {
+                            ViaBedrock.getPlatform().getLogger().warning("Received armadillo_state for non-ARMADILLO entity " + entity.type());
                         }
                     }
                     case "minecraft:chest_interaction" -> {

@@ -80,6 +80,18 @@ public final class HudPackets {
 
     public static final String SCREEN_EFFECT_CHANNEL = "viabedrock:screen_effect";
 
+    private static void acknowledgeBossEvent(final PacketWrapper wrapper, final long bossEntityUniqueId, final BossEventUpdateType response, final String name, final String filteredName) {
+        final PacketWrapper reply = wrapper.create(ServerboundBedrockPackets.BOSS_EVENT);
+        reply.write(BedrockTypes.VAR_LONG, bossEntityUniqueId);
+        reply.write(Types.BYTE, (byte) response.getValue());
+        reply.write(BedrockTypes.STRING, name);
+        reply.write(BedrockTypes.STRING, filteredName);
+        reply.write(BedrockTypes.FLOAT_LE, 0F); // health percent
+        reply.write(Types.BYTE, (byte) BossBarColor.BLUE.getValue());
+        reply.write(Types.BYTE, (byte) BossBarOverlay.PROGRESS.getValue());
+        reply.sendToServer(BedrockProtocol.class);
+    }
+
     static void writeObjectivePresentation(final PacketWrapper wrapper, final String objectiveName,
                                            final ObjectiveAction action, final Tag displayName, final boolean hideNumbers) {
         wrapper.write(Types.STRING, objectiveName); // objective name
@@ -188,20 +200,6 @@ public final class HudPackets {
         packet.write(NativeHudInputs.TYPE, root == null ? NativeHudInputs.clear(context, NativeHudInputs.Kind.ROOT)
                 : new NativeHudInputs(context, NativeHudInputs.Kind.ROOT, inputs.toString(), true, NativeHudMessage.ANIMATION_LIFETIME));
         packet.send(BedrockProtocol.class);
-    }
-
-    /** Servers can wait for registration before completing a load. Only PlayerAdded copies the name pair. */
-    private static void acknowledgeBossEvent(final UserConnection user, final long bossEntityUniqueId, final BossEventUpdateType response,
-                                             final String name, final String filteredName) {
-        final PacketWrapper reply = PacketWrapper.create(ServerboundBedrockPackets.BOSS_EVENT, user);
-        reply.write(BedrockTypes.VAR_LONG, bossEntityUniqueId); // boss entity unique id
-        reply.write(Types.BYTE, (byte) response.getValue());
-        reply.write(BedrockTypes.STRING, name); // boss name
-        reply.write(BedrockTypes.STRING, filteredName); // filtered boss name
-        reply.write(BedrockTypes.FLOAT_LE, 0F); // health percent
-        reply.write(Types.BYTE, (byte) BossBarColor.BLUE.getValue()); // color
-        reply.write(Types.BYTE, (byte) BossBarOverlay.PROGRESS.getValue()); // overlay
-        reply.sendToServer(BedrockProtocol.class);
     }
 
     /**
@@ -824,14 +822,14 @@ public final class HudPackets {
                     if (!bossBars.add(bossEntityUniqueId, displayName, healthPercent, color, overlay)) {
                         return;
                     }
-                    acknowledgeBossEvent(user, bossEntityUniqueId, BossEventUpdateType.PlayerAdded, bossName, filteredBossName);
+                    acknowledgeBossEvent(wrapper, bossEntityUniqueId, BossEventUpdateType.PlayerAdded, bossName, filteredBossName);
                 }
                 case Remove -> {
                     if (bar == null) {
                         return;
                     }
                     bossBars.remove(bossEntityUniqueId);
-                    acknowledgeBossEvent(user, bossEntityUniqueId, BossEventUpdateType.PlayerRemoved, "", "");
+                    acknowledgeBossEvent(wrapper, bossEntityUniqueId, BossEventUpdateType.PlayerRemoved, "", "");
                     if (entity.hasBossBar()) {
                         entity.setHasBossBar(false);
                         sendJavaBossEvent(user, entity, BossEventOperationType.REMOVE, null);

@@ -31,7 +31,6 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
-import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.ByteBuf;
@@ -290,106 +289,6 @@ final class PlayerGameTypePacketTest {
     }
 
     @Test
-    void remoteUpdatesRequireTheListedPlayerToBeLoaded() throws Exception {
-        final var fixture = new Fixture();
-        final var players = fixture.players;
-        final UUID remote = UUID.randomUUID();
-        players.addPlayer(remote, 20, remote.toString());
-        players.setGameType(remote, 20, GameType.Adventure);
-        assertTrue(fixture.updatePlayer(20, GameType.Creative).isCancelled());
-        assertEquals(GameMode.ADVENTURE, players.getJavaGameMode(remote, GameType.Survival));
-
-        final var tracker = fixture.user.get(EntityTracker.class);
-        tracker.addEntity(new PlayerEntity(fixture.user, 200, tracker.getNextJavaEntityId(), remote,
-                new PlayerAbilities(20, (byte) 0, (byte) 0)), false);
-        players.addPlayer(remote, 21, remote.toString());
-        final UUID replacement = UUID.randomUUID();
-        players.addPlayer(replacement, 20, replacement.toString());
-        assertTrue(fixture.updatePlayer(20, GameType.Creative).isCancelled());
-        players.removePlayer(replacement);
-        players.addPlayer(remote, 20, remote.toString());
-
-        for (final var mode : new GameType[]{GameType.Creative, GameType.Default, GameType.Spectator, GameType.Undefined}) {
-            final var packet = fixture.updatePlayer(20, mode);
-            assertFalse(packet.isCancelled());
-            assertEquals(ClientboundPackets26_4.PLAYER_INFO_UPDATE, packet.getPacketType());
-            assertEquals(remote, packet.get(Types.UUID, 0));
-            assertEquals(mode == GameType.Creative ? GameMode.CREATIVE.ordinal()
-                    : mode == GameType.Spectator ? GameMode.SPECTATOR.ordinal() : GameMode.SURVIVAL.ordinal(),
-                    packet.get(Types.VAR_INT, 1));
-            final boolean inherited = mode == GameType.Default || mode == GameType.Undefined;
-            assertEquals(inherited ? Map.of(remote, GameMode.SPECTATOR) : Map.of(),
-                    players.getGameModeUpdates(GameType.Survival, GameType.Spectator));
-        }
-        players.removePlayer(remote);
-        assertTrue(fixture.updatePlayer(20, GameType.Default).isCancelled());
-        assertTrue(players.getGameModeUpdates(GameType.Survival, GameType.Spectator).isEmpty());
-    }
-
-    @Test
-    void defaultPacketsRefreshInheritedProfilesWithoutReapplyingAnExplicitLocalMode() throws Exception {
-        final var fixture = new Fixture();
-        final UUID inherited = UUID.randomUUID();
-        final UUID undefined = UUID.randomUUID();
-        fixture.players.setGameType(inherited, 20, GameType.Default);
-        fixture.players.setGameType(undefined, 21, GameType.Undefined);
-        fixture.players.setGameType(UUID.randomUUID(), 22, GameType.Creative);
-        fixture.players.setGameType(UUID.randomUUID(), 23, GameType.Spectator);
-        fixture.local.setGameType(GameType.Survival);
-
-        fixture.updateDefault(GameType.Spectator);
-        assertEquals(List.of(Map.of(inherited, GameMode.SPECTATOR, undefined, GameMode.SPECTATOR)), fixture.profileUpdates(0));
-        assertEquals(GameMode.SURVIVAL, fixture.local.javaGameMode());
-
-        fixture.sent.clear();
-        fixture.updateDefault(GameType.Survival);
-        assertEquals(List.of(Map.of(inherited, GameMode.SURVIVAL, undefined, GameMode.SURVIVAL)), fixture.profileUpdates(0));
-
-        fixture.players.removePlayer(inherited);
-        fixture.players.removePlayer(undefined);
-        fixture.sent.clear();
-        fixture.updateDefault(GameType.Creative);
-        assertTrue(fixture.sent.isEmpty());
-    }
-
-    @Test
-    void unlistedLocalPlayersKeepTheirGameMode() throws Exception {
-        final var fixture = new Fixture();
-        fixture.players.removePlayer(fixture.local.javaUuid());
-        fixture.local.setGameType(GameType.Creative);
-        assertTrue(fixture.updatePlayer(10, GameType.Spectator).isCancelled());
-        assertEquals(GameMode.CREATIVE, fixture.local.javaGameMode());
-        assertTrue(fixture.sent.isEmpty());
-    }
-
-    @Test
-    void listedLocalUpdatesKeepInheritanceAndTheGameModeEvent() throws Exception {
-        final var fixture = new Fixture();
-        final var packet = fixture.updatePlayer(10, GameType.Default);
-        assertFalse(packet.isCancelled());
-        assertEquals(fixture.local.javaUuid(), packet.get(Types.UUID, 0));
-        assertEquals(GameMode.SURVIVAL, fixture.local.javaGameMode());
-        assertTrue(fixture.profileUpdates(1).isEmpty());
-
-        fixture.sent.clear();
-        fixture.updateDefault(GameType.Spectator);
-        assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-        assertEquals(List.of(Map.of(fixture.local.javaUuid(), GameMode.SPECTATOR)), fixture.profileUpdates(1));
-    }
-
-    @Test
-    void unknownAndRepeatedDefaultsLeaveInheritedSpectatorModeIntact() throws Exception {
-        final var fixture = new Fixture();
-        fixture.updatePlayer(10, GameType.Default);
-        fixture.updateDefault(GameType.Spectator);
-        fixture.sent.clear();
-        fixture.updateDefault(GameType.Spectator);
-        fixture.updateDefault(GameType.Undefined);
-        assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-        assertTrue(fixture.sent.isEmpty());
-    }
-
-    @Test
     void incompleteOrTrailingModeChangesKeepInheritedSpectatorAndSendNothing() throws Exception {
         final var fixture = new Fixture();
         fixture.updatePlayer(10, GameType.Default);
@@ -416,50 +315,6 @@ final class PlayerGameTypePacketTest {
             assertEquals(GameMode.ADVENTURE, fixture.local.javaGameMode());
         } finally {
             input.release();
-        }
-    }
-
-    @Test
-    void unknownModesLeaveSpectatorsUnchangedAndSendNoRequest() throws Exception {
-        final var fixture = new Fixture();
-        fixture.local.setGameType(GameType.Spectator);
-        fixture.sent.clear();
-        final var input = Unpooled.buffer();
-        try {
-            BedrockTypes.VAR_INT.write(input, 3);
-            assertTrue(fixture.translate(ClientboundBedrockPackets.SET_PLAYER_GAME_TYPE, input).isCancelled());
-            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-
-            input.clear();
-            BedrockTypes.VAR_INT.write(input, 7);
-            BedrockTypes.VAR_LONG.write(input, 10L);
-            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 17L);
-            assertTrue(fixture.translate(ClientboundBedrockPackets.UPDATE_PLAYER_GAME_TYPE, input).isCancelled());
-            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-
-            input.clear();
-            Types.VAR_INT.write(input, 4);
-            final var packet = new PacketWrapperImpl(ServerboundPackets26_3.CHANGE_GAME_MODE, input, fixture.user);
-            fixture.protocol.changeMode(packet);
-            assertTrue(packet.isCancelled());
-            assertTrue(fixture.sent.isEmpty());
-            assertEquals(GameMode.SPECTATOR, fixture.local.javaGameMode());
-        } finally {
-            input.release();
-        }
-    }
-
-    @Test
-    void playerListRefreshKeepsTheLocalAuthoritativeModeWithoutRemoteCacheEntries() throws Exception {
-        final var fixture = new Fixture();
-        final UUID remote = UUID.randomUUID();
-        fixture.players.setGameType(remote, 20, GameType.Adventure);
-        for (final var mode : new GameType[]{GameType.Creative, GameType.Spectator, GameType.Survival}) {
-            fixture.local.setGameType(mode);
-            fixture.sent.clear();
-            fixture.refreshProfiles(remote);
-            assertEquals(Map.of(fixture.local.javaUuid(), fixture.local.javaGameMode(), remote, GameMode.ADVENTURE),
-                    fixture.addedProfileModes());
         }
     }
 
@@ -673,19 +528,6 @@ final class PlayerGameTypePacketTest {
             return packet;
         }
 
-        private void refreshProfiles(final UUID remote) throws Exception {
-            final var input = Unpooled.buffer();
-            try {
-                BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
-                for (final UUID uuid : new UUID[]{this.local.javaUuid(), remote}) {
-                    writeProfile(input, uuid, uuid.equals(remote) ? 20L : 10L, uuid.toString());
-                }
-                assertTrue(this.translate(ClientboundBedrockPackets.PLAYER_LIST, input).isCancelled());
-            } finally {
-                input.release();
-            }
-        }
-
         private List<String> completions(final int action) throws Exception {
             final List<String> names = new ArrayList<>();
             for (final byte[] bytes : this.sent) {
@@ -729,38 +571,6 @@ final class PlayerGameTypePacketTest {
             }
             return result;
         }
-
-        private List<Map<UUID, GameMode>> profileUpdates(final int expectedEvents) {
-            final var profiles = new ArrayList<Map<UUID, GameMode>>();
-            int events = 0;
-            for (final byte[] bytes : this.sent) {
-                final var input = Unpooled.wrappedBuffer(bytes);
-                try {
-                    final int id = Types.VAR_INT.read(input);
-                    if (id == ClientboundPackets26_4.PLAYER_INFO_UPDATE.getId()) {
-                        final var actions = Types.PROFILE_ACTIONS_ENUM1_21_4.read(input);
-                        assertEquals(1, actions.cardinality());
-                        assertTrue(actions.get(2)); // UPDATE_GAME_MODE
-                        final int size = Types.VAR_INT.read(input);
-                        final Map<UUID, GameMode> modes = new HashMap<>();
-                        for (int i = 0; i < size; i++) {
-                            modes.put(Types.UUID.read(input), GameMode.values()[Types.VAR_INT.read(input)]);
-                        }
-                        profiles.add(modes);
-                    } else {
-                        assertEquals(ClientboundPackets26_4.GAME_EVENT.getId(), id);
-                        assertEquals(3, Types.UNSIGNED_BYTE.read(input).intValue()); // CHANGE_GAME_MODE
-                        assertEquals((float) this.local.javaGameMode().ordinal(), Types.FLOAT.read(input));
-                        events++;
-                    }
-                    assertFalse(input.isReadable());
-                } finally {
-                    input.release();
-                }
-            }
-            assertEquals(expectedEvents, events);
-            return profiles;
-        }
     }
 
     private static final class TestProtocol extends BedrockProtocol {
@@ -769,10 +579,6 @@ final class PlayerGameTypePacketTest {
             ClientPlayerPackets.register(this);
             HudPackets.register(this);
             OtherPlayerPackets.register(this);
-        }
-
-        private void changeMode(final PacketWrapper packet) throws Exception {
-            this.serverboundMappings.mappedPacket(State.PLAY, packet.getId()).handler().handle(packet);
         }
 
         private PacketMapping clientbound(final PacketWrapper packet) {

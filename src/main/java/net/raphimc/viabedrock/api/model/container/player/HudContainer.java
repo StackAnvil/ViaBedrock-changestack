@@ -27,6 +27,8 @@ import net.raphimc.viabedrock.protocol.model.FullContainerName;
 
 public class HudContainer extends InventoryRedirectContainer {
 
+    private static final int LEGACY_SIZE = 54;
+
     public HudContainer(final UserConnection user) {
         super(
                 user,
@@ -63,6 +65,16 @@ public class HudContainer extends InventoryRedirectContainer {
     @Override
     public int bedrockSlot(final int javaSlot) {
         return javaSlot == 0 ? 50 : javaSlot + 27;
+    }
+
+    @Override
+    public boolean setItems(final BedrockItem[] items) {
+        if (items.length == LEGACY_SIZE) {
+            final BedrockItem[] expanded = BedrockItem.emptyArray(this.size());
+            System.arraycopy(items, 0, expanded, 0, items.length);
+            return super.setItems(expanded);
+        }
+        return super.setItems(items);
     }
 
     @Override
