@@ -29,6 +29,7 @@ import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import net.raphimc.viabedrock.api.model.EmoteAction;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EmoteData;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
@@ -154,6 +155,14 @@ public class EmoteProvider implements Provider {
         final int forwardedFlags = session != null && session.isEmoteChatMuted() ? flags | 2 : flags;
         packet.write(Types.UNSIGNED_BYTE, (short) forwardedFlags);
         packet.send(BedrockProtocol.class);
+    }
+
+    /** Direct clients can preload before spawn. The v1 payload needs a player UUID. */
+    public void preload(final UserConnection user, final long runtimeId, final UUID[] emotes) {
+        final var entity = user.get(EntityTracker.class).getEntityByRid(runtimeId);
+        if (entity instanceof PlayerEntity) {
+            this.setAvailable(user, entity.javaUuid(), emotes);
+        }
     }
 
     public void setAvailable(final UserConnection user, final UUID player, final UUID[] emotes) {

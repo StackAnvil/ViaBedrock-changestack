@@ -19,8 +19,12 @@ package net.raphimc.viabedrock.protocol.types.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 
+import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -30,6 +34,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EmoteData;
 import net.raphimc.viabedrock.protocol.packet.OtherPlayerPackets;
+import net.raphimc.viabedrock.protocol.provider.EmoteProvider;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
@@ -93,6 +99,18 @@ final class EmoteTypeTest {
             final var list = new PacketWrapperImpl(ClientboundBedrockPackets.EMOTE_LIST, input, user);
             protocol.translate(list);
             assertTrue(list.isCancelled());
+
+            try (var via = mockStatic(Via.class, RETURNS_DEEP_STUBS)) {
+                final var provider = mock(EmoteProvider.class);
+                final var providers = Via.getManager().getProviders();
+                doReturn(provider).when(providers).get(EmoteProvider.class);
+                doReturn(mock(EntityTracker.class)).when(user).get(EntityTracker.class);
+                final UUID piece = UUID.randomUUID();
+                input.clear().writeByte(7).writeByte(1);
+                BedrockTypes.UUID.write(input, piece);
+                protocol.translate(new PacketWrapperImpl(ClientboundBedrockPackets.EMOTE_LIST, input, user));
+                verify(provider).preload(user, 7L, new UUID[]{piece});
+            }
         } finally {
             input.release();
         }

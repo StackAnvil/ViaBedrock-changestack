@@ -338,11 +338,7 @@ public final class OtherPlayerPackets {
                 // Do not publish a partial list.
                 return;
             }
-            final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
-            if (!(entity instanceof PlayerEntity)) {
-                return;
-            }
-            Via.getManager().getProviders().get(EmoteProvider.class).setAvailable(wrapper.user(), entity.javaUuid(), emotes);
+            Via.getManager().getProviders().get(EmoteProvider.class).preload(wrapper.user(), runtimeId, emotes);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ABILITIES, ClientboundPackets26_4.PLAYER_ABILITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
