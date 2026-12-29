@@ -804,38 +804,30 @@ public final class CraftingDataTracker extends StoredObject {
                 && (item.isEmpty() || item.amount() >= descriptor.amount());
     }
 
-    /**
-     * Returns the recipe ids that raise a recipe toast. The native UnlockedRecipes handler
-     * (0x146ba2710) shows toast type 13 only for a NewlyUnlocked update, outside creative mode
-     * (0x140bd4030), while the recipesUnlock and showRecipeMessages game rules are both on.
-     */
-    public static Set<String> recipeToastIds(final int type, final List<String> ids, final boolean creative,
-                                             final boolean recipesUnlock, final boolean showRecipeMessages) {
-        return type == 2 && !creative && recipesUnlock && showRecipeMessages ? Set.copyOf(ids) : Set.of();
-    }
-
-    /**
-     * Returns the Java item of each entry in the native recipe toast for newly unlocked recipe ids. The
-     * UnlockedRecipes handler (0x146ba2d6e) only looks the ids up among crafting_table recipes, takes each recipe's
-     * first result, and skips a result item already listed in the same update.
-     */
-    public List<String> recipeToastItems(final List<String> ids) {
+    public List<NativeToastQueue.RecipeEntry> recipeToastItems(final Map<CraftingDataStorage, BedrockItem> results) {
         final ItemRewriter rewriter = this.user().get(ItemRewriter.class);
-        final List<String> items = new ArrayList<>();
-        for (final BedrockItem result : recipeToastResults(this.recipes, ids)) {
+        final List<NativeToastQueue.RecipeEntry> items = new ArrayList<>();
+        results.forEach((data, result) -> {
             final Item item = rewriter.javaItem(result);
             final String identifier = item.isEmpty() ? null : BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(item.identifier());
             if (identifier != null) {
-                items.add(identifier);
+                final RecipeBookStation station = RecipeBookStation.fromTag(data.recipe().getRecipeTag());
+                items.add(new NativeToastQueue.RecipeEntry(identifier, station.descriptionKey));
             }
-        }
+        });
         return items;
     }
 
-    static List<BedrockItem> recipeToastResults(final List<CraftingDataStorage> recipes, final List<String> ids) {
-        final Map<String, BedrockItem> results = new HashMap<>();
-        for (final CraftingDataStorage data : recipes) {
-            if (!"crafting_table".equals(data.recipe().getRecipeTag())) {
+    /** Resolve each name in grant order, preferring the crafting table over the three cooking stations. */
+    public Map<CraftingDataStorage, BedrockItem> recipeToasts(final int type, final List<String> ids, final boolean creative,
+                                                             final boolean recipesUnlock, final boolean showRecipeMessages) {
+        if (type != 2 || creative || !recipesUnlock || !showRecipeMessages || ids.isEmpty()) {
+            return Map.of();
+        }
+        final Set<String> requested = new HashSet<>(ids);
+        final Map<RecipeRegistrationKey, OutputRecipe> results = new HashMap<>();
+        for (final CraftingDataStorage data : this.recipes) {
+            if (!requested.contains(data.recipe().getUniqueId())) {
                 continue;
             }
             final List<BedrockItem> outputs = switch (data.recipe()) {
@@ -844,15 +836,24 @@ public final class CraftingDataTracker extends StoredObject {
                 default -> List.of();
             };
             if (!outputs.isEmpty()) {
-                results.putIfAbsent(data.recipe().getUniqueId(), outputs.get(0));
+                results.put(registrationKey(data), new OutputRecipe(data, outputs.getFirst()));
             }
         }
         final Set<Long> listed = new HashSet<>();
-        final List<BedrockItem> entries = new ArrayList<>();
+        final Map<CraftingDataStorage, BedrockItem> entries = new LinkedHashMap<>();
         for (final String id : ids) {
-            final BedrockItem result = results.get(id);
-            if (result != null && listed.add((long) result.identifier() << 16 | result.data() & 0xFFFF)) {
-                entries.add(result);
+            for (final RecipeBookStation station : RecipeBookStation.values()) {
+                final OutputRecipe match = results.get(new RecipeRegistrationKey(id, station.tag()));
+                if (match == null) {
+                    continue;
+                }
+                final BedrockItem result = match.output();
+                if (listed.add((long) result.identifier() << 16 | result.data() & 0xFFFF)) {
+                    entries.put(match.data(), result);
+                }
+                if (station == RecipeBookStation.CRAFTING_TABLE) {
+                    break;
+                }
             }
         }
         return entries;
@@ -863,7 +864,7 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     /** Java shows its recipe toast for book entries with the notification flag. */
-    public void sendJavaUpdateRecipes(final UserConnection user, final Set<String> toastRecipeIds) {
+    public void sendJavaUpdateRecipes(final UserConnection user, final Set<CraftingDataStorage> toastRecipes) {
         final ItemRewriter rewriter = user.get(ItemRewriter.class);
         final List<StonecutterEntry> entries = new ArrayList<>();
         for (final CraftingDataStorage data : this.recipes) {
@@ -905,10 +906,10 @@ public final class CraftingDataTracker extends StoredObject {
                     BedrockProtocol.MAPPINGS.getJavaSlotDisplayId("minecraft:item_stack"), entry.output());
         }
         packet.send(BedrockProtocol.class);
-        this.sendJavaRecipeBook(user, rewriter, toastRecipeIds);
+        this.sendJavaRecipeBook(user, rewriter, toastRecipes);
     }
 
-    private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter, final Set<String> toastRecipeIds) {
+    private void sendJavaRecipeBook(final UserConnection user, final ItemRewriter rewriter, final Set<CraftingDataStorage> toastRecipes) {
         final Map<Integer, RecipeDisplay> current = this.prepareJavaRecipeBook(rewriter);
 
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.RECIPE_BOOK_ADD, user);
@@ -927,7 +928,7 @@ public final class CraftingDataTracker extends StoredObject {
                     packet.write(Types.HOLDER_SET, ingredient);
                 }
             }
-            packet.write(Types.BYTE, (byte) (toastRecipeIds.contains(display.data().recipe().getUniqueId()) ? 1 : 0)); // notification flag
+            packet.write(Types.BYTE, (byte) (toastRecipes.contains(display.data()) ? 1 : 0)); // notification flag
         }
         packet.write(Types.BOOLEAN, true); // Replace the previous recipe book
         packet.send(BedrockProtocol.class);
@@ -1203,13 +1204,17 @@ public final class CraftingDataTracker extends StoredObject {
             JavaRecipeBook.Entry bookEntry) { }
 
     enum RecipeBookStation {
-        CRAFTING_TABLE("crafting_table", 3), FURNACE("furnace", 6),
-        BLAST_FURNACE("blast_furnace", 8), SMOKER("smoker", 9);
+        CRAFTING_TABLE("crafting_table", 3, "CraftingTable"),
+        FURNACE("furnace", 6, "Furnace"),
+        BLAST_FURNACE("blast_furnace", 8, "BlastFurnace"),
+        SMOKER("smoker", 9, "Smoker");
 
         private final String tag;
         private final JavaRecipeBook.Entry fallback;
+        private final String descriptionKey;
 
-        RecipeBookStation(final String tag, final int category) {
+        RecipeBookStation(final String tag, final int category, final String description) {
+            this.descriptionKey = "recipeToast.newUnlock.description" + description;
             this.tag = tag;
             this.fallback = new JavaRecipeBook.Entry(category, null);
         }

@@ -740,20 +740,20 @@ public final class InventoryPackets {
                             wrapper.user().get(CraftingDataTracker.class);
                     final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     final GameRulesStorage rules = wrapper.user().get(GameRulesStorage.class);
-                    final Set<String> toastIds = player == null ? Set.of() : CraftingDataTracker.recipeToastIds(type, ids,
+                    final Map<CraftingDataStorage, BedrockItem> toasts = player == null ? Map.of() : tracker.recipeToasts(type, ids,
                             GameTypeRewriter.isCreativeMode(player.gameType(), wrapper.user().get(GameSessionStorage.class).getLevelGameType()),
                             Boolean.TRUE.equals(rules.getGameRule("recipesUnlock")), Boolean.TRUE.equals(rules.getGameRule("showRecipeMessages")));
                     tracker.updateUnlockedRecipes(type, ids);
-                    if (!toastIds.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) != 0) {
+                    if (!toasts.isEmpty() && ResourcePackStorage.nativeUiContext(wrapper.user(), HudPackets.hudChannel(wrapper.user(), NativeHudInputs.Kind.TOAST)) != 0) {
                         // A native UI frontend shows the native recipe toast instead of Java's.
-                        final List<String> items = tracker.recipeToastItems(ids);
+                        final var items = tracker.recipeToastItems(toasts);
                         if (!items.isEmpty()) {
                             HudPackets.presentToast(wrapper.user(), wrapper.user().get(NativeToastQueue.class)
                                     .add(new NativeToastQueue.RecipeUnlock(items)));
                         }
                         tracker.sendJavaUpdateRecipes(wrapper.user());
                     } else {
-                        tracker.sendJavaUpdateRecipes(wrapper.user(), toastIds);
+                        tracker.sendJavaUpdateRecipes(wrapper.user(), toasts.keySet());
                     }
                     NativeCookingUiState.sendUpdate(wrapper.user());
                 });

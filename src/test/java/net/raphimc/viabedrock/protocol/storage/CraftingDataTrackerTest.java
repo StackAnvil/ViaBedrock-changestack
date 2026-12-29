@@ -27,7 +27,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import net.raphimc.viabedrock.ItemFixtures;
 import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
@@ -210,40 +209,62 @@ class CraftingDataTrackerTest {
     }
 
     @Test
-    void recipeToastListsEachNewCraftingTableResultOnceInUnlockOrder() {
+    void recipeToastListsEachDistinctResultOnceInUnlockOrder() {
         final List<CraftingDataStorage> recipes = List.of(
-                toastRecipe("planks", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
-                toastRecipe("planks_alt", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
-                toastRecipe("planks_other", "crafting_table", new BedrockItem(5, (short) 2, (byte) 4)),
-                toastRecipe("cooked", "furnace", new BedrockItem(9)),
-                toastRecipe("stick", "crafting_table", new BedrockItem(280)));
+                toastRecipe(1, "planks", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
+                toastRecipe(2, "planks_alt", "crafting_table", new BedrockItem(5, (short) 1, (byte) 4)),
+                toastRecipe(3, "planks_other", "crafting_table", new BedrockItem(5, (short) 2, (byte) 4)),
+                toastRecipe(4, "cooked", "furnace", new BedrockItem(9)),
+                toastRecipe(5, "stick", "crafting_table", new BedrockItem(280)));
 
-        final List<BedrockItem> entries = CraftingDataTracker.recipeToastResults(recipes,
-                List.of("stick", "cooked", "planks", "unknown", "planks_alt", "planks_other"));
-
-        assertEquals(List.of(280, 5, 5), entries.stream().map(BedrockItem::identifier).toList());
-        assertEquals(List.of((short) 0, (short) 1, (short) 2), entries.stream().map(BedrockItem::data).toList());
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        tracker.updateCraftingDataList(recipes, true);
+        final var toasts = tracker.recipeToasts(2,
+                List.of("stick", "cooked", "planks", "unknown", "stick", "planks_alt", "planks_other"), false, true, true);
+        assertEquals(List.of(5, 4, 1, 3), toasts.keySet().stream().map(CraftingDataStorage::networkId).toList());
+        final var entries = toasts.values();
+        assertEquals(List.of(280, 9, 5, 5), entries.stream().map(BedrockItem::identifier).toList());
+        assertEquals(List.of((short) 0, (short) 0, (short) 1, (short) 2), entries.stream().map(BedrockItem::data).toList());
     }
 
-    private static CraftingDataStorage toastRecipe(final String id, final String tag, final BedrockItem result) {
-        return new CraftingDataStorage(RecipeType.SHAPELESS, 1, new ShapelessRecipe(id, UUID.randomUUID(), tag, 0,
+    @Test
+    void craftingResultsTakePrecedenceAndCookingStationsUseFurnaceFirst() {
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        tracker.updateCraftingDataList(List.of(
+                toastRecipe(1, "shared", "smoker", new BedrockItem(2)),
+                toastRecipe(2, "shared", "crafting_table", new BedrockItem(3)),
+                toastRecipe(3, "metal", "blast_furnace", new BedrockItem(4)),
+                toastRecipe(4, "metal", "furnace", new BedrockItem(4)),
+                toastRecipe(5, "food", "smoker", new BedrockItem(5)),
+                toastRecipe(6, "ore", "blast_furnace", new BedrockItem(6)),
+                toastRecipe(7, "excluded", "campfire", new BedrockItem(7))), true);
+        final var toasts = tracker.recipeToasts(2, List.of("shared", "metal", "food", "ore", "excluded"), false, true, true);
+        assertEquals(List.of("crafting_table", "furnace", "smoker", "blast_furnace"),
+                toasts.keySet().stream().map(data -> data.recipe().getRecipeTag()).toList());
+    }
+
+    private static CraftingDataStorage toastRecipe(final int networkId, final String id, final String tag,
+                                                    final BedrockItem result) {
+        return new CraftingDataStorage(RecipeType.SHAPELESS, networkId, new ShapelessRecipe(id, UUID.randomUUID(), tag, 0,
                 List.of(new ItemDescriptor.ItemNameDescriptor("test:input", 0)), List.of(result)), false);
     }
 
     @Test
     void onlyNewlyUnlockedRecipesOutsideCreativeWithBothRulesRaiseToasts() {
-        final List<String> ids = List.of("a", "b", "a");
-        assertEquals(Set.of("a", "b"), CraftingDataTracker.recipeToastIds(2, ids, false, true, true));
-        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(1, ids, false, true, true));
-        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, true, true, true));
-        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, false, false, true));
-        assertEquals(Set.of(), CraftingDataTracker.recipeToastIds(2, ids, false, true, false));
+        final CraftingDataTracker tracker = new CraftingDataTracker(user());
+        tracker.updateCraftingDataList(List.of(recipe("a", UUID.randomUUID(), 1, false)), true);
+        final List<String> ids = List.of("a");
+        assertFalse(tracker.recipeToasts(2, ids, false, true, true).isEmpty());
+        assertTrue(tracker.recipeToasts(1, ids, false, true, true).isEmpty());
+        assertTrue(tracker.recipeToasts(2, ids, true, true, true).isEmpty());
+        assertTrue(tracker.recipeToasts(2, ids, false, false, true).isEmpty());
+        assertTrue(tracker.recipeToasts(2, ids, false, true, false).isEmpty());
     }
 
     @Test
     void stationOnlyRecipeCannotGrantLaterCraftingRecipesWithTheSameName() {
         final CraftingDataTracker tracker = new CraftingDataTracker(user());
-        final CraftingDataStorage station = toastRecipe("cut", "stonecutter", new BedrockItem(2));
+        final CraftingDataStorage station = toastRecipe(6, "cut", "stonecutter", new BedrockItem(2));
         final CraftingDataStorage table = recipe("cut", UUID.randomUUID(), 2, false);
         tracker.updateCraftingDataList(List.of(station), true);
         tracker.updateUnlockedRecipes(1, List.of("cut"));

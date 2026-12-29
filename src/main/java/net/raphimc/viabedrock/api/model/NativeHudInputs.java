@@ -130,9 +130,11 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
-    public static JsonObject recipeToast(final String title, final String longestText, final String item, final HudToastUi.Phase phase) {
+    public static JsonObject recipeToast(final String title, final String description, final String longestText,
+                                         final String item, final HudToastUi.Phase phase) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("title", title);
+        inputs.addProperty("description", description);
         inputs.addProperty("longest_text", longestText);
         inputs.addProperty("item", item);
         inputs.addProperty("phase", phase.name());
@@ -250,7 +252,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 yield new HudChatUi(string(inputs, "text"), instances).resolve(program);
             }
             case TOAST -> inputs.has("item")
-                    ? new HudRecipeToastUi(string(inputs, "title"), string(inputs, "longest_text"), string(inputs, "item"),
+                    ? new HudRecipeToastUi(string(inputs, "title"), inputs.has("description") ? string(inputs, "description") : "",
+                    string(inputs, "longest_text"), string(inputs, "item"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program)
                     : new HudToastUi(string(inputs, "title"), string(inputs, "content"),
                     HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);

@@ -361,12 +361,21 @@ public final class HudPackets {
             case NativeToastQueue.RecipeUnlock recipes -> {
                 final var texts = resources.getTexts();
                 final String title = texts.translate("recipeToast.newUnlock.title");
-                final String more = recipes.items().size() > NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES
-                        ? "+ " + (recipes.items().size() - NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES)
+                final var items = recipes.items();
+                final String more = items.size() > NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES
+                        ? "+ " + (items.size() - NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES)
                         + texts.translate("recipeToast.newUnlock.moreRecipes") : "";
-                // The client measures the widest line with its font (0x140fa4b80). Character count stands in here.
-                inputs = NativeHudInputs.recipeToast(recipes.moreRecipes() > 0 ? more : title,
-                        more.length() > title.length() ? more : title, recipes.items().get(recipes.index()), step.phase());
+                final var entry = items.get(recipes.index());
+                final String description = recipes.moreRecipes() > 0 ? "" : texts.translate(entry.descriptionKey());
+                String longest = more.length() > title.length() ? more : title;
+                for (final var recipe : items.subList(0, Math.min(items.size(), NativeToastQueue.RecipeUnlock.SHOWN_ENTRIES))) {
+                    final String line = texts.translate(recipe.descriptionKey());
+                    if (line.length() > longest.length()) {
+                        longest = line;
+                    }
+                }
+                inputs = NativeHudInputs.recipeToast(recipes.moreRecipes() > 0 ? more : title, description,
+                        longest, entry.item(), step.phase());
                 sound = step.update() ? null : step.phase() == HudToastUi.Phase.IN
                         ? "random.toast_recipe_unlocking_in" : "random.toast_recipe_unlocking_out";
             }

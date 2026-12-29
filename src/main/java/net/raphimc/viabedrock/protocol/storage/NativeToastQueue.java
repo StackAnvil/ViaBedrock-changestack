@@ -127,6 +127,8 @@ public final class NativeToastQueue implements StorableObject {
     public record Toast(String title, String content) implements Request {
     }
 
+    public record RecipeEntry(String item, String descriptionKey) { }
+
     /**
      * A toast type 13 recipe toast. The 1.26.60.5 recipe toast data (0x140fa14bc) cycles one entry every 800 ms,
      * or every 400 ms for more than 4 entries, through at most 30 entries, then stops on the 31st. It shows for
@@ -136,15 +138,15 @@ public final class NativeToastQueue implements StorableObject {
 
         public static final int SHOWN_ENTRIES = 30;
 
-        private final List<String> items = new ArrayList<>();
+        private final List<RecipeEntry> items = new ArrayList<>();
         private int index;
 
-        public RecipeUnlock(final List<String> items) {
+        public RecipeUnlock(final List<RecipeEntry> items) {
             this.items.addAll(items);
         }
 
-        /** The Java item id of each entry's first recipe result, in unlock order. */
-        public List<String> items() {
+        /** Result icons and station descriptions in unlock order. */
+        public List<RecipeEntry> items() {
             return List.copyOf(this.items);
         }
 

@@ -30,15 +30,14 @@ import java.util.Map;
  * popup 34 px down over 0.5 s and back up over 0.4 s. The icon binding takes the current entry's result item.
  * <p>
  * The first line is the recipe toast title, or "+N more recipes" on the entry after the 30 cycled ones
- * (0x145290380). The second line is the entry's station description (0x140f99f00). That table has no
- * crafting_table entry, and the client only lists crafting_table recipes, so the second line stays empty.
+ * (0x145290380). The second line names the station for the current result.
  */
 public final class HudRecipeToastUi extends HudFactoryUi {
 
     private final String item;
 
-    public HudRecipeToastUi(final String title, final String longestText, final String item, final HudToastUi.Phase phase) {
-        super("toast_factory", "recipe_unlocked", values(title, longestText, phase));
+    public HudRecipeToastUi(final String title, final String description, final String longestText, final String item, final HudToastUi.Phase phase) {
+        super("toast_factory", "recipe_unlocked", values(title, description, longestText, phase));
         this.item = item;
     }
 
@@ -54,7 +53,7 @@ public final class HudRecipeToastUi extends HudFactoryUi {
         }
     }
 
-    private static Map<String, JsonElement> values(final String title, final String longestText, final HudToastUi.Phase phase) {
+    private static Map<String, JsonElement> values(final String title, final String description, final String longestText, final HudToastUi.Phase phase) {
         final boolean in = phase == HudToastUi.Phase.IN;
         return Map.ofEntries(
                 Map.entry("$toast_offset", vector(0, 34)),
@@ -67,7 +66,7 @@ public final class HudRecipeToastUi extends HudFactoryUi {
                 Map.entry("$popup_background_alpha_from", new JsonPrimitive(0)),
                 Map.entry("$popup_background_alpha_to", new JsonPrimitive(0)),
                 Map.entry("#toast_title", new JsonPrimitive(title)),
-                Map.entry("#toast_second_line", new JsonPrimitive("")),
+                Map.entry("#toast_second_line", new JsonPrimitive(description)),
                 Map.entry("#longest_text", new JsonPrimitive(longestText)),
                 Map.entry("#recipe_unlocked", new JsonPrimitive(0)));
     }
