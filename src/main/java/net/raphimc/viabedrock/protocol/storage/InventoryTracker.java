@@ -55,7 +55,6 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.packet.InventoryPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ModalFormCancelReason;
-import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomItemTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -124,15 +123,13 @@ public class InventoryTracker extends StoredObject {
         }
         if (containerId == ContainerID.CONTAINER_ID_REGISTRY.getValue()
                 && containerName != null
-                && containerName.name() == ContainerEnumName.DynamicContainer) {
-            final String itemTag =
-                    BedrockProtocol.MAPPINGS
-                            .getBedrockCustomItemTags()
-                            .get(
-                                    this.user()
-                                            .get(ItemRewriter.class)
-                                            .itemIdentifier(storageItem));
-            if (!storageItem.isEmpty() && CustomItemTags.BUNDLE.equals(itemTag)) {
+                && containerName.name() == ContainerEnumName.DynamicContainer
+                && containerName.dynamicId() != null) {
+            if (storageItem == null) {
+                // A slot delta can omit the holder, including after registry cleanup.
+                return this.dynamicContainerRegistry.get(containerName);
+            }
+            if (this.user().get(ItemRewriter.class).isBundle(storageItem)) {
                 return this.dynamicContainerRegistry.computeIfAbsent(
                         containerName, cn -> new BundleContainer(this.user(), cn));
             } else {

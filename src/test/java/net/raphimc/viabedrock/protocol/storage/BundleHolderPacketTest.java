@@ -96,6 +96,20 @@ class BundleHolderPacketTest {
     }
 
     @Test
+    void slotWithoutStorageItemUpdatesOnlyAnExistingBundle() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer inner = f.register(1);
+        assertTrue(f.slot(name(1), null, 0, item(306, 2, 40)).isCancelled());
+        assertEquals(40, inner.getItem(0).netId());
+        assertEquals(1, inner.serverRevision());
+
+        f.cleanup(name(1));
+        assertTrue(f.slot(name(1), null, 0, item(306, 3, 41)).isCancelled());
+        assertNull(f.inventory.getDynamicContainer(name(1)));
+        assertEquals(40, inner.getItem(0).netId());
+    }
+
+    @Test
     void orphanSlotUpdateRetainsAuthoritativeRevisionAndResolvesLaterAttachment() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer inner = f.register(1);
@@ -222,7 +236,7 @@ class BundleHolderPacketTest {
         f.screen.setItem(2, bundle(3));
         assertEquals(2, target.javaSlot(0));
         f.screen.setItem(2, BedrockItem.empty());
-        f.registry.remove(name(1));
+        f.inventory.removeDynamicContainer(name(1));
         assertNull(target.javaHoldingContainer());
     }
 
@@ -393,32 +407,9 @@ class BundleHolderPacketTest {
 
     private static final class Fixture {
         private final Map<Class<?>, Object> stores = new HashMap<>();
-        private final Map<FullContainerName, BundleContainer> registry = new HashMap<>();
         private final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? this.stores.get(args[0]) : null);
-        private final InventoryTracker inventory = new InventoryTracker(this.user) {
-            @Override
-            public void removeDynamicContainer(final FullContainerName name) {
-                Fixture.this.registry.remove(name);
-            }
-
-            @Override
-            public BundleContainer getDynamicContainer(final FullContainerName name) {
-                return Fixture.this.registry.get(name);
-            }
-
-            @Override
-            public Container getContainerClientbound(final byte id, final FullContainerName name, final BedrockItem storageItem) {
-                return id == (byte) ContainerID.CONTAINER_ID_REGISTRY.getValue() ? Fixture.this.registry.get(name)
-                        : super.getContainerClientbound(id, name, storageItem);
-            }
-
-            @Override
-            public Container getContainerFromName(final FullContainerName name, final int slot) {
-                return name.name() == ContainerEnumName.DynamicContainer ? Fixture.this.registry.get(name)
-                        : super.getContainerFromName(name, slot);
-            }
-        };
+        private final InventoryTracker inventory = new InventoryTracker(this.user);
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
         private final Container screen = new Container(this.user, (byte) 5, ContainerType.CONTAINER, null, null, 9) { };
         private final NetworkItemStackDescriptorType itemType = new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT);
@@ -430,7 +421,7 @@ class BundleHolderPacketTest {
             this.stores.put(InventoryTracker.class, this.inventory);
             this.stores.put(InventoryRequestTracker.class, this.requests);
             final ItemRewriter rewriter = mock(ItemRewriter.class);
-            when(rewriter.isBundle(any())).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 864);
+            when(rewriter.isBundle(any(BedrockItem.class))).thenAnswer(call -> ((BedrockItem) call.getArgument(0)).identifier() == 864);
             when(rewriter.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
                 final BedrockItem item = call.getArgument(0);
                 return item.isEmpty() ? StructuredItem.empty() : new StructuredItem(item.identifier(), item.amount(), new StructuredDataContainer());
@@ -445,7 +436,7 @@ class BundleHolderPacketTest {
         }
 
         private BundleContainer register(final int id) {
-            return this.registry.computeIfAbsent(name(id), key -> new BundleContainer(this.user, key));
+            return (BundleContainer) this.inventory.getContainerClientbound((byte) ContainerID.CONTAINER_ID_REGISTRY.getValue(), name(id), bundle(id));
         }
 
         private InventoryRequestStorage request(final BundleContainer container) {
@@ -454,12 +445,17 @@ class BundleHolderPacketTest {
         }
 
         private PacketWrapper slot(final BundleContainer container, final int slot, final BedrockItem item) throws Exception {
+            final FullContainerName name = container.getFullContainerName(0);
+            return this.slot(name, bundle(name.dynamicId()), slot, item);
+        }
+
+        private PacketWrapper slot(final FullContainerName name, final BedrockItem storage, final int slot, final BedrockItem item) throws Exception {
             final ByteBuf input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, ContainerID.CONTAINER_ID_REGISTRY.getValue());
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, slot);
-                BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME.write(input, container.getFullContainerName(0));
-                this.optionalItem.write(input, bundle(container.getFullContainerName(0).dynamicId()));
+                BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME.write(input, name);
+                this.optionalItem.write(input, storage);
                 this.itemType.write(input, item);
                 final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.INVENTORY_SLOT, input, this.user);
                 this.protocol.clientbound(packet);
