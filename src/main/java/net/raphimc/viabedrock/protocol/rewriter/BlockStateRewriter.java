@@ -414,6 +414,11 @@ public class BlockStateRewriter implements StorableObject {
         storage.setCustomBlockStateMappings(Map.of());
     }
 
+    public boolean displacesWater(final int runtimeId) {
+        final BlockState state = this.blockState(runtimeId);
+        return state != null && BedrockProtocol.MAPPINGS.displacesWater(state.namespacedIdentifier());
+    }
+
     public int waterlog(final int javaBlockStateId) {
         if (BedrockProtocol.MAPPINGS.getJavaPreWaterloggedBlockStates().contains(javaBlockStateId)) {
             return javaBlockStateId;

@@ -95,6 +95,10 @@ public class BedrockChunkSectionImpl implements BedrockChunkSection {
         if (this.hasPendingBlockUpdates()) {
             for (int[] blockUpdate : this.pendingBlockUpdates) {
                 final int layer = blockUpdate[0];
+                final int blockState = blockUpdate[4];
+                if (layer == 1 && this.blockPalettes.size() == 1 && blockState == airId) {
+                    continue;
+                }
                 while (this.blockPalettes.size() <= layer) {
                     final BedrockDataPalette palette = new BedrockDataPalette();
                     palette.addId(airId);
@@ -103,15 +107,8 @@ public class BedrockChunkSectionImpl implements BedrockChunkSection {
 
                 final DataPalette palette = this.blockPalettes.get(layer);
                 final int sectionIndex = palette.index(blockUpdate[1], blockUpdate[2], blockUpdate[3]);
-                final int blockState = blockUpdate[4];
 
-                if (layer > 0) {
-                    final int prevBlockState = this.blockPalettes.get(layer - 1).idAt(sectionIndex);
-                    if (prevBlockState == airId) {
-                        continue;
-                    }
-                }
-
+                // Extra storage can arrive before the primary block replacing snapshot air.
                 palette.setIdAt(sectionIndex, blockState);
             }
             this.pendingBlockUpdates = null;

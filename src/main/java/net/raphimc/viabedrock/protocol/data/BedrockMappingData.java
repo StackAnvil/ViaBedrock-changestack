@@ -120,6 +120,7 @@ public class BedrockMappingData extends MappingDataBase {
     private Map<String, Map<String, Map<String, Set<String>>>> bedrockBlockTraits;
     private BiMap<String, Integer> bedrockLegacyBlocks;
     private Int2ObjectMap<BedrockBlockState> bedrockLegacyBlockStates;
+    private Set<String> waterDisplacingBlocks;
     private IntSet javaPreWaterloggedBlockStates;
     private IntSet javaFluidBlockStates;
     private Int2IntMap javaPottedBlockStates;
@@ -403,6 +404,7 @@ public class BedrockMappingData extends MappingDataBase {
 
             this.buildLegacyBlockStateMappings();
 
+            this.waterDisplacingBlocks = Set.of(this.readJson("custom/water_displacing_blocks.json", String[].class));
             final JsonArray javaPreWaterloggedBlockStatesJson =
                     this.readJson("custom/pre_waterlogged_blockstates.json", JsonArray.class);
             this.javaPreWaterloggedBlockStates =
@@ -1676,6 +1678,10 @@ public class BedrockMappingData extends MappingDataBase {
 
     public Int2ObjectMap<BedrockBlockState> getBedrockLegacyBlockStates() {
         return this.bedrockLegacyBlockStates;
+    }
+
+    public boolean displacesWater(final String identifier) {
+        return this.waterDisplacingBlocks.contains(identifier);
     }
 
     public IntSet getJavaPreWaterloggedBlockStates() {

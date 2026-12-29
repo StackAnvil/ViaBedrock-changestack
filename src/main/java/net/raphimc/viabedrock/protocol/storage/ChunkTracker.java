@@ -611,6 +611,16 @@ public class ChunkTracker extends StoredObject {
         final int sectionY = blockPosition.y() & 15;
         final int sectionZ = blockPosition.z() & 15;
 
+        // A temporary solid can displace water even if another primary update replaces it.
+        if (layer == 0 && (section.hasPendingBlockUpdates() || section.palettesCount(PaletteType.BLOCKS) > 1)
+                && blockStateRewriter.displacesWater(blockState)) {
+            if (section.hasPendingBlockUpdates()) {
+                section.addPendingBlockUpdate(sectionX, sectionY, sectionZ, 1, this.bedrockAirId());
+            } else if (CustomBlockTags.WATER.equals(blockStateRewriter.tag(this.getBlockState(1, blockPosition)))) {
+                this.handleBlockChange(blockPosition, 1, this.bedrockAirId());
+            }
+        }
+
         if (section.hasPendingBlockUpdates()) {
             section.addPendingBlockUpdate(sectionX, sectionY, sectionZ, layer, blockState);
             return null;

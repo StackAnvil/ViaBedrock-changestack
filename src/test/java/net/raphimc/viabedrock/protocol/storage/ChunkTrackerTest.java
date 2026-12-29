@@ -58,6 +58,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
@@ -374,6 +376,35 @@ class ChunkTrackerTest {
         pending.remove(-1L); // Completion discards the old snapshot after column replacement.
         assertEquals(-1L, ChunkTracker.takeLightUpdate(dirty, pending, loaded::contains).orElseThrow());
         assertTrue(dirty.isEmpty());
+    }
+
+    @Test
+    void pendingWaterSurvivesSnapshotAirButNotAnInterveningSolid() {
+        final var tracker = mock(ChunkTracker.class);
+        final var user = mock(UserConnection.class);
+        final var rewriter = mock(BlockStateRewriter.class);
+        when(tracker.user()).thenReturn(user);
+        when(user.get(BlockStateRewriter.class)).thenReturn(rewriter);
+        when(rewriter.displacesWater(STONE)).thenReturn(true);
+        final var section = new BedrockChunkSectionImpl();
+        final int fence = 12;
+        for (int x = 0; x < 2; x++) {
+            final var pos = new BlockPosition(x, 0, 0);
+            when(tracker.getChunkSection(pos)).thenReturn(section);
+            doCallRealMethod().when(tracker).handleBlockChange(eq(pos), anyInt(), anyInt());
+            tracker.handleBlockChange(pos, 1, WATER);
+            if (x == 1) {
+                tracker.handleBlockChange(pos, 0, STONE);
+            }
+            tracker.handleBlockChange(pos, 0, fence);
+        }
+
+        assertTrue(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(AIR), AIR));
+        final var layers = section.palettes(PaletteType.BLOCKS);
+        assertEquals(fence, layers.get(0).idAt(0, 0, 0));
+        assertEquals(fence, layers.get(0).idAt(1, 0, 0));
+        assertEquals(WATER, layers.get(1).idAt(0, 0, 0));
+        assertEquals(AIR, layers.get(1).idAt(1, 0, 0));
     }
 
     @Test

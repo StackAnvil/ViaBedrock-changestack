@@ -481,9 +481,25 @@ public final class WorldPackets {
             blockUpdatesArray[1] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // extra blocks
 
             // Bedrock applies extras before standard blocks. Java needs one final state per position.
+            final BlockStateRewriter rewriter = wrapper.user().get(BlockStateRewriter.class);
+            final Map<BlockPosition, Integer> primaryWater = new HashMap<>();
             final Map<BlockPosition, IntObjectPair<BlockEntity>> updates = new LinkedHashMap<>();
             for (int layer = blockUpdatesArray.length - 1; layer >= 0; layer--) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
+                    if (layer == 0) {
+                        // A fence placed into primary water retains it even after an explicit extra-layer clear.
+                        if (CustomBlockTags.WATER.equals(rewriter.tag(entry.blockState()))) {
+                            primaryWater.put(entry.position(), entry.blockState());
+                        } else {
+                            final Integer water = primaryWater.remove(entry.position());
+                            if (water != null) {
+                                final int javaId = rewriter.javaId(entry.blockState());
+                                if (javaId != -1 && rewriter.waterlog(javaId) != -1) {
+                                    chunkTracker.handleBlockChange(entry.position(), 1, water);
+                                }
+                            }
+                        }
+                    }
                     final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(entry.position()));
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
                     if (remappedBlock == null) {

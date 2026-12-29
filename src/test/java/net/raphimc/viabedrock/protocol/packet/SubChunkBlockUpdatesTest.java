@@ -31,10 +31,13 @@ import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BlockChangeEntry;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,8 +51,9 @@ import static org.mockito.Mockito.when;
 
 class SubChunkBlockUpdatesTest {
 
-    @Test
-    void replacesWaterAndTemporaryBlockEntityWithOneFinalSectionChange() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publishesOneFinalSectionChangeAfterTemporaryWaterOrBlockEntity(final boolean water) throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         WorldPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
@@ -59,6 +63,13 @@ class SubChunkBlockUpdatesTest {
         final var tracker = mock(ChunkTracker.class);
         final var input = mock(PacketWrapper.class);
         final var output = mock(PacketWrapper.class);
+        final var rewriter = mock(BlockStateRewriter.class);
+        when(user.get(BlockStateRewriter.class)).thenReturn(rewriter);
+        if (water) {
+            when(rewriter.tag(5)).thenReturn(CustomBlockTags.WATER);
+            when(rewriter.javaId(6)).thenReturn(14);
+            when(rewriter.waterlog(14)).thenReturn(15);
+        }
         when(input.user()).thenReturn(user);
         when(user.get(ChunkTracker.class)).thenReturn(tracker);
         when(input.create(ClientboundPackets26_4.SECTION_BLOCKS_UPDATE)).thenReturn(output);
@@ -67,7 +78,7 @@ class SubChunkBlockUpdatesTest {
         final BlockChangeEntry[] extra = {new BlockChangeEntry(pos, 7, 3, -1, 0)};
         when(input.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY)).thenReturn(primary, extra);
         when(tracker.handleBlockChange(pos, 1, 7)).thenReturn(new IntObjectImmutablePair<>(12, null));
-        when(tracker.handleBlockChange(pos, 0, 5)).thenReturn(new IntObjectImmutablePair<>(13, mock(BlockEntity.class)));
+        when(tracker.handleBlockChange(pos, 0, 5)).thenReturn(new IntObjectImmutablePair<>(13, water ? null : mock(BlockEntity.class)));
         when(tracker.handleBlockChange(pos, 0, 6)).thenReturn(new IntObjectImmutablePair<>(14, null));
 
         try (var mappings = new MappingOverrides();
@@ -79,6 +90,9 @@ class SubChunkBlockUpdatesTest {
         final var order = inOrder(tracker);
         order.verify(tracker).handleBlockChange(pos, 1, 7);
         order.verify(tracker).handleBlockChange(pos, 0, 5);
+        if (water) {
+            order.verify(tracker).handleBlockChange(pos, 1, 5);
+        }
         order.verify(tracker).handleBlockChange(pos, 0, 6);
         final var records = ArgumentCaptor.forClass(BlockChangeRecord[].class);
         verify(output).write(eq(Types.VAR_LONG_BLOCK_CHANGE_ARRAY), records.capture());
