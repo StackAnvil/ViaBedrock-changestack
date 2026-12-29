@@ -241,12 +241,28 @@ final class BedrockTextTest {
         assertEquals(-1, replacement.pickedSlot());
     }
 
+    @Test
+    void incompleteOrTrailingPickDataCannotReplaceTheCurrentPopup() throws Exception {
+        when(this.user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var channels = mock(ChannelStorage.class);
+        doReturn(channels).when(this.user).get(ChannelStorage.class);
+        when(channels.hasChannel(NativeHudInputs.Kind.POPUP.channel())).thenReturn(true);
+        when(this.resources.getUiContextGeneration()).thenReturn(7);
+        assertTrue(this.pickItem(new byte[]{4, 0, 0, 0, 1}).isCancelled());
+        assertTrue(this.pickItem(new byte[0]).isCancelled());
+        verify(this.resources, never()).getJsonUiProgram();
+    }
+
     private PacketWrapper pickItem() throws Exception {
+        return this.pickItem(new byte[]{4, 0, 0, 0});
+    }
+
+    private PacketWrapper pickItem(final byte[] slot) throws Exception {
         final var input = Unpooled.buffer();
         try {
             BedrockTypes.STRING.write(input, "tile.grass.name");
             BedrockTypes.STRING.write(input, "Silk Touch I");
-            input.writeIntLE(4);
+            input.writeBytes(slot);
             final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM, input, this.user);
             final PacketMapping mapping = this.protocol.mapping(packet);
             mapping.applyType(packet);

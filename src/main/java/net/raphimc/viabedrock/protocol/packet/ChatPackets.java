@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.lenni0451.mcstructs_bedrock.text.components.RootBedrockComponent;
@@ -244,9 +245,21 @@ public final class ChatPackets {
     }
 
     private static void handlePickedItem(final PacketWrapper wrapper) {
-        final String key = wrapper.read(BedrockTypes.STRING);
-        final String effects = wrapper.read(BedrockTypes.STRING);
-        final int slot = wrapper.read(BedrockTypes.INT_LE);
+        final String key;
+        final String effects;
+        final int slot;
+        try {
+            key = wrapper.read(BedrockTypes.STRING);
+            effects = wrapper.read(BedrockTypes.STRING);
+            slot = wrapper.read(BedrockTypes.INT_LE);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                wrapper.cancel();
+                return;
+            }
+        } catch (final InformativeException malformed) {
+            wrapper.cancel();
+            return;
+        }
         if (ResourcePackStorage.nativeUiContext(wrapper.user(), NativeHudInputs.Kind.POPUP.channel()) == 0) {
             wrapper.cancel();
             return;
