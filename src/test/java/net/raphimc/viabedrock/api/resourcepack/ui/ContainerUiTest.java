@@ -421,6 +421,14 @@ class ContainerUiTest {
                         && JsonUiProgram.string(node, "collection").startsWith("loom_"))
                 .forEach(node -> overlays.put(JsonUiProgram.string(node, "collection"), !node.has("visible") || node.get("visible").getAsBoolean()));
         assertEquals(Map.of("loom_input_items", false, "loom_dye_items", true, "loom_material_items", true), overlays);
+
+        // Removing the flower template keeps the selected pattern but marks the empty slot.
+        slots.set(2, new ContainerUi.Slot(2, Map.of("#inventory_stack_count", new JsonPrimitive(0),
+                "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image_red"))));
+        final var missing = ui.resolveScene(new ContainerUi.MenuView(7, ContainerUi.Kind.LOOM, "Loom", slots, Map.of(), List.of(1, 2)));
+        assertTrue(nodes(missing.getAsJsonObject("root")).stream().anyMatch(node ->
+                "loom_material_items".equals(JsonUiProgram.string(node, "collection"))
+                        && JsonUiProgram.textureId("textures/ui/cell_image_red").equals(JsonUiProgram.string(node, "texture"))));
     }
 
     @Test

@@ -579,10 +579,10 @@ public final class ContainerUi {
                 this.registerSingleton("loom_dye_items", 1, "#empty_image_visible");
                 this.registerSingleton("loom_material_items", 2, "#empty_image_visible");
                 this.registerSingleton("loom_result_items", 3, "");
-                // Native LoomScreenController (0x147121650) shows textures/ui/cell_image_red when the selected pattern
-                // needs a pattern item the material slot lacks. Java's loom lists such a pattern only while its item is
-                // in that slot, so the selection Java reports always has its item.
-                this.withBinding("loom_material_items", "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image"));
+                // The host can mark a missing template while keeping its pattern selected.
+                if (!this.collections.get("loom_material_items").details().containsKey("#container_cell_background_texture")) {
+                    this.withBinding("loom_material_items", "#container_cell_background_texture", new JsonPrimitive("textures/ui/cell_image"));
+                }
                 this.collections.put("patterns", this.options(menu.kind, menu.data, "#pattern_selector_total_items", "#pattern_cell_background_texture"));
             } else if (menu.kind == Kind.ANVIL) {
                 this.registerSingleton("anvil_input_items", 0, "");

@@ -1003,7 +1003,11 @@ public abstract class Container {
                 final var from = take
                         ? transfer.source.container().takeSlotInfo(transfer.source.bedrockSlot(), source.netId())
                         : transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
-                final var to = transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), target.isEmpty() ? 0 : target.netId());
+                // A one-item cursor gesture is a direct placement, even when the screen starts quick craft.
+                final int targetId = target.isEmpty() ? 0 : target.netId();
+                final var to = drag.cursorSource && drag.item.amount() == 1 && !take
+                        ? transfer.destination.container().cursorSlotInfo(transfer.destination.bedrockSlot(), targetId)
+                        : transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), targetId);
                 final ItemStackRequestAction action = take
                         ? new ItemStackRequestAction.TakeAction(transfer.count, from, to)
                         : new ItemStackRequestAction.PlaceAction(transfer.count, from, to);

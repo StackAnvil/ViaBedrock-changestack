@@ -65,6 +65,22 @@ import static org.mockito.Mockito.*;
 class IncrementalInventoryDragTest {
 
     @Test
+    void placingTheOnlyCarriedItemNamesTheVisibleInventorySection() {
+        try (var f = new Fixture()) {
+            f.inventory.getHudContainer().setItem(0, item(1, 11));
+            assertTrue(f.click(-999, 0));
+            assertTrue(f.click(f.menu.javaSize() + 2, 1));
+            final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class,
+                    f.batch.getFirst().actions().getFirst());
+            assertEquals(ContainerEnumName.InventoryContainer, place.destination().container().name());
+            assertEquals(11, place.destination().slot());
+            f.accept();
+            assertEquals(1, f.inventory.getInventoryContainer().getItem(11).amount());
+            assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
+        }
+    }
+
+    @Test
     void unstackableCursorMovesIntoEmptySlots() {
         try (var f = new Fixture()) {
             f.inventory.getHudContainer().setItem(0, item(1, 11));
