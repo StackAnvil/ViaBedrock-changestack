@@ -108,15 +108,20 @@ final class PlayerGameTypePacketTest {
 
     @Test
     void samePacketRefreshKeepsTheLoadedPlayersMode() throws Exception {
-        checkProfileRefresh(20);
+        checkProfileRefresh(20, false);
     }
 
     @Test
     void samePacketReplacementKeepsTheNewActorsSpawnModeAndAcceptsUpdates() throws Exception {
-        checkProfileRefresh(19);
+        checkProfileRefresh(19, false);
     }
 
-    private static void checkProfileRefresh(final long previousActor) throws Exception {
+    @Test
+    void replacementKeepsItsSpawnModeAcrossSeparateListPackets() throws Exception {
+        checkProfileRefresh(19, true);
+    }
+
+    private static void checkProfileRefresh(final long previousActor, final boolean separatePackets) throws Exception {
         final Fixture fixture = new Fixture();
         final UUID remote = UUID.randomUUID();
         fixture.players.addPlayer(remote, previousActor, "before");
@@ -126,8 +131,14 @@ final class PlayerGameTypePacketTest {
         fixture.players.setGameType(remote, 20, GameType.Spectator);
         final var input = Unpooled.buffer();
         try {
-            BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, separatePackets ? 1 : 2);
             writeRemoval(input, remote);
+            if (separatePackets) {
+                fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+                assertFalse(fixture.players.containsPlayer(remote));
+                input.clear();
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
+            }
             writeProfile(input, remote, 20, "after");
             fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
         } finally {

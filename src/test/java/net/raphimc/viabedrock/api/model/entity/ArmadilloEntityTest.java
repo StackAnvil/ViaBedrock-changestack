@@ -85,7 +85,16 @@ class ArmadilloEntityTest {
             armadillo.tick();
             assertTrue(data.isEmpty());
             events.verify(() -> PacketFactory.sendJavaEntityEvent(user, armadillo, EntityEvent.ARMADILLO_PEEK), times(1));
+            armadillo.translateState("rolled_up_relaxing", data);
+            armadillo.translateState("rolled_up_peeking", data);
+            armadillo.translateState("rolled_up_relaxing", data);
+            armadillo.tick();
+            events.verify(() -> PacketFactory.sendJavaEntityEvent(user, armadillo, EntityEvent.ARMADILLO_PEEK), times(2));
+
+            armadillo.translateState("rolled_up_peeking", data);
             armadillo.translateState("rolled_up_unrolling", data);
+            armadillo.tick();
+            events.verify(() -> PacketFactory.sendJavaEntityEvent(user, armadillo, EntityEvent.ARMADILLO_PEEK), times(2));
             assertEquals(Integer.valueOf(3), data.removeFirst().getValue());
         }
     }

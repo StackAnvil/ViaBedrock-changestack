@@ -489,6 +489,7 @@ public final class HudPackets {
 
             // Bedrock applies changes in wire order. Java replaces profiles in two separate packets.
             final Map<UUID, GameProfile> profiles = new LinkedHashMap<>();
+            final Map<UUID, Long> removedActors = new LinkedHashMap<>();
             final Set<UUID> removals = new LinkedHashSet<>();
             final Set<String> removedNames = new LinkedHashSet<>();
             final Set<Long> changedActors = new LinkedHashSet<>();
@@ -498,6 +499,9 @@ public final class HudPackets {
                 final Pair<Long, String> previous;
                 if (change.profile() == null) {
                     previous = playerListStorage.removePlayerForRefresh(uuid, wrapper.user().get(EntityTracker.class));
+                    if (previous != null) {
+                        removedActors.put(uuid, previous.key());
+                    }
                     profiles.remove(uuid);
                     removals.add(uuid);
                 } else {
@@ -525,7 +529,7 @@ public final class HudPackets {
             }
 
             if (!removals.isEmpty()) {
-                removals.forEach(playerListStorage::clearUnlistedGameType);
+                removedActors.forEach(playerListStorage::clearUnlistedGameType);
                 final PacketWrapper infoRemovePacket = PacketWrapper.create(ClientboundPackets26_4.PLAYER_INFO_REMOVE, wrapper.user());
                 infoRemovePacket.write(Types.UUID_ARRAY, removals.toArray(new UUID[0]));
                 infoRemovePacket.send(BedrockProtocol.class);
