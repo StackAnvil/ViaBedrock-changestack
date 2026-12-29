@@ -137,7 +137,7 @@ class CookingRecipeBookTest {
                 "minecraft:oak_log", 2, "minecraft:birch_log", 4, "minecraft:beef", 21,
                 "minecraft:clay", 22, "minecraft:stone", 23, "minecraft:iron_ingot", 24, "minecraft:stick", 25));
         final var results = Map.of(3, "charcoal", 5, "cooked_beef", 6, "terracotta", 7, "iron_sword", 8, "stone_button",
-                9, "oak_planks", 10, "birch_planks", 13, "oak_planks");
+                9, "oak_planks", 10, "birch_planks", 13, "oak_planks", 14, "crafting_table");
         when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> {
             final BedrockItem item = call.getArgument(0);
             final int id = item.identifier();
@@ -157,11 +157,12 @@ class CookingRecipeBookTest {
                 alternative(93, "furnace", "beef", 5), alternative(94, "furnace", "clay", 6),
                 alternative(95, "crafting_table", "iron_ingot", 7), alternative(96, "crafting_table", "stone", 8),
                 alternative(97, "crafting_table", "oak_log", 9), alternative(98, "crafting_table", "birch_log", 10),
-                alternative(99, "crafting_table", "oak_log", 13)), true);
+                alternative(99, "crafting_table", "oak_log", 13),
+                alternative(100, "crafting_table", "oak_log", 14), alternative(101, "crafting_table", "birch_log", 14)), true);
         final var displays = tracker.recipeBookDisplays(items, book);
-        assertEquals(List.of(91, 92, 93, 94, 95, 96, 97, 98, 99),
+        assertEquals(List.of(91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101),
                 displays.stream().map(display -> display.data().networkId()).toList());
-        assertEquals(List.of(6, 6, 4, 5, 2, 1, 0, 0, 3),
+        assertEquals(List.of(6, 6, 4, 5, 2, 1, 0, 0, 3, 3, 3),
                 displays.stream().map(display -> display.bookEntry().category()).toList());
         assertNotNull(displays.get(0).bookEntry().group());
         assertEquals(displays.get(0).bookEntry().group(), displays.get(1).bookEntry().group());
@@ -169,6 +170,8 @@ class CookingRecipeBookTest {
         assertEquals(displays.get(6).bookEntry().group(), displays.get(7).bookEntry().group());
         assertNotEquals(displays.get(0).bookEntry().group(), displays.get(6).bookEntry().group());
         assertNull(displays.get(8).bookEntry().group());
+        assertNotNull(displays.get(9).bookEntry().group());
+        assertEquals(displays.get(9).bookEntry().group(), displays.get(10).bookEntry().group());
     }
 
     @Test
