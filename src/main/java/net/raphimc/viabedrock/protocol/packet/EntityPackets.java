@@ -34,6 +34,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.data.bedrock.BedrockEntityData;
@@ -178,7 +179,13 @@ public final class EntityPackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ANIMATE_ENTITY, null, wrapper -> {
             wrapper.cancel();
-            final AnimateEntity animation = wrapper.read(AnimateEntity.TYPE);
+            final AnimateEntity animation;
+            try {
+                animation = wrapper.read(AnimateEntity.TYPE);
+            } catch (final InformativeException malformed) {
+                // A truncated target list cannot be applied atomically.
+                return;
+            }
             final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
             final EntityTracker entities = wrapper.user().get(EntityTracker.class);
             if (!channels.hasChannel(NativeAnimationMessage.CHANNEL) || !NativeActorMessage.hasStateChannel(channels::hasChannel)

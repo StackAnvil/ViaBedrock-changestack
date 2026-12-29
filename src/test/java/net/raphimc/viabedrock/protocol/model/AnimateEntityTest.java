@@ -17,14 +17,49 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.packet.EntityPackets;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class AnimateEntityTest {
+
+    @Test
+    void incompleteTargetListNeverDispatchesPartialAnimation() throws Exception {
+        final var protocol = new BedrockProtocol() {
+            void translate(final PacketWrapperImpl packet) throws Exception {
+                final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+            }
+        };
+        EntityPackets.register(protocol);
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final var buffer = Unpooled.buffer();
+        try {
+            ActorAnimationCommand.TYPE.write(buffer, new ActorAnimationCommand("animation.fixture.raise", "default", "", 1, "slot", 0F));
+            buffer.writeByte(2).writeByte(7);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ANIMATE_ENTITY, buffer, user);
+            protocol.translate(packet);
+            assertTrue(packet.isCancelled());
+            verify(user, never()).get(EntityTracker.class);
+        } finally {
+            buffer.release();
+        }
+    }
 
     @Test
     void matchesNativeFieldOrderAndRetainsUnsignedRuntimeIds() {
