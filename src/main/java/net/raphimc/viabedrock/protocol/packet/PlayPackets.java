@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationType;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -38,6 +39,11 @@ import java.util.Map;
 public final class PlayPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SIMULATION_TYPE, null, wrapper -> {
+            wrapper.cancel();
+            final SimulationType type = SimulationType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+            wrapper.user().get(GameSessionStorage.class).setSimulationType(type);
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SERVER_STATS, null, wrapper -> {
             wrapper.cancel();
             final float serverTime = wrapper.read(BedrockTypes.FLOAT_LE);

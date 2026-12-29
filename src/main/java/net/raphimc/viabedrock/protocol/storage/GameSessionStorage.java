@@ -32,11 +32,14 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorTyp
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ChatRestrictionLevel;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationType;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 
 public class GameSessionStorage extends StoredObject {
 
@@ -52,6 +55,8 @@ public class GameSessionStorage extends StoredObject {
     private int bedrockGenerator = GeneratorType.Undefined.getValue();
     private int movementRewindHistorySize;
     private GameType levelGameType;
+    private SimulationType simulationType = SimulationType.Game;
+    private final CopyOnWriteArrayList<BiConsumer<SimulationType, SimulationType>> simulationListeners = new CopyOnWriteArrayList<>();
     private Difficulty difficulty = Difficulty.Unknown;
     private long levelTime;
     private boolean hardcoreMode;
@@ -184,6 +189,26 @@ public class GameSessionStorage extends StoredObject {
 
     public void setMovementRewindHistorySize(final int movementRewindHistorySize) {
         this.movementRewindHistorySize = movementRewindHistorySize;
+    }
+
+    public SimulationType getSimulationType() {
+        return this.simulationType;
+    }
+
+    public AutoCloseable onSimulationTypeChange(final BiConsumer<SimulationType, SimulationType> listener) {
+        this.simulationListeners.add(listener);
+        return () -> this.simulationListeners.remove(listener);
+    }
+
+    public void setSimulationType(final SimulationType type) {
+        if (type == null || type == SimulationType.INVALID || this.simulationType == type) {
+            return;
+        }
+        // The native level notifies observers while the previous type is still active.
+        for (final var listener : this.simulationListeners) {
+            listener.accept(this.simulationType, type);
+        }
+        this.simulationType = type;
     }
 
     public GameType getLevelGameType() {

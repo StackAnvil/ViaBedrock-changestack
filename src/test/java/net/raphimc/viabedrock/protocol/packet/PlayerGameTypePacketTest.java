@@ -56,6 +56,7 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.SerializedAbilitiesData_SerializedAbilitiesLayer;
@@ -77,6 +78,33 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PlayerGameTypePacketTest {
+
+    @Test
+    void publishesOnlyValidChangesBeforeSwitchingTheActiveSimulation() throws Exception {
+        final var fixture = new Fixture();
+        final var session = fixture.user.get(GameSessionStorage.class);
+        final var changes = new ArrayList<List<SimulationType>>();
+        final var subscription = session.onSimulationTypeChange((previous, next) -> {
+            assertEquals(previous, session.getSimulationType());
+            changes.add(List.of(previous, next));
+        });
+        for (final int value : new int[]{0, 1, 1, 3, 255, 2, 0}) {
+            if (value == 2) {
+                assertEquals(SimulationType.Editor, session.getSimulationType());
+            }
+            final var bytes = Unpooled.buffer().writeByte(value);
+            try {
+                assertTrue(fixture.translate(ClientboundBedrockPackets.SIMULATION_TYPE, bytes).isCancelled());
+            } finally {
+                bytes.release();
+            }
+            if (value == 2) {
+                subscription.close();
+            }
+        }
+        assertEquals(List.of(List.of(SimulationType.Game, SimulationType.Editor), List.of(SimulationType.Editor, SimulationType.Test)), changes);
+        assertEquals(SimulationType.Game, session.getSimulationType());
+    }
 
     @Test
     void samePacketRefreshKeepsTheLoadedPlayersMode() throws Exception {
@@ -670,6 +698,7 @@ final class PlayerGameTypePacketTest {
 
     private static final class TestProtocol extends BedrockProtocol {
         private TestProtocol() {
+            PlayPackets.register(this);
             ClientPlayerPackets.register(this);
             HudPackets.register(this);
             OtherPlayerPackets.register(this);
