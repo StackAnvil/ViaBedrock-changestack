@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
@@ -29,10 +31,6 @@ import java.util.Map;
  * that slides down from the top edge over 0.5 s and back up over 0.4 s, with raw title and content text.
  */
 public final class HudToastUi extends HudFactoryUi {
-
-    public enum Phase {
-        IN, OUT
-    }
 
     public HudToastUi(final String title, final String content, final Phase phase) {
         super("toast_factory", "popup", values(title, content, phase));

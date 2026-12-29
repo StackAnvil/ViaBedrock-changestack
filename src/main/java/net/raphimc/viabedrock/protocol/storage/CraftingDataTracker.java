@@ -40,7 +40,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.JavaRecipeBook;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
-import net.raphimc.viabedrock.api.resourcepack.ui.NativeRecipeSearch;
+import net.pistonmaster.stackanvil.crafting.NativeRecipeSearch;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;

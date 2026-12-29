@@ -17,7 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
@@ -43,16 +44,16 @@ class NativeToastQueueTest {
         final var first = new NativeToastQueue.Toast("first", "");
         final var second = new NativeToastQueue.Toast("second", "body");
 
-        assertEquals(new NativeToastQueue.Step(first, HudToastUi.Phase.IN), queue.add(first));
+        assertEquals(new NativeToastQueue.Step(first, Phase.IN), queue.add(first));
         assertNull(queue.add(second), "a second toast waits for the first");
         for (int tick = 1; tick < 60; tick++) {
             assertNull(queue.tick());
         }
-        assertEquals(new NativeToastQueue.Step(first, HudToastUi.Phase.OUT), queue.tick());
+        assertEquals(new NativeToastQueue.Step(first, Phase.OUT), queue.tick());
         for (int tick = 1; tick <= 8; tick++) {
             assertNull(queue.tick(), "the slide-out finishes before the next toast");
         }
-        assertEquals(new NativeToastQueue.Step(second, HudToastUi.Phase.IN), queue.tick());
+        assertEquals(new NativeToastQueue.Step(second, Phase.IN), queue.tick());
     }
 
     @Test
@@ -61,11 +62,11 @@ class NativeToastQueueTest {
         final var recipes = new NativeToastQueue.RecipeUnlock(List.of(STICK));
 
         // 3195 ms ends after the 64th tick.
-        assertEquals(new NativeToastQueue.Step(recipes, HudToastUi.Phase.IN, false, 72), queue.add(recipes));
+        assertEquals(new NativeToastQueue.Step(recipes, Phase.IN, false, 72), queue.add(recipes));
         for (int tick = 1; tick < 64; tick++) {
             assertNull(queue.tick());
         }
-        assertEquals(new NativeToastQueue.Step(recipes, HudToastUi.Phase.OUT), queue.tick());
+        assertEquals(new NativeToastQueue.Step(recipes, Phase.OUT), queue.tick());
     }
 
     @Test
@@ -94,7 +95,7 @@ class NativeToastQueueTest {
             final var step = queue.tick();
             assertTrue(step == null || step.update());
         }
-        assertEquals(HudToastUi.Phase.OUT, queue.tick().phase());
+        assertEquals(Phase.OUT, queue.tick().phase());
     }
 
     @Test
@@ -123,7 +124,7 @@ class NativeToastQueueTest {
         }
         assertEquals(30, recipes.index());
         assertEquals(5, recipes.moreRecipes());
-        assertEquals(HudToastUi.Phase.OUT, queue.tick().phase());
+        assertEquals(Phase.OUT, queue.tick().phase());
     }
 
 }

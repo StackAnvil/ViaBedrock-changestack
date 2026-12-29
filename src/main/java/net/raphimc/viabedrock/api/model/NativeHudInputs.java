@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonArray;
@@ -122,7 +124,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
-    public static JsonObject toast(final String title, final String content, final HudToastUi.Phase phase) {
+    public static JsonObject toast(final String title, final String content, final Phase phase) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("title", title);
         inputs.addProperty("content", content);
@@ -131,7 +133,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     }
 
     public static JsonObject recipeToast(final String title, final String description, final String longestText,
-                                         final String item, final HudToastUi.Phase phase) {
+                                         final String item, final Phase phase) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("title", title);
         inputs.addProperty("description", description);
@@ -141,7 +143,7 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
         return inputs;
     }
 
-    public static JsonObject matchmaking(final String title, final String timer, final HudToastUi.Phase phase) {
+    public static JsonObject matchmaking(final String title, final String timer, final Phase phase) {
         final JsonObject inputs = new JsonObject();
         inputs.addProperty("title", title);
         inputs.addProperty("timer", timer);
@@ -254,11 +256,11 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
             case TOAST -> inputs.has("item")
                     ? new HudRecipeToastUi(string(inputs, "title"), inputs.has("description") ? string(inputs, "description") : "",
                     string(inputs, "longest_text"), string(inputs, "item"),
-                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program)
+                    Phase.valueOf(string(inputs, "phase"))).resolve(program)
                     : new HudToastUi(string(inputs, "title"), string(inputs, "content"),
-                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
+                    Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case MATCHMAKING -> new HudMatchmakingPopupUi(string(inputs, "title"), string(inputs, "timer"),
-                    HudToastUi.Phase.valueOf(string(inputs, "phase"))).resolve(program);
+                    Phase.valueOf(string(inputs, "phase"))).resolve(program);
             case SCOREBOARD, ROOT -> {
                 // Older sidebar inputs only contain the objective and player rows.
                 if (this.kind == Kind.SCOREBOARD && !inputs.has("boss_names") && !inputs.has("boss_progress")) {

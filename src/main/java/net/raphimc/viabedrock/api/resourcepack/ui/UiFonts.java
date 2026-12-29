@@ -17,16 +17,16 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.fonts.FontMetrics;
+
+import net.pistonmaster.stackanvil.fonts.FontRasterizer;
+
+import net.pistonmaster.stackanvil.fonts.UiFontGlyphs;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,13 +37,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import javax.imageio.ImageIO;
 
 /** Acquired native fonts retain case-sensitive families and pack-local bitmap metadata. */
 final class UiFonts {
 
     // The native TrueTypeFont display transform scales both glyph axes after cache normalization.
-    static final double TTF_DISPLAY_SCALE = 1.5D;
+    static final double TTF_DISPLAY_SCALE = FontMetrics.TTF_DISPLAY_SCALE;
     private static final int MAX_FONTS = 256;
     private static final int MAX_FONT_BYTES = 16 << 20;
     /**
@@ -64,13 +63,7 @@ final class UiFonts {
      */
     private static final double SMOOTH_LINE_HEIGHT = 40D / 3D;
     private static final int MAX_MSDF_PAGE_BYTES = 8 << 20;
-    /** Native MSDF pages are 16x16 grids of 64-pixel cells; coverage pages halve each cell. */
-    private static final int MSDF_GRID = 16;
-    private static final int MSDF_CELL = 64;
-    private static final int COVERAGE_CELL = 32;
-    private static final int COVERAGE_SAMPLES = 4;
     /** A paired 1.26.60.5 title fit places the native smooth glyph edge at a median distance of 74/255. */
-    private static final int MSDF_NATIVE_EDGE = 74;
     private static final String RUNE_FONT_DEFINITION = "assets/minecraft/font/alt.json";
     /**
      * 1.26.60.5 stores the alias with this name in the font manager's smooth slot while it builds aliases
@@ -310,58 +303,7 @@ final class UiFonts {
      * native edge, and each output pixel averages a 4x4 grid of samples. Returns null for an unreadable page.
      */
     static byte[] rasterizeMsdfPage(final byte[] png) {
-        final BufferedImage source;
-        try {
-            source = ImageIO.read(new ByteArrayInputStream(png));
-        } catch (final IOException | RuntimeException e) {
-            return null;
-        }
-        if (source == null || source.getWidth() != MSDF_GRID * MSDF_CELL || source.getHeight() != MSDF_GRID * MSDF_CELL) {
-            return null;
-        }
-        final int width = source.getWidth();
-        final int[] argb = source.getRGB(0, 0, width, source.getHeight(), null, 0, width);
-        final int size = MSDF_GRID * COVERAGE_CELL;
-        final double scale = (double) width / size;
-        final BufferedImage output = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                int inside = 0;
-                for (int sy = 0; sy < COVERAGE_SAMPLES; sy++) {
-                    for (int sx = 0; sx < COVERAGE_SAMPLES; sx++) {
-                        final double u = (x + (sx + .5) / COVERAGE_SAMPLES) * scale - .5;
-                        final double v = (y + (sy + .5) / COVERAGE_SAMPLES) * scale - .5;
-                        final double r = bilinear(argb, width, u, v, 16);
-                        final double g = bilinear(argb, width, u, v, 8);
-                        final double b = bilinear(argb, width, u, v, 0);
-                        if (Math.max(Math.min(r, g), Math.min(Math.max(r, g), b)) >= MSDF_NATIVE_EDGE) {
-                            inside++;
-                        }
-                    }
-                }
-                output.setRGB(x, y, (int) Math.round(inside * 255D / (COVERAGE_SAMPLES * COVERAGE_SAMPLES)) << 24 | 0xFFFFFF);
-            }
-        }
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try {
-            ImageIO.write(output, "png", bytes);
-        } catch (final IOException e) {
-            return null;
-        }
-        return bytes.toByteArray();
-    }
-
-    private static double bilinear(final int[] argb, final int width, final double u, final double v, final int shift) {
-        final int height = argb.length / width;
-        final int x0 = Math.min(Math.max((int) Math.floor(u), 0), width - 1);
-        final int y0 = Math.min(Math.max((int) Math.floor(v), 0), height - 1);
-        final int x1 = Math.min(x0 + 1, width - 1);
-        final int y1 = Math.min(y0 + 1, height - 1);
-        final double fx = Math.min(Math.max(u - x0, 0), 1);
-        final double fy = Math.min(Math.max(v - y0, 0), 1);
-        final double top = (argb[y0 * width + x0] >> shift & 0xFF) * (1 - fx) + (argb[y0 * width + x1] >> shift & 0xFF) * fx;
-        final double bottom = (argb[y1 * width + x0] >> shift & 0xFF) * (1 - fx) + (argb[y1 * width + x1] >> shift & 0xFF) * fx;
-        return top * (1 - fy) + bottom * fy;
+        return FontRasterizer.rasterizeMsdfPage(png);
     }
 
     private static String pageName(final int page) {
@@ -520,51 +462,8 @@ final class UiFonts {
     }
 
     static Metrics metrics(final byte[] bytes, final int renderHeight) {
-        if (renderHeight <= 0 || renderHeight >= 256 || bytes == null || bytes.length < 12) {
-            return null;
-        }
-        try {
-            final ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN);
-            if (buffer.getInt(0) != 0x00010000) {
-                return null;
-            }
-            final int count = Short.toUnsignedInt(buffer.getShort(4));
-            if (count > 256 || 12L + count * 16L > bytes.length) {
-                return null;
-            }
-            int units = 0;
-            int ascent = 0;
-            int descent = 0;
-            int gap = 0;
-            for (int index = 0; index < count; index++) {
-                final int record = 12 + index * 16;
-                final int tag = buffer.getInt(record);
-                final long offset = Integer.toUnsignedLong(buffer.getInt(record + 8));
-                final long length = Integer.toUnsignedLong(buffer.getInt(record + 12));
-                if (offset + length > bytes.length) {
-                    return null;
-                }
-                if (tag == 0x68656164 && length >= 20) {
-                    units = Short.toUnsignedInt(buffer.getShort((int) offset + 18));
-                } else if (tag == 0x68686561 && length >= 8) {
-                    ascent = buffer.getShort((int) offset + 4);
-                    descent = buffer.getShort((int) offset + 6);
-                    if (length >= 10) {
-                        gap = buffer.getShort((int) offset + 8);
-                    }
-                }
-            }
-            if (units < 16 || ascent <= descent || ascent - descent > 65535) {
-                return null;
-            }
-            final float scale = (float) renderHeight / (ascent - descent);
-            final double size = 8D * units / (ascent - descent);
-            final double baseline = 8D + (int) (descent * scale) * 8D / renderHeight;
-            final double lineHeight = ((int) (ascent * scale) - (int) (descent * scale) + (int) (gap * scale)) * 8D / renderHeight * TTF_DISPLAY_SCALE;
-            return lineHeight > 0 && lineHeight <= 4096 ? new Metrics(size * TTF_DISPLAY_SCALE, baseline * TTF_DISPLAY_SCALE, lineHeight) : null;
-        } catch (final IndexOutOfBoundsException ignored) {
-            return null;
-        }
+        final var value = FontMetrics.metrics(bytes, renderHeight);
+        return value == null ? null : new Metrics(value.size(), value.baseline(), value.lineHeight());
     }
 
     private static String identifier(final String name) {

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -24,7 +26,6 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
-import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -126,9 +127,9 @@ public final class MatchmakingPackets {
             final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
             if (state == MatchmakingState.Matchmaking) {
                 final boolean hidden = queue.enter(texts.translate("matchmaking.toast.inQueue", destination), System.nanoTime());
-                presentPopup(wrapper.user(), HudToastUi.Phase.IN, hidden);
+                presentPopup(wrapper.user(), Phase.IN, hidden);
             } else if (queue.leave()) {
-                presentPopup(wrapper.user(), HudToastUi.Phase.OUT, true);
+                presentPopup(wrapper.user(), Phase.OUT, true);
             }
             final String message = message(state, destination, options, texts);
             if (message != null) {
@@ -176,7 +177,7 @@ public final class MatchmakingPackets {
     public static void tick(final UserConnection user) {
         final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
         if (queue != null && queue.tick(System.nanoTime())) {
-            presentPopup(user, HudToastUi.Phase.IN, false);
+            presentPopup(user, Phase.IN, false);
         }
     }
 
@@ -188,13 +189,13 @@ public final class MatchmakingPackets {
         }
         PacketWrapper.create(ServerboundBedrockPackets.MATCHMAKING_CANCEL, user).sendToServer(BedrockProtocol.class);
         queue.leave();
-        presentPopup(user, HudToastUi.Phase.OUT, true);
+        presentPopup(user, Phase.OUT, true);
     }
 
-    private static void presentPopup(final UserConnection user, final HudToastUi.Phase phase, final boolean restart) {
+    private static void presentPopup(final UserConnection user, final Phase phase, final boolean restart) {
         final int context = ResourcePackStorage.nativeUiContext(user, HudPackets.hudChannel(user, NativeHudInputs.Kind.MATCHMAKING));
         final MatchmakingQueue queue = user.get(MatchmakingQueue.class);
-        if (context == 0 && phase == HudToastUi.Phase.IN) {
+        if (context == 0 && phase == Phase.IN) {
             queue.notice().show(user, queue.title(), queue.timer());
             return;
         }
@@ -204,7 +205,7 @@ public final class MatchmakingPackets {
         }
         final NativeHudInputs inputs = new NativeHudInputs(context, NativeHudInputs.Kind.MATCHMAKING,
                 NativeHudInputs.matchmaking(queue.title(), queue.timer(), phase).toString(), restart,
-                phase == HudToastUi.Phase.IN ? POPUP_TICKS : SLIDE_OUT_TICKS);
+                phase == Phase.IN ? POPUP_TICKS : SLIDE_OUT_TICKS);
         if (inputs.resolve(user.get(ResourcePackStorage.class).getJsonUiProgram()).scene().isEmpty()) {
             return;
         }

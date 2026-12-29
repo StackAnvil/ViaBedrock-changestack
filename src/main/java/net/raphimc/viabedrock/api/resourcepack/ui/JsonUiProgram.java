@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.UiProgram;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
@@ -758,35 +760,28 @@ public final class JsonUiProgram {
     }
 
     private void loadDocuments(final Map<String, byte[]> documents, final boolean server, final boolean normalize) {
-        for (final Map.Entry<String, byte[]> file : documents.entrySet()) {
-            final int limit = normalize ? UiPreparedLayer.MAX_DOCUMENT_BYTES : UiPreparedLayer.MAX_NORMALIZED_DOCUMENT_BYTES;
-            if (!safePath(file.getKey()) || file.getValue().length > limit || !file.getKey().endsWith(".json")) {
-                continue;
+        final int limit = normalize ? UiPreparedLayer.MAX_DOCUMENT_BYTES : UiPreparedLayer.MAX_NORMALIZED_DOCUMENT_BYTES;
+        UiProgram.compile(documents, limit, (path, bytes) -> {
+            final JsonElement parsed = Content.parseJson(bytes);
+            if (!parsed.isJsonObject()) {
+                return;
             }
-            try {
-                final JsonElement parsed = Content.parseJson(file.getValue());
-                if (!parsed.isJsonObject()) {
-                    continue;
-                }
-                final JsonObject document = parsed.getAsJsonObject();
-                if (normalize) {
-                    withoutOmittedArrayValues(document);
-                }
-                if (!this.library.add(file.getKey(), document, !server, this::recordReplacements)) {
-                    continue;
-                }
-                if (file.getKey().equals("ui/_global_variables.json")) {
-                    this.formattingColors.clear();
-                    this.formattingColors.putAll(TextFormattingDefinitions.uiColors(this.globals));
-                    continue;
-                }
-                if (server) {
-                    this.customizedFiles.add(file.getKey());
-                }
-            } catch (final RuntimeException malformed) {
-                // A malformed unrelated UI file cannot activate an unused control.
+            final JsonObject document = parsed.getAsJsonObject();
+            if (normalize) {
+                withoutOmittedArrayValues(document);
             }
-        }
+            if (!this.library.add(path, document, !server, this::recordReplacements)) {
+                return;
+            }
+            if (path.equals("ui/_global_variables.json")) {
+                this.formattingColors.clear();
+                this.formattingColors.putAll(TextFormattingDefinitions.uiColors(this.globals));
+                return;
+            }
+            if (server) {
+                this.customizedFiles.add(path);
+            }
+        });
     }
 
     /**
@@ -977,12 +972,7 @@ public final class JsonUiProgram {
     }
 
     static boolean safePath(final String path) {
-        if (path.isEmpty() || path.length() > 256 || path.contains("..") || path.startsWith("/")
-                || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0) {
-            return false;
-        }
-        // Native resource names are UTF-8. Converted identifiers hash the original name.
-        return path.codePoints().noneMatch(value -> Character.isISOControl(value) || Character.getType(value) == Character.SURROGATE);
+        return UiProgram.safePath(path);
     }
 
     /** Native uses backup_font_type when the requested font family is not available. */

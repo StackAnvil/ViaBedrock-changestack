@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.blocks.FaceCoverage;
+
 import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import com.viaversion.viaversion.libs.gson.Gson;
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -26,13 +28,11 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.Set;
-import java.util.TreeSet;
 
 /** Native culling rules and face slices, independent of collision, Java carriers and connection route. */
 public final class CustomBlockCulling {
@@ -95,41 +95,7 @@ public final class CustomBlockCulling {
 
     /** Tests union coverage, including holes, unequal coordinate grids and slices outside the unit face. */
     public static boolean covers(final List<Rectangle> target, final List<Rectangle> covering) {
-        if (target.isEmpty() || covering.isEmpty()) {
-            return false;
-        }
-        for (Rectangle rectangle : target) {
-            final TreeSet<Double> boundaries = new TreeSet<>(List.of(rectangle.minU(), rectangle.maxU()));
-            for (Rectangle cover : covering) {
-                if (cover.minU() > rectangle.minU() && cover.minU() < rectangle.maxU()) {
-                    boundaries.add(cover.minU());
-                }
-                if (cover.maxU() > rectangle.minU() && cover.maxU() < rectangle.maxU()) {
-                    boundaries.add(cover.maxU());
-                }
-            }
-            final List<Double> columns = new ArrayList<>(boundaries);
-            for (int column = 1; column < columns.size(); column++) {
-                final double min = columns.get(column - 1);
-                final double max = columns.get(column);
-                final List<Rectangle> intervals = covering.stream().filter(cover -> cover.minU() <= min && cover.maxU() >= max)
-                        .sorted(Comparator.comparingDouble(Rectangle::minV)).toList();
-                double reached = rectangle.minV();
-                for (Rectangle interval : intervals) {
-                    if (interval.minV() > reached) {
-                        break;
-                    }
-                    reached = Math.max(reached, interval.maxV());
-                    if (reached >= rectangle.maxV()) {
-                        break;
-                    }
-                }
-                if (reached < rectangle.maxV()) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return FaceCoverage.covers(target.stream().map(Rectangle::bounds).toList(), covering.stream().map(Rectangle::bounds).toList());
     }
 
     public enum Direction {
@@ -182,6 +148,10 @@ public final class CustomBlockCulling {
     }
 
     public record Rectangle(double minU, double minV, double maxU, double maxV) {
+
+        private FaceCoverage.Rectangle bounds() {
+            return new FaceCoverage.Rectangle(this.minU, this.minV, this.maxU, this.maxV);
+        }
 
         public Rectangle {
             if (!Double.isFinite(minU) || !Double.isFinite(minV) || !Double.isFinite(maxU) || !Double.isFinite(maxV)

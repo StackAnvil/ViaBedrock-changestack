@@ -17,9 +17,10 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.UiProgram;
+
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Function;
 import net.pistonmaster.cubeconverter.ui.UiBindings;
@@ -52,68 +53,7 @@ public final class NativeUiExpressions {
 
     /** Retain the native scanner's completed groups before applying operator precedence. */
     private static String groupInput(final String input) {
-        final ArrayList<StringBuilder> groups = new ArrayList<>();
-        groups.add(new StringBuilder());
-        int start = 0;
-        int offset = 0;
-        while (offset < input.length()) {
-            final char first = input.charAt(start);
-            if (start == offset) {
-                if (Character.isWhitespace(first)) {
-                    groups.getLast().append(first);
-                    start = ++offset;
-                } else if (first == '(') {
-                    if (groups.size() >= 64) {
-                        throw new IllegalArgumentException("UI expression is too deep");
-                    }
-                    groups.add(new StringBuilder());
-                    start = ++offset;
-                } else {
-                    offset++;
-                }
-                continue;
-            }
-
-            if (first == '\'' || first == '"') {
-                while (offset < input.length() && input.charAt(offset) != first) {
-                    if (input.charAt(offset) == '\\') {
-                        offset++;
-                    }
-                    offset++;
-                }
-                if (offset >= input.length()) {
-                    throw new IllegalArgumentException("Unclosed UI string");
-                }
-                groups.getLast().append(input, start, ++offset);
-            } else if ("=<>+-*/".indexOf(first) >= 0 || Character.isWhitespace(input.charAt(offset))
-                    || "()$=<>+-*/".indexOf(input.charAt(offset)) >= 0) {
-                // A ')' at token start is a pending token, not an immediate group close. It is discarded;
-                // only a ')' at the next token boundary closes a group. Adjacent closers can therefore
-                // group an expression differently from conventional parenthesis parsing.
-                if (first != ')') {
-                    groups.getLast().append(input, start, offset);
-                }
-            } else {
-                offset++;
-                continue;
-            }
-
-            if (offset < input.length() && input.charAt(offset) == ')') {
-                if (groups.size() > 1) {
-                    final StringBuilder completed = groups.removeLast();
-                    groups.getLast().append('(').append(completed).append(')');
-                } else {
-                    groups.getLast().append(')');
-                }
-                offset++;
-            }
-            start = offset;
-        }
-        if (start < input.length() && input.charAt(start) != ')') {
-            groups.getLast().append(input, start, input.length());
-        }
-        // The parser publishes the current group at end of input, including an unfinished inner group.
-        return groups.getLast().toString();
+        return UiProgram.groupInput(input);
     }
 
     public static boolean truth(final JsonElement value) {

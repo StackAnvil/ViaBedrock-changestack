@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
+import net.pistonmaster.stackanvil.lighting.ChunkLight;
 
 /** Approximate the classic brightest-corner rule in a Java light packet, never in the propagation cache. */
 final class StockBlockLight {

@@ -48,7 +48,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingNavigation;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingRecipeOrder;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
-import net.raphimc.viabedrock.api.resourcepack.ui.NativeRecipeSearch;
+import net.pistonmaster.stackanvil.crafting.NativeRecipeSearch;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCookingProperties;

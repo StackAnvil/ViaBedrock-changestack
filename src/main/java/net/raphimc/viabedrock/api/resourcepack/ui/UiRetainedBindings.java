@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.UiProgram;
+
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.HashMap;
@@ -24,7 +26,6 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 /**
  * State of a long-lived view between resolutions. Native UI evaluates a binding with
@@ -83,31 +84,7 @@ public final class UiRetainedBindings {
     /** Whether a control key belongs to a row that resizing the collection to {@code size} rows removes. */
     static Predicate<String> removedRows(final String path, final String collection, final UiBindings.Scope parent,
                                          final String factorySuffix, final int size) {
-        final String prefix = path + "/";
-        // Binding keys contain Scope.toString(), including enclosing row scopes for nested controls.
-        final Pattern rowScope = Pattern.compile(Pattern.quote("Scope[collection=" + collection + ", index=")
-                + "([0-9]+)" + Pattern.quote(", parent=" + parent + "]"));
-        return key -> {
-            if (!key.startsWith(prefix)) {
-                return false;
-            }
-            final var row = rowScope.matcher(key);
-            while (row.find()) {
-                int suffix = row.end();
-                while (suffix < key.length() && key.charAt(suffix) == ']') {
-                    suffix++;
-                }
-                if (!key.substring(suffix).equals(factorySuffix)) {
-                    continue;
-                }
-                try {
-                    return Integer.parseInt(row.group(1)) >= size;
-                } catch (final NumberFormatException invalid) {
-                    return false;
-                }
-            }
-            return false;
-        };
+        return UiProgram.removedRows(path, collection, String.valueOf(parent), factorySuffix, size);
     }
 
     /** A snapshot of the retained state, so a frontend resolves the next scene from the same state as the backend. */

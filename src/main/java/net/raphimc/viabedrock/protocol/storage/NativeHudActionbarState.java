@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.hud.ActionBarState;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
@@ -26,24 +28,19 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePack
 /** Action-bar instances expire independently; title clear, reset and timing packets do not affect them. */
 public final class NativeHudActionbarState implements StorableObject {
 
-    private boolean nativeActionbar;
+    private final ActionBarState state = new ActionBarState();
 
     public NativeHudInputs update(final SetTitlePacket_TitleType type, final String text, final ResourcePackStorage resources, final int context) {
         if (type != SetTitlePacket_TitleType.Actionbar && type != SetTitlePacket_TitleType.ActionbarTextObject) {
             return null;
         }
-        if (text.isEmpty()) {
+        final var change = this.state.update(text, () -> new HudActionbarUi(text).resolve(resources.getJsonUiProgram()) != null);
+        if (change == ActionBarState.Change.NONE) {
             return null;
         }
-        final var scene = new HudActionbarUi(text).resolve(resources.getJsonUiProgram());
-        if (scene == null) {
-            if (!this.nativeActionbar) {
-                return null;
-            }
-            this.nativeActionbar = false;
+        if (change == ActionBarState.Change.CLEAR) {
             return NativeHudInputs.clear(context, NativeHudInputs.Kind.ACTIONBAR);
         }
-        this.nativeActionbar = true;
         return new NativeHudInputs(context, NativeHudInputs.Kind.ACTIONBAR, NativeHudInputs.actionbar(text).toString(), true,
                 NativeHudMessage.ANIMATION_LIFETIME);
     }

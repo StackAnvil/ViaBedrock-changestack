@@ -17,6 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.fonts.FontMetrics;
+
+import java.util.List;
+
+import java.util.ArrayList;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.pistonmaster.cubeconverter.resource.BitmapFont;
@@ -266,19 +272,11 @@ final class UiBitmapFonts {
 
     // Stock Java measures the rightmost occupied column, including the left bearing.
     private static void measure(final short[] advances, final BufferedImage image, final JsonArray chars, final int height) {
-        final int cellWidth = image.getWidth() / COLUMNS;
-        final int cellHeight = image.getHeight() / chars.size();
+        final List<String> rows = new ArrayList<>(chars.size());
         for (int row = 0; row < chars.size(); row++) {
-            final String glyphs = chars.get(row).getAsString();
-            for (int column = 0; column < COLUMNS; column++) {
-                final char glyph = glyphs.charAt(column);
-                if (glyph == 0 || advances[glyph] != 0) {
-                    continue;
-                }
-                final int width = BitmapFont.inkWidth(image::getRGB, column * cellWidth, row * cellHeight, cellWidth, cellHeight);
-                advances[glyph] = (short) (Math.round((float) width * height / cellHeight) + 1);
-            }
+            rows.add(chars.get(row).getAsString());
         }
+        FontMetrics.measure(advances, image, rows, height);
     }
 
     private static BufferedImage image(final byte[] bytes) throws IOException {

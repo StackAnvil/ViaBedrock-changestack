@@ -17,7 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.data;
 
-import net.raphimc.viabedrock.api.chunk.light.ChunkLight;
+import net.pistonmaster.stackanvil.lighting.ChunkLight;
 import net.raphimc.viabedrock.api.chunk.light.LightEngine;
 import net.raphimc.viabedrock.api.model.BlockState;
 import org.junit.jupiter.api.Test;

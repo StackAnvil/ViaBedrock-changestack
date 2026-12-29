@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -36,7 +38,7 @@ public final class HudRecipeToastUi extends HudFactoryUi {
 
     private final String item;
 
-    public HudRecipeToastUi(final String title, final String description, final String longestText, final String item, final HudToastUi.Phase phase) {
+    public HudRecipeToastUi(final String title, final String description, final String longestText, final String item, final Phase phase) {
         super("toast_factory", "recipe_unlocked", values(title, description, longestText, phase));
         this.item = item;
     }
@@ -53,8 +55,8 @@ public final class HudRecipeToastUi extends HudFactoryUi {
         }
     }
 
-    private static Map<String, JsonElement> values(final String title, final String description, final String longestText, final HudToastUi.Phase phase) {
-        final boolean in = phase == HudToastUi.Phase.IN;
+    private static Map<String, JsonElement> values(final String title, final String description, final String longestText, final Phase phase) {
+        final boolean in = phase == Phase.IN;
         return Map.ofEntries(
                 Map.entry("$toast_offset", vector(0, 34)),
                 Map.entry("$transition_time", new JsonPrimitive(in ? 0.5 : 0.4)),

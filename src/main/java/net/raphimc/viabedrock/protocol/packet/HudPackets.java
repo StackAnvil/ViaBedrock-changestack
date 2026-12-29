@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -45,7 +47,6 @@ import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
-import net.raphimc.viabedrock.api.resourcepack.ui.HudToastUi;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.api.model.NativeHudMessage;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -356,7 +357,7 @@ public final class HudPackets {
         switch (step.toast()) {
             case NativeToastQueue.Toast toast -> {
                 inputs = NativeHudInputs.toast(toast.title(), toast.content(), step.phase());
-                sound = step.phase() == HudToastUi.Phase.IN ? "random.toast" : null;
+                sound = step.phase() == Phase.IN ? "random.toast" : null;
             }
             case NativeToastQueue.RecipeUnlock recipes -> {
                 final var texts = resources.getTexts();
@@ -376,15 +377,15 @@ public final class HudPackets {
                 }
                 inputs = NativeHudInputs.recipeToast(recipes.moreRecipes() > 0 ? more : title, description,
                         longest, entry.item(), step.phase());
-                sound = step.update() ? null : step.phase() == HudToastUi.Phase.IN
+                sound = step.update() ? null : step.phase() == Phase.IN
                         ? "random.toast_recipe_unlocking_in" : "random.toast_recipe_unlocking_out";
             }
         }
-        if (step.phase() == HudToastUi.Phase.OUT && step.toast() instanceof NativeToastQueue.Toast) {
+        if (step.phase() == Phase.OUT && step.toast() instanceof NativeToastQueue.Toast) {
             user.get(NativeToastQueue.class).notice().show(user, "", "");
         }
         if (context == 0) {
-            if (!(step.toast() instanceof NativeToastQueue.Toast toast) || resources == null || step.phase() == HudToastUi.Phase.OUT) {
+            if (!(step.toast() instanceof NativeToastQueue.Toast toast) || resources == null || step.phase() == Phase.OUT) {
                 return;
             }
             final ChannelStorage channels = user.get(ChannelStorage.class);

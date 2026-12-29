@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.hud.TitleState;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudTitleUi;
@@ -34,18 +36,7 @@ import java.util.function.LongSupplier;
  */
 public final class NativeHudTitleState implements StorableObject {
 
-    private static final long NANOS_PER_TICK = 50_000_000L;
-
-    private final LongSupplier clock;
-    private String title = "";
-    private String subtitle = "";
-    private String staged = "";
-    private Timing configuredTiming = Timing.DEFAULT;
-    private Timing activeTiming = Timing.DEFAULT;
-    private long periodEnd;
-    private boolean period;
-    private boolean factory;
-    private boolean nativeTitle;
+    private final TitleState state;
     private UiRetainedBindings factoryBindings = new UiRetainedBindings();
     private final UiRetainedBindings rootBindings = new UiRetainedBindings();
 
@@ -55,16 +46,16 @@ public final class NativeHudTitleState implements StorableObject {
 
     /** The clock supplies monotonic nanoseconds for the title period. */
     public NativeHudTitleState(final LongSupplier clock) {
-        this.clock = clock;
+        this.state = new TitleState(clock);
     }
 
     /** The title text published to persistent controls. It outlives the factory on Clear, Reset and expiry. */
     public String title() {
-        return this.title;
+        return this.state.title();
     }
 
     public String subtitle() {
-        return this.subtitle;
+        return this.state.subtitle();
     }
 
     /** Persistent HUD controls keep visibility_changed and once binding values across the connection's title updates. */
@@ -75,88 +66,34 @@ public final class NativeHudTitleState implements StorableObject {
     /** Returns the inputs a frontend resolves, or null when the native title does not change. */
     public NativeHudInputs update(final SetTitlePacket_TitleType type, final String text,
                                   final int in, final int hold, final int out, final ResourcePackStorage resources, final int context) {
-        final boolean restart;
-        switch (type) {
-            case Title, TitleTextObject -> {
-                // Native factory creation (event 13, 0x144b6ea70) clears the staged strings it consumes.
-                this.title = text;
-                this.subtitle = this.staged;
-                this.staged = "";
-                this.activeTiming = this.configuredTiming;
-                this.periodEnd = this.clock.getAsLong() + this.activeTiming.ticks() * NANOS_PER_TICK;
-                this.period = true;
-                this.factory = true;
-                this.factoryBindings = new UiRetainedBindings();
-                restart = true;
-            }
-            case Subtitle, SubtitleTextObject -> {
-                if (!this.inPeriod()) {
-                    this.staged = text;
-                    return null;
-                }
-                this.subtitle = text;
-                if (!this.factory) {
-                    return null;
-                }
-                restart = false;
-            }
-            case Times -> {
-                // Native title instances retain the timing captured when their factory was created.
-                this.configuredTiming = this.configuredTiming.update(in, hold, out);
-                return null;
-            }
-            case Clear -> {
-                this.factory = false;
-                restart = false;
-            }
-            case Reset -> {
-                // Reset leaves the visible factory and published text; it changes the timing of later titles.
-                this.configuredTiming = Timing.DEFAULT;
-                return null;
-            }
-            default -> {
-                return null;
-            }
+        final TitleState.Event event = switch (type) {
+            case Title, TitleTextObject -> TitleState.Event.TITLE;
+            case Subtitle, SubtitleTextObject -> TitleState.Event.SUBTITLE;
+            case Times -> TitleState.Event.TIMES;
+            case Clear -> TitleState.Event.CLEAR;
+            case Reset -> TitleState.Event.RESET;
+            default -> null;
+        };
+        if (event == null) {
+            return null;
         }
-        final var inputs = NativeHudInputs.title(this.title, this.subtitle, this.activeTiming.fadeIn, this.activeTiming.stay,
-                this.activeTiming.fadeOut, this.factoryBindings);
-        final var scene = !this.factory || this.title.isEmpty() ? null
-                : new HudTitleUi(this.title, this.subtitle, this.activeTiming.fadeIn, this.activeTiming.stay, this.activeTiming.fadeOut,
-                this.factoryBindings).resolve(resources.getJsonUiProgram());
-        if (scene == null) {
-            if (!this.nativeTitle) {
-                return null;
-            }
-            this.nativeTitle = false;
+        final var change = this.state.update(event, text, in, hold, out);
+        if (change == null) {
+            return null;
+        }
+        if (change.restart()) {
+            this.factoryBindings = new UiRetainedBindings();
+        }
+        final var timing = change.timing();
+        final var inputs = NativeHudInputs.title(this.title(), this.subtitle(), timing.fadeIn(), timing.stay(),
+                timing.fadeOut(), this.factoryBindings);
+        final var scene = !change.visible() ? null : new HudTitleUi(this.title(), this.subtitle(), timing.fadeIn(),
+                timing.stay(), timing.fadeOut(), this.factoryBindings).resolve(resources.getJsonUiProgram());
+        if (this.state.present(scene != null)) {
             return NativeHudInputs.clear(context, NativeHudInputs.Kind.TITLE);
         }
-        this.nativeTitle = true;
-        return new NativeHudInputs(context, NativeHudInputs.Kind.TITLE, inputs.toString(), restart, this.activeTiming.ticks());
-    }
-
-    private boolean inPeriod() {
-        if (this.period && this.clock.getAsLong() - this.periodEnd >= 0) {
-            this.period = false;
-            this.factory = false;
-            this.nativeTitle = false;
-        }
-        return this.period;
-    }
-
-    private record Timing(int fadeIn, int stay, int fadeOut) {
-
-        private static final Timing DEFAULT = new Timing(10, 70, 20);
-
-        private Timing update(final int in, final int hold, final int out) {
-            return new Timing(in < 0 ? this.fadeIn : Math.min(in, 72000),
-                    hold < 0 ? this.stay : Math.min(hold, 72000),
-                    out < 0 ? this.fadeOut : Math.min(out, 72000));
-        }
-
-        private int ticks() {
-            return this.fadeIn + this.stay + this.fadeOut;
-        }
-
+        return scene == null ? null : new NativeHudInputs(context, NativeHudInputs.Kind.TITLE, inputs.toString(),
+                change.restart(), timing.ticks());
     }
 
 }

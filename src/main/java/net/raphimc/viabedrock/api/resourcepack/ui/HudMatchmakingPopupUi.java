@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.hud.ToastQueue.Phase;
+
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
@@ -30,7 +32,7 @@ import java.util.Map;
  */
 public final class HudMatchmakingPopupUi extends HudFactoryUi {
 
-    public HudMatchmakingPopupUi(final String title, final String timer, final HudToastUi.Phase phase) {
+    public HudMatchmakingPopupUi(final String title, final String timer, final Phase phase) {
         super("toast_factory", "matchmaking_popup", values(title, timer, phase));
     }
 
@@ -39,8 +41,8 @@ public final class HudMatchmakingPopupUi extends HudFactoryUi {
         return program.resolveFactory("toast_screen.toast_screen_content", factoryName, this);
     }
 
-    private static Map<String, JsonElement> values(final String title, final String timer, final HudToastUi.Phase phase) {
-        final boolean in = phase == HudToastUi.Phase.IN;
+    private static Map<String, JsonElement> values(final String title, final String timer, final Phase phase) {
+        final boolean in = phase == Phase.IN;
         return Map.ofEntries(
                 Map.entry("$toast_offset", vector(-4, 4)),
                 Map.entry("$transition_time", new JsonPrimitive(in ? 0.5 : 0.4)),

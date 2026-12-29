@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.crafting.IngredientRounds;
+
 import net.raphimc.viabedrock.api.util.NativeSort;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -84,62 +86,11 @@ public final class NativeRecipeCounter {
                 .comparingInt((Group group) -> group.ingredients.size())
                 .thenComparing((first, second) -> Integer.compare(second.amount, first.amount)));
 
-        int count = 0;
-        final List<List<IngredientCount>> rounds = new ArrayList<>();
-        while (true) {
-            final int[] amounts = new int[ingredientCount];
-            final Group[] choices = new Group[ingredientCount];
-            final List<List<Location>> locations = new ArrayList<>(ingredientCount);
-            for (int index = 0; index < ingredientCount; index++) {
-                locations.add(new ArrayList<>());
-            }
-            for (final Group group : ordered) {
-                if (group.amount <= 0) {
-                    continue;
-                }
-                final List<Integer> open = group.ingredients.stream()
-                        .filter(index -> amounts[index] == 0).toList();
-                if (open.isEmpty()) {
-                    continue;
-                }
-                final int quotient = group.amount / open.size();
-                int remainder = group.amount % open.size();
-                for (final int index : open) {
-                    final int assigned = quotient + (remainder > 0 ? 1 : 0);
-                    if (remainder > 0) {
-                        remainder--;
-                    }
-                    choices[index] = group;
-                    amounts[index] += assigned;
-                    if (assigned != 0) {
-                        locations.get(index).addAll(group.sources);
-                    }
-                }
-            }
-            int minimum = Integer.MAX_VALUE;
-            boolean anyActive = false;
-            final List<IngredientCount> round = new ArrayList<>(ingredientCount);
-            for (int index = 0; index < ingredientCount; index++) {
-                round.add(new IngredientCount(amounts[index], locations.get(index)));
-                if (!recipe.emptyIngredient(index)) {
-                    anyActive = true;
-                    minimum = Math.min(minimum, amounts[index]);
-                }
-            }
-            if (!anyActive) {
-                throw new IllegalArgumentException("Native recipe counting requires a nonempty ingredient");
-            }
-            rounds.add(round);
-            if (minimum <= 0) {
-                return new Result(count, rounds);
-            }
-            count += minimum;
-            for (int index = 0; index < ingredientCount; index++) {
-                if (!recipe.emptyIngredient(index)) {
-                    choices[index].amount -= minimum;
-                }
-            }
-        }
+        final var supplies = ordered.stream().map(group ->
+                new IngredientRounds.Supply<>(group.amount, group.ingredients, group.sources)).toList();
+        final var result = IngredientRounds.count(ingredientCount, recipe::emptyIngredient, supplies);
+        return new Result(result.count(), result.rounds().stream().map(round -> round.stream()
+                .map(item -> new IngredientCount(item.amount(), item.sources())).toList()).toList());
     }
 
     /**
