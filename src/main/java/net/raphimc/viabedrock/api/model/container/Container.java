@@ -627,10 +627,13 @@ public abstract class Container {
                                 destinationItem != null && !destinationItem.isEmpty()
                                         ? destinationItem.netId()
                                         : 0;
+                        // Smithing names the visible inventory section when shift-clicking an ingredient.
+                        final var from = this.type == ContainerType.SMITHING_TABLE
+                                ? source.container().cursorSlotInfo(source.bedrockSlot(), sourceItem.netId())
+                                : source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId());
                         actions.add(
                                 new ItemStackRequestAction.PlaceAction(
-                                        amountToMove,
-                                        source.container().requestSlotInfo(source.bedrockSlot(), sourceItem.netId()),
+                                        amountToMove, from,
                                         destination.container().requestSlotInfo(bedrockDestSlot, destNetId)));
                     }
                     final BedrockItem newSourceItem =

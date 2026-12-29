@@ -435,4 +435,38 @@ class InputContainerCloseTest {
         }
     }
 
+    @Test
+    void closingSmithingReturnsEquipmentMaterialAndTemplateTogetherInThatOrder() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        ConnectionFixtures.mockMissingStorage(user, storage);
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            final InventoryRequestTracker requests = new InventoryRequestTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, requests);
+            requests.setPredictingClick(true);
+            when(((ItemRewriter) user.get(ItemRewriter.class)).maxStackSize(any())).thenReturn(64);
+            final var screen = new SmithingContainer(user, (byte) 5, null, null);
+            inventory.setCurrentContainer(screen);
+            for (int slot = 51; slot <= 53; slot++) {
+                final var item = new BedrockItem(slot, (short) 0, (byte) 1);
+                item.setNetId(slot);
+                screen.setItem(slot, item);
+            }
+
+            screen.beginClose();
+            final var sent = ArgumentCaptor.forClass(ItemStackRequestInfo[].class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(user), sent.capture()));
+            assertEquals(3, sent.getValue().length);
+            for (int i = 0; i < 3; i++) {
+                final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, sent.getValue()[i].actions().getFirst());
+                assertEquals(51 + i, place.source().slot());
+                assertEquals(i, place.destination().slot());
+                assertEquals(51 + i, inventory.getInventoryContainer().getItem(i).identifier());
+            }
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(any(), anyByte(), any()), never());
+        }
+    }
+
 }

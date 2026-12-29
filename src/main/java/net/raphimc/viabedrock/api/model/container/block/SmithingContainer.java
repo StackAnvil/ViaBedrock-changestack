@@ -53,8 +53,8 @@ public class SmithingContainer extends InputContainer {
     public static final int MATERIAL_SLOT = 52;
     public static final int TEMPLATE_SLOT = 53;
 
-    // The native client returns these inputs to the player inventory before it closes the screen.
-    private static final int[] INPUTS = {TEMPLATE_SLOT, INPUT_SLOT, MATERIAL_SLOT};
+    // Native close requests use Bedrock slot order, not the template-first presentation order.
+    private static final int[] INPUTS = {INPUT_SLOT, MATERIAL_SLOT, TEMPLATE_SLOT};
 
     public SmithingContainer(
             final UserConnection user, final byte containerId, final TextComponent title, final BlockPosition position) {

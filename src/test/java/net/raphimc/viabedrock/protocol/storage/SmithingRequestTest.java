@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.SmithingContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
@@ -90,6 +91,8 @@ final class SmithingRequestTest {
 
         final var request = this.requests.getRequest(-3).requestInfo();
         final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, request.actions().getFirst());
+        assertEquals(ContainerEnumName.InventoryContainer, place.source().container().name());
+        assertEquals(9, place.source().slot());
         assertEquals(this.menu.requestSlotInfo(SmithingContainer.INPUT_SLOT, 0), place.destination());
         assertTrue(this.menu.getItem(SmithingContainer.TEMPLATE_SLOT).isEmpty());
         assertEquals(2, this.menu.getItem(SmithingContainer.INPUT_SLOT).identifier());
