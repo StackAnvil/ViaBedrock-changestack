@@ -22,15 +22,19 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -69,24 +73,23 @@ class ClientPlayerTeleportTest {
     }
 
     @Test
-    void localCorrectionRequiresTheExactSignedAcknowledgement() throws ReflectiveOperationException {
+    void dismountRejectsOldSeatMovementUntilTheExactSignedAcknowledgement() {
         final ClientPlayerEntity player = player();
         player.setInitiallySpawned();
         player.setPosition(new Position3f(3F, 64F, 5F));
-        final var waiting = ClientPlayerEntity.class.getDeclaredField("waitingForPositionSync");
-        waiting.setAccessible(true);
-        waiting.setBoolean(player, true);
         final PacketWrapper correction = new PacketWrapperImpl(ClientboundPackets26_4.PLAYER_POSITION, null, null);
-        player.writePlayerPositionPacketToClient(correction, Relative.ROTATION, true);
+        player.writeDismountPositionCorrection(correction);
         final int id = correction.get(Types.VAR_INT, 0);
         assertTrue(id < 0);
         player.confirmTeleport(-id);
         player.confirmTeleport(0);
         player.confirmTeleport(Integer.MIN_VALUE);
-        assertTrue(waiting.getBoolean(player));
+        player.updatePlayerPosition(4D, 64D, 6D, (short) 0);
+        assertEquals(new Position3f(3F, 64F, 5F), player.position());
         assertFalse(player.authInputData().contains(PlayerAuthInputData.HandledTeleport));
         player.confirmTeleport(id);
-        assertFalse(waiting.getBoolean(player));
+        player.updatePlayerPosition(4D, 64D, 6D, (short) 0);
+        assertEquals(new Position3f(4F, 64F + player.eyeOffset(), 6F), player.position());
         assertFalse(player.authInputData().contains(PlayerAuthInputData.HandledTeleport));
         player.confirmTeleport(-id);
         assertFalse(player.authInputData().contains(PlayerAuthInputData.HandledTeleport));
@@ -141,8 +144,10 @@ class ClientPlayerTeleportTest {
     }
 
     private static ClientPlayerEntity player() {
+        final ChannelStorage channels = new ChannelStorage();
+        channels.addChannels(List.of(PlayerCorrection.CHANNEL));
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") && args[0] == ChannelStorage.class ? channels : null);
         return new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
     }
 

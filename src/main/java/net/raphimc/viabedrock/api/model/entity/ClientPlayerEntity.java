@@ -877,11 +877,13 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     private void requestDismount(final Position3f exit) {
-        this.sendDismountRequest(exit == null ? null : exit.add(0F, this.eyeOffset(), 0F));
+        // The interact and initial input include a small clearance. The unlink places the player on the floor.
+        final Position3f eye = exit == null ? null : exit.add(0F, this.eyeOffset() + 0.001F, 0F);
+        this.sendDismountRequest(eye);
         this.requestedDismount = true;
         this.requestedDismountExit = exit;
-        if (exit != null) {
-            this.setPosition(exit.add(0F, this.eyeOffset(), 0F));
+        if (eye != null) {
+            this.setPosition(eye);
         }
     }
 
@@ -967,8 +969,14 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void scheduleDismountPositionCorrection() {
         final PacketWrapper playerPosition = PacketWrapper.create(ClientboundPackets26_4.PLAYER_POSITION, this.user);
-        this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
+        this.writeDismountPositionCorrection(playerPosition);
         playerPosition.scheduleSend(BedrockProtocol.class);
+    }
+
+    void writeDismountPositionCorrection(final PacketWrapper playerPosition) {
+        // A final Java movement from the old seat can arrive before the client applies the unlink.
+        this.waitingForPositionSync = true;
+        this.writePlayerPositionPacketToClient(playerPosition, Relative.union(Relative.ROTATION, Relative.VELOCITY), true);
     }
 
     public boolean isShieldBlocking() {

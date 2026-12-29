@@ -66,6 +66,17 @@ class VehicleDismountTest {
     }
 
     @Test
+    void deepWaterUsesTheBankOnlyWhenTheLowerFloorIsUnreachable() {
+        final Position3f boat = new Position3f(6.3F, 79.98F, 1.5F);
+        final Map<BlockPosition, float[]> world = new HashMap<>();
+        world.put(new BlockPosition(7, 79, 0), FULL);
+        assertEquals(new Position3f(7.3F, 80F, 0.5F), VehicleDismount.exit(boat, Position3f.ZERO, 0.6F, 1.8F, lookup(world)));
+
+        world.put(new BlockPosition(5, 78, 0), FULL);
+        assertEquals(new Position3f(5.3F, 79F, 0.5F), VehicleDismount.exit(boat, Position3f.ZERO, 0.6F, 1.8F, lookup(world)));
+    }
+
+    @Test
     void keepsTheVehiclesExactHorizontalPosition() {
         final Position3f exit = VehicleDismount.exit(new Position3f(50.7F, 101.375F, 53.7F), Position3f.ZERO, 0.6F, 1.8F, lookup(floor()));
         assertEquals(new Position3f(50.7F, 101F, 52.7F), exit);
@@ -118,7 +129,7 @@ class VehicleDismountTest {
         }
         assertNull(exit(world));
         final Position3f exit = VehicleDismount.fallback("minecraft:boat", BOAT);
-        assertEquals(103.296F, exit.y() + 1.62F, 1.0E-3F);
+        assertEquals(101.675F, exit.y(), 1.0E-4F);
         assertEquals(BOAT.x(), exit.x());
         assertEquals(BOAT.z(), exit.z());
         assertNull(VehicleDismount.fallback("minecraft:horse", BOAT));

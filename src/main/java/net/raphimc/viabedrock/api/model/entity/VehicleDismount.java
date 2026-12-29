@@ -30,9 +30,9 @@ import java.util.Set;
  * The order follows the vehicle's horizontal motion. Native 1.26.60.5 boats pushed east, west, south and north on ice
  * first tried the block clockwise of the motion (south, north, west and east), then counter-clockwise, the two rear
  * diagonals, the two front diagonals, behind, ahead, and finally the seat itself. A stationary boat or minecart uses
- * the west order (north, south, north-east, south-east, north-west, south-west, east, west), whatever its yaw. The offsets keep the vehicle's exact x and z. A spot needs a floor in the vehicle's block layer: the collision
- * top of that block, or the block below when it is empty. A full block or a missing floor rejects the spot. The player's
- * collision box must also fit there.
+ * the west order (north, south, north-east, south-east, north-west, south-west, east, west), whatever its yaw.
+ * Keep the vehicle's exact x and z. Prefer a floor in its block layer, including the top of a full block below.
+ * When none fits, the rider can step onto a bank one layer higher. Both exits need room for the player's collision box.
  * <p>
  * The search starts at the rider's seat rather than the vehicle center. A native horse capture (yaw -90) left from x 50.3
  * beside a horse at x 50.5, which is its {@code minecraft:rideable} seat {@code [0, 1.1, -0.2]} turned by the vehicle yaw.
@@ -40,7 +40,7 @@ import java.util.Set;
 public final class VehicleDismount {
 
     private static final float CONTACT_TOLERANCE = 1.0E-5F;
-    private static final float BOAT_SEATED_FEET = 0.301F;
+    private static final float BOAT_SEATED_FEET = 0.3F;
     private static final Set<String> BOATS = Set.of("minecraft:boat", "minecraft:chest_boat");
 
     /**
@@ -125,23 +125,27 @@ public final class VehicleDismount {
     public static Position3f exit(final Position3f vehicle, final Position3f motion, final float width, final float height,
                                   final ActorStepSounds.ShapeLookup shapes) {
         final int layer = floor(vehicle.y());
+        Position3f bank = null;
         for (final int[] offset : offsets(motion)) {
             final float x = vehicle.x() + offset[0];
             final float z = vehicle.z() + offset[1];
             final float floorHeight = floorHeight(shapes, floor(x), layer, floor(z));
-            if (Float.isInfinite(floorHeight) || floorHeight >= 1F) {
+            if (Float.isInfinite(floorHeight) || floorHeight > 1F || (floorHeight == 1F && bank != null)) {
                 continue;
             }
             final float y = layer + floorHeight;
             if (fits(shapes, x - width / 2F, y, z - width / 2F, x + width / 2F, y + height, z + width / 2F)) {
-                return new Position3f(x, y, z);
+                if (floorHeight < 1F) {
+                    return new Position3f(x, y, z);
+                }
+                bank = new Position3f(x, y, z);
             }
         }
-        return null;
+        return bank;
     }
 
     /**
-     * The exit a native boat rider sends when no spot fits, for example on open water: its seated position, 0.301 above
+     * The exit a native boat rider sends when no spot fits, for example on open water: its seated position, 0.3 above
      * the boat's position in the boat's own column. Native 1.26.60.5 sent an eye position 1.921 above the boat in two
      * boxed-in trials on stone and 1.919 above a bobbing boat on water. Other vehicles have no native capture and send no
      * exit.

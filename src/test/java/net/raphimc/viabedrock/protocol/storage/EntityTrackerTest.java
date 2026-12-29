@@ -284,7 +284,7 @@ class EntityTrackerTest {
         // Native 1.26.60.5 answers a server unlink with its own stop-riding interact that carries the exit.
         tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.None));
 
-        assertEquals(List.of(new Position3f(50.5F, 102.62001F, 52.5F)), requests);
+        assertEquals(List.of(new Position3f(50.5F, 102.62101F, 52.5F)), requests);
         assertEquals(new Position3f(50.5F, 102.62001F, 52.5F), player.position());
         assertEquals(-1, player.mountEntityRuntimeId());
     }
@@ -321,7 +321,7 @@ class EntityTrackerTest {
         // Native 1.26.60.5 left this boat one block from the 0.2 seat (z 86.7), where the server kept it; the -0.6 seat gave 85.9.
         tracker.applyEntityLink(link(boat.uniqueId(), player.uniqueId(), ActorLinkType.None));
 
-        assertEquals(List.of(new Position3f(60.5F, 101.375F + player.eyeOffset(), 87.7F)), requests);
+        assertEquals(List.of(new Position3f(60.5F, 101.375F + player.eyeOffset() + 0.001F, 87.7F)), requests);
         assertEquals(List.of(villager.uniqueId()), boat.passengers());
     }
 
@@ -367,9 +367,9 @@ class EntityTrackerTest {
         // Native 1.26.60.5 sends the interact on the press tick, and that tick's input already stands at the exit.
         player.setInputFlags(EnumSet.of(InputFlag.SHIFT));
         assertTrue(player.dismountOnSneakPress(true));
-        assertEquals(List.of(eye), requests);
+        assertEquals(List.of(eye.add(0F, 0.001F, 0F)), requests);
         assertTrue(player.isLeavingVehicle());
-        assertEquals(eye, player.position());
+        assertEquals(requests.getFirst(), player.position());
 
         // The held key stays the dismount press after the unlink, through the tick that releases it.
         tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.None));
@@ -378,7 +378,7 @@ class EntityTrackerTest {
         player.setInputFlags(EnumSet.noneOf(InputFlag.class));
         assertTrue(player.dismountOnSneakPress(false));
         assertFalse(player.dismountOnSneakPress(false));
-        assertEquals(List.of(eye), requests);
+        assertEquals(List.of(eye.add(0F, 0.001F, 0F)), requests);
         assertEquals(eye, player.position());
     }
 
@@ -407,7 +407,7 @@ class EntityTrackerTest {
         tracker.applyEntityLink(link(second.uniqueId(), player.uniqueId(), ActorLinkType.None));
         assertEquals(2, requests.size());
         assertEquals(new Position3f(80.3F, 102F + player.eyeOffset(), 12.5F), player.position());
-        assertEquals(player.position(), requests.getLast());
+        assertEquals(player.position().add(0F, 0.001F, 0F), requests.getLast());
     }
 
     @Test
