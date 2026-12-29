@@ -56,6 +56,49 @@ import static org.mockito.Mockito.*;
 class RemotePlayerMovementPacketTest {
 
     @Test
+    void rejectsNonFiniteActorUpdatesBeforeTheyPolluteTheNextSparseMove() throws Exception {
+        final var fixture = new Fixture();
+        final var invalid = new Position3f(2F, Float.NaN, 3F);
+        final var received = fixture.player.lastReceivedPosition();
+        final var input = Unpooled.buffer();
+        try {
+            for (final var type : List.of(ClientboundBedrockPackets.MOVE_ENTITY_ABSOLUTE, ClientboundBedrockPackets.MOVE_ENTITY_DELTA,
+                    ClientboundBedrockPackets.MOVE_PLAYER, ClientboundBedrockPackets.SET_ENTITY_MOTION)) {
+                input.clear();
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, fixture.player.runtimeId());
+                switch (type) {
+                    case MOVE_ENTITY_ABSOLUTE -> {
+                        input.writeByte(0);
+                        BedrockTypes.POSITION_3F.write(input, invalid);
+                        input.writeZero(3);
+                    }
+                    case MOVE_ENTITY_DELTA -> {
+                        input.writeBoolean(false).writeBoolean(true).writeFloatLE(Float.NEGATIVE_INFINITY);
+                        input.writeZero(8);
+                        BedrockTypes.UNSIGNED_VAR_LONG.write(input, 3L);
+                    }
+                    case MOVE_PLAYER -> {
+                        BedrockTypes.POSITION_3F.write(input, new Position3f(1, 2, 3));
+                        BedrockTypes.POSITION_3F.write(input, invalid);
+                        input.writeZero(4);
+                        BedrockTypes.UNSIGNED_VAR_LONG.write(input, 4L);
+                    }
+                    case SET_ENTITY_MOTION -> {
+                        BedrockTypes.POSITION_3F.write(input, invalid);
+                        BedrockTypes.UNSIGNED_VAR_LONG.write(input, 0L);
+                    }
+                }
+                assertTrue(fixture.translate(type, input).isCancelled(), type.name());
+                assertFalse(input.isReadable());
+                assertEquals(received, fixture.player.lastReceivedPosition());
+                assertEquals(Position3f.ZERO, fixture.player.position());
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void registeredMovementHandlersDeliverModesAndExactJavaTargets() throws Exception {
         final var fixture = new Fixture();
         try (var packets = mockStatic(PacketWrapper.class);

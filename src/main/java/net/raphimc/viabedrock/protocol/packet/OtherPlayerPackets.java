@@ -188,7 +188,7 @@ public final class OtherPlayerPackets {
             final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
+            if (entity == null || !rotation.isFinite() || mode != PositionMode.OnlyHeadRot && !position.isFinite()) {
                 wrapper.cancel();
                 return;
             }

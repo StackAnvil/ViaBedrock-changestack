@@ -103,6 +103,31 @@ class PlayerCorrectionPacketTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
+    void rejectsInvalidCorrectionMotionBeforeLookingUpTheActor(final int rewindType) throws Exception {
+        final var predictions = new PlayerPredictionStorage();
+        predictions.remember(10, null);
+        final var user = mock(UserConnection.class);
+        when(user.get(PlayerPredictionStorage.class)).thenReturn(predictions);
+        final var input = Unpooled.buffer();
+        try {
+            input.writeByte(rewindType);
+            BedrockTypes.POSITION_3F.write(input, Position3f.ZERO);
+            BedrockTypes.POSITION_3F.write(input, new Position3f(0, 0, Float.POSITIVE_INFINITY));
+            BedrockTypes.POSITION_2F.write(input, new Position2f(0, 0));
+            input.writeBoolean(false).writeBoolean(true);
+            BedrockTypes.UNSIGNED_VAR_LONG.write(input, 10L);
+            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.CORRECT_PLAYER_MOVE_PREDICTION, input, user);
+            new TestProtocol().translate(packet);
+            assertTrue(packet.isCancelled());
+            assertFalse(input.isReadable());
+            assertTrue(this.sent.isEmpty());
+        } finally {
+            input.release();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
     void ignoresCorrectionsWithoutRetainedInputsBeforeReadingActorState(final int rewindType) throws Exception {
         for (boolean reconfigured : new boolean[]{false, true}) {
             final PlayerPredictionStorage predictions = new PlayerPredictionStorage();

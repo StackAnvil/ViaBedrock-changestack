@@ -354,7 +354,7 @@ public final class EntityPackets {
             final boolean forceMoveLocalEntity = (flags & 4) != 0;
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
+            if (entity == null || !position.isFinite()) {
                 wrapper.cancel();
                 return;
             }
@@ -435,7 +435,7 @@ public final class EntityPackets {
             final long interpolationTicks = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
+            if (entity == null || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) {
                 wrapper.cancel();
                 return;
             }
@@ -506,6 +506,10 @@ public final class EntityPackets {
             final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
             final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
             final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            if (!motion.isFinite()) {
+                wrapper.cancel();
+                return;
+            }
             writeTickedEntityMotion(wrapper, entityRuntimeId, motion, tick);
         });
         // The Bedrock client only looks up the actor and marks this packet as handled. It ignores the motion and ground state.

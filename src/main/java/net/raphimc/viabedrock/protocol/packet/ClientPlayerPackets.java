@@ -623,7 +623,9 @@ public final class ClientPlayerPackets {
             final Float angularVelocity = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.FLOAT_LE) : null;
             final boolean onGround = wrapper.read(Types.BOOLEAN);
             final long correctionTick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
-            if (!wrapper.user().get(PlayerPredictionStorage.class).acceptsCorrectionTick(correctionTick)) {
+            if (!position.isFinite() || !correctedVelocity.isFinite() || !Float.isFinite(vehicleRotation.x()) || !Float.isFinite(vehicleRotation.y())
+                    || angularVelocity != null && !Float.isFinite(angularVelocity)
+                    || !wrapper.user().get(PlayerPredictionStorage.class).acceptsCorrectionTick(correctionTick)) {
                 wrapper.cancel();
                 return;
             }
