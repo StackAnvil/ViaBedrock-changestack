@@ -178,17 +178,37 @@ public final class OtherPlayerPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.MOVE_PLAYER, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
 
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
-            final PositionMode mode = PositionMode.getByValue(wrapper.read(Types.BYTE), PositionMode.OnlyHeadRot); // mode
-            final boolean onGround = wrapper.read(Types.BOOLEAN); // on ground
-            final long ridingEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // riding entity runtime id
-            if (wrapper.read(Types.BOOLEAN) && mode == PositionMode.Teleport) {
-                wrapper.read(BedrockTypes.INT_LE); // teleportation cause
-                wrapper.read(BedrockTypes.INT_LE); // entity type
+            final long entityRuntimeId;
+            final Position3f position;
+            final Position3f rotation;
+            final PositionMode mode;
+            final boolean onGround;
+            final long ridingEntityRuntimeId;
+            final long tick;
+            try {
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                position = wrapper.read(BedrockTypes.POSITION_3F);
+                rotation = wrapper.read(BedrockTypes.POSITION_3F);
+                mode = PositionMode.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+                onGround = wrapper.read(Types.BOOLEAN);
+                ridingEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (wrapper.read(Types.BOOLEAN)) {
+                    if (mode != PositionMode.Teleport) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.read(BedrockTypes.INT_LE); // teleportation cause
+                    wrapper.read(BedrockTypes.INT_LE); // entity type
+                }
+                tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (mode == null || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
             }
-            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
             if (entity == null || !rotation.isFinite() || mode != PositionMode.OnlyHeadRot && !position.isFinite()) {

@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketType;
@@ -54,6 +55,38 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class RemotePlayerMovementPacketTest {
+
+    @Test
+    void malformedPlayerMovesPreserveHeadRotationAndPosition() throws Exception {
+        final var fixture = new Fixture();
+        try (var packets = mockStatic(PacketWrapper.class);
+             var helpers = mockStatic(PacketFactory.class)) {
+            fixture.capture(packets);
+            final var input = Unpooled.buffer();
+            try {
+                fixture.playerMove(input, 3, 0);
+                fixture.translate(ClientboundBedrockPackets.MOVE_PLAYER, input);
+                final var rotation = fixture.player.rotation();
+                final var position = fixture.player.position();
+                fixture.receipts.clear();
+                for (int attempt = 0; attempt < 4; attempt++) {
+                    input.clear();
+                    fixture.playerMove(input, attempt == 0 ? 255 : 0, 0);
+                    switch (attempt) {
+                        case 1 -> input.writerIndex(input.writerIndex() - 1); // unfinished tick
+                        case 2 -> input.writeByte(0); // trailing data
+                        case 3 -> input.setBoolean(input.writerIndex() - 3, true); // teleport details on a normal move
+                    }
+                    assertTrue(fixture.translate(ClientboundBedrockPackets.MOVE_PLAYER, input).isCancelled());
+                    assertEquals(rotation, fixture.player.rotation());
+                    assertEquals(position, fixture.player.position());
+                    assertTrue(fixture.receipts.isEmpty());
+                }
+            } finally {
+                input.release();
+            }
+        }
+    }
 
     @Test
     void rejectsNonFiniteActorUpdatesBeforeTheyPolluteTheNextSparseMove() throws Exception {
@@ -238,6 +271,8 @@ class RemotePlayerMovementPacketTest {
 
         private Fixture() {
             final var info = mock(ProtocolInfo.class);
+            when(info.protocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
+            when(info.serverProtocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
             when(this.user.get(any())).thenAnswer(call -> mock((Class<?>) call.getArgument(0)));
             when(this.user.getProtocolInfo()).thenReturn(info);
             when(info.getServerState()).thenReturn(State.PLAY);
