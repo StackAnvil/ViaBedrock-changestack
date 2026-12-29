@@ -162,6 +162,20 @@ final class FormPackets {
             // A parser exception can include private form text. Keep it out of the log and the dialog.
             return null;
         }
+        if (form instanceof CustomForm custom) {
+            // Neither Java choice inputs nor Bedrock response indices can represent an empty selection.
+            for (final FormElement element : custom.getElements()) {
+                if (element instanceof DropdownFormElement dropdown && dropdown.getOptions().length == 0
+                        || element instanceof StepSliderFormElement steps && steps.getSteps().length == 0) {
+                    return null;
+                }
+                if (element instanceof SliderFormElement slider && (slider.getStep() <= 0 || !Float.isFinite(slider.getStep())
+                        || !Float.isFinite(slider.getMin()) || !Float.isFinite(slider.getMax())
+                        || slider.getMin() > slider.getMax() || !Float.isFinite(slider.getDefaultValue()))) {
+                    return null;
+                }
+            }
+        }
         if (form != null) {
             form.setTranslator(packs.getTexts()::translate);
         }

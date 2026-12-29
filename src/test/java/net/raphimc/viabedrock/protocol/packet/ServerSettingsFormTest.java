@@ -60,6 +60,10 @@ final class ServerSettingsFormTest {
 
     private static final String FORM = "{\"type\":\"custom_form\",\"title\":\"Server\",\"content\":[{\"type\":\"toggle\",\"text\":\"PvP\",\"default\":false}]}";
 
+    private static final String EMPTY_CHOICES = """
+            {"type":"custom_form","title":"Color","content":[{"type":"dropdown","text":"Choose","options":[]}]}
+            """;
+
     @Test
     void malformedRequestsDoNotClaimTheDialogOrCloseAnActiveForm() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
@@ -134,13 +138,14 @@ final class ServerSettingsFormTest {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(malformed, 6);
                 BedrockTypes.STRING.write(malformed, FORM);
                 malformed.writeByte(0);
-                final var response = new PacketWrapperImpl(115, malformed, user);
+                final var response = new PacketWrapperImpl(ClientboundBedrockPackets.SERVER_SETTINGS_RESPONSE, malformed, user);
                 FormPackets.handleServerSettingsResponse(response);
                 assertTrue(response.isCancelled());
             } finally {
                 malformed.release();
             }
 
+            assertNull(this.response(user, 6, EMPTY_CHOICES));
             final var message = this.response(user, 7, FORM);
             assertEquals(new ServerSettingsFormMessage(3, 7, message.form()), message);
             assertNull(this.response(user, 8, FORM), "one settings screen shows one form");
@@ -206,7 +211,15 @@ final class ServerSettingsFormTest {
         final var inventory = new InventoryTracker(user);
         when(user.get(InventoryTracker.class)).thenReturn(inventory);
         when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
-        for (String invalid : List.of("{", "[]", "{\"type\":\"unknown\"}")) {
+        for (String invalid : List.of("{", "[]", "{\"type\":\"unknown\"}", EMPTY_CHOICES, """
+                {"type":"custom_form","title":"Size","content":[{"type":"step_slider","text":"Choose","steps":[]}]}
+                """, """
+                {"type":"custom_form","title":"Count","content":[{"type":"slider","text":"Choose","min":1,"max":7,"step":0,"default":2}]}
+                """, """
+                {"type":"custom_form","title":"Count","content":[{"type":"slider","text":"Choose","min":7,"max":1,"step":1,"default":2}]}
+                """, """
+                {"type":"custom_form","title":"Count","content":[{"type":"slider","text":"Choose","min":0,"max":1e80,"step":1,"default":2}]}
+                """)) {
             final var input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 17);
