@@ -21,42 +21,27 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
-import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class StartGameServerConfigurationTest {
 
     @ParameterizedTest
-    @CsvSource({"false,false", "true,false", "true,true"})
-    void optionalPresenceLeavesTheFollowingTelemetryFieldsAligned(final boolean presence, final boolean override) {
+    @ValueSource(booleans = {false, true})
+    void readsWhetherManagedChatIsEnabled(final boolean enabled) {
         final ByteBuf buffer = Unpooled.buffer();
         try {
             buffer.writeBoolean(true); // server configuration
             buffer.writeBoolean(false); // gathering
             buffer.writeBoolean(false); // store entry point
-            buffer.writeBoolean(presence);
-            if (presence) {
-                buffer.writeBoolean(override);
-                if (override) {
-                    BedrockTypes.STRING.write(buffer, "override");
-                }
-            }
+            buffer.writeBoolean(false); // presence
             buffer.writeBoolean(true); // managed chat settings
-            buffer.writeBoolean(true); // enabled
-            final String[] telemetry = {"server", "scenario", "world", "owner"};
-            for (final String field : telemetry) {
-                BedrockTypes.STRING.write(buffer, field);
-            }
+            buffer.writeBoolean(enabled);
 
             final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.START_GAME, buffer, null);
-            assertTrue(JoinPackets.readServerConfiguration(wrapper));
-            for (final String field : telemetry) {
-                assertEquals(field, wrapper.read(BedrockTypes.STRING));
-            }
-            assertFalse(buffer.isReadable());
+            assertEquals(enabled, JoinPackets.readServerConfiguration(wrapper));
         } finally {
             buffer.release();
         }

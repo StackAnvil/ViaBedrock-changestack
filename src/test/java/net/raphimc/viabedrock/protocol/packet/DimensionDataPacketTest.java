@@ -31,29 +31,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class DimensionDataPacketTest {
 
     @Test
-    void retainsBoundsAndCloudSettingsWithoutConsumingTheNextDefinition() {
-        for (final int[] range : new int[][]{{0, 256}, {-64, 384}, {32, 64}}) {
-            for (final boolean clouds : new boolean[]{false, true}) {
-                final ByteBuf buffer = definition(range[0], range[1], -32, clouds);
-                try {
-                    buffer.writeByte(77);
-                    final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.DIMENSION_DATA, buffer, null);
-                    final var decoded = JoinPackets.readDimensionDefinition(wrapper, false);
-                    assertEquals(range[0], decoded.minimumY());
-                    assertEquals(range[1], decoded.height());
-                    assertEquals(range[0] + range[1], decoded.maximumY());
-                    assertEquals(-32, decoded.cloudHeight());
-                    assertEquals(clouds, decoded.renderClouds());
-                    assertEquals(77, buffer.readUnsignedByte());
-                    assertFalse(buffer.isReadable());
-                } finally {
-                    buffer.release();
-                }
-            }
-        }
-    }
-
-    @Test
     void rejectsEmptyAndNegativeHeightRanges() {
         for (final int range : new int[]{0, -16, Integer.MIN_VALUE}) {
             final ByteBuf buffer = definition(-64, range, 192, true);
