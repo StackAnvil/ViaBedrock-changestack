@@ -65,17 +65,31 @@ final class TakeItemEntityTest {
         assertTrue(take(null).isCancelled());
     }
 
+    @Test
+    void pickupsRequireCompleteIdsAndLivingCollectorsOnJava() throws Exception {
+        final var drop = new DroppedItemEntity(null, 10, 11, 42, new StructuredItem(7, 3, new StructuredDataContainer()), 64);
+        assertTrue(take(drop, EntityTypes26_4.ITEM, new byte[]{11, 12}).isCancelled());
+        assertTrue(take(drop, EntityTypes26_4.PLAYER, new byte[]{11, 12, 0}).isCancelled());
+        assertTrue(take(drop, EntityTypes26_4.PLAYER, new byte[]{11, -128}).isCancelled());
+        assertEquals(3, take(drop, EntityTypes26_4.ZOMBIE, new byte[]{11, 12}).get(Types.VAR_INT, 2));
+    }
+
     private static PacketWrapperImpl take(final Entity entity) throws Exception {
-        final var user = mock(UserConnection.class);
+        return take(entity, EntityTypes26_4.PLAYER, new byte[]{11, 12});
+    }
+
+    private static PacketWrapperImpl take(final Entity entity, final EntityTypes26_4 collectorType, final byte[] payload) throws Exception {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
         final var tracker = mock(EntityTracker.class);
         final var collector = mock(Entity.class);
-        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        doReturn(tracker).when(user).get(EntityTracker.class);
         when(tracker.getEntityByRid(11)).thenReturn(entity);
         when(tracker.getEntityByRid(12)).thenReturn(collector);
         when(collector.javaId()).thenReturn(93);
+        when(collector.javaType()).thenReturn(collectorType);
         final var protocol = new BedrockProtocol() {
             PacketWrapperImpl handle() throws Exception {
-                final var input = Unpooled.wrappedBuffer(new byte[]{11, 12});
+                final var input = Unpooled.wrappedBuffer(payload);
                 try {
                     final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.TAKE_ITEM_ENTITY, input, user);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());

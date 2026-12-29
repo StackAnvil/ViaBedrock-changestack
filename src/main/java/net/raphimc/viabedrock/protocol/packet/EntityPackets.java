@@ -1291,12 +1291,24 @@ public final class EntityPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.TAKE_ITEM_ENTITY, ClientboundPackets26_4.TAKE_ITEM_ENTITY, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final long itemEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // item entity runtime id
-            final long collectorEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // collector entity runtime id
+            final long itemEntityRuntimeId;
+            final long collectorEntityRuntimeId;
+            try {
+                itemEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                collectorEntityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
 
             final Entity itemEntity = entityTracker.getEntityByRid(itemEntityRuntimeId);
             final Entity collectorEntity = entityTracker.getEntityByRid(collectorEntityRuntimeId);
-            if (itemEntity == null || collectorEntity == null) {
+            // The Java listener casts the collector to LivingEntity before playing the pickup.
+            if (itemEntity == null || collectorEntity == null || !collectorEntity.javaType().isOrHasParent(EntityTypes26_4.LIVING_ENTITY)) {
                 wrapper.cancel();
                 return;
             }
