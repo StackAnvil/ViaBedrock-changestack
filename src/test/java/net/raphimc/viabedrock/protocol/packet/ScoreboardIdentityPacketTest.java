@@ -17,27 +17,75 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 import java.util.UUID;
 
+import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ScoreboardIdentityPacketTest {
+
+    @Test
+    void incompleteScoreBatchesDoNotPublishEarlierRows() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        HudPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        final var packet = ClientboundBedrockPackets.SET_SCORE;
+        verify(protocol).registerClientbound(eq(packet), isNull(), handler.capture());
+
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var tracker = new ScoreboardTracker();
+        when(user.get(ScoreboardTracker.class)).thenReturn(tracker);
+        final var points = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
+        tracker.addObjective("points", points);
+        final var input = Unpooled.buffer();
+        try {
+            input.writeByte(2);
+            for (int id = 1; id <= 2; id++) {
+                input.writeByte(3);
+                BedrockTypes.STRING.write(input, "changefakeplayer");
+                BedrockTypes.VAR_LONG.write(input, (long) id);
+                BedrockTypes.STRING.write(input, "points");
+                input.writeIntLE(10 * id);
+                BedrockTypes.STRING.write(input, "Row " + id);
+            }
+            final int size = input.writerIndex();
+            input.writerIndex(size - 1);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertNull(points.getEntry(1L));
+            input.setIndex(0, size);
+            input.setByte(0, 1);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertNull(points.getEntry(1L));
+            input.setIndex(0, size);
+            input.setByte(0, 2);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertEquals(10, points.getEntry(1L).score());
+            assertEquals(20, points.getEntry(2L).score());
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void sharedIdKeepsIndependentScoresAndRestoresOriginalOwnersAfterRemapping() {
@@ -72,6 +120,7 @@ class ScoreboardIdentityPacketTest {
             assertThrows(IllegalArgumentException.class, () -> identities(user, 1, 2, 14, 0, 16, 1, 22));
             assertThrows(IllegalArgumentException.class, () -> identities(user, 0, 1, 14, 1, 1));
             assertThrows(IllegalArgumentException.class, () -> identities(user, 0, 1, 14, 0));
+            assertThrows(IllegalArgumentException.class, () -> identities(user, 1, 1, 14, 0, 1));
             assertEquals("Alex", first.getEntry(7).javaName());
             players.addPlayer(alex, 11, "Renamed");
             for (final var objective : tracker.objectives()) {

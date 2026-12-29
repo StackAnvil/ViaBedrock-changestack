@@ -655,11 +655,24 @@ public final class HudPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_DISPLAY_OBJECTIVE, ClientboundPackets26_4.SET_DISPLAY_OBJECTIVE, wrapper -> {
             final ScoreboardTracker scoreboardTracker = wrapper.user().get(ScoreboardTracker.class);
 
-            final String displaySlot = wrapper.read(BedrockTypes.STRING); // display slot
-            final String objectiveName = wrapper.read(BedrockTypes.STRING); // objective name
-            final String displayName = wrapper.read(BedrockTypes.STRING); // display name
-            wrapper.read(BedrockTypes.STRING); // criteria
-            final ObjectiveSortOrder sortOrder = ObjectiveSortOrder.getByValue(wrapper.read(BedrockTypes.VAR_INT), ObjectiveSortOrder.Descending); // sort order | Any invalid value is treated as no sorting, but Java Edition doesn't support that
+            final String displaySlot;
+            final String objectiveName;
+            final String displayName;
+            final ObjectiveSortOrder sortOrder;
+            try {
+                displaySlot = wrapper.read(BedrockTypes.STRING);
+                objectiveName = wrapper.read(BedrockTypes.STRING);
+                displayName = wrapper.read(BedrockTypes.STRING);
+                wrapper.read(BedrockTypes.STRING); // criteria
+                sortOrder = ObjectiveSortOrder.getByValue(wrapper.read(BedrockTypes.VAR_INT), ObjectiveSortOrder.Descending);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
 
             switch (displaySlot) {
                 case "sidebar" -> wrapper.write(Types.VAR_INT, 1); // position
@@ -708,54 +721,40 @@ public final class HudPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCORE, null, wrapper -> {
             wrapper.cancel();
-            final ScoreboardTracker scoreboardTracker = wrapper.user().get(ScoreboardTracker.class);
-
-            final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // count
-            for (int i = 0; i < count; i++) {
-                final ScorePacketEntryAction action = ScorePacketEntryAction.getByValue(wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)); // action
-                wrapper.read(BedrockTypes.STRING); // type name #blameMojang
-                final long scoreboardId = wrapper.read(BedrockTypes.VAR_LONG); // scoreboard id
-
-                final String objectiveName;
-                final ScoreboardEntry entry;
-
-                switch (action) {
-                    case Remove -> {
-                        if (wrapper.read(Types.BOOLEAN)) {
-                            objectiveName = wrapper.read(BedrockTypes.STRING);
-                        } else {
-                            objectiveName = null;
-                        }
-                        entry = null;
-                    }
-                    case ChangePlayer, ChangeEntity -> {
-                        objectiveName = wrapper.read(BedrockTypes.STRING);
-                        final int score = wrapper.read(BedrockTypes.INT_LE); // score
-                        final long entityId = wrapper.read(BedrockTypes.VAR_LONG); // Entity Id
-                        final IdentityDefinition_Type type = action == ScorePacketEntryAction.ChangePlayer ? IdentityDefinition_Type.Player : IdentityDefinition_Type.Entity;
-                        entry = new ScoreboardEntry(scoreboardId, score, type, entityId, null);
-                    }
-                    case ChangeFakePlayer -> {
-                        objectiveName = wrapper.read(BedrockTypes.STRING);
-                        final int score = wrapper.read(BedrockTypes.INT_LE); // score
-                        final String name = wrapper.read(BedrockTypes.STRING); // Fake Player Name
-                        entry = new ScoreboardEntry(scoreboardId, score, IdentityDefinition_Type.FakePlayer, null, name);
-                    }
-                    default -> throw new IllegalStateException("Unhandled ScorePacketEntryAction: " + action);
+            // A later entry can invalidate the whole update, including earlier removals.
+            final List<ScoreChange> changes = new ArrayList<>();
+            try {
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0) {
+                    return;
                 }
-
-                if (action == ScorePacketEntryAction.Remove) {
-                    removeScoreEntries(scoreboardTracker, wrapper.user(), scoreboardId, objectiveName);
-                    continue;
+                for (int i = 0; i < count; i++) {
+                    changes.add(readScoreChange(wrapper));
                 }
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException | IllegalArgumentException malformed) {
+                return;
+            }
 
-                changeScore(scoreboardTracker, wrapper.user(), objectiveName, entry);
+            final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
+            for (final ScoreChange change : changes) {
+                if (change.entry == null) {
+                    removeScoreEntries(tracker, wrapper.user(), change.id, change.objective);
+                } else {
+                    changeScore(tracker, wrapper.user(), change.objective, change.entry);
+                }
             }
             sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_SCOREBOARD_IDENTITY, null, wrapper -> {
             wrapper.cancel();
-            updateScoreboardIdentities(wrapper);
+            try {
+                updateScoreboardIdentities(wrapper);
+            } catch (final InformativeException | IllegalArgumentException malformed) {
+                return;
+            }
             sidebarChanged(wrapper.user());
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, null, wrapper -> {
@@ -876,6 +875,44 @@ public final class HudPackets {
         });
     }
 
+    private static ScoreChange readScoreChange(final PacketWrapper wrapper) {
+        final ScorePacketEntryAction action = ScorePacketEntryAction.getByValue(wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)); // action
+        if (action == null) {
+            throw new IllegalArgumentException("Unknown score action");
+        }
+        wrapper.read(BedrockTypes.STRING); // type name
+        final long scoreboardId = wrapper.read(BedrockTypes.VAR_LONG); // scoreboard id
+
+        final String objectiveName;
+        final ScoreboardEntry entry;
+
+        switch (action) {
+            case Remove -> {
+                if (wrapper.read(Types.BOOLEAN)) {
+                    objectiveName = wrapper.read(BedrockTypes.STRING);
+                } else {
+                    objectiveName = null;
+                }
+                entry = null;
+            }
+            case ChangePlayer, ChangeEntity -> {
+                objectiveName = wrapper.read(BedrockTypes.STRING);
+                final int score = wrapper.read(BedrockTypes.INT_LE); // score
+                final long entityId = wrapper.read(BedrockTypes.VAR_LONG); // Entity Id
+                final IdentityDefinition_Type type = action == ScorePacketEntryAction.ChangePlayer ? IdentityDefinition_Type.Player : IdentityDefinition_Type.Entity;
+                entry = new ScoreboardEntry(scoreboardId, score, type, entityId, null);
+            }
+            case ChangeFakePlayer -> {
+                objectiveName = wrapper.read(BedrockTypes.STRING);
+                final int score = wrapper.read(BedrockTypes.INT_LE); // score
+                final String name = wrapper.read(BedrockTypes.STRING); // Fake Player Name
+                entry = new ScoreboardEntry(scoreboardId, score, IdentityDefinition_Type.FakePlayer, null, name);
+            }
+            default -> throw new IllegalStateException("Unhandled ScorePacketEntryAction: " + action);
+        }
+        return new ScoreChange(scoreboardId, objectiveName, entry);
+    }
+
     static void changeScore(final ScoreboardTracker tracker, final UserConnection user, final String name, final ScoreboardEntry entry) {
         final ScoreboardObjective objective = tracker.getObjective(name);
         if (objective == null || !entry.isValid()) {
@@ -927,6 +964,9 @@ public final class HudPackets {
             }
             changes.putIfAbsent(scoreId, playerId);
         }
+        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+            throw new IllegalArgumentException("Trailing scoreboard identity data");
+        }
 
         final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
         for (final ScoreboardObjective objective : tracker.objectives()) {
@@ -958,6 +998,9 @@ public final class HudPackets {
     }
 
     private HudPackets() {
+    }
+
+    private record ScoreChange(long id, String objective, ScoreboardEntry entry) {
     }
 
     private record PlayerListChange(UUID uuid, long actorId, GameProfile profile, SkinData skin) {

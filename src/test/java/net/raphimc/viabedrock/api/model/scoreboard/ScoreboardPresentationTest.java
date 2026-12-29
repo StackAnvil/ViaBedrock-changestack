@@ -51,6 +51,40 @@ import static org.mockito.Mockito.*;
 class ScoreboardPresentationTest {
 
     @Test
+    void aMalformedSlotClearKeepsTheSidebarBound() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        HudPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        final var packet = ClientboundBedrockPackets.SET_DISPLAY_OBJECTIVE;
+        verify(protocol).registerClientbound(eq(packet), eq(ClientboundPackets26_4.SET_DISPLAY_OBJECTIVE), handler.capture());
+
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var tracker = new ScoreboardTracker();
+        when(user.get(ScoreboardTracker.class)).thenReturn(tracker);
+        final var points = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
+        tracker.addObjective("points", points);
+        tracker.setSidebar("points", "First");
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.STRING.write(input, "sidebar");
+            input.writeZero(4);
+            final int size = input.writerIndex();
+            input.writeByte(1);
+            final var clear = new PacketWrapperImpl(packet, input, user);
+            handler.getValue().handle(clear);
+            assertTrue(clear.isCancelled());
+            assertSame(points, tracker.sidebar());
+            input.setIndex(0, size);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertNull(tracker.sidebar());
+            assertSame(points, tracker.getObjective("points"));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void onlyCompleteRemovalsClearBothDisplaysAndAllowNameReuse() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         HudPackets.register(protocol);
