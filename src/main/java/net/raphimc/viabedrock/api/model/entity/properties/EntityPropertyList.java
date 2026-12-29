@@ -18,6 +18,8 @@
 package net.raphimc.viabedrock.api.model.entity.properties;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.FloatTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntMap;
@@ -67,8 +69,18 @@ public record EntityPropertyList(List<EntityProperty> properties, boolean separa
                 return Optional.empty();
             }
             switch (definition.getInt("type")) {
-                case 0 -> properties.add(new EntityProperty.IntProperty(name, definition.getInt("min"), definition.getInt("max")));
-                case 1 -> properties.add(new EntityProperty.FloatProperty(name, definition.getFloat("min"), definition.getFloat("max")));
+                case 0 -> {
+                    if (!(definition.get("min") instanceof IntTag min) || !(definition.get("max") instanceof IntTag max)) {
+                        return Optional.empty();
+                    }
+                    properties.add(new EntityProperty.IntProperty(name, min.asInt(), max.asInt()));
+                }
+                case 1 -> {
+                    if (!(definition.get("min") instanceof FloatTag min) || !(definition.get("max") instanceof FloatTag max)) {
+                        return Optional.empty();
+                    }
+                    properties.add(new EntityProperty.FloatProperty(name, min.asFloat(), max.asFloat()));
+                }
                 case 2 -> properties.add(new EntityProperty.BooleanProperty(name));
                 case 3 -> {
                     final ListTag<StringTag> values = definition.getListTag("enum", StringTag.class);

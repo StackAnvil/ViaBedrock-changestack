@@ -111,6 +111,25 @@ class EntityPropertyListTest {
     }
 
     @Test
+    void rejectsMissingOrWrongNumericBoundsInsteadOfReplacingThemWithZero() {
+        final CompoundTag root = new CompoundTag();
+        final CompoundTag property = new CompoundTag();
+        property.putString("name", "test:height");
+        property.putInt("type", 0);
+        property.putInt("max", 16);
+        root.put("properties", new ListTag<>(List.of(property)));
+        assertTrue(EntityPropertyList.fromTag(root).isEmpty());
+
+        property.putInt("min", -1);
+        assertTrue(EntityPropertyList.fromTag(root).isPresent());
+        property.putInt("type", 1);
+        property.putFloat("min", 0F);
+        assertTrue(EntityPropertyList.fromTag(root).isEmpty());
+        property.putFloat("max", 1F);
+        assertTrue(EntityPropertyList.fromTag(root).isPresent());
+    }
+
+    @Test
     void rejectsUnknownPropertyKinds() {
         final CompoundTag root = new CompoundTag();
         final CompoundTag property = new CompoundTag();

@@ -1308,8 +1308,9 @@ public final class EntityPackets {
             wrapper.cancel();
             final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // target id
             final int propertyIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // property index
-            final UpdateType updateType = UpdateType.getByValue(wrapper.read(Types.UNSIGNED_BYTE)); // update type
-            if (updateType == null) {
+            final int variant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final UpdateType updateType = UpdateType.getByName(wrapper.read(BedrockTypes.STRING));
+            if (updateType == null || updateType.getValue() != variant) {
                 ViaBedrock.getPlatform().getLogger().warning("Received invalid entity property override update type");
                 return;
             }
