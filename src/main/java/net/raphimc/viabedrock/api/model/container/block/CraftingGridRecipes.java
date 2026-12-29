@@ -226,6 +226,9 @@ public final class CraftingGridRecipes {
                 }
             }
         }
+        if (!tag.contains("Damage")) {
+            tag.putInt("Damage", 0);
+        }
         tag.putInt("Base", banner.data());
         result.setTag(tag);
         return new RecipeMatch(data, amounts, List.of(result));

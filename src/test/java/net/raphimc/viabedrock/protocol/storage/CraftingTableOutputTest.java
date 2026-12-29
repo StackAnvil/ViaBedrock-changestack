@@ -153,6 +153,8 @@ class CraftingTableOutputTest {
         assertTrue(table.getItem(50).isEmpty());
 
         table.setItem(32, new BedrockItem(48));
+        assertEquals(0, table.getItem(50).tag().getInt("Damage", -1));
+        assertNull(table.getItem(32).tag());
         final var special = new CompoundTag();
         special.putInt("Type", 1);
         table.setItem(33, new BedrockItem(47, (short) 15, (byte) 1, special));
