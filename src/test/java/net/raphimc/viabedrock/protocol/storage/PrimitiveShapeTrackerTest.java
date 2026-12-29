@@ -63,6 +63,48 @@ class PrimitiveShapeTrackerTest {
     }
 
     @Test
+    void skipsUnknownShapeTypesWithoutRemovingTheExistingShape() {
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            buffer.writeByte(2);
+            buffer.writeByte(7).writeBoolean(true).writeByte(255).writeZero(9);
+            buffer.writeByte(8).writeZero(10);
+            final var shapes = PrimitiveShape.readList(buffer);
+            assertEquals(1, shapes.size());
+            assertEquals(8L, shapes.getFirst().networkId());
+            assertTrue(shapes.getFirst().removal());
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void rejectsIncompleteOrTrailingShapeDataBeforeApplyingRemovals() {
+        final ByteBuf buffer = Unpooled.buffer();
+        try {
+            buffer.writeByte(2).writeByte(7).writeZero(10);
+            assertThrows(IllegalArgumentException.class, () -> PrimitiveShape.readList(buffer));
+            buffer.clear().writeByte(1).writeByte(7).writeZero(10).writeByte(1);
+            assertThrows(IllegalArgumentException.class, () -> PrimitiveShape.readList(buffer));
+        } finally {
+            buffer.release();
+        }
+    }
+
+    @Test
+    void movingOneLineKeepsItsEndpointAndColorWithoutRenewingItsLifetime() {
+        final var type = ScriptModuleMinecraft_ScriptPrimitiveShapeType.Line;
+        final var line = new PrimitiveShape(7L, type, new Position3f(1, 2, 3), 1F, null, 2F, 16F,
+                0xFF123456, 1, null, new PrimitiveShape.Line(new Position3f(4, 2, 3)));
+        final var update = new PrimitiveShape(7L, type, new Position3f(3, 2, 3), null, null, null, null, null, null, null, null);
+        final var moved = update.merge(line);
+        assertArrayEquals(new float[]{0, 0, 0, 1, 0, 0}, PrimitiveShapeGeometry.lines(moved));
+        assertEquals(0xFF123456, moved.color());
+        assertFalse(moved.visibleIn(0));
+        assertNull(moved.timeLeft());
+    }
+
+    @Test
     void readsTextShapesBetweenRemovalsAndOtherShapeTypes() {
         final ByteBuf buffer = Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(NATIVE_SHAPES));
         final List<PrimitiveShape> shapes = PrimitiveShape.readList(buffer);

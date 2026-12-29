@@ -24,6 +24,8 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.PrimitiveShapeTracker;
 
+import java.util.List;
+
 public final class PrimitiveShapePackets {
 
     private PrimitiveShapePackets() {
@@ -33,11 +35,15 @@ public final class PrimitiveShapePackets {
         protocol.registerClientbound(ClientboundBedrockPackets.PRIMITIVE_SHAPES, null, wrapper -> {
             wrapper.cancel();
             final var input = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+            final List<PrimitiveShape> shapes;
             try {
-                wrapper.user().get(PrimitiveShapeTracker.class).apply(PrimitiveShape.readList(input));
+                shapes = PrimitiveShape.readList(input);
+            } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                return;
             } finally {
                 input.release();
             }
+            wrapper.user().get(PrimitiveShapeTracker.class).apply(shapes);
         });
     }
 

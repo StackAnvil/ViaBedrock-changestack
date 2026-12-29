@@ -40,9 +40,19 @@ public record PrimitiveShape(long networkId, ScriptModuleMinecraft_ScriptPrimiti
 
     public static List<PrimitiveShape> readList(final ByteBuf buffer) {
         final int count = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        // Each entry needs an ID, nine presence flags and a payload tag, even for removals.
+        if (count < 0 || count > buffer.readableBytes() / 11) {
+            throw new IllegalArgumentException("Invalid primitive shape count: " + count);
+        }
         final List<PrimitiveShape> shapes = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            shapes.add(read(buffer));
+            final PrimitiveShape shape = read(buffer);
+            if (shape != null) {
+                shapes.add(shape);
+            }
+        }
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("Trailing primitive shape data");
         }
         return shapes;
     }
@@ -59,7 +69,11 @@ public record PrimitiveShape(long networkId, ScriptModuleMinecraft_ScriptPrimiti
         final Integer dimension = optional(buffer, BedrockTypes.VAR_INT);
         final Long attachedEntity = optional(buffer, BedrockTypes.VAR_LONG);
         final Data data = readExtraData(buffer);
-        return new PrimitiveShape(networkId, type == null ? null : ScriptModuleMinecraft_ScriptPrimitiveShapeType.getByValue(type),
+        final var shapeType = type == null ? null : ScriptModuleMinecraft_ScriptPrimitiveShapeType.getByValue(type);
+        if (type != null && shapeType == null) {
+            return null;
+        }
+        return new PrimitiveShape(networkId, shapeType,
                 location, scale, rotation, timeLeft, maxRenderDistance, color, dimension, attachedEntity, data);
     }
 
@@ -113,6 +127,23 @@ public record PrimitiveShape(long networkId, ScriptModuleMinecraft_ScriptPrimiti
 
     private static <T> T optional(final ByteBuf buffer, final Type<T> type) {
         return buffer.readBoolean() ? type.read(buffer) : null;
+    }
+
+    /** Omitted properties leave a live shape unchanged. A missing lifetime must not restart its timer. */
+    public PrimitiveShape merge(final PrimitiveShape previous) {
+        if (previous == null || this.removal() || this.type != previous.type || this.networkId != previous.networkId) {
+            return this;
+        }
+        return new PrimitiveShape(this.networkId, this.type,
+                this.location != null ? this.location : previous.location,
+                this.scale != null ? this.scale : previous.scale,
+                this.rotation != null ? this.rotation : previous.rotation,
+                this.timeLeft,
+                this.maxRenderDistance != null ? this.maxRenderDistance : previous.maxRenderDistance,
+                this.color != null ? this.color : previous.color,
+                this.dimension != null ? this.dimension : previous.dimension,
+                this.attachedEntity != null ? this.attachedEntity : previous.attachedEntity,
+                this.data != null ? this.data : previous.data);
     }
 
     public boolean removal() {
