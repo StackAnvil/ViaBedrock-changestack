@@ -583,23 +583,25 @@ public final class WorldPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.NETWORK_CHUNK_PUBLISHER_UPDATE, ClientboundPackets26_4.SET_CHUNK_CACHE_RADIUS, wrapper -> {
             final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION); // center position
-            final int radius = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) >> 4; // radius
+            final int radius = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) >>> 4; // radius
+            final int count = wrapper.read(BedrockTypes.INT_LE); // server built chunks count
+            if (count < 0) {
+                throw new IllegalArgumentException("Negative server-built chunk count: " + count);
+            }
+            for (int i = 0; i < count; i++) {
+                wrapper.read(BedrockTypes.VAR_INT); // chunk x
+                wrapper.read(BedrockTypes.VAR_INT); // chunk z
+            }
+
             wrapper.write(Types.VAR_INT, radius); // radius
 
             final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
-            chunkTracker.setRadius(radius);
-            chunkTracker.setCenter(position.x() >> 4, position.z() >> 4);
+            chunkTracker.setPublisher(position.x() >> 4, position.z() >> 4, radius);
 
             final PacketWrapper updateViewPosition = wrapper.create(ClientboundPackets26_4.SET_CHUNK_CACHE_CENTER);
             updateViewPosition.write(Types.VAR_INT, position.x() >> 4); // chunk x
             updateViewPosition.write(Types.VAR_INT, position.z() >> 4); // chunk z
             updateViewPosition.send(BedrockProtocol.class);
-
-            final int count = wrapper.read(BedrockTypes.INT_LE); // server built chunks count
-            for (int i = 0; i < count; i++) {
-                wrapper.read(BedrockTypes.VAR_INT); // chunk x
-                wrapper.read(BedrockTypes.VAR_INT); // chunk z
-            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.CHUNK_RADIUS_UPDATED, ClientboundPackets26_4.SET_CHUNK_CACHE_RADIUS, new PacketHandlers() {
             @Override

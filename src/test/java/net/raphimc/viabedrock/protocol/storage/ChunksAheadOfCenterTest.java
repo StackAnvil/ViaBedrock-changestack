@@ -17,15 +17,70 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.google.common.collect.HashBiMap;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.ViaBedrock;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 class ChunksAheadOfCenterTest {
+
+    @Test
+    void shrinkingAndMovingThePublisherKeepsChunksInsideBothViews() throws Exception {
+        final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
+        mappings.setAccessible(true);
+        final Object previous = mappings.get(BedrockProtocol.MAPPINGS);
+        try (var via = mockStatic(ViaBedrock.class)) {
+            final var platform = mock(ViaBedrockPlatform.class);
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            mappings.set(BedrockProtocol.MAPPINGS, HashBiMap.create(Map.of(BlockState.fromString("minecraft:air"), 0)));
+            final var user = mock(UserConnection.class);
+            final var session = mock(GameSessionStorage.class);
+            final var packs = mock(ResourcePackStorage.class);
+            final var settings = mock(ClientSettingsStorage.class);
+            when(user.get(GameSessionStorage.class)).thenReturn(session);
+            when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+            when(user.get(ClientSettingsStorage.class)).thenReturn(settings);
+            when(settings.viewDistance()).thenReturn(12);
+            final var registries = new CompoundTag();
+            final var dimensions = new CompoundTag();
+            final var overworld = new CompoundTag();
+            overworld.putInt("min_y", 0);
+            overworld.putInt("height", 256);
+            dimensions.put(Dimension.OVERWORLD.getKey(), overworld);
+            registries.put(RegistryKeys.DIMENSION_TYPE, dimensions);
+            registries.put(RegistryKeys.WORLDGEN_BIOME, new CompoundTag());
+            when(session.getJavaRegistries()).thenReturn(registries);
+            final var tracker = new ChunkTracker(user, Dimension.OVERWORLD);
+            final var destination = tracker.createChunk(-10, 4, 0);
+            assertNotNull(destination);
+
+            tracker.setPublisher(-9, 3, 3);
+
+            assertSame(destination, tracker.getChunk(-10, 4));
+        } finally {
+            mappings.set(BedrockProtocol.MAPPINGS, previous);
+        }
+    }
 
     @Test
     void theTeleportDestinationChunkLoadsOnceTheCenterReachesIt() {

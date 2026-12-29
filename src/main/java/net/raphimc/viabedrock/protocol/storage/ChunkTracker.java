@@ -158,6 +158,12 @@ public class ChunkTracker extends StoredObject {
         this.radius = oldChunkTracker != null ? oldChunkTracker.radius : user.get(ClientSettingsStorage.class).viewDistance();
     }
 
+    public void setPublisher(final int x, final int z, final int radius) {
+        // Evict only after both parts of the new view are known.
+        this.radius = radius;
+        this.setCenter(x, z);
+    }
+
     public void setCenter(final int x, final int z) {
         if (this.centerX != x || this.centerZ != z) {
             this.centerX = x;
