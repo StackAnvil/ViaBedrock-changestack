@@ -32,11 +32,14 @@ import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
+import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -79,6 +82,28 @@ class ItemFragmentPacketTest {
         assertEquals(0, input.getAllValues().getFirst().data());
         assertEquals(303, input.getAllValues().getLast().identifier());
         assertEquals(26, input.getAllValues().getLast().data());
+    }
+
+    @Test
+    void sneezeUsesTheNamedEmitterAndLegacyIdsIgnoreUpperFlags() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        WorldEffectPackets.register(protocol);
+        final var event = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_EVENT), eq(ClientboundPackets26_4.LEVEL_EVENT), event.capture());
+        final var user = mock(UserConnection.class);
+        final var chunks = mock(ChunkTracker.class);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(ChannelStorage.class)).thenReturn(mock(ChannelStorage.class));
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            mappings.set("bedrockToJavaParticles", Map.of("minecraft:sneeze",
+                    new BedrockMappingData.JavaParticle(new Particle(42), 0, 0, 0, 0, 1)));
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.Sneeze,
+                    new BedrockMappingData.JavaParticle(new Particle(7), 0, 0, 0, 0, 1)));
+            assertEquals(42, receive(user, event.getValue(), 2009, 62).id());
+            assertEquals(42, receive(user, event.getValue(), 0x7000 | 62, 0).id());
+        }
     }
 
     private static Particle receive(final UserConnection user, final PacketHandler handler, final int event, final int value) throws Exception {

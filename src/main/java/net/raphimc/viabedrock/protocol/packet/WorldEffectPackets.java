@@ -182,42 +182,7 @@ public final class WorldEffectPackets {
                 wrapper.cancel();
                 return;
             }
-            final String effectIdentifier = effect.identifier();
-
-            final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effectIdentifier);
-            final boolean nativePlayback = NativeParticlePlaybackMessage.supports(wrapper.user());
-            if (javaParticle == null && !nativePlayback) {
-                final var packs = wrapper.user().get(ResourcePackStorage.class);
-                if (packs != null && packs.isLoadedOnJavaClient()) {
-                    final var definition = packs.getParticles().get(effectIdentifier);
-                    final var burst = definition == null ? null : definition.burst();
-                    if (burst != null) {
-                        final Particle dust = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust"));
-                        dust.add(Types.INT, burst.color());
-                        dust.add(Types.FLOAT, 1F);
-                        PacketFactory.writeJavaLevelParticles(wrapper, position.add(burst.offset()), new BedrockMappingData.JavaParticle(dust, 0, 0, 0, 0, burst.count()));
-                        return;
-                    }
-                }
-                ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock particle: " + effectIdentifier);
-                wrapper.cancel();
-                return;
-            }
-            if (javaParticle != null) {
-                PacketFactory.writeJavaLevelParticles(wrapper, position, switch (effectIdentifier) {
-                    case "minecraft:eyeblossom_close", "minecraft:eyeblossom_open" -> {
-                        final Particle particle = javaParticle.particle().copy();
-                        particle.set(0, Types.DOUBLE, (double) position.x() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target x
-                        particle.set(1, Types.DOUBLE, (double) position.y() + ThreadLocalRandom.current().nextFloat() + 1.5F); // target y
-                        particle.set(2, Types.DOUBLE, (double) position.z() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target z
-                        yield javaParticle.withParticle(particle);
-                    }
-                    default -> javaParticle;
-                });
-            }
-            if (nativePlayback) {
-                writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
-            }
+            writeNamedParticle(wrapper, effect, position, actor);
         });
         protocol.registerClientbound(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, ClientboundPackets26_4.SOUND, wrapper -> {
 
@@ -336,12 +301,24 @@ public final class WorldEffectPackets {
                     rawParticleType = data & 0xFFFF;
                     data &= 0xFFFF0000;
                 } else {
-                    rawParticleType = rawLevelEvent & ~LevelEvent.ParticleLegacyEvent.getValue();
+                    rawParticleType = rawLevelEvent & 0xFFF;
                 }
                 final ParticleType particleType = ParticleType.getByValue(rawParticleType);
                 if (particleType == null) {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown particle type: " + rawParticleType);
                     wrapper.cancel();
+                    return;
+                }
+                final String emitter = switch (particleType) {
+                    case Sneeze -> "minecraft:sneeze";
+                    case Portal -> genericSpawn ? "minecraft:basic_portal_particle" : null;
+                    case EyeblossomOpen -> genericSpawn ? "minecraft:eyeblossom_open" : null;
+                    case EyeblossomClose -> genericSpawn ? "minecraft:eyeblossom_close" : null;
+                    default -> null;
+                };
+                if (emitter != null) {
+                    final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+                    writeNamedParticle(wrapper, new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, null), position, null);
                     return;
                 }
                 final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(particleType);
@@ -965,6 +942,45 @@ public final class WorldEffectPackets {
 
     private static float deathVelocity(final ThreadLocalRandom random) {
         return (random.nextFloat() * 0.4F + random.nextFloat() * 2F - 1F) / 20F;
+    }
+
+    private static void writeNamedParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position, final Entity actor) {
+        final String effectIdentifier = effect.identifier();
+
+        final BedrockMappingData.JavaParticle javaParticle = BedrockProtocol.MAPPINGS.getBedrockToJavaParticles().get(effectIdentifier);
+        final boolean nativePlayback = NativeParticlePlaybackMessage.supports(wrapper.user());
+        if (javaParticle == null && !nativePlayback) {
+            final var packs = wrapper.user().get(ResourcePackStorage.class);
+            if (packs != null && packs.isLoadedOnJavaClient()) {
+                final var definition = packs.getParticles().get(effectIdentifier);
+                final var burst = definition == null ? null : definition.burst();
+                if (burst != null) {
+                    final Particle dust = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust"));
+                    dust.add(Types.INT, burst.color());
+                    dust.add(Types.FLOAT, 1F);
+                    PacketFactory.writeJavaLevelParticles(wrapper, position.add(burst.offset()), new BedrockMappingData.JavaParticle(dust, 0, 0, 0, 0, burst.count()));
+                    return;
+                }
+            }
+            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unknown bedrock particle: " + effectIdentifier);
+            wrapper.cancel();
+            return;
+        }
+        if (javaParticle != null) {
+            PacketFactory.writeJavaLevelParticles(wrapper, position, switch (effectIdentifier) {
+                case "minecraft:eyeblossom_close", "minecraft:eyeblossom_open" -> {
+                    final Particle particle = javaParticle.particle().copy();
+                    particle.set(0, Types.DOUBLE, (double) position.x() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target x
+                    particle.set(1, Types.DOUBLE, (double) position.y() + ThreadLocalRandom.current().nextFloat() + 1.5F); // target y
+                    particle.set(2, Types.DOUBLE, (double) position.z() + ThreadLocalRandom.current().nextFloat() - 0.5F); // target z
+                    yield javaParticle.withParticle(particle);
+                }
+                default -> javaParticle;
+            });
+        }
+        if (nativePlayback) {
+            writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
+        }
     }
 
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
