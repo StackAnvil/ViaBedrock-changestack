@@ -776,6 +776,7 @@ public final class WorldPackets {
         wrapper.write(Types.BOOLEAN, trackOutput);
         wrapper.write(BedrockTypes.INT_LE, tag.get("TickDelay") instanceof IntTag value ? value.asInt() : 0);
         wrapper.write(Types.BOOLEAN, tag.get("ExecuteOnFirstTick") instanceof ByteTag value && value.asByte() != 0);
+        wrapper.write(Types.BOOLEAN, tag.getByte("LastOutputIsRawMessage", (byte) 0) != 0);
     }
 
     static boolean isJukebox(final int javaBlockState) {

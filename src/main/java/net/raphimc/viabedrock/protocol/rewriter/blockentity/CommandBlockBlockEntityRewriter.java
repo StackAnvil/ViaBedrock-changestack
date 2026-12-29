@@ -27,8 +27,6 @@ import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.rewriter.BlockEntityRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Function;
 
 public class CommandBlockBlockEntityRewriter implements BlockEntityRewriter.Rewriter {
@@ -52,15 +50,15 @@ public class CommandBlockBlockEntityRewriter implements BlockEntityRewriter.Rewr
         if (bedrockTag.get("LastOutput") instanceof StringTag lastOutputTag) {
             final Function<String, String> translator = user.get(ResourcePackStorage.class).getTexts().lookup();
 
-            final List<String> lastOutputParams = new ArrayList<>();
-            final ListTag<StringTag> bedrockLastOutputParams = bedrockTag.getListTag("LastOutputParams", StringTag.class);
-            if (bedrockLastOutputParams != null) {
-                for (StringTag bedrockLastOutputParam : bedrockLastOutputParams) {
-                    lastOutputParams.add(bedrockLastOutputParam.getValue());
-                }
+            final String output;
+            if (bedrockTag.getByte("LastOutputIsRawMessage", (byte) 0) != 0) {
+                output = TextUtil.resolveRawText(lastOutputTag.getValue(), translator);
+            } else {
+                final ListTag<StringTag> params = bedrockTag.getListTag("LastOutputParams", StringTag.class);
+                final Object[] arguments = params == null ? new Object[0] : params.stream().map(StringTag::getValue).toArray();
+                output = BedrockTranslator.translate(lastOutputTag.getValue(), translator, arguments);
             }
-
-            javaTag.putString("LastOutput", TextUtil.stringToJson(BedrockTranslator.translate(lastOutputTag.getValue(), translator, lastOutputParams.toArray())));
+            javaTag.put("LastOutput", TextUtil.stringToNbt(output));
         }
 
         return new BlockEntityImpl(bedrockBlockEntity.packedXZ(), bedrockBlockEntity.y(), -1, javaTag);

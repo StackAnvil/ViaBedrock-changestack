@@ -57,7 +57,9 @@ class WorldPacketsTest {
     void writesCommandBlockModeAndPreservesBedrockOnlySettings() throws Exception {
         final CompoundTag tag = new CompoundTag();
         tag.putString("CustomName", "Runner");
-        tag.putString("LastOutput", "done");
+        final String output = "{\"rawtext\":[{\"text\":\"done\"}]}";
+        tag.putString("LastOutput", output);
+        tag.putByte("LastOutputIsRawMessage", (byte) 1);
         tag.putInt("TickDelay", 8);
         tag.putByte("ExecuteOnFirstTick", (byte) 1);
         final BlockPosition position = new BlockPosition(4, 70, -6);
@@ -75,12 +77,13 @@ class WorldPacketsTest {
             assertTrue(Types.BOOLEAN.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer));
             assertEquals("say test", BedrockTypes.STRING.read(buffer));
-            assertEquals("done", BedrockTypes.STRING.read(buffer));
+            assertEquals(output, BedrockTypes.STRING.read(buffer));
             assertEquals("Runner", BedrockTypes.STRING.read(buffer));
             assertEquals("", BedrockTypes.STRING.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer));
             assertEquals(8, BedrockTypes.INT_LE.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer));
+            assertTrue(Types.BOOLEAN.read(buffer)); // last output is a raw message
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();

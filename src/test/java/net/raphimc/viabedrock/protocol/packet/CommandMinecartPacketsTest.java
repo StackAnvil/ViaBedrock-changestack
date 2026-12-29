@@ -64,6 +64,7 @@ class CommandMinecartPacketsTest {
             assertFalse(Types.BOOLEAN.read(buffer)); // track output
             assertEquals(12, BedrockTypes.INT_LE.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer)); // execute on first tick
+            assertFalse(Types.BOOLEAN.read(buffer)); // plain minecart output
             assertEquals(0, buffer.readableBytes());
         } finally {
             buffer.release();
@@ -109,6 +110,7 @@ class CommandMinecartPacketsTest {
             assertTrue(Types.BOOLEAN.read(buffer)); // track output
             assertEquals(99999, BedrockTypes.INT_LE.read(buffer));
             assertTrue(Types.BOOLEAN.read(buffer)); // execute on first tick
+            assertFalse(Types.BOOLEAN.read(buffer)); // plain minecart output
         } finally {
             buffer.release();
         }

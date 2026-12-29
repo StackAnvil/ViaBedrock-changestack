@@ -84,6 +84,7 @@ public final class CommandMinecartPackets {
         wrapper.write(Types.BOOLEAN, trackOutput); // track output
         wrapper.write(BedrockTypes.INT_LE, Math.clamp(tickDelay, 0, MAX_TICK_DELAY)); // tick delay
         wrapper.write(Types.BOOLEAN, executeOnFirstTick); // execute on first tick
+        wrapper.write(Types.BOOLEAN, false); // Minecart metadata supplies plain last output.
     }
 
     /** Returns the minecart's synced COMMAND_BLOCK_TICK_DELAY for an editor. */
