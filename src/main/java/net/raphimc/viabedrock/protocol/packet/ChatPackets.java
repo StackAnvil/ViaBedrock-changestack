@@ -274,7 +274,7 @@ public final class ChatPackets {
             return;
         }
         final String name = wrapper.user().get(ResourcePackStorage.class).getTexts().translate(key);
-        writePopup(wrapper, name + "\n" + effects, NativeHudInputs.Kind.POPUP, slot);
+        writePopup(wrapper, effects.isEmpty() ? name : name + "\n" + effects, NativeHudInputs.Kind.POPUP, slot);
     }
 
     public static void register(final BedrockProtocol protocol) {

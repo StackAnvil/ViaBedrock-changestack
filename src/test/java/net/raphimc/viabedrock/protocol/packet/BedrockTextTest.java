@@ -240,6 +240,8 @@ final class BedrockTextTest {
         final var pick = packet.get(NativeHudInputs.TYPE, 0);
         assertEquals(4, pick.pickedSlot());
         assertTrue(pick.resolve(program).scene().contains("Grass Block\\nSilk Touch I"));
+        final var plain = this.pickItem("", new byte[]{4, 0, 0, 0}).get(NativeHudInputs.TYPE, 0);
+        assertTrue(plain.resolve(program).scene().contains("\"text\":\"Grass Block\""));
         final var replacement = this.send(2, TextPacketType.popup, "Next", null, false).get(NativeHudInputs.TYPE, 0);
         assertEquals(-1, replacement.pickedSlot());
     }
@@ -284,10 +286,14 @@ final class BedrockTextTest {
     }
 
     private PacketWrapper pickItem(final byte[] slot) throws Exception {
+        return this.pickItem("Silk Touch I", slot);
+    }
+
+    private PacketWrapper pickItem(final String effects, final byte[] slot) throws Exception {
         final var input = Unpooled.buffer();
         try {
             BedrockTypes.STRING.write(input, "tile.grass.name");
-            BedrockTypes.STRING.write(input, "Silk Touch I");
+            BedrockTypes.STRING.write(input, effects);
             input.writeBytes(slot);
             final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.GUI_DATA_PICK_ITEM, input, this.user);
             final PacketMapping mapping = this.protocol.mapping(packet);
