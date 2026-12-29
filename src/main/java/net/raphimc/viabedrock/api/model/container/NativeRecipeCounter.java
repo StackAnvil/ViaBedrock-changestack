@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.crafting.RecipeChoice;
+
 import net.pistonmaster.stackanvil.crafting.RecipePlanning;
 
 import net.pistonmaster.stackanvil.crafting.IngredientRounds;
@@ -140,30 +142,10 @@ public final class NativeRecipeCounter {
     /** Candidate order is already the recipe owner's native priority order. */
     public static int select(final List<Candidate> candidates, final boolean workbench, final List<Source> sources,
                              final ToIntFunction<BedrockItem> descriptorHash) {
-        final RecipePlanning.Selection selection = new RecipePlanning.Selection();
-        for (int index = 0; index < candidates.size(); index++) {
-            final var candidate = candidates.get(index);
-            if (candidate.requiresCraftingTable && !workbench) {
-                continue;
-            }
-            final int ingredientCount = candidate.recipe.ingredientCount();
-            if (!hasIngredient(candidate.recipe, ingredientCount)) {
-                continue;
-            }
-            final var round = count(candidate.recipe, ingredientCount, sources, descriptorHash).rounds.getFirst();
-            int minimum = Integer.MAX_VALUE;
-            int matched = 0;
-            for (int position = 0; position < round.size(); position++) {
-                if (!candidate.recipe.emptyIngredient(position)) {
-                    minimum = Math.min(minimum, round.get(position).amount);
-                    if (round.get(position).amount > 0) {
-                        matched++;
-                    }
-                }
-            }
-            selection.consider(index, minimum, matched);
-        }
-        return selection.selected();
+        return RecipeChoice.select(candidates, workbench, candidate -> candidate.requiresCraftingTable,
+                candidate -> candidate.recipe.ingredientCount(), (candidate, position) -> candidate.recipe.emptyIngredient(position),
+                (candidate, size) -> count(candidate.recipe, size, sources, descriptorHash).rounds.getFirst(),
+                ingredient -> ingredient.amount);
     }
 
     private static boolean hasIngredient(final Recipe recipe, final int ingredientCount) {

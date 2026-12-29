@@ -17,6 +17,10 @@
  */
 package net.raphimc.viabedrock.api.chunk.datapalette;
 
+import net.pistonmaster.stackanvil.palettes.PackedIndices;
+
+import net.pistonmaster.stackanvil.palettes.PaletteIndices;
+
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
 import com.viaversion.viaversion.libs.fastutil.ints.IntArrayList;
@@ -107,11 +111,8 @@ public class BedrockDataPalette implements DefaultedDataPalette {
         if (this.palette.size() >= currentVersion.getMaxEntryValue()) {
             final BitArrayVersion nextVersion = currentVersion.getNext();
             if (nextVersion != null) {
-                final BitArray newBitArray = nextVersion.createArray(this.bitArray.size());
-                for (int i = 0; i < this.bitArray.size(); i++) {
-                    newBitArray.set(i, this.bitArray.get(i));
-                }
-                this.bitArray = newBitArray;
+                final int size = this.bitArray.size();
+                this.bitArray = nextVersion.createArray(size, PackedIndices.pack(size, nextVersion.getBits(), this.bitArray::get));
             }
         }
     }
@@ -137,14 +138,7 @@ public class BedrockDataPalette implements DefaultedDataPalette {
     public BedrockDataPalette copyTopLayer() {
         final BedrockDataPalette result = this.copy();
         if (this.size() > 1) {
-            for (int x = 0; x < 16; x++) {
-                for (int z = 0; z < 16; z++) {
-                    final int top = this.paletteIndexAt(this.index(x, 15, z));
-                    for (int y = 0; y < 15; y++) {
-                        result.setPaletteIndexAt(result.index(x, y, z), top);
-                    }
-                }
-            }
+            PaletteIndices.extendTop(this::paletteIndexAt, result::setPaletteIndexAt);
         }
         return result;
     }
@@ -163,9 +157,10 @@ public class BedrockDataPalette implements DefaultedDataPalette {
 
     public void resolvePersistentIds(final Object2IntFunction<Tag> persistentToRuntimeId) {
         if (this.usesPersistentIds()) {
+            final int[] resolved = PaletteIndices.resolve(this.persistentPalette, persistentToRuntimeId::getInt);
             this.palette.clear();
-            for (Tag tag : this.persistentPalette) {
-                this.palette.add(persistentToRuntimeId.getInt(tag));
+            for (int id : resolved) {
+                this.palette.add(id);
             }
             this.persistentPalette = null;
         }

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.items.ItemStacking;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.DoubleTag;
 import com.viaversion.nbt.tag.FloatTag;
@@ -36,22 +38,11 @@ public final class NativeItemStacking {
                                    final ItemStackingProperties properties,
                                    final Function<BedrockItem, Short> auxiliary,
                                    final Function<String[], Set<String>> restrictions) {
-        if (source == null || destination == null || source.isEmpty() || destination.isEmpty()
-                || source.identifier() != destination.identifier() || properties == null
-                || !properties.stackable(destination)) {
-            return false;
-        }
-        if (properties.stackedByData()) {
-            final Short sourceAuxiliary = auxiliary.apply(source);
-            final Short destinationAuxiliary = auxiliary.apply(destination);
-            if (sourceAuxiliary == null || !sourceAuxiliary.equals(destinationAuxiliary)) {
-                return false;
-            }
-        }
-        return userDataEqual(source.tag(), destination.tag())
-                && source.blockingTicks() == destination.blockingTicks()
-                && restrictions.apply(source.canPlace()).equals(restrictions.apply(destination.canPlace()))
-                && restrictions.apply(source.canBreak()).equals(restrictions.apply(destination.canBreak()));
+        return properties != null && ItemStacking.canMerge(source, destination, BedrockItem::isEmpty, BedrockItem::identifier,
+                properties::stackable, properties.stackedByData(), auxiliary,
+                (a, b) -> userDataEqual(a.tag(), b.tag()) && a.blockingTicks() == b.blockingTicks()
+                        && restrictions.apply(a.canPlace()).equals(restrictions.apply(b.canPlace()))
+                        && restrictions.apply(a.canBreak()).equals(restrictions.apply(b.canBreak())));
     }
 
     public static boolean userDataEqual(final CompoundTag first, final CompoundTag second) {

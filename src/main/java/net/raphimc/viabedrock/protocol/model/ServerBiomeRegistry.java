@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.biomes.BiomeIds;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
@@ -26,9 +28,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -36,8 +36,8 @@ import java.util.regex.Pattern;
 /** Level-specific biome definitions for the negotiated server-side generation path. */
 public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> customBiomes) {
 
-    private static final int FIRST_CUSTOM_ID = 30000;
-    private static final int NO_ID = 65535;
+    private static final int FIRST_CUSTOM_ID = BiomeIds.FIRST_CUSTOM_ID;
+    private static final int NO_ID = BiomeIds.NO_ID;
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
 
     public static ServerBiomeRegistry read(final ByteBuf input, final CompoundTag defaults) {
@@ -78,9 +78,8 @@ public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> 
         }
 
         final CompoundTag definitions = defaults.copy();
-        final var custom = new LinkedHashMap<Integer, String>();
+        final var custom = new BiomeIds.Registry();
         final var names = new HashSet<String>();
-        Boolean explicit = null;
         for (final var record : records.entrySet()) {
             final String name = Key.namespaced(strings.get(record.getKey()));
             if (!IDENTIFIER.matcher(name).matches() || name.equals("minecraft:the_void") || !names.add(name)) {
@@ -89,19 +88,7 @@ public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> 
             final Entry entry = record.getValue();
             CompoundTag biome = definitions.getCompoundTag(name);
             if (biome == null) {
-                final boolean hasId = entry.id != NO_ID;
-                if (explicit != null && explicit != hasId) {
-                    throw new InvalidId("MixedIdPresence");
-                }
-                explicit = hasId;
-                final int id = hasId ? entry.id : FIRST_CUSTOM_ID + custom.size();
-                if (id < FIRST_CUSTOM_ID || id >= NO_ID) {
-                    throw new InvalidId("ReservedRange", name, "30000", "65534");
-                }
-                final String previous = custom.put(id, name);
-                if (previous != null) {
-                    throw new InvalidId("IdDuplication", name, previous);
-                }
+                custom.add(name, entry.id, InvalidId::new);
                 biome = new CompoundTag();
                 biome.putDouble("blueSporeDensity", 0);
                 biome.putDouble("whiteAshDensity", 0);
@@ -132,7 +119,7 @@ public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> 
                 biome.put("tags", tags);
             }
         }
-        return new ServerBiomeRegistry(definitions, Collections.unmodifiableMap(custom));
+        return new ServerBiomeRegistry(definitions, custom.entries());
     }
 
     private static float number(final ByteBuf input) {

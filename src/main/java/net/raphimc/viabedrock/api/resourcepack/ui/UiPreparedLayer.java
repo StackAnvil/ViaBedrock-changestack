@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.UiDocuments;
+
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockConfig;
@@ -71,22 +73,14 @@ final class UiPreparedLayer {
     }
 
     static Map<String, byte[]> documents(final Map<String, byte[]> files) {
-        final Map<String, byte[]> documents = new LinkedHashMap<>();
-        files.forEach((path, bytes) -> {
-            if (!JsonUiProgram.safePath(path) || !path.endsWith(".json") || bytes.length > MAX_DOCUMENT_BYTES) {
-                return;
+        return UiDocuments.documents(files, MAX_DOCUMENT_BYTES, JsonUiProgram::safePath, bytes -> {
+            final var parsed = Content.parseJson(bytes);
+            if (!parsed.isJsonObject()) {
+                return null;
             }
-            try {
-                final var parsed = Content.parseJson(bytes);
-                if (parsed.isJsonObject()) {
-                    JsonUiProgram.withoutOmittedArrayValues(parsed);
-                    documents.put(path, parsed.toString().getBytes(StandardCharsets.UTF_8));
-                }
-            } catch (final RuntimeException malformed) {
-                // An unrelated malformed declaration does not disable other UI files.
-            }
+            JsonUiProgram.withoutOmittedArrayValues(parsed);
+            return parsed.toString();
         });
-        return documents;
     }
 
     static Prepared prepare(final Map<String, byte[]> files, final Map<String, byte[]> textures) {

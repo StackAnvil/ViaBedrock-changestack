@@ -17,11 +17,12 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.CollectionWindow;
+
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
 /** Controller data and semantic control annotations for one JSON UI resolution. */
 public interface UiBindings {
@@ -83,27 +84,11 @@ public interface UiBindings {
         }
 
         public Window {
-            if (start < 0 || start > JsonUiProgram.MAX_NODES || count < 1 || count > JsonUiProgram.MAX_NODES
-                    || retainedStart < 0 || retainedStart > JsonUiProgram.MAX_NODES || retainedCount < 0 || retainedCount > JsonUiProgram.MAX_NODES
-                    || retainedCount == 0 && retainedStart != 0) {
-                throw new IllegalArgumentException("Invalid UI collection window");
-            }
+            new CollectionWindow(start, count, retainedStart, retainedCount);
         }
 
         public List<Integer> indices(final int size) {
-            if (size < 0 || size > JsonUiProgram.MAX_NODES) {
-                throw new IllegalArgumentException("Invalid UI collection size");
-            }
-            return IntStream.concat(range(this.start, this.count, size), range(this.retainedStart, this.retainedCount, size))
-                    .distinct().sorted().boxed().toList();
-        }
-
-        private static IntStream range(final int start, final int count, final int size) {
-            if (size == 0 || count == 0) {
-                return IntStream.empty();
-            }
-            final int first = Math.min(start, size - 1);
-            return IntStream.range(first, Math.min(size, first + count));
+            return new CollectionWindow(this.start, this.count, this.retainedStart, this.retainedCount).indices(size);
         }
     }
 

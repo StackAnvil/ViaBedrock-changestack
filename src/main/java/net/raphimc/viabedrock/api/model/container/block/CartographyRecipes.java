@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import net.pistonmaster.stackanvil.containers.Cartography;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.NumberTag;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -34,13 +36,7 @@ final class CartographyRecipes {
 
     // Either physical slot may hold either ingredient. The map being edited supplies the name and map data.
     static int priority(final String identifier) {
-        return switch (identifier) {
-            case "minecraft:filled_map" -> 4;
-            case "minecraft:empty_map" -> 3;
-            case "minecraft:paper" -> 2;
-            case "minecraft:compass", "minecraft:glass_pane" -> 1;
-            case null, default -> 0;
-        };
+        return Cartography.priority(identifier);
     }
 
     static Selection select(final List<CraftingDataStorage> recipes, final BedrockItem input, final String inputName,
@@ -95,19 +91,15 @@ final class CartographyRecipes {
             final BedrockItem result = input.copy();
             result.setAmount(1);
             return new Selection(Operation.RENAME, 0, named(result, name), 1, 0);
-        } else if ("minecraft:empty_map".equals(additionalName) && filled) {
-            operation = Operation.CLONE;
-        } else if ("minecraft:paper".equals(additionalName) && filled
-                && mapId(input) != null && CraftingGridRecipes.canExtend(input, map)) {
-            operation = Operation.EXTEND;
-        } else if ("minecraft:glass_pane".equals(additionalName) && filled
-                && map != null && !map.locked() && mapId(input) != null) {
-            operation = Operation.LOCK;
-        } else if ("minecraft:compass".equals(additionalName) && !CraftingGridRecipes.hasLocator(input, filled)) {
-            operation = Operation.LOCATOR;
-        } else {
+        }
+        final var action = Cartography.action(filled, additionalName,
+                () -> mapId(input) != null && CraftingGridRecipes.canExtend(input, map),
+                () -> map != null && !map.locked() && mapId(input) != null,
+                () -> CraftingGridRecipes.hasLocator(input, filled));
+        if (action == null) {
             return null;
         }
+        operation = Operation.valueOf(action.name());
         final UUID recipeId = switch (operation) {
             case CLONE -> UUID.fromString("442d85ed-8272-4543-a6f1-418f90ded05d");
             case EXTEND -> UUID.fromString("8b36268c-1829-483c-a0f1-993b7156a8f2");

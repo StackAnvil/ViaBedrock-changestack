@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.items.StorageFilter;
+
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemStoragePolicy;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeDescriptor;
@@ -66,8 +68,7 @@ public final class NativeStoragePolicy {
     public boolean accepts(final BedrockItem item, final Function<BedrockItem, ItemRecipeDescriptor> descriptor) {
         final var candidate = descriptor.apply(item);
         final Function<BedrockItem, ItemRecipeDescriptor> snapshot = ignored -> candidate;
-        return (this.allowed.isEmpty() || this.allowed.stream().anyMatch(value -> value.matchesStack(item, this.registry, snapshot)))
-                && this.banned.stream().noneMatch(value -> value.matchesStack(item, this.registry, snapshot));
+        return StorageFilter.accepts(this.allowed, this.banned, value -> value.matchesStack(item, this.registry, snapshot));
     }
 
     public int maxSlots() {

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.items.ItemStacking;
+
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
@@ -33,16 +35,10 @@ public sealed interface ItemStackingProperties permits ComponentItemStackingProp
     boolean damageable();
 
     default boolean stackable(final BedrockItem item) {
-        if (this.maximum() < 2) {
-            return false;
-        }
-        if (!this.damageable() || item.tag() == null) {
-            return true;
-        }
-        if (item.tag().get("Unbreakable") instanceof ByteTag flag && flag.asByte() != 0) {
-            return true;
-        }
-        return !(item.tag().get("Damage") instanceof IntTag damage) || damage.asShort() <= 0;
+        final var tag = item.tag();
+        return ItemStacking.stackable(this.maximum(), this.damageable(),
+                tag != null && tag.get("Unbreakable") instanceof ByteTag flag && flag.asByte() != 0,
+                tag != null && tag.get("Damage") instanceof IntTag damage ? damage.asShort() : (short) 0);
     }
 
 }

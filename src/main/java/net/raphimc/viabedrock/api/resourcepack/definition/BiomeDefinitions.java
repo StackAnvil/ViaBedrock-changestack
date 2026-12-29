@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.stackanvil.biomes.BiomeFog;
+
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.resource.ClientBiome;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -82,15 +84,7 @@ public class BiomeDefinitions {
         }
         this.defaultFog = legacyFog.getOrDefault("default", List.of());
         legacyFog.remove("default");
-        final Map<String, List<String>> bindings = new HashMap<>();
-        for (BiomeDefinition biome : this.biomes.values()) {
-            if (biome.fog() != null) {
-                bindings.put(biome.name(), List.of(biome.fog()));
-            }
-        }
-        // Native legacy fog bindings override modern biome fog, independent of pack order.
-        bindings.putAll(legacyFog);
-        this.fogBindings = Map.copyOf(bindings);
+        this.fogBindings = BiomeFog.bindings(this.biomes.values(), BiomeDefinition::name, BiomeDefinition::fog, legacyFog);
     }
 
     /**

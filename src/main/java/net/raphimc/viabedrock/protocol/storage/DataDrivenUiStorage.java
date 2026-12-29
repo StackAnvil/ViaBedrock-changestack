@@ -17,75 +17,34 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.forms.FormDataStore;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.NavigableMap;
-import java.util.TreeMap;
-import java.util.Map;
 import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
 import net.raphimc.viabedrock.protocol.model.DataStoreAction;
 
 /** Variable names and counters belong to the server. Screen paths select the corresponding scalar. */
 public final class DataDrivenUiStorage implements StorableObject {
 
-    private final NavigableMap<String, Variable> variables = new TreeMap<>();
+    private final FormDataStore variables = new FormDataStore();
     private Screen screen;
     private long sequence;
 
     public void apply(final DataStoreAction action) {
         switch (action) {
             case DataStoreAction.Removal removal -> this.variables.remove(removal.name());
-            case DataStoreAction.Change change -> this.variables.put(change.name(), new Variable(change.value(), change.updateCount()));
-            case DataStoreAction.Update update -> this.variables.put(update.name(), new Variable(update.value(), update.updateCount()));
+            case DataStoreAction.Change change -> this.variables.put(change.name(), change.value(), change.updateCount());
+            case DataStoreAction.Update update -> this.variables.put(update.name(), update.value(), update.updateCount());
         }
-    }
-
-    private static String name(final String dataStore, final String property, final String path) {
-        return dataStore + "." + property + (path.isEmpty() ? "" : "." + path);
     }
 
     public Object get(final String dataStore, final String property, final String path) {
-        final String name = name(dataStore, property, path);
-        final Variable variable = this.variables.get(name);
-        if (variable != null) {
-            return variable.value();
-        }
-
-        // Collection bindings read the length and indexed children. Keep each child's own counter.
-        final Variable length = this.variables.get(name + ".length");
-        if (length == null || !(length.value() instanceof Number)) {
-            return null;
-        }
-        final Map<String, Map<String, Object>> children = new HashMap<>();
-        final String prefix = name + "[";
-        for (final var entry : this.variables.tailMap(prefix).entrySet()) {
-            final String key = entry.getKey();
-            if (!key.startsWith(prefix)) {
-                break;
-            }
-            final int end = key.indexOf("].", prefix.length());
-            if (end < 0) {
-                continue;
-            }
-            final String index = key.substring(prefix.length(), end);
-            children.computeIfAbsent(index, ignored -> new HashMap<>()).put(key.substring(end + 2), entry.getValue().value());
-        }
-        final Map<String, Object> entries = new HashMap<>(children);
-        entries.put("length", length.value());
-        return entries;
+        return this.variables.get(dataStore, property, path);
     }
 
     public DataStoreAction.Update set(final String dataStore, final String property, final String path, final Object value) {
-        final String name = name(dataStore, property, path);
-        final Variable current = this.variables.get(name);
-        if (current == null || value instanceof String text && text.getBytes(StandardCharsets.UTF_8).length > 5000) {
-            return null;
-        }
-        final long next = current.count() == 0xFFFFFFFEL ? 0 : current.count() + 1;
-        final var update = new DataStoreAction.Update(name, value, next);
-        this.apply(update);
-        return update;
+        final var update = this.variables.set(dataStore, property, path, value);
+        return update == null ? null : new DataStoreAction.Update(update.name(), update.value(), update.count());
     }
 
     public Screen open(final String screenId, final long formId, final Long dataInstanceId) {
@@ -101,9 +60,6 @@ public final class DataDrivenUiStorage implements StorableObject {
         final Screen closed = this.screen;
         this.screen = null;
         return closed;
-    }
-
-    private record Variable(Object value, long count) {
     }
 
     /** The open screen and the presentation last shown for it. */

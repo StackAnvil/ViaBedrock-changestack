@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.fonts.BitmapAtlas;
+
 import net.pistonmaster.stackanvil.fonts.FontMetrics;
 
 import java.util.List;
@@ -28,7 +30,6 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import net.pistonmaster.cubeconverter.resource.BitmapFont;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +38,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 
 /** Each selected atlas retains the layout supplied by its own resource pack. */
 final class UiBitmapFonts {
@@ -280,22 +280,7 @@ final class UiBitmapFonts {
     }
 
     private static BufferedImage image(final byte[] bytes) throws IOException {
-        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-            final var readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) {
-                return null;
-            }
-            final var reader = readers.next();
-            try {
-                reader.setInput(input, true, true);
-                // Bound dimensions before allocation, including highly compressed optional atlases.
-                final int width = reader.getWidth(0);
-                final int height = reader.getHeight(0);
-                return width > 0 && width <= 4096 && height > 0 && height <= 4096 ? reader.read(0) : null;
-            } finally {
-                reader.dispose();
-            }
-        }
+        return BitmapAtlas.image(bytes);
     }
 
     private static Layout layout(final byte[] metadata) {

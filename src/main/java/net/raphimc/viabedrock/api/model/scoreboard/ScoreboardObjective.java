@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model.scoreboard;
 
+import net.pistonmaster.stackanvil.hud.ScoreboardRows;
+
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -28,13 +30,10 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.List;
-import java.util.Comparator;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
 
 public class ScoreboardObjective {
@@ -87,12 +86,8 @@ public class ScoreboardObjective {
     }
 
     public List<ScoreboardUi.Row> sidebarRows() {
-        Comparator<ScoreboardEntry> order = Comparator.comparingInt(ScoreboardEntry::score);
-        if (this.sortOrder != ObjectiveSortOrder.Ascending) {
-            order = order.reversed();
-        }
-        return this.entries.values().stream().filter(ScoreboardEntry::visibleOnSidebar)
-                .sorted(order.thenComparing(ScoreboardEntry::javaName))
+        return ScoreboardRows.sidebar(this.entries.values(), this.sortOrder == ObjectiveSortOrder.Ascending,
+                ScoreboardEntry::visibleOnSidebar, ScoreboardEntry::score, ScoreboardEntry::javaName).stream()
                 .map(entry -> new ScoreboardUi.Row(entry.javaName(), entry.score())).toList();
     }
 
@@ -132,28 +127,11 @@ public class ScoreboardObjective {
     }
 
     public boolean refreshEntries(final UserConnection user, final List<ScoreboardEntry> entries) {
-        final List<ScoreboardEntry> changed = new ArrayList<>();
-        for (final ScoreboardEntry entry : entries) {
-            final String previousName = entry.javaName();
-            final String previousProfile = entry.profileName();
-            entry.updateJavaName(user);
-            final boolean labelChanged = !previousName.equals(entry.javaName());
-            final boolean profileChanged = !Objects.equals(previousProfile, entry.profileName());
-            if (profileChanged) {
-                this.resetScore(user, previousProfile, Display.PLAYERS);
-            }
-            if (labelChanged || profileChanged) {
-                if (!entry.visibleOnSidebar()) {
-                    this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR);
-                }
-                changed.add(entry);
-            }
-        }
-        // Clear all former owners first so swapped profiles cannot remove a new score.
-        for (final ScoreboardEntry entry : changed) {
-            this.updateEntry0(user, entry);
-        }
-        return !changed.isEmpty();
+        return ScoreboardRows.refresh(entries, ScoreboardEntry::javaName, ScoreboardEntry::profileName,
+                entry -> entry.updateJavaName(user), ScoreboardEntry::visibleOnSidebar,
+                profile -> this.resetScore(user, profile, Display.PLAYERS),
+                entry -> this.resetScore(user, entry.sidebarOwner(), Display.SIDEBAR),
+                entry -> this.updateEntry0(user, entry));
     }
 
     public void addEntry(final UserConnection user, final ScoreboardEntry entry) {
