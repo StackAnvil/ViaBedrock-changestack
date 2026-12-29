@@ -152,6 +152,24 @@ class ResourcePackDownloadTrackerTest {
     }
 
     @Test
+    void rejectedReplacementPreservesReceivedChunksAndTheirBudget() {
+        final var tracker = new ResourcePackDownloadTracker(6);
+        final var first = tracker.add("pack", 4, 2, new byte[32], false, PackType.Resources);
+        assertFalse(first.acceptDataChunk(0, new byte[]{1, 2}));
+        tracker.reserve(2);
+        assertThrows(IllegalStateException.class, () -> tracker.add("pack", 5, 2, new byte[32], false, PackType.Resources));
+        assertSame(first, tracker.get("pack"));
+        assertThrows(IllegalStateException.class, () -> tracker.reserve(1));
+        assertThrows(IllegalStateException.class, () -> tracker.add("pack", 0, 2, new byte[32], false, PackType.Resources));
+        assertTrue(tracker.get("pack").acceptDataChunk(1, new byte[]{3, 4}));
+        assertArrayEquals(new byte[]{1, 2, 3, 4}, first.data());
+
+        tracker.add("pack", 1, 2, new byte[32], false, PackType.Resources);
+        tracker.reserve(3);
+        assertThrows(IllegalStateException.class, () -> tracker.reserve(1));
+    }
+
+    @Test
     void packsOfOneConnectionShareTheDownloadLimitBeforeAllocating() {
         final var tracker = new ResourcePackDownloadTracker(100);
         tracker.add("first", 60, 10, new byte[32], false, PackType.Resources);

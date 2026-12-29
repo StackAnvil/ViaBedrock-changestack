@@ -50,12 +50,19 @@ public class ResourcePackDownloadTracker implements StorableObject {
         if (chunkSize <= 0) {
             throw new IllegalStateException("Invalid resource pack chunk size");
         }
-        final Download replaced = this.downloads.remove(key);
-        if (replaced != null) {
-            this.release(replaced.data().length);
+        if (size <= 0 || size > Integer.MAX_VALUE) {
+            throw new IllegalStateException("Invalid resource pack size");
         }
-        this.reserve(size);
-        final Download download = new Download(hash, premium, type, chunkSize, new boolean[Math.toIntExact((long) Math.ceil((double) size / chunkSize))], new byte[Math.toIntExact(size)]);
+        final Download replaced = this.downloads.get(key);
+        final long delta = size - (replaced != null ? replaced.data().length : 0);
+        if (delta > 0) {
+            this.reserve(delta);
+        }
+        final int chunks = Math.toIntExact(Math.ceilDiv(size, chunkSize));
+        final Download download = new Download(hash, premium, type, chunkSize, new boolean[chunks], new byte[Math.toIntExact(size)]);
+        if (delta < 0) {
+            this.release(-delta);
+        }
         this.downloads.put(key, download);
         return download;
     }
