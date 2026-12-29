@@ -590,6 +590,12 @@ public class InventoryTracker extends StoredObject {
         this.lastContainerGeneration = generation;
         this.currentContainerGeneration = generation;
         this.currentContainerOpenContext = openContext;
+        if (this.user() != null && (container instanceof InventoryContainer || container instanceof CraftingTableContainer || container instanceof FurnaceContainer)) {
+            final CraftingDataTracker recipes = this.user().get(CraftingDataTracker.class);
+            if (recipes != null) {
+                recipes.refreshRecipeUnlocks();
+            }
+        }
         this.updateInventoryOptions();
         final var playerRecipes = this.user() == null ? null : this.user().get(NativePlayerRecipeState.class);
         if (playerRecipes != null) {

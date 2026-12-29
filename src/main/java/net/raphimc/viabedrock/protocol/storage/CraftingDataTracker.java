@@ -79,6 +79,7 @@ public final class CraftingDataTracker extends StoredObject {
     private final Map<CraftingDataStorage, Integer> displayIds = new IdentityHashMap<>();
     private long catalogRevision;
     private RecipeCatalog displayedCatalog;
+    private boolean displayedAllRecipes;
     private final Set<String> unlockedRecipeIds = new HashSet<>();
     private Map<Integer, RecipeDisplay> displayedRecipes = Map.of();
     private int nextDisplayId;
@@ -98,10 +99,11 @@ public final class CraftingDataTracker extends StoredObject {
     }
 
     public RecipeCatalog recipeCatalog(final Predicate<CraftingDataStorage> supported) {
+        final boolean allVisible = this.recipeUnlocksDisabled();
         final List<CatalogEntry> entries = new ArrayList<>();
         for (final CraftingDataStorage data : this.recipes) {
             if (supported.test(data)) {
-                entries.add(new CatalogEntry(this.displayIdFor(data), data, this.isRecipeUnlocked(data)));
+                entries.add(new CatalogEntry(this.displayIdFor(data), data, allVisible || this.isRecipeUnlocked(data)));
             }
         }
         return new RecipeCatalog(this, this.catalogRevision, entries);
@@ -560,6 +562,19 @@ public final class CraftingDataTracker extends StoredObject {
         });
     }
 
+    private boolean recipeUnlocksDisabled() {
+        final GameRulesStorage rules = this.user().get(GameRulesStorage.class);
+        return rules != null && Boolean.FALSE.equals(rules.getGameRule("recipesUnlock"));
+    }
+
+    void refreshRecipeUnlocks() {
+        // Bedrock keeps the open book stable across rule changes and reevaluates it on open.
+        if (this.displayedCatalog != null && this.displayedAllRecipes != this.recipeUnlocksDisabled()) {
+            this.catalogRevision = Math.incrementExact(this.catalogRevision);
+            this.sendJavaRecipeBook(this.user(), this.user().get(ItemRewriter.class), Set.of());
+        }
+    }
+
     boolean isRecipeUnlocked(final CraftingDataStorage data) {
         return data.alwaysUnlocked()
                 || this.unlockedRecipeIds.contains(data.recipe().getUniqueId());
@@ -911,6 +926,7 @@ public final class CraftingDataTracker extends StoredObject {
             current.put(this.displayIdFor(display.data()), display);
         }
         this.displayedCatalog = catalog;
+        this.displayedAllRecipes = this.recipeUnlocksDisabled();
         this.displayedRecipes = Collections.unmodifiableMap(current);
         return this.displayedRecipes;
     }
@@ -932,9 +948,10 @@ public final class CraftingDataTracker extends StoredObject {
         }
         final List<RecipeDisplay> displays = new ArrayList<>();
         final Map<Integer, RecipeGroup> groups = new HashMap<>();
+        final boolean allVisible = this.recipeUnlocksDisabled();
         for (final CraftingDataStorage data : this.recipes) {
             final RecipeBookStation station = RecipeBookStation.fromTag(data.recipe().getRecipeTag());
-            if (station == null || !this.isRecipeUnlocked(data)) {
+            if (station == null || !allVisible && !this.isRecipeUnlocked(data)) {
                 continue;
             }
             final Integer javaStationId = stationItems.get(station);

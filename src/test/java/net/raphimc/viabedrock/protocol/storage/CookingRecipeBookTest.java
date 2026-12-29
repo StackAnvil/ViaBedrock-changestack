@@ -213,6 +213,34 @@ class CookingRecipeBookTest {
     }
 
     @Test
+    void disablingRecipeUnlocksMakesLockedRecipesVisibleAndSelectableUntilReenabled() throws ClassNotFoundException {
+        Class.forName(StructuredDataKey.class.getName());
+        final var items = mock(ItemRewriter.class);
+        stubItems(items, Map.of("minecraft:furnace", 11, "minecraft:input", 2));
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> {
+            final BedrockItem item = call.getArgument(0);
+            return item.isEmpty() ? StructuredItem.empty() : new StructuredItem(item.identifier() + 100, item.amount());
+        });
+        final UserConnection user = mock(UserConnection.class);
+        final GameRulesStorage rules = mock(GameRulesStorage.class);
+        when(user.get(GameRulesStorage.class)).thenReturn(rules);
+        when(rules.getGameRule("recipesUnlock")).thenReturn(true);
+        final var tracker = new CraftingDataTracker(user);
+        final var original = recipe(1, "cook", "furnace",
+                List.of(new ItemDescriptor.ItemNameDescriptor("minecraft:input", 0)), false);
+        tracker.updateCraftingDataList(List.of(original), true);
+        assertTrue(tracker.prepareJavaRecipeBook(items).isEmpty());
+
+        when(rules.getGameRule("recipesUnlock")).thenReturn(false);
+        final int id = tracker.prepareJavaRecipeBook(items).keySet().iterator().next();
+        assertSame(original, tracker.getDisplayedRecipe(id));
+
+        when(rules.getGameRule("recipesUnlock")).thenReturn(true);
+        assertTrue(tracker.prepareJavaRecipeBook(items).isEmpty());
+        assertNull(tracker.getDisplayedRecipe(id));
+    }
+
+    @Test
     void publishedBookRejectsRetiredIdsAndUnlockSnapshots() throws ClassNotFoundException {
         Class.forName(StructuredDataKey.class.getName());
         final var items = mock(ItemRewriter.class);
