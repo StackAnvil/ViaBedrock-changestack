@@ -61,6 +61,10 @@ sourceSets {
 }
 
 repositories {
+    maven {
+        url = "https://stackanvil-maven.pistonmaster.net/"
+        content { includeModule "net.pistonmaster.stackanvil", "nethernet" }
+    }
     if (stackAnvilMavenRepo.present) {
         maven {
             name = "StackAnvilLocal"
@@ -106,6 +110,7 @@ repositories {
 }
 
 dependencies {
+    api("net.pistonmaster.stackanvil:nethernet:0.1.0") { transitive = false }
     compileOnly "org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR4-20260921.144528-1"
     compileOnly "com.viaversion:viaversion-common:5.13.2"
     compileOnly "org.yaml:snakeyaml:2.7"
