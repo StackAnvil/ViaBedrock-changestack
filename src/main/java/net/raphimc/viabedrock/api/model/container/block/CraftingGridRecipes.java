@@ -17,20 +17,25 @@
  */
 package net.raphimc.viabedrock.api.model.container.block;
 
+import com.viaversion.nbt.tag.ByteArrayTag;
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.StringTag;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
+import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.FireworkData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker.RecipeMatch;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /** Resolve registered recipes whose outputs depend on the items in the grid. */
 public final class CraftingGridRecipes {
@@ -43,6 +48,7 @@ public final class CraftingGridRecipes {
             return null;
         }
         return switch (data.recipe().getUniqueId()) {
+            case "FireworksRecipe" -> fireworks(data, inputs, items);
             case "ShieldRecipe" -> decorateShield(data, inputs, items);
             case "BannerDuplicateRecipe" -> duplicateBanner(data, inputs, items);
             case "DecoratedPotRecipe" -> decoratedPot(data, inputs, items);
@@ -52,6 +58,131 @@ public final class CraftingGridRecipes {
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
+    }
+
+    static DyeColor dye(final String identifier, final int metadata) {
+        if ("minecraft:dye".equals(identifier)) {
+            return DyeColor.getByBedrockId(metadata);
+        }
+        if (identifier == null || !identifier.startsWith("minecraft:") || !identifier.endsWith("_dye")) {
+            return null;
+        }
+        final String color = identifier.substring(10, identifier.length() - 4);
+        for (final DyeColor dye : DyeColor.values()) {
+            if (dye.name().toLowerCase(Locale.ROOT).equals(color)) {
+                return dye;
+            }
+        }
+        return null;
+    }
+
+    private static RecipeMatch fireworks(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+        final int[] amounts = new int[inputs.length];
+        final byte[] dyes = new byte[inputs.length];
+        final ListTag<CompoundTag> explosions = new ListTag<>();
+        int powder = 0;
+        int paper = 0;
+        int colors = 0;
+        int shapes = 0;
+        int type = 0;
+        boolean flicker = false;
+        boolean trail = false;
+        for (int i = 0; i < inputs.length; i++) {
+            final BedrockItem item = inputs[i];
+            if (item.isEmpty()) {
+                continue;
+            }
+            final String name = items.itemIdentifier(item);
+            if (name == null) {
+                return null;
+            }
+            amounts[i] = 1;
+            switch (name) {
+                case "minecraft:paper" -> paper++;
+                case "minecraft:gunpowder" -> powder++;
+                case "minecraft:diamond" -> trail = true;
+                case "minecraft:glowstone_dust" -> flicker = true;
+                case "minecraft:firework_star" -> {
+                    final var effect = item.tag() == null ? null : item.tag().getCompoundTag("FireworksItem");
+                    if (effect == null) {
+                        return null;
+                    }
+                    explosions.add(effect.copy());
+                }
+                default -> {
+                    final DyeColor dye = dye(name, item.data());
+                    if (dye != null) {
+                        dyes[colors++] = (byte) dye.bedrockId();
+                        continue;
+                    }
+                    shapes++;
+                    type = switch (name) {
+                        case "minecraft:fire_charge" -> 1;
+                        case "minecraft:gold_nugget" -> 2;
+                        case "minecraft:creeper_head", "minecraft:dragon_head", "minecraft:piglin_head", "minecraft:player_head",
+                                "minecraft:zombie_head", "minecraft:skeleton_skull", "minecraft:wither_skeleton_skull" -> 3;
+                        case "minecraft:feather" -> 4;
+                        default -> -1;
+                    };
+                    if (type < 0 || shapes > 1) {
+                        return null;
+                    }
+                }
+            }
+        }
+
+        final CompoundTag tag = new CompoundTag();
+        final BedrockItem result;
+        if (paper == 1 && powder >= 1 && powder <= 3 && colors == 0 && shapes == 0 && !trail && !flicker) {
+            final CompoundTag fireworks = new CompoundTag();
+            fireworks.put("Explosions", explosions);
+            fireworks.putByte("Flight", (byte) powder);
+            tag.put("Fireworks", fireworks);
+            result = items.createNamedItem("minecraft:firework_rocket", 0, 3);
+        } else if (paper == 0 && colors > 0 && powder + explosions.size() == 1) {
+            final byte[] selected = Arrays.copyOf(dyes, colors);
+            final CompoundTag star = new CompoundTag();
+            if (powder == 1) {
+                star.put("FireworkColor", new ByteArrayTag(selected));
+                star.put("FireworkFade", new ByteArrayTag(new byte[0]));
+                star.putByte("FireworkFlicker", (byte) (flicker ? 1 : 0));
+                star.putByte("FireworkTrail", (byte) (trail ? 1 : 0));
+                star.putByte("FireworkType", (byte) type);
+            } else {
+                final var original = explosions.get(0);
+                if (!(original.get("FireworkColor") instanceof ByteArrayTag base) || base.getValue().length == 0) {
+                    return null;
+                }
+                star.put("FireworkColor", base.copy());
+                star.put("FireworkFade", new ByteArrayTag(selected));
+                star.putByte("FireworkFlicker", original.getByte("FireworkFlicker"));
+                star.putByte("FireworkTrail", original.getByte("FireworkTrail"));
+                star.putByte("FireworkType", original.getByte("FireworkType"));
+            }
+            tag.put("FireworksItem", star);
+            tag.putInt("customColor", starColor(FireworkData.explosion(star).colors()));
+            result = items.createNamedItem("minecraft:firework_star", star.getByteArrayTag("FireworkColor").getValue()[0], 1);
+        } else {
+            return null;
+        }
+        if (result == null || result.isEmpty()) {
+            return null;
+        }
+        result.setTag(tag);
+        return new RecipeMatch(data, amounts, List.of(result));
+    }
+
+    private static int starColor(final int[] colors) {
+        // Bedrock averages normalized float channels before truncating to opaque RGB.
+        int result = 0xFF000000;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            float sum = 0;
+            for (final int color : colors) {
+                sum += ((color >> shift) & 255) / 255F;
+            }
+            result |= (int) (sum * (1F / colors.length) * 255F) << shift;
+        }
+        return result;
     }
 
     private static RecipeMatch decorateShield(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {

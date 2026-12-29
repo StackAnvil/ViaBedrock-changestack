@@ -75,6 +75,61 @@ class CraftingTableOutputTest {
     }
 
     @Test
+    void rocketCarriesTheFadedStarAndCountsOccupiedPowderSlots() {
+        final var fixture = recipeTable(new MultiRecipe(new UUID(0, 2)), 2862);
+        final var items = fixture.items();
+        final var table = fixture.table();
+        final var names = List.of("gunpowder", "red_dye", "blue_dye", "gold_nugget", "diamond", "glowstone_dust",
+                "lime_dye", "orange_dye", "firework_star", "feather");
+        for (int i = 0; i < names.size(); i++) {
+            when(items.itemIdentifier(new BedrockItem(60 + i))).thenReturn("minecraft:" + names.get(i));
+        }
+        when(items.createNamedItem("minecraft:firework_star", 1, 1)).thenAnswer(call -> new BedrockItem(68));
+        when(items.createNamedItem("minecraft:firework_rocket", 0, 3)).thenAnswer(call -> new BedrockItem(70, (short) 0, (byte) 3, null));
+        for (int i = 0; i < 6; i++) {
+            table.setItem(32 + i, new BedrockItem(60 + i));
+        }
+        final var star = table.getItem(50);
+        assertEquals(68, star.identifier());
+        assertEquals(0xFF763968, star.tag().getInt("customColor"));
+        final var effect = star.tag().getCompoundTag("FireworksItem");
+        assertArrayEquals(new byte[]{1, 4}, effect.getByteArrayTag("FireworkColor").getValue());
+        assertEquals(2, effect.getByte("FireworkType"));
+        assertEquals(1, effect.getByte("FireworkTrail"));
+        assertEquals(1, effect.getByte("FireworkFlicker"));
+        table.setItem(38, new BedrockItem(69));
+        assertTrue(table.getItem(50).isEmpty());
+
+        table.setItems(BedrockItem.emptyArray(table.size()));
+        when(items.itemIdentifier(star)).thenReturn("minecraft:firework_star");
+        table.setItem(32, star);
+        table.setItem(33, new BedrockItem(66));
+        table.setItem(34, new BedrockItem(67));
+        final var faded = table.getItem(50);
+        assertEquals(68, faded.identifier());
+        assertEquals(0xFF763968, faded.tag().getInt("customColor"));
+        assertArrayEquals(new byte[0], effect.getByteArrayTag("FireworkFade").getValue());
+        when(items.itemIdentifier(faded)).thenReturn("minecraft:firework_star");
+        table.setItem(32, faded);
+        table.setItem(33, new BedrockItem(43));
+        for (int i = 34; i <= 36; i++) {
+            table.setItem(i, new BedrockItem(60));
+        }
+        final var rockets = table.getItem(50);
+        assertEquals(3, rockets.amount());
+        final var fireworks = rockets.tag().getCompoundTag("Fireworks");
+        assertEquals(3, fireworks.getByte("Flight"));
+        final var explosion = fireworks.getListTag("Explosions", CompoundTag.class).get(0);
+        assertArrayEquals(new byte[]{10, 14}, explosion.getByteArrayTag("FireworkFade").getValue());
+        assertArrayEquals(new byte[]{1, 4}, explosion.getByteArrayTag("FireworkColor").getValue());
+        table.setItem(37, new BedrockItem(60));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(37, BedrockItem.empty());
+        table.setItem(32, BedrockItem.empty());
+        assertTrue(table.getItem(50).tag().getCompoundTag("Fireworks").getListTag("Explosions").isEmpty());
+    }
+
+    @Test
     void shieldKeepsDamageAndNameWhenDecoratedAndRejectsAnotherBanner() {
         final var recipe = new MultiRecipe(UUID.fromString("00000000-0000-0000-0000-0000000000c8"));
         final var fixture = recipeTable(recipe, 2861);

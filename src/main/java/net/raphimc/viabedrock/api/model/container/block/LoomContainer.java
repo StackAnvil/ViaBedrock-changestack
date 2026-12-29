@@ -94,7 +94,7 @@ public final class LoomContainer extends InputContainer {
 
     private void refreshOutput() {
         this.items[3] = "minecraft:banner".equals(this.identifier(this.items[0])) && !this.items[1].isEmpty()
-                ? LoomPatterns.result(this.items[0], LoomPatterns.dye(this.identifier(this.items[1]), this.items[1].data()), this.selectedPattern)
+                ? LoomPatterns.result(this.items[0], CraftingGridRecipes.dye(this.identifier(this.items[1]), this.items[1].data()), this.selectedPattern)
                 : BedrockItem.empty();
     }
 
@@ -132,7 +132,7 @@ public final class LoomContainer extends InputContainer {
         if ("minecraft:banner".equals(identifier)) {
             return 9;
         }
-        if (LoomPatterns.dye(identifier, item.data()) != null) {
+        if (CraftingGridRecipes.dye(identifier, item.data()) != null) {
             return 10;
         }
         return LoomPatterns.material(identifier) != null ? 11 : -1;

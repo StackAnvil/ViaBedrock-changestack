@@ -102,11 +102,11 @@ class LoomPatternsTest {
     @Test
     void legacyAndNamedDyesUseTheSameNativeColorOrder() {
         for (final DyeColor color : DyeColor.values()) {
-            assertEquals(color, LoomPatterns.dye("minecraft:" + color.name().toLowerCase(Locale.ROOT) + "_dye", 0));
-            assertEquals(color, LoomPatterns.dye("minecraft:dye", color.bedrockId()));
+            assertEquals(color, CraftingGridRecipes.dye("minecraft:" + color.name().toLowerCase(Locale.ROOT) + "_dye", 0));
+            assertEquals(color, CraftingGridRecipes.dye("minecraft:dye", color.bedrockId()));
         }
-        assertNull(LoomPatterns.dye("minecraft:diamond", 0));
-        assertNull(LoomPatterns.dye("minecraft:dye", 16));
+        assertNull(CraftingGridRecipes.dye("minecraft:diamond", 0));
+        assertNull(CraftingGridRecipes.dye("minecraft:dye", 16));
     }
 
     @Test
