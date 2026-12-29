@@ -2276,6 +2276,21 @@ public final class JsonUiProgram {
                 final JsonElement instance = values.get("$__factory_instance");
                 this.resizeRetained(retainedBindings, key, collection, scope, instance == null ? "" : "|" + NativeUiExpressions.text(instance), rows.size());
             }
+            // With no rows there is no instantiated cell to measure. A fixed template still
+            // gives the grid its column width, which sibling-sized controls use for placement.
+            if (rows.isEmpty() && children.isEmpty() && !node.has("size") && declaredDimensions != null
+                    && declaredDimensions[0] > 0 && declaredDimensions[1] == 0) {
+                final JsonObject cell = JsonUiProgram.this.template(template, this.requiredDefinitions);
+                if (cell != null && fixedPair(cell.get("size"), true) && !cell.has("min_size") && !cell.has("max_size")) {
+                    final double width = cell.getAsJsonArray("size").get(0).getAsDouble() * declaredDimensions[0];
+                    if (width <= 16384) {
+                        final JsonArray extent = new JsonArray();
+                        extent.add(width);
+                        extent.add(0);
+                        node.add("size", extent);
+                    }
+                }
+            }
             if (window == null) {
                 this.collection(template, children, values, rows, depth);
                 return;
