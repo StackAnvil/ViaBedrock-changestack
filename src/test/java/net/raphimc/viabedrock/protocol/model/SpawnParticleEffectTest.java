@@ -118,6 +118,17 @@ class SpawnParticleEffectTest {
     }
 
     @Test
+    void bindsParticlesAtTheSameHeightFromProtocolAndJavaPositions() {
+        final var offset = new Position3f(1, 1.5F, 4);
+        final var attached = new SpawnParticleEffect(0, 7, offset, "test:spark", null);
+        final var feet = new Position3f(0, 110, 0);
+        final var protocol = feet.add(0F, 1.62001F, 0F);
+        assertEquals(attached.resolvePosition(protocol), attached.relativeToFeet(1.62001F).resolvePosition(feet));
+        final var world = new SpawnParticleEffect(0, -1, offset, "test:spark", null);
+        assertEquals(offset, world.relativeToFeet(1.62001F).resolvePosition(null));
+    }
+
+    @Test
     void resolvesAttachedOffsetsWithoutMovingWorldEffects() {
         final Position3f offset = new Position3f(-3.25F, 7.5F, 13.125F);
         final var world = new SpawnParticleEffect(0, -1, offset, "", null);

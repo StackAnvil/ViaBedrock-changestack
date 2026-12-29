@@ -177,7 +177,7 @@ public final class WorldEffectPackets {
             }
             final Entity actor = effect.actorUniqueId() == SpawnParticleEffect.WORLD ? null
                     : wrapper.user().get(EntityTracker.class).getEntityByUid(effect.actorUniqueId());
-            final Position3f position = effect.resolvePosition(actor == null ? null : actor.position().subtract(0F, actor.eyeOffset(), 0F));
+            final Position3f position = effect.resolvePosition(actor == null ? null : actor.position());
             if (position == null) {
                 wrapper.cancel();
                 return;
@@ -216,7 +216,7 @@ public final class WorldEffectPackets {
                 });
             }
             if (nativePlayback) {
-                writeNativeParticle(wrapper, effect, position, actor, javaParticle != null);
+                writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, ClientboundPackets26_4.SOUND, wrapper -> {

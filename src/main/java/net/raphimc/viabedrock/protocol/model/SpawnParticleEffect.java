@@ -55,6 +55,13 @@ public record SpawnParticleEffect(int dimension, long actorUniqueId, Position3f 
         }
     }
 
+    public SpawnParticleEffect relativeToFeet(final float originOffset) {
+        if (this.actorUniqueId == WORLD || originOffset == 0F) {
+            return this;
+        }
+        return new SpawnParticleEffect(this.dimension, this.actorUniqueId, this.position.add(0F, originOffset, 0F), this.identifier, this.molangVariables);
+    }
+
     /** A missing attached actor is a no-op; world-space effects do not require one. */
     public Position3f resolvePosition(final Position3f actorOrigin) {
         if (this.actorUniqueId != WORLD && actorOrigin == null) {
