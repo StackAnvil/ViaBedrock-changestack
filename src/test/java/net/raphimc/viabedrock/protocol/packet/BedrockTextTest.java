@@ -117,10 +117,11 @@ final class BedrockTextTest {
     }
 
     @Test
-    void malformedCommandRawTextNeverLeaksJsonOrTheIgnoredMessageId() throws Exception {
+    void malformedCommandRawTextKeepsItsRowWithoutLeakingJsonOrTheIgnoredMessageId() throws Exception {
         final var packet = this.commandOutputWithRaw(new String[]{null, "{\"rawtext\":", null}, "first", "ignored", "last");
-        assertEquals(TextUtil.stringToNbt("§rSafe first\n§cSafe last"), packet.get(Types.TAG, 0));
-        assertTrue(this.commandOutputWithRaw(new String[]{"broken"}, "ignored").isCancelled());
+        assertEquals(TextUtil.stringToNbt("§rSafe first\n \n§cSafe last"), packet.get(Types.TAG, 0));
+        final var standalone = this.commandOutputWithRaw(new String[]{"broken"}, "ignored");
+        assertEquals(TextUtil.stringToNbt(" "), standalone.get(Types.TAG, 0));
     }
 
     private PacketWrapper commandOutput(final String... arguments) throws Exception {

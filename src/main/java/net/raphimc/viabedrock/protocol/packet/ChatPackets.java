@@ -304,6 +304,9 @@ public final class ChatPackets {
                 final String[] parameters = wrapper.read(BedrockTypes.STRING_ARRAY); // parameters
                 final String rawMessage = wrapper.read(BedrockTypes.OPTIONAL_STRING);
 
+                if (i != 0) {
+                    message.append('\n');
+                }
                 final String line;
                 if (rawMessage == null) {
                     line = texts.translate(messageId, List.of(parameters));
@@ -313,12 +316,10 @@ public final class ChatPackets {
                         TextUtil.setTranslator(component, texts.lookup());
                         line = component.asString();
                     } catch (final RuntimeException malformed) {
-                        // The raw response supersedes the message ID even when decoding fails.
+                        // Keep the row even at the end of the Java chat component.
+                        message.append(' ');
                         continue;
                     }
-                }
-                if (!message.isEmpty()) {
-                    message.append("\n");
                 }
                 message.append(successful ? "§r" : "§c").append(line);
             }
