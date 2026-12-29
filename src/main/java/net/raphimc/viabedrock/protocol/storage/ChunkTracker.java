@@ -124,6 +124,7 @@ public class ChunkTracker extends StoredObject {
 
     private final PriorityQueue<SubChunkPosition> subChunkRequests = new PriorityQueue<>(this::compareSubChunkRequests);
     private final Set<SubChunkPosition> queuedSubChunkRequests = new HashSet<>();
+    private BlockPosition requestBase;
     private final Set<SubChunkPosition> pendingSubChunks = new HashSet<>();
     private final BlockPredictionQueue blockPredictions = new BlockPredictionQueue();
     private final DeferredContainerOpens deferredContainerOpens = new DeferredContainerOpens();
@@ -521,7 +522,7 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void requestSubChunk(final int chunkX, final int subChunkY, final int chunkZ) {
-        if (!this.isInLoadDistance(chunkX, chunkZ)) {
+        if (subChunkY < -127 || subChunkY > 127 || !this.isInLoadDistance(chunkX, chunkZ)) {
             return;
         }
         final SubChunkPosition position = new SubChunkPosition(chunkX, subChunkY, chunkZ);
@@ -1337,13 +1338,13 @@ public class ChunkTracker extends StoredObject {
 
     /** Approximate diagnostics without exposing the tracker's collection implementation. */
     public Statistics statistics() {
-        return new Statistics(this.subChunkRequests.size(), this.pendingSubChunks.size(), this.chunks.size());
+        return new Statistics(this.queuedSubChunkRequests.size(), this.pendingSubChunks.size(), this.chunks.size());
     }
 
     public boolean isEmpty() {
         boolean empty = true;
         empty &= this.chunks.isEmpty();
-        empty &= this.subChunkRequests.isEmpty() && this.pendingSubChunks.isEmpty();
+        empty &= this.queuedSubChunkRequests.isEmpty() && this.pendingSubChunks.isEmpty();
         return empty;
     }
 
@@ -1367,12 +1368,21 @@ public class ChunkTracker extends StoredObject {
         }
         // Keep request preparation and Java chunk sends within the same per-tick time budget.
         final long deadline = System.nanoTime() + 30_000_000L;
-        if (canRequestSubChunks(this.user().get(EntityTracker.class))) {
-            this.subChunkRequests.removeIf(s -> !this.isInLoadDistance(s.chunkX, s.chunkZ));
+        final EntityTracker entities = this.user().get(EntityTracker.class);
+        if (canRequestSubChunks(entities)) {
+            final Position3f player = entities.getClientPlayer().position();
+            final BlockPosition basePosition = new BlockPosition((int) Math.floor(player.x()) >> 4, 0, (int) Math.floor(player.z()) >> 4);
             this.queuedSubChunkRequests.removeIf(s -> !this.isInLoadDistance(s.chunkX, s.chunkZ));
+            if (!basePosition.equals(this.requestBase)) {
+                // A teleport destination can arrive before the player moves. Keep distant requests
+                // in the set and reconsider them when the packet origin changes.
+                this.requestBase = basePosition;
+                this.subChunkRequests.clear();
+                this.subChunkRequests.addAll(this.queuedSubChunkRequests);
+            }
+            this.subChunkRequests.removeIf(s -> !this.queuedSubChunkRequests.contains(s) || !s.fits(basePosition));
             final long requestDeadline = Math.min(deadline, System.nanoTime() + SUB_CHUNK_REQUEST_BUDGET_NANOS);
             if (!this.subChunkRequests.isEmpty()) {
-                final BlockPosition basePosition = new BlockPosition(this.centerX, 0, this.centerZ);
                 while (!this.subChunkRequests.isEmpty() && System.nanoTime() < requestDeadline) {
                     final List<SubChunkPosition> requests = new ArrayList<>(Math.min(MAX_SUB_CHUNK_REQUEST_OFFSETS_PER_PACKET, this.subChunkRequests.size()));
                     do {
@@ -1806,6 +1816,11 @@ public class ChunkTracker extends StoredObject {
     }
 
     private record SubChunkPosition(int chunkX, int subChunkY, int chunkZ) {
+
+        private boolean fits(final BlockPosition base) {
+            return Math.abs((long) this.chunkX - base.x()) <= 127 && Math.abs((long) this.chunkZ - base.z()) <= 127;
+        }
+
     }
 
     private record LightPacketData(BitSet skyLightMask, BitSet blockLightMask, BitSet emptySkyLightMask, BitSet emptyBlockLightMask, List<byte[]> skyLightArrays, List<byte[]> blockLightArrays) {

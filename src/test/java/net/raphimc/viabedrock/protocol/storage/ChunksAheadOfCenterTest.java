@@ -20,16 +20,23 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -39,12 +46,54 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ChunksAheadOfCenterTest {
 
     @Test
     void shrinkingAndMovingThePublisherKeepsChunksInsideBothViews() throws Exception {
+        withTracker(tracker -> {
+            final var destination = tracker.createChunk(-10, 4, 0);
+            assertNotNull(destination);
+
+            tracker.setPublisher(-9, 3, 3);
+
+            assertSame(destination, tracker.getChunk(-10, 4));
+        });
+    }
+
+    @Test
+    void earlyTeleportChunksWaitUntilTheirOffsetsFitThePlayersRequest() throws Exception {
+        withTracker(tracker -> {
+            final var player = mock(ClientPlayerEntity.class);
+            final var entities = mock(EntityTracker.class);
+            when(tracker.user().get(EntityTracker.class)).thenReturn(entities);
+            when(entities.getClientPlayer()).thenReturn(player);
+            when(player.position()).thenReturn(Position3f.ZERO);
+            tracker.setPublisher(-128, 128, 3);
+            tracker.createChunk(-128, 128, 1);
+            tracker.requestSubChunk(-128, 0, 128);
+            assertEquals(1, tracker.statistics().queuedRequests());
+
+            final var packet = mock(PacketWrapper.class);
+            try (var packets = mockStatic(PacketWrapper.class)) {
+                packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.SUB_CHUNK_REQUEST, tracker.user())).thenReturn(packet);
+                tracker.tick();
+                assertEquals(0, tracker.statistics().pendingRequests());
+                assertEquals(1, tracker.statistics().queuedRequests());
+
+                when(player.position()).thenReturn(new Position3f(-0.5F, 70, 16));
+                tracker.tick();
+                verify(packet).write(BedrockTypes.SUB_CHUNK_OFFSET, new BlockPosition(-127, 0, 127));
+                verify(packet).sendToServer(BedrockProtocol.class);
+                assertEquals(1, tracker.statistics().pendingRequests());
+                assertEquals(0, tracker.statistics().queuedRequests());
+            }
+        });
+    }
+
+    private static void withTracker(final Consumer<ChunkTracker> test) throws Exception {
         final var mappings = BedrockProtocol.MAPPINGS.getClass().getDeclaredField("javaBlockStates");
         mappings.setAccessible(true);
         final Object previous = mappings.get(BedrockProtocol.MAPPINGS);
@@ -70,13 +119,7 @@ class ChunksAheadOfCenterTest {
             registries.put(RegistryKeys.DIMENSION_TYPE, dimensions);
             registries.put(RegistryKeys.WORLDGEN_BIOME, new CompoundTag());
             when(session.getJavaRegistries()).thenReturn(registries);
-            final var tracker = new ChunkTracker(user, Dimension.OVERWORLD);
-            final var destination = tracker.createChunk(-10, 4, 0);
-            assertNotNull(destination);
-
-            tracker.setPublisher(-9, 3, 3);
-
-            assertSame(destination, tracker.getChunk(-10, 4));
+            test.accept(new ChunkTracker(user, Dimension.OVERWORLD));
         } finally {
             mappings.set(BedrockProtocol.MAPPINGS, previous);
         }
