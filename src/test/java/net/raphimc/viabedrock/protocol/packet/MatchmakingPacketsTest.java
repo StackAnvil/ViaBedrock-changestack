@@ -49,6 +49,16 @@ import static org.mockito.Mockito.*;
 final class MatchmakingPacketsTest {
 
     @Test
+    void directServerCannotStartMatchmakingOrAnnounceCancellation() throws Exception {
+        final var fixture = new Fixture();
+        when(fixture.user.get(MatchmakingQueue.class)).thenReturn(null);
+        fixture.receive(1, "Parkour", null, null);
+        fixture.receive(6, "Parkour", null, null);
+        MatchmakingPackets.handleExit(fixture.user);
+        verifyNoInteractions(fixture.toasts);
+    }
+
+    @Test
     void cancellationReadsEachOptionalFieldIndependently() throws Exception {
         final var fixture = new Fixture();
         fixture.receive(3, "Parkour", null, null);
@@ -68,6 +78,7 @@ final class MatchmakingPacketsTest {
         assertThrows(IllegalArgumentException.class, () -> fixture.receive(255, "", null, null));
         assertThrows(IllegalArgumentException.class, () -> fixture.receive(2, "x".repeat(101), null, null));
         assertThrows(IllegalArgumentException.class, () -> fixture.receive(3, "", "x".repeat(41), false));
+        assertThrows(IllegalArgumentException.class, () -> fixture.receive(3, "", null, null, (byte) 1));
         assertTrue(fixture.queue.inQueue());
         verifyNoInteractions(fixture.toasts);
     }
@@ -150,7 +161,7 @@ final class MatchmakingPacketsTest {
             this.handler = registered.getValue();
         }
 
-        private void receive(final int state, final String destination, final String player, final Boolean local) throws Exception {
+        private void receive(final int state, final String destination, final String player, final Boolean local, final byte... tail) throws Exception {
             final var payload = Unpooled.buffer();
             try {
                 payload.writeByte(state);
@@ -163,6 +174,7 @@ final class MatchmakingPacketsTest {
                 if (local != null) {
                     payload.writeBoolean(local);
                 }
+                payload.writeBytes(tail);
                 this.handler.handle(new PacketWrapperImpl(ClientboundBedrockPackets.MATCHMAKING_STATE, payload, this.user));
                 assertEquals(0, payload.readableBytes());
             } finally {

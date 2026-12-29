@@ -20,6 +20,9 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.viaversion.api.connection.StorableObject;
 
 /**
+ * A frontend installs this storage when joining a server with a matchmaking context.
+ * An incoming state packet cannot establish that context on a direct connection.
+ *
  * The native MatchmakingQueueState. The Matchmaking state handler (0x1421f7810) stores the in-queue title and restarts
  * the queue clock. The toast controller (0x14523fe92) shows the whole seconds since that start while the state is
  * in queue.

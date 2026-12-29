@@ -119,12 +119,15 @@ public final class MatchmakingPackets {
             } else {
                 options = null;
             }
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalArgumentException("Trailing matchmaking state data");
+            }
+            final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
             final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
-            if (resources == null) {
+            if (queue == null || resources == null) {
                 return;
             }
             final LanguageTable texts = resources.getTexts();
-            final MatchmakingQueue queue = wrapper.user().get(MatchmakingQueue.class);
             if (state == MatchmakingState.Matchmaking) {
                 final boolean hidden = queue.enter(texts.translate("matchmaking.toast.inQueue", destination), System.nanoTime());
                 presentPopup(wrapper.user(), Phase.IN, hidden);
