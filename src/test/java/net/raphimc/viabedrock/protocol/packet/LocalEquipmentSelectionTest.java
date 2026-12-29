@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
@@ -99,6 +100,14 @@ final class LocalEquipmentSelectionTest {
     }
 
     @Test
+    void armorRefreshSkipsNonLivingTargetsAndTheLocalPlayer() throws Exception {
+        final var fixture = new Fixture();
+        when(fixture.user.get(EntityTracker.class).getEntityByRid(3)).thenReturn(mock(Entity.class));
+        assertTrue(fixture.clearArmor(3).isCancelled());
+        assertTrue(fixture.clearArmor(1).isCancelled());
+    }
+
+    @Test
     void sulfurCubeShowsTheHeldBlockInsideItsBodyEvenAfterAnArmorRefresh() throws Exception {
         final var fixture = new Fixture();
         final var cube = fixture.user.get(EntityTracker.class).getEntityByRid(2);
@@ -112,17 +121,7 @@ final class LocalEquipmentSelectionTest {
         assertEquals((byte) EquipmentSlot.BODY.ordinal(), equipment.get(Types.BYTE, 1));
         assertEquals(block, equipment.get(VersionedTypes.V26_4.item, 1));
 
-        final ByteBuf armor = Unpooled.buffer();
-        try {
-            BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(armor, 2);
-            for (int slot = 0; slot < 5; slot++) {
-                items.newItemType().write(armor, BedrockItem.empty());
-            }
-            final var packet = fixture.decode(ClientboundBedrockPackets.MOB_ARMOR_EQUIPMENT, armor);
-            assertEquals((byte) EquipmentSlot.HEAD.ordinal(), packet.get(Types.BYTE, 3));
-        } finally {
-            armor.release();
-        }
+        assertEquals((byte) EquipmentSlot.HEAD.ordinal(), fixture.clearArmor(2).get(Types.BYTE, 3));
     }
 
     private static final class Fixture {
@@ -136,7 +135,7 @@ final class LocalEquipmentSelectionTest {
             when(inventoryTracker.getInventoryContainer()).thenReturn(this.inventory);
             final var entities = mock(EntityTracker.class);
             when(entities.getEntityByRid(1)).thenReturn(mock(ClientPlayerEntity.class));
-            final var remote = mock(Entity.class);
+            final var remote = mock(LivingEntity.class);
             when(remote.javaId()).thenReturn(20);
             when(entities.getEntityByRid(2)).thenReturn(remote);
             final var context = mock(NetworkItemStackContext.class);
@@ -166,6 +165,20 @@ final class LocalEquipmentSelectionTest {
                 return this.decode(ClientboundBedrockPackets.MOB_EQUIPMENT, input);
             } finally {
                 input.release();
+            }
+        }
+
+        private PacketWrapper clearArmor(final long target) throws Exception {
+            final ByteBuf armor = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(armor, target);
+                final var items = this.user.get(ItemRewriter.class);
+                for (int slot = 0; slot < 5; slot++) {
+                    items.newItemType().write(armor, BedrockItem.empty());
+                }
+                return this.decode(ClientboundBedrockPackets.MOB_ARMOR_EQUIPMENT, armor);
+            } finally {
+                armor.release();
             }
         }
 

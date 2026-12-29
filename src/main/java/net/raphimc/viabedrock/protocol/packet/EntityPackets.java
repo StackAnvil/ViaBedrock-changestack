@@ -1189,7 +1189,7 @@ public final class EntityPackets {
             final BedrockItem body = wrapper.read(itemRewriter.newItemType()); // body
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
-            if (entity == null || entity instanceof ClientPlayerEntity) {
+            if (!(entity instanceof LivingEntity) || entity instanceof ClientPlayerEntity) {
                 wrapper.cancel();
                 return;
             }
