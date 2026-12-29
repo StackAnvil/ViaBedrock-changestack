@@ -67,6 +67,7 @@ final class MapTerrainTest {
         final var states = user.get(BlockStateRewriter.class);
         when(states.blockState(3)).thenReturn(new BlockState("grass_block", Map.of()));
         when(states.blockState(4)).thenReturn(new BlockState("oak_leaves", Map.of()));
+        when(states.blockState(5)).thenReturn(new BlockState("fern", Map.of()));
         final var section = new BedrockChunkSectionImpl(true);
         final var blocks = new BedrockDataPalette();
         final var biomes = new BedrockDataPalette();
@@ -75,7 +76,10 @@ final class MapTerrainTest {
         blocks.setIdAt(8, 2, 7, 1);
         blocks.setIdAt(8, 6, 8, 3);
         blocks.setIdAt(8, 10, 9, 4);
+        blocks.setIdAt(9, 2, 7, 1);
+        blocks.setIdAt(9, 6, 8, 5);
         biomes.setIdAt(8, 6, 8, 7);
+        biomes.setIdAt(9, 6, 8, 7);
         biomes.setIdAt(8, 10, 9, 7);
         biomes.setIdAt(12, 10, 9, 7);
         section.addPalette(PaletteType.BLOCKS, blocks);
@@ -96,6 +100,7 @@ final class MapTerrainTest {
             mappings.set("bedrockBiomes", ImmutableBiMap.of("roofed_forest", 29, "river", 7));
             MapTerrain.paint(user, map, pixels, new BitSet());
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 72]);
+            assertEquals(0xFF5EBD7D, pixels[72 * 128 + 73]);
             assertEquals(0xFF1B5D31, pixels[73 * 128 + 72]);
         }
     }
