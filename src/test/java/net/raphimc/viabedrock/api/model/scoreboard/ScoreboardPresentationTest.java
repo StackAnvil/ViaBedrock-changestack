@@ -17,8 +17,10 @@
  */
 package net.raphimc.viabedrock.api.model.scoreboard;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -26,11 +28,17 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective.Display;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.IdentityDefinition_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ObjectiveSortOrder;
+import net.raphimc.viabedrock.protocol.packet.HudPackets;
 import net.raphimc.viabedrock.protocol.storage.PlayerListStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.raphimc.viabedrock.protocol.storage.ScoreboardTracker;
+import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -41,6 +49,58 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ScoreboardPresentationTest {
+
+    @Test
+    void onlyCompleteRemovalsClearBothDisplaysAndAllowNameReuse() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        HudPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        final var packet = ClientboundBedrockPackets.REMOVE_OBJECTIVE;
+        verify(protocol).registerClientbound(eq(packet), isNull(), handler.capture());
+
+        final var user = mock(UserConnection.class);
+        final var tracker = new ScoreboardTracker();
+        when(user.get(ScoreboardTracker.class)).thenReturn(tracker);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var points = new ScoreboardObjective("points", ObjectiveSortOrder.Descending);
+        tracker.addObjective("points", points);
+        final var other = new ScoreboardObjective("other", ObjectiveSortOrder.Descending);
+        tracker.addObjective("other", other);
+        tracker.setSidebar("points", "First");
+        points.addDisplay(user, Display.SIDEBAR);
+        points.addDisplay(user, Display.PLAYERS);
+        final var input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            final var sidebar = mock(PacketWrapper.class);
+            final var players = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_OBJECTIVE, user)).thenReturn(sidebar, players);
+            BedrockTypes.STRING.write(input, "points");
+            final int size = input.writerIndex();
+            input.writeByte(0);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertSame(points, tracker.sidebar());
+            input.setIndex(0, size - 1);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertSame(points, tracker.sidebar());
+            verifyNoInteractions(sidebar, players);
+
+            input.setIndex(0, size);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertNull(tracker.sidebar());
+            assertFalse(tracker.hasObjective("points"));
+            input.setIndex(0, size);
+            handler.getValue().handle(new PacketWrapperImpl(packet, input, user));
+            assertSame(other, tracker.getObjective("other"));
+            verify(sidebar).write(Types.STRING, "s:points");
+            verify(players).write(Types.STRING, "p:points");
+            verify(sidebar).send(BedrockProtocol.class);
+            verify(players).send(BedrockProtocol.class);
+            tracker.addObjective("points", new ScoreboardObjective("points", ObjectiveSortOrder.Descending));
+            assertNull(tracker.sidebar());
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void keepsFormattedNumbersAndPlayersWithMatchingLabelsSeparateOnTheSidebar() {

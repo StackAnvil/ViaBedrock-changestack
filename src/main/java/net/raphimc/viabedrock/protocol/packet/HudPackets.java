@@ -26,6 +26,7 @@ import com.viaversion.viaversion.api.minecraft.GameProfile;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Pair;
@@ -759,7 +760,15 @@ public final class HudPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REMOVE_OBJECTIVE, null, wrapper -> {
             wrapper.cancel();
-            final String name = wrapper.read(BedrockTypes.STRING);
+            final String name;
+            try {
+                name = wrapper.read(BedrockTypes.STRING);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                return;
+            }
             final ScoreboardTracker tracker = wrapper.user().get(ScoreboardTracker.class);
             final ScoreboardObjective objective = tracker.getObjective(name);
             if (objective == null) {
