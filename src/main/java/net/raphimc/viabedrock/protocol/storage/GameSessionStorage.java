@@ -26,6 +26,7 @@ import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
+import net.raphimc.viabedrock.protocol.model.ServerBiomeRegistry;
 import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.data.JavaRegistries;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GeneratorType;
@@ -45,7 +46,8 @@ public class GameSessionStorage extends StoredObject {
 
     private String bedrockBaseGameVersionText = "";
     private CompoundTag javaRegistries;
-    private CompoundTag bedrockBiomeDefinitions = BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions();
+    private ServerBiomeRegistry serverBiomes;
+    private Map<Integer, Integer> customBiomeIds = Map.of();
     private final Map<String, DimensionDefinition> bedrockDimensionDefinitions = new HashMap<>();
     private final Set<String> availableEntityIdentifiers = new HashSet<>(BedrockProtocol.MAPPINGS.getBedrockEntities().keySet());
     private final Map<String, EntityTypes26_4> entityBaseTypes = new HashMap<>();
@@ -96,12 +98,27 @@ public class GameSessionStorage extends StoredObject {
     }
 
     public CompoundTag getBedrockBiomeDefinitions() {
-        return this.bedrockBiomeDefinitions;
+        return this.serverBiomes == null ? BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions() : this.serverBiomes.definitions();
     }
 
-    public void setBedrockBiomeDefinitions(final CompoundTag bedrockBiomeDefinitions) {
-        this.bedrockBiomeDefinitions = bedrockBiomeDefinitions;
+    public ServerBiomeRegistry getServerBiomes() {
+        return this.serverBiomes;
+    }
+
+    public void setServerBiomes(final ServerBiomeRegistry registry) {
+        this.serverBiomes = registry;
+        final Map<Integer, Integer> ids = new HashMap<>();
+        final int firstId = BedrockProtocol.MAPPINGS.getJavaBiomes().size();
+        for (int id : registry.customBiomes().keySet()) {
+            ids.put(id, firstId + ids.size());
+        }
+        this.customBiomeIds = ids;
         this.javaRegistries = null;
+    }
+
+    public Integer javaBiomeId(final int bedrockId) {
+        final String name = BedrockProtocol.MAPPINGS.getBedrockBiomes().inverse().get(bedrockId);
+        return name != null ? BedrockProtocol.MAPPINGS.getJavaBiomes().get(name) : this.customBiomeIds.get(bedrockId);
     }
 
     public Map<String, DimensionDefinition> getBedrockDimensionDefinitions() {

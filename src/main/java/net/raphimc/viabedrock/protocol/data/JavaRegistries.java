@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -49,7 +50,7 @@ public final class JavaRegistries {
         final CompoundTag registries = BedrockProtocol.MAPPINGS.getJavaRegistries().copy();
 
         final ClientSettingsStorage settings = gameSession.user().get(ClientSettingsStorage.class);
-        registries.put(RegistryKeys.WORLDGEN_BIOME, buildJavaBiomeRegistry(gameSession.getBedrockBiomeDefinitions(), resourcePackStorage,
+        registries.put(RegistryKeys.WORLDGEN_BIOME, buildJavaBiomeRegistry(gameSession, resourcePackStorage,
                 settings != null ? Math.max(0, settings.viewDistance()) * 16F : 0F));
         modifyDimensionRegistry(gameSession, registries.getCompoundTag(RegistryKeys.DIMENSION_TYPE));
         if (resourcePackStorage.getPresentation().usesStockBedrock()) {
@@ -91,7 +92,7 @@ public final class JavaRegistries {
         }
     }
 
-    private static CompoundTag buildJavaBiomeRegistry(final CompoundTag biomeDefinitions, final ResourcePackStorage resourcePackStorage, final float renderDistance) {
+    private static CompoundTag buildJavaBiomeRegistry(final GameSessionStorage gameSession, final ResourcePackStorage resourcePackStorage, final float renderDistance) {
         final CompoundTag javaBiomes = new CompoundTag();
         final FogDefinitions.FogDefinition defaultFogDefinition = resourcePackStorage.getFogs().resolve(resourcePackStorage.getBiomes().defaultFog());
         final CompoundTag voidBiome = getTheVoidBiome(getAirFogColor(null, defaultFogDefinition));
@@ -106,7 +107,12 @@ public final class JavaRegistries {
         final Map<String, Object> grassColor = BedrockProtocol.MAPPINGS.getBedrockToJavaBiomeExtraData().get("grass_color");
         final Map<String, Object> grassColorModifier = BedrockProtocol.MAPPINGS.getBedrockToJavaBiomeExtraData().get("grass_color_modifier");
 
-        for (String bedrockBiomeName : BedrockProtocol.MAPPINGS.getBedrockBiomes().keySet()) {
+        final CompoundTag biomeDefinitions = gameSession.getBedrockBiomeDefinitions();
+        final List<String> names = new ArrayList<>(BedrockProtocol.MAPPINGS.getBedrockBiomes().keySet());
+        if (gameSession.getServerBiomes() != null) {
+            names.addAll(gameSession.getServerBiomes().customBiomes().values());
+        }
+        for (String bedrockBiomeName : names) {
             final CompoundTag bedrockBiome = biomeDefinitions.getCompoundTag(Key.namespaced(bedrockBiomeName));
             final BiomeDefinitions.BiomeDefinition bedrockBiomeDefinition = resourcePackStorage.getBiomes().get(bedrockBiomeName);
             final FogDefinitions.FogDefinition bedrockFogDefinition = resourcePackStorage.getFogs().resolve(resourcePackStorage.getBiomes().fogBindings().getOrDefault(Key.namespaced(bedrockBiomeName), List.of()));

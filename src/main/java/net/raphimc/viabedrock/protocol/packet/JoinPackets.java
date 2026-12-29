@@ -31,13 +31,14 @@ import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
-import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.v1_7.ClientboundBaseProtocol1_7;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -67,6 +68,7 @@ import net.raphimc.viabedrock.protocol.types.primitive.TagType;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -77,56 +79,34 @@ public final class JoinPackets {
 
     private static final TagType STRUCTURE_TAG = new TagType(() -> TagLimiter.create(8 << 20, 64));
 
-    @SuppressWarnings("checkstyle:UnusedPrivateField")
-    private static final PacketHandler BIOME_DEFINITION_LIST_HANDLER = wrapper -> {
-        if (wrapper.isCancelled()) {
-            return;
-        }
-
-        // TODO: Check namespaced
-        wrapper.user().get(GameSessionStorage.class).setBedrockBiomeDefinitions((CompoundTag) wrapper.read(BedrockTypes.NETWORK_TAG)); // biome definitions
-    };
-
-    @SuppressWarnings("checkstyle:UnusedPrivateField")
-    private static final PacketHandler COMPRESSED_BIOME_DEFINITION_LIST_HANDLER = wrapper -> {
-        if (wrapper.isCancelled()) {
-            return;
-        }
-
-        // Compressed biome definitions are used for the clientside generation of the world. Should not be sent as we tell the server that the client doesn't support it.
-        BedrockProtocol.kickForIllegalState(wrapper.user(), "Compressed biome definitions are not supported.");
-    };
-
-    private static final PacketHandler REQUIRE_UNINITIALIZED_WORLD_HANDLER = wrapper -> {
-        if (!wrapper.user().get(ChunkTracker.class).isEmpty()) {
-            wrapper.cancel();
-        } else if (!wrapper.user().get(EntityTracker.class).isEmpty()) {
-            wrapper.cancel();
-        }
-
-        if (wrapper.isCancelled()) {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Tried to change world properties after the world was already loaded");
-        }
-    };
-
-    @SuppressWarnings("checkstyle:UnusedPrivateField")
-    private static final PacketHandler RECONFIGURE_HANDLER = wrapper -> {
-        if (wrapper.isCancelled()) {
-            return;
-        }
+    static void readBiomes(final PacketWrapper wrapper) {
         wrapper.cancel();
-
-        wrapper.user().put(new ChunkTracker(wrapper.user(), wrapper.user().get(ChunkTracker.class).getDimension()));
-        if (wrapper.user().getProtocolInfo().protocolVersion().newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
-            final PacketWrapper startConfiguration = PacketWrapper.create(ClientboundPackets26_4.START_CONFIGURATION, wrapper.user());
-            startConfiguration.send(BedrockProtocol.class);
-            wrapper.user().getProtocolInfo().setServerState(State.CONFIGURATION);
-
-            handleJavaClientGameJoin(wrapper.user());
-        } else {
-            ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Skipping reconfigure packet as it is not supported by the client. This may cause issues.");
+        final UserConnection user = wrapper.user();
+        final ByteBuf payload = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+        final ServerBiomeRegistry registry;
+        try {
+            registry = ServerBiomeRegistry.read(payload, BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions());
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+            user.remove(PendingBiomeJoin.class);
+            final LanguageTable texts = user.get(ResourcePackStorage.class).getTexts();
+            final String reason = e instanceof ServerBiomeRegistry.InvalidId error
+                    ? texts.translate(error.getMessage(), List.of(error.arguments()))
+                    : texts.get("disconnectionScreen.biomeData.MalformedData");
+            final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, user);
+            PacketFactory.writeJavaDisconnect(disconnect, reason);
+            disconnect.send(BedrockProtocol.class);
+            return;
+        } finally {
+            payload.release();
         }
-    };
+        if (registry != null) {
+            user.get(GameSessionStorage.class).setServerBiomes(registry);
+        }
+        final PendingBiomeJoin pending = user.get(PendingBiomeJoin.class);
+        if (pending != null) {
+            pending.finish(user);
+        }
+    }
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.TICKING_AREAS_LOAD_STATUS, null, wrapper -> {
@@ -426,20 +406,8 @@ public final class JoinPackets {
             }, State.PLAY, (PacketHandler) PacketWrapper::cancel // Bedrock client ignores multiple start game packets
         );
         protocol.registerClientboundTransition(ClientboundBedrockPackets.BIOME_DEFINITION_LIST,
-            // Biomes are technically data driven, but the client seems to ignore most of the defined data and instead uses hardcoded values.
-            State.CONFIGURATION, new PacketHandlers() {
-                @Override
-                protected void register() {
-                    handler(PacketWrapper::cancel);
-                }
-            }, State.PLAY, new PacketHandlers() {
-                @Override
-                protected void register() {
-                    handler(REQUIRE_UNINITIALIZED_WORLD_HANDLER);
-                    handler(PacketWrapper::cancel);
-                }
-            }
-        );
+            State.CONFIGURATION, (PacketHandler) JoinPackets::readBiomes,
+            State.PLAY, (PacketHandler) PacketWrapper::cancel); // Java registry IDs are frozen once sent.
         protocol.registerClientboundTransition(ClientboundBedrockPackets.DIMENSION_DATA,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
@@ -552,6 +520,16 @@ public final class JoinPackets {
                 }
                 finishJoin(user);
             });
+        } else if (user.get(GameSessionStorage.class).getServerBiomes() == null) {
+            // Without a Java pack reload START_GAME can finish before the server sends the biome list.
+            // Keep world packets queued, but allow servers that omit the list to use the stock registry.
+            final PendingBiomeJoin pending = new PendingBiomeJoin(held == null ? new WorldPacketBuffer() : held);
+            user.put(pending);
+            user.put(pending.buffer());
+            user.getChannel().eventLoop().schedule(() -> pending.finish(user), 1, TimeUnit.SECONDS);
+            if (held != null) {
+                held.release(user);
+            }
         } else {
             if (held != null) {
                 user.remove(WorldPacketBuffer.class);
@@ -583,6 +561,7 @@ public final class JoinPackets {
         final CommandsStorage commandsStorage = user.get(CommandsStorage.class);
         final ClientPlayerEntity clientPlayer = user.get(EntityTracker.class).getClientPlayer();
 
+        chunkTracker.updateBiomeRegistry(gameSession.getJavaRegistries());
         for (Map.Entry<String, Tag> registry : gameSession.getJavaRegistries().entrySet()) {
             final CompoundTag registryTag = (CompoundTag) registry.getValue();
             final PacketWrapper registryData = PacketWrapper.create(ClientboundConfigurationPackets26_4.REGISTRY_DATA, user);
@@ -802,6 +781,18 @@ public final class JoinPackets {
     }
 
     record PendingStructures(CompoundTag rules) implements StorableObject {
+    }
+
+    private record PendingBiomeJoin(WorldPacketBuffer buffer) implements StorableObject {
+        private void finish(final UserConnection user) {
+            if (user.get(PendingBiomeJoin.class) != this || user.get(WorldPacketBuffer.class) != this.buffer || !user.getChannel().isActive()) {
+                return;
+            }
+            user.remove(PendingBiomeJoin.class);
+            user.remove(WorldPacketBuffer.class);
+            finishJoin(user);
+            this.buffer.drain(user);
+        }
     }
 
 }

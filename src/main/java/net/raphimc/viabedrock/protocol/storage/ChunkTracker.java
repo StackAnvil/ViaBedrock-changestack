@@ -100,7 +100,7 @@ public class ChunkTracker extends StoredObject {
     private final int minY;
     private final int worldHeight;
     private final boolean skyLight;
-    private final Type<Chunk> chunkType;
+    private Type<Chunk> chunkType;
     private final byte[] blockLightEmission;
     private final byte[] blockOpacity;
 
@@ -148,12 +148,11 @@ public class ChunkTracker extends StoredObject {
         final CompoundTag registries = gameSession.getJavaRegistries();
         final String dimensionKey = this.dimension.getKey();
         final CompoundTag dimensionRegistry = registries.getCompoundTag(RegistryKeys.DIMENSION_TYPE);
-        final CompoundTag biomeRegistry = registries.getCompoundTag(RegistryKeys.WORLDGEN_BIOME);
         final CompoundTag dimensionTag = dimensionRegistry.getCompoundTag(dimensionKey);
         this.minY = dimensionTag.getNumberTag("min_y").asInt();
         this.worldHeight = dimensionTag.getNumberTag("height").asInt();
         this.skyLight = dimensionTag.getNumberTag("has_skylight") != null && dimensionTag.getNumberTag("has_skylight").asByte() != 0;
-        this.chunkType = new ChunkType26_4(this.worldHeight >> 4, MathUtil.ceilLog2(BedrockProtocol.MAPPINGS.getJavaBlockStates().size()), MathUtil.ceilLog2(biomeRegistry.size()));
+        this.updateBiomeRegistry(registries);
 
         final ChunkTracker oldChunkTracker = user.get(ChunkTracker.class);
         this.radius = oldChunkTracker != null ? oldChunkTracker.radius : user.get(ClientSettingsStorage.class).viewDistance();
@@ -1316,6 +1315,11 @@ public class ChunkTracker extends StoredObject {
         }
     }
 
+    public void updateBiomeRegistry(final CompoundTag registries) {
+        final CompoundTag biomeRegistry = registries.getCompoundTag(RegistryKeys.WORLDGEN_BIOME);
+        this.chunkType = new ChunkType26_4(this.worldHeight >> 4, MathUtil.ceilLog2(BedrockProtocol.MAPPINGS.getJavaBlockStates().size()), MathUtil.ceilLog2(biomeRegistry.size()));
+    }
+
     public Dimension getDimension() {
         return this.dimension;
     }
@@ -1639,10 +1643,11 @@ public class ChunkTracker extends StoredObject {
             remappedSection.addPalette(PaletteType.BIOMES, remappedBiomePalette);
 
             if (biomePalette != null) {
+                final GameSessionStorage session = this.user().get(GameSessionStorage.class);
                 remappedBiomePalette.replaceIds(bedrockBiome -> {
-                    final String bedrockBiomeName = BedrockProtocol.MAPPINGS.getBedrockBiomes().inverse().get(bedrockBiome);
-                    if (bedrockBiomeName != null) {
-                        return BedrockProtocol.MAPPINGS.getJavaBiomes().get(bedrockBiomeName);
+                    final Integer javaId = session.javaBiomeId(bedrockBiome);
+                    if (javaId != null) {
+                        return javaId;
                     } else {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing biome: " + bedrockBiome);
                         return BedrockProtocol.MAPPINGS.getJavaBiomes().get("the_void");
