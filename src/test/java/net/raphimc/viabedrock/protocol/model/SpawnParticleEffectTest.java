@@ -18,17 +18,51 @@
 package net.raphimc.viabedrock.protocol.model;
 
 import com.google.gson.JsonParser;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.packet.WorldEffectPackets;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.HexFormat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class SpawnParticleEffectTest {
+
+    @Test
+    void malformedEffectsCannotReachWorldLookupOrLeakBytesIntoJavaParticles() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        WorldEffectPackets.register(protocol);
+        final var packet = ClientboundBedrockPackets.SPAWN_PARTICLE_EFFECT;
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(packet), eq(ClientboundPackets26_4.LEVEL_PARTICLES), handler.capture());
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        for (final byte[] tail : new byte[][]{{}, {1, 4, 123}, {0, 1}}) {
+            final var buffer = Unpooled.buffer();
+            try {
+                SpawnParticleEffect.TYPE.write(buffer, new SpawnParticleEffect(0, -1, Position3f.ZERO, "test:spark", null));
+                buffer.writerIndex(buffer.writerIndex() - 1).writeBytes(tail);
+                final var wrapper = new PacketWrapperImpl(packet, buffer, user);
+                handler.getValue().handle(wrapper);
+                assertTrue(wrapper.isCancelled());
+            } finally {
+                buffer.release();
+            }
+        }
+        verify(user, never()).get(ChunkTracker.class);
+    }
 
     @Test
     void readsNativeFieldOrderAndPreservesTypedNestedVariables() {
@@ -72,6 +106,15 @@ class SpawnParticleEffectTest {
                 }
             }
         }
+    }
+
+    @Test
+    void rejectsNonFiniteWorldCoordinatesAndOverflowingActorOffsets() {
+        final var world = new SpawnParticleEffect(0, -1, new Position3f(0, Float.NaN, 0), "test:spark", null);
+        assertNull(world.resolvePosition(null));
+        final var offset = new Position3f(Float.MAX_VALUE, 0, 0);
+        final var attached = new SpawnParticleEffect(0, 8, offset, "test:spark", null);
+        assertNull(attached.resolvePosition(offset));
     }
 
     @Test

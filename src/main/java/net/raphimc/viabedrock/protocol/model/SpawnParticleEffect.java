@@ -57,10 +57,11 @@ public record SpawnParticleEffect(int dimension, long actorUniqueId, Position3f 
 
     /** A missing attached actor is a no-op; world-space effects do not require one. */
     public Position3f resolvePosition(final Position3f actorOrigin) {
-        if (this.actorUniqueId == WORLD) {
-            return this.position;
+        if (this.actorUniqueId != WORLD && actorOrigin == null) {
+            return null;
         }
-        return actorOrigin == null ? null : actorOrigin.add(this.position);
+        final Position3f resolved = this.actorUniqueId == WORLD ? this.position : actorOrigin.add(this.position);
+        return Float.isFinite(resolved.x()) && Float.isFinite(resolved.y()) && Float.isFinite(resolved.z()) ? resolved : null;
     }
 
 }

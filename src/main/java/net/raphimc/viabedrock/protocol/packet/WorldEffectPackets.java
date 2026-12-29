@@ -28,6 +28,7 @@ import com.viaversion.viaversion.api.minecraft.SoundEvent;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.util.Key;
 import net.pistonmaster.cubeconverter.resource.LanguageTable;
@@ -158,7 +159,17 @@ public final class WorldEffectPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SPAWN_PARTICLE_EFFECT, ClientboundPackets26_4.LEVEL_PARTICLES, wrapper -> {
-            final SpawnParticleEffect effect = wrapper.read(SpawnParticleEffect.TYPE);
+            final SpawnParticleEffect effect;
+            try {
+                effect = wrapper.read(SpawnParticleEffect.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException | IllegalArgumentException malformed) {
+                wrapper.cancel();
+                return;
+            }
             final Dimension dimension = Dimension.getByValue(effect.dimension());
             if (dimension != wrapper.user().get(ChunkTracker.class).getDimension()) {
                 wrapper.cancel();
