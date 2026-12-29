@@ -50,6 +50,27 @@ import static org.mockito.Mockito.*;
 class InventoryOptionsPacketTest {
 
     @Test
+    void inactiveUnlockPacketsDoNotRefreshTheRecipeBookBeforePlayerSetup() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.UNLOCKED_RECIPES),
+                isNull(), handler.capture());
+        for (final int type : new int[]{0, -1, 5}) {
+            final var bytes = Unpooled.buffer();
+            try {
+                bytes.writeIntLE(type).writeByte(1);
+                BedrockTypes.STRING.write(bytes, "minecraft:stick");
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.UNLOCKED_RECIPES, bytes, mock(UserConnection.class));
+                handler.getValue().handle(packet);
+                assertTrue(packet.isCancelled());
+            } finally {
+                bytes.release();
+            }
+        }
+    }
+
+    @Test
     void registeredInboundAndJavaChangesPreserveBothLayoutsAndFurnaceBooks() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         InventoryPackets.register(protocol);

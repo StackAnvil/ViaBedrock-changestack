@@ -731,8 +731,14 @@ public final class InventoryPackets {
                 wrapper -> {
                     wrapper.cancel();
                     final int type = wrapper.read(BedrockTypes.INT_LE);
+                    if (type < 1 || type > 4) {
+                        return;
+                    }
                     final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                    final List<String> ids = new ArrayList<>(count);
+                    if (count < 0) {
+                        return;
+                    }
+                    final List<String> ids = new ArrayList<>();
                     for (int i = 0; i < count; i++) {
                         ids.add(wrapper.read(BedrockTypes.STRING));
                     }
