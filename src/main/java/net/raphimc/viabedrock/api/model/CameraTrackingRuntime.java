@@ -65,7 +65,12 @@ public final class CameraTrackingRuntime {
             this.pendingSpline = null;
             return;
         }
-        replacements.forEach((instance, playback) -> instance.spline = playback);
+        replacements.forEach((instance, playback) -> {
+            instance.spline = playback;
+            if (playback == null) {
+                instance.splineFrame = null;
+            }
+        });
         this.appliedSpline = this.pendingSpline.sequence();
         this.pendingSpline = null;
     }
@@ -90,10 +95,6 @@ public final class CameraTrackingRuntime {
         for (final var preset : next.presets()) {
             final Instance instance = this.instances.computeIfAbsent(preset.id(), id -> new Instance(preset));
             if (!instance.preset.equals(preset)) {
-                if (instance.preset.positionSequence() != preset.positionSequence()
-                        || !instance.preset.position().equals(preset.position())) {
-                    instance.position = preset.position();
-                }
                 if (instance.tracker == null && (instance.preset.rotationSequence() != preset.rotationSequence()
                         || instance.preset.pitch() != preset.pitch() || instance.preset.yaw() != preset.yaw())) {
                     instance.orientation = orientation(preset);
@@ -126,15 +127,13 @@ public final class CameraTrackingRuntime {
         final var sample = actor != null && actor.lifetime.equals(this.lifetime) ? actor.sample : null;
         for (final Instance instance : this.instances.values()) {
             if (instance.tracker != null) {
-                instance.orientation = instance.tracker.advance(delta, instance.position, sample, this.state.target().offset());
+                instance.orientation = instance.tracker.advance(delta, instance.position(), sample, this.state.target().offset());
             }
             if (instance.spline != null) {
-                final var frame = instance.spline.advance(delta);
-                if (frame == null) {
+                // A path temporarily overrides the free camera. Keep the underlying preset and tracker intact.
+                instance.splineFrame = instance.spline.advance(delta);
+                if (instance.splineFrame == null) {
                     instance.spline = null;
-                } else {
-                    instance.position = frame.position();
-                    instance.orientation = frame.orientation();
                 }
             }
         }
@@ -145,7 +144,7 @@ public final class CameraTrackingRuntime {
             return null;
         }
         final Instance instance = this.instances.get(this.state.activePreset());
-        return instance == null ? null : new CameraPose(instance.position, instance.orientation, fov, renderingMode);
+        return instance == null ? null : new CameraPose(instance.position(), instance.orientation(), fov, renderingMode);
     }
 
     public void clear() {
@@ -170,15 +169,22 @@ public final class CameraTrackingRuntime {
 
     private static final class Instance {
         private CameraTrackingState.Preset preset;
-        private Vector position;
         private Quaternion orientation;
         private CameraTargetTracker tracker;
         private CameraSplinePlayback spline;
+        private CameraSplinePlayback.Sample splineFrame;
 
         private Instance(final CameraTrackingState.Preset preset) {
             this.preset = preset;
-            this.position = preset.position();
-            this.orientation = orientation(preset);
+            this.orientation = CameraTrackingRuntime.orientation(preset);
+        }
+
+        private Vector position() {
+            return this.splineFrame == null ? this.preset.position() : this.splineFrame.position();
+        }
+
+        private Quaternion orientation() {
+            return this.splineFrame == null ? this.orientation : this.splineFrame.orientation();
         }
     }
 

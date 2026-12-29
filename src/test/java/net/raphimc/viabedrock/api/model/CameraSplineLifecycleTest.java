@@ -66,9 +66,12 @@ class CameraSplineLifecycleTest {
         runtime.advance(.5F, id -> null);
         assertEquals(26.25F, runtime.active(2, 70, 4).position().x(), .00001F);
         runtime.advance(3, id -> null);
+        final var restored = runtime.active(2, 70, 4);
+        assertEquals(new Vector(90, 80, 70), restored.position());
+        assertEquals(CameraPose.fromDegrees(restored.position(), 0, 0, 70, 4), restored);
         runtime.accept(new CameraSplineState(5, 1, 0, true, empty));
         runtime.advance(0, id -> null);
-        assertEquals(26.25F, runtime.active(2, 70, 4).position().x(), .00001F);
+        assertEquals(restored, runtime.active(2, 70, 4));
         runtime.accept(new CameraSplineState(6, 1, 0, true, first));
         runtime.advance(0, id -> null);
         assertEquals(0, runtime.active(2, 70, 4).position().x());

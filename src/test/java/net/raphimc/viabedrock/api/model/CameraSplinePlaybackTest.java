@@ -72,9 +72,9 @@ class CameraSplinePlaybackTest {
         runtime.accept(new CameraTrackingState(2, 2, 2, 1, 0, null, presets));
         assertEquals(2.5F, runtime.active(2, 70, 4).position().x(), .00001F);
         runtime.advance(.6F, id -> null);
-        assertEquals(2.5F, runtime.active(2, 70, 4).position().x(), .00001F);
+        assertEquals(90, runtime.active(2, 70, 4).position().x(), .00001F);
         runtime.accept(new CameraTrackingState(3, 2, 3, 0, 0, null, presets));
-        assertEquals(2.5F, runtime.active(3, 70, 4).position().x(), .00001F);
+        assertEquals(90, runtime.active(3, 70, 4).position().x(), .00001F);
         runtime.accept(new CameraSplineState(2, 2, 0, false, program()));
         runtime.advance(0, id -> null);
         assertEquals(0, runtime.active(3, 70, 4).position().x());

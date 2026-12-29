@@ -41,12 +41,12 @@ import java.util.List;
 class CameraPositionControllerTest {
 
     @Test
-    void repeatedExplicitPositionAndDefaultReplaceCompletedSplinePoseOnlyForTheirPreset() {
+    void completedSplineRestoresEachFreePresetIncludingExplicitOverrides() {
         final var registry = new CameraPresetRegistry(List.of(preset("minecraft:free", "", 0), preset("example:free", "minecraft:free", 90)));
         final var controller = new CameraPositionController();
         controller.resetPresets(registry);
         final var runtime = new CameraTrackingRuntime();
-        final var position = new CameraInstruction.Vec3(0, 0, 0);
+        final var position = new CameraInstruction.Vec3(12, 0, 0);
         controller.apply(set(0, position, null, null), registry);
         runtime.accept(controller.tracking());
         final var program = new CameraSplineProgram(1, true, List.of(Vector.ZERO, new Vector(1, 0, 0), new Vector(10, 0, 0)),
@@ -54,20 +54,15 @@ class CameraPositionControllerTest {
                 List.of(new Keyframe(Vector.ZERO, 0, CameraEase.LINEAR)));
         runtime.accept(new CameraSplineState(1, controller.tracking().epoch(), 0, false, program));
         runtime.advance(.5F, id -> null);
-        runtime.advance(1, id -> null);
         assertEquals(5, runtime.active(controller.state().sequence(), 70, 4).position().x(), .00001F);
-        controller.apply(new CameraInstruction(null, true, null, null, null, null, null, null, null), registry);
-        runtime.accept(controller.tracking());
-        runtime.accept(new CameraSplineState(2, controller.tracking().epoch(), 0, false, null));
-        controller.apply(set(0, position, null, null), registry);
-        runtime.accept(controller.tracking());
-        assertEquals(Vector.ZERO, runtime.active(controller.state().sequence(), 70, 4).position());
+        runtime.advance(1, id -> null);
+        assertEquals(12, runtime.active(controller.state().sequence(), 70, 4).position().x());
         controller.apply(set(1, null, null, null), registry);
         runtime.accept(controller.tracking());
-        assertEquals(5, runtime.active(controller.state().sequence(), 70, 4).position().x(), .00001F);
-        controller.apply(set(1, null, null, true), registry);
-        runtime.accept(controller.tracking());
         assertEquals(90, runtime.active(controller.state().sequence(), 70, 4).position().x());
+        controller.apply(set(0, null, null, true), registry);
+        runtime.accept(controller.tracking());
+        assertEquals(Vector.ZERO, runtime.active(controller.state().sequence(), 70, 4).position());
     }
 
     @Test
