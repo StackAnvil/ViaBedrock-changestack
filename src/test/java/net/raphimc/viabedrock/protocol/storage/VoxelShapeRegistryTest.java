@@ -17,14 +17,57 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.packet.VoxelShapePackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class VoxelShapeRegistryTest {
+
+    @Test
+    void incompletePlayUpdateKeepsTheShapesReceivedDuringConfiguration() throws Exception {
+        final var protocol = new BedrockProtocol() {
+            void translate(final UserConnection user, final ByteBuf input) throws Exception {
+                final var type = ClientboundBedrockPackets.VOXEL_SHAPES;
+                final var packet = new PacketWrapperImpl(type, input, user);
+                this.clientboundMappings.mappedPacket(type.state(), type.getId()).handler().handle(packet);
+                assertTrue(packet.isCancelled());
+            }
+        };
+        VoxelShapePackets.register(protocol);
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final var registry = new VoxelShapeRegistry();
+        doReturn(registry).when(user).get(VoxelShapeRegistry.class);
+        final var buffer = asymmetric();
+        try {
+            when(user.getProtocolInfo().getServerState()).thenReturn(State.CONFIGURATION);
+            protocol.translate(user, buffer);
+            final var before = registry.snapshot();
+            assertFalse(before.shapes().isEmpty());
+
+            when(user.getProtocolInfo().getServerState()).thenReturn(State.PLAY);
+            protocol.translate(user, buffer.clear().writeByte(1).writeByte(1));
+            assertSame(before, registry.snapshot());
+            protocol.translate(user, buffer.clear().writeInt(0x01010101).writeByte(1));
+            assertSame(before, registry.snapshot());
+            protocol.translate(user, buffer.clear().writeInt(0));
+            assertTrue(registry.snapshot().shapes().isEmpty());
+        } finally {
+            buffer.release();
+        }
+    }
 
     @Test
     void decodesNativeAsymmetricGridWithoutChangingItsCoordinateSystem() {
@@ -121,7 +164,27 @@ class VoxelShapeRegistryTest {
         }
     }
 
+    @Test
+    void customCountTracksShapeRecordsIndependentlyOfNameAliases() {
+        final var registry = new VoxelShapeRegistry();
+        final var unnamed = asymmetric(1);
+        final var aliases = asymmetric(2, "test:first", "test:second");
+        try {
+            registry.read(unnamed);
+            assertTrue(registry.snapshot().shapes().getFirst().occupied(0, 0, 0));
+            assertThrows(IllegalArgumentException.class, () -> registry.read(aliases));
+            assertTrue(registry.snapshot().names().isEmpty());
+        } finally {
+            unnamed.release();
+            aliases.release();
+        }
+    }
+
     private static ByteBuf asymmetric() {
+        return asymmetric(1, "test:asymmetric");
+    }
+
+    private static ByteBuf asymmetric(final int customCount, final String... names) {
         final ByteBuf input = Unpooled.buffer();
         BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
         input.writeByte(3).writeByte(4).writeByte(4);
@@ -133,9 +196,12 @@ class VoxelShapeRegistryTest {
                 input.writeFloatLE(coordinate);
             }
         }
-        BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
-        BedrockTypes.STRING.write(input, "test:asymmetric");
-        input.writeShortLE(0).writeShortLE(1);
+        BedrockTypes.UNSIGNED_VAR_INT.write(input, names.length);
+        for (final String name : names) {
+            BedrockTypes.STRING.write(input, name);
+            input.writeShortLE(0);
+        }
+        input.writeShortLE(customCount);
         return input;
     }
 

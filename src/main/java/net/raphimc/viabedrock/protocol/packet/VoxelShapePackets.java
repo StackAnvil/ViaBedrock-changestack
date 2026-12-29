@@ -36,6 +36,9 @@ public final class VoxelShapePackets {
             final var input = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
             try {
                 wrapper.user().get(VoxelShapeRegistry.class).read(input);
+            } catch (final IllegalArgumentException | IndexOutOfBoundsException | NegativeArraySizeException malformed) {
+                // The registry publishes only complete snapshots. Keep the last valid shapes.
+                return;
             } finally {
                 input.release();
             }

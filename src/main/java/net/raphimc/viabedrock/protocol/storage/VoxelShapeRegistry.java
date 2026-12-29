@@ -66,7 +66,7 @@ public final class VoxelShapeRegistry implements StorableObject {
             }
         }
         final int customCount = input.readUnsignedShortLE();
-        if (customCount > MAX_CUSTOM_SHAPES || customCount > names.size() || input.isReadable()) {
+        if (customCount > MAX_CUSTOM_SHAPES || customCount > shapes.size() || input.isReadable()) {
             throw new IllegalArgumentException("Invalid voxel shape registry trailer");
         }
         this.snapshot = new Snapshot(shapes, names, customCount);
