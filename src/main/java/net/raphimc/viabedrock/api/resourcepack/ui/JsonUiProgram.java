@@ -246,7 +246,8 @@ public final class JsonUiProgram {
         return this.customizedFiles.contains(file);
     }
 
-    JsonElement textComponent(final String text) {
+    /** Format text supplied by a host control with the same pack colors as a resolved UI label. */
+    public JsonElement textComponent(final String text) {
         return TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, this.formattingColors));
     }
 
