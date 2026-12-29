@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.NumberTag;
 import com.viaversion.nbt.tag.Tag;
@@ -59,7 +60,7 @@ import java.util.Optional;
 import static net.raphimc.viabedrock.protocol.rewriter.blockentity.StructureBlockBlockEntityRewriter.intValue;
 
 /**
- * Translates the Java structure block editor to the Bedrock 1.26.60.5 structure editor packets.
+ * Translates the Java structure block editor to the Bedrock structure editor packets.
  * The native editor sends StructureBlockUpdate with trigger set from its Save and Load buttons and without it when the
  * screen closes. Load also queries the saved template so the editor can show its size.
  */
@@ -76,7 +77,7 @@ public final class StructureBlockPackets {
             final JavaStructureEdit edit = readJavaEdit(wrapper);
             final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
             final BedrockBlockEntity blockEntity = chunks.getBlockEntity(edit.position());
-            if (blockEntity == null || !"StructureBlock".equals(blockEntity.tag().getString("id")) || edit.updateType() < UPDATE_DATA
+            if (blockEntity == null || blockEntity.tag() == null || !"StructureBlock".equals(blockEntity.tag().getString("id")) || edit.updateType() < UPDATE_DATA
                     || edit.updateType() > SCAN_AREA) {
                 wrapper.cancel();
                 return;
@@ -106,30 +107,32 @@ public final class StructureBlockPackets {
             final String name = wrapper.read(BedrockTypes.STRING); // structure name
             final Tag structure = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.NETWORK_TAG) : null; // structure nbt
             final short responseType = wrapper.read(Types.UNSIGNED_BYTE); // response type
-            // Export responses open the native file save dialog (0x1470a9cf0), which Java has no counterpart for.
+            // Only query responses can complete a pending preview.
             if (responseType != StructureTemplateResponseType.Query.getValue()) {
                 return;
             }
             final StructureTemplateQueries queries = StructureTemplateQueries.of(wrapper.user());
             final int[] size = structureSize(structure);
             final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
-            for (BlockPosition position : queries.complete(name)) {
-                final BedrockBlockEntity blockEntity = chunks.getBlockEntity(position);
-                if (size == null || blockEntity == null || !"StructureBlock".equals(blockEntity.tag().getString("id"))
-                        || intValue(blockEntity.tag(), "data", -1) != StructureBlockType.Load.getValue()
-                        || !name.equals(blockEntity.tag().getString("structureName", ""))) {
-                    continue;
-                }
-                // The load box shows the saved template size; the authoritative block entity keeps its own values.
-                final CompoundTag preview = blockEntity.tag().copy();
-                preview.putInt("xStructureSize", size[0]);
-                preview.putInt("yStructureSize", size[1]);
-                preview.putInt("zStructureSize", size[2]);
-                final BlockEntity javaBlockEntity = BlockEntityRewriter.toJava(wrapper.user(), chunks.getBlockState(position),
-                        new BedrockBlockEntity(position, preview));
-                if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
-                    PacketFactory.sendJavaBlockEntityData(wrapper.user(), position, javaBlockEntity);
-                }
+            final BlockPosition position = queries.complete(name, chunks);
+            if (position == null || size == null) {
+                return;
+            }
+            final BedrockBlockEntity blockEntity = chunks.getBlockEntity(position);
+            if (blockEntity == null || blockEntity.tag() == null || !"StructureBlock".equals(blockEntity.tag().getString("id"))
+                    || intValue(blockEntity.tag(), "data", -1) != StructureBlockType.Load.getValue()
+                    || !name.equals(blockEntity.tag().getString("structureName", ""))) {
+                return;
+            }
+            // The load box shows the saved template size; the authoritative block entity keeps its own values.
+            final CompoundTag preview = blockEntity.tag().copy();
+            preview.putInt("xStructureSize", size[0]);
+            preview.putInt("yStructureSize", size[1]);
+            preview.putInt("zStructureSize", size[2]);
+            final BlockEntity javaBlockEntity = BlockEntityRewriter.toJava(wrapper.user(), chunks.getBlockState(position),
+                    new BedrockBlockEntity(position, preview));
+            if (javaBlockEntity != null && javaBlockEntity.tag() != null) {
+                PacketFactory.sendJavaBlockEntityData(wrapper.user(), position, javaBlockEntity);
             }
         });
     }
@@ -140,7 +143,7 @@ public final class StructureBlockPackets {
      */
     static void handleNativeSettings(final UserConnection user, final StructureBlockSettings settings) {
         final BedrockBlockEntity blockEntity = user.get(ChunkTracker.class).getBlockEntity(settings.position());
-        if (blockEntity != null && "StructureBlock".equals(blockEntity.tag().getString("id"))) {
+        if (blockEntity != null && blockEntity.tag() != null && "StructureBlock".equals(blockEntity.tag().getString("id"))) {
             settings.applyTo(blockEntity.tag());
         }
     }
@@ -186,10 +189,9 @@ public final class StructureBlockPackets {
 
     static void requestTemplateQuery(final UserConnection user, final BlockPosition position, final CompoundTag state) {
         final String name = state.getString("structureName", "");
-        if (name.isEmpty()) {
+        if (name.isEmpty() || !StructureTemplateQueries.of(user).add(name, position, user.get(ChunkTracker.class))) {
             return;
         }
-        StructureTemplateQueries.of(user).add(name, position);
         final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.STRUCTURE_TEMPLATE_DATA_REQUEST, user);
         writeTemplateRequest(request, position, state, StructureTemplateRequestOperation.QuerySavedStructure);
         request.sendToServer(BedrockProtocol.class);
@@ -370,7 +372,7 @@ public final class StructureBlockPackets {
         if (structure instanceof CompoundTag tag && tag.get("size") instanceof ListTag<?> size && size.size() == 3) {
             final int[] values = new int[3];
             for (int i = 0; i < 3; i++) {
-                if (!(size.get(i) instanceof NumberTag value) || value.asInt() < 0) {
+                if (!(size.get(i) instanceof IntTag value) || value.asInt() < 0) {
                     return null;
                 }
                 values[i] = value.asInt();

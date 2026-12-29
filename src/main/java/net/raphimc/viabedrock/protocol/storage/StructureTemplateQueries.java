@@ -21,18 +21,20 @@ import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 
-import java.util.ArrayList;
+import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Structure blocks that wait for a saved template query, keyed by structure name. */
 public final class StructureTemplateQueries implements StorableObject {
 
-    static final int MAX_PENDING_NAMES = 16;
-    private final Map<String, Set<BlockPosition>> pending = new LinkedHashMap<>();
+    private static final int MAX_PENDING_PER_NAME = 16;
+    private static final int MAX_PENDING_NAMES = 16;
+    private final Map<String, Deque<Request>> pending = new LinkedHashMap<>();
 
     public static StructureTemplateQueries of(final UserConnection user) {
         StructureTemplateQueries queries = user.get(StructureTemplateQueries.class);
@@ -43,16 +45,38 @@ public final class StructureTemplateQueries implements StorableObject {
         return queries;
     }
 
-    public void add(final String name, final BlockPosition position) {
+    public boolean add(final String name, final BlockPosition position, final ChunkTracker chunks) {
+        final BedrockChunk chunk = chunks.getChunk(position.x() >> 4, position.z() >> 4);
+        if (chunk == null) {
+            return false;
+        }
         if (!this.pending.containsKey(name) && this.pending.size() >= MAX_PENDING_NAMES) {
             this.pending.remove(this.pending.keySet().iterator().next());
         }
-        this.pending.computeIfAbsent(name, key -> new LinkedHashSet<>()).add(position);
+        final Deque<Request> requests = this.pending.computeIfAbsent(name, key -> new ArrayDeque<>());
+        if (requests.size() >= MAX_PENDING_PER_NAME) {
+            return false;
+        }
+        requests.addLast(new Request(position, new WeakReference<>(chunk)));
+        return true;
     }
 
-    public List<BlockPosition> complete(final String name) {
-        final Set<BlockPosition> positions = this.pending.remove(name);
-        return positions != null ? new ArrayList<>(positions) : List.of();
+    public BlockPosition complete(final String name, final ChunkTracker chunks) {
+        final Deque<Request> requests = this.pending.get(name);
+        if (requests == null) {
+            return null;
+        }
+        // Replies identify only the name. Consume one request even when its chunk has since unloaded.
+        final Request request = requests.removeFirst();
+        if (requests.isEmpty()) {
+            this.pending.remove(name);
+        }
+        final BlockPosition position = request.position();
+        final BedrockChunk chunk = chunks.getChunk(position.x() >> 4, position.z() >> 4);
+        return chunk != null && request.chunk().refersTo(chunk) ? position : null;
+    }
+
+    private record Request(BlockPosition position, WeakReference<BedrockChunk> chunk) {
     }
 
 }

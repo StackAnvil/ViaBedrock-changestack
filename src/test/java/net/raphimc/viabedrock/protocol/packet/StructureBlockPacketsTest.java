@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.nbt.tag.LongTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
@@ -27,11 +28,14 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.model.StructureBlockSettings;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureBlockType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.StructureTemplateRequestOperation;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.StructureTemplateQueries;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class StructureBlockPacketsTest {
 
@@ -292,6 +298,34 @@ class StructureBlockPacketsTest {
         assertArrayEquals(new int[]{7, 3, 9}, StructureBlockPackets.structureSize(template));
         assertNull(StructureBlockPackets.structureSize(new CompoundTag()));
         assertNull(StructureBlockPackets.structureSize(null));
+    }
+
+    @Test
+    void delayedTemplateResponseCannotResizeTheReplacementChunk() {
+        final var queries = new StructureTemplateQueries();
+        final var chunks = mock(ChunkTracker.class);
+        final var original = mock(BedrockChunk.class);
+        final var replacement = mock(BedrockChunk.class);
+        when(chunks.getChunk(6, -2)).thenReturn(original);
+        assertTrue(queries.add("house", ORIGIN, chunks));
+        when(chunks.getChunk(6, -2)).thenReturn(replacement);
+        assertTrue(queries.add("house", ORIGIN, chunks));
+
+        assertNull(queries.complete("house", chunks));
+        assertEquals(ORIGIN, queries.complete("house", chunks));
+        assertNull(queries.complete("house", chunks));
+    }
+
+    @Test
+    void rejectsTemplateDimensionsThatWrapToPlausiblePreviewSizes() {
+        final CompoundTag template = new CompoundTag();
+        final ListTag<LongTag> size = new ListTag<>(LongTag.class);
+        size.add(new LongTag(0x1_0000_0007L));
+        size.add(new LongTag(3));
+        size.add(new LongTag(9));
+        template.put("size", size);
+
+        assertNull(StructureBlockPackets.structureSize(template));
     }
 
     private static StructureBlockPackets.JavaStructureEdit edit(final int mode, final String name, final BlockPosition offset,
