@@ -55,12 +55,13 @@ final class AddItemEntityTest {
             }
         });
         final var protocol = new BedrockProtocol() {
-            void spawn(final byte... tail) throws Exception {
+            void spawn(final float height, final float velocity, final byte... tail) throws Exception {
                 final var input = Unpooled.buffer();
                 try {
                     input.writeByte(20).writeByte(11);
                     input.writeShortLE(264);
-                    input.writeZero(24).writeByte(0).writeBytes(tail);
+                    input.writeZero(4).writeFloatLE(height).writeZero(8).writeFloatLE(velocity).writeZero(4);
+                    input.writeByte(0).writeBytes(tail);
                     final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ADD_ITEM_ENTITY, input, user);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
                     mapping.applyType(packet);
@@ -72,8 +73,10 @@ final class AddItemEntityTest {
             }
         };
         EntityPackets.register(protocol);
-        protocol.spawn((byte) 1, (byte) 0);
-        protocol.spawn();
+        protocol.spawn(0, 0, (byte) 1, (byte) 0);
+        protocol.spawn(0, 0);
+        protocol.spawn(Float.NaN, 0, (byte) 0);
+        protocol.spawn(0, Float.POSITIVE_INFINITY, (byte) 0);
         verify(tracker, never()).getNextJavaEntityId();
         verify(items, never()).javaItem(any(BedrockItem.class));
     }

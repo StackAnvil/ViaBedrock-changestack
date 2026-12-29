@@ -56,31 +56,73 @@ import static org.mockito.Mockito.*;
 class PlayerSpawnPositionPacketTest {
 
     @Test
+    void malformedPlayerAndActorSpawnsLeaveRuntimeIdsAvailable() throws Exception {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
+        final var tracker = new EntityTracker(user);
+        doReturn(tracker).when(user).get(EntityTracker.class);
+        doReturn(mock(GameSessionStorage.class)).when(user).get(GameSessionStorage.class);
+        doReturn(emptyItems()).when(user).get(ItemRewriter.class);
+        final var protocol = new TestProtocol();
+        final List<PacketWrapper> sent = new ArrayList<>();
+        final var input = Unpooled.buffer();
+        try {
+            for (final var type : List.of(ClientboundBedrockPackets.ADD_PLAYER, ClientboundBedrockPackets.ADD_ENTITY)) {
+                final boolean player = type == ClientboundBedrockPackets.ADD_PLAYER;
+                for (int attempt = 0; attempt < 5; attempt++) {
+                    input.clear();
+                    if (player) {
+                        BedrockTypes.UUID.write(input, new UUID(0, 21));
+                        BedrockTypes.STRING.write(input, "Peer");
+                    } else {
+                        BedrockTypes.VAR_LONG.write(input, 21L);
+                    }
+                    BedrockTypes.UNSIGNED_VAR_LONG.write(input, 101L);
+                    BedrockTypes.STRING.write(input, player ? "" : "minecraft:cow");
+                    for (int vector = 0; vector < 3; vector++) {
+                        BedrockTypes.POSITION_3F.write(input, vector == attempt ? new Position3f(0, Float.NaN, 0) : Position3f.ZERO);
+                    }
+                    if (player) {
+                        input.writeZero(8);
+                        BedrockTypes.VAR_INT.write(input, GameType.Survival.getValue());
+                        input.writeZero(3); // metadata and property counts
+                        BedrockTypes.PLAYER_ABILITIES.write(input, new PlayerAbilities(21, (byte) 0, (byte) 0));
+                    } else {
+                        input.writeFloatLE(0).writeZero(4); // body yaw, attributes, metadata and properties
+                    }
+                    input.writeZero(2); // links and block seat
+                    if (player) {
+                        input.writeByte(0).writeIntLE(8); // device and platform
+                    }
+                    if (attempt == 3) {
+                        input.writeByte(0);
+                    } else if (attempt == 4) {
+                        input.writerIndex(input.writerIndex() - 1);
+                    }
+                    final var spawn = packet(type, input, user, sent);
+                    protocol.translate(spawn);
+                    assertTrue(spawn.isCancelled());
+                    assertNull(tracker.getEntityByRid(101));
+                    assertTrue(sent.isEmpty());
+                }
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void remoteSpawnKeepsVisibleFeetAndAnIndependentActorMovementCache() throws Exception {
         Class.forName("com.viaversion.viaversion.api.minecraft.data.StructuredDataKey");
         final var user = mock(UserConnection.class);
         final var tracker = new EntityTracker(user);
         final var session = mock(GameSessionStorage.class);
-        final var items = mock(ItemRewriter.class);
         when(user.get(EntityTracker.class)).thenReturn(tracker);
         when(user.get(EntityPropertyTracker.class)).thenReturn(mock(EntityPropertyTracker.class));
         when(user.get(GameSessionStorage.class)).thenReturn(session);
         when(user.get(PlayerListStorage.class)).thenReturn(new PlayerListStorage());
-        when(user.get(ItemRewriter.class)).thenReturn(items);
+        doReturn(emptyItems()).when(user).get(ItemRewriter.class);
         when(session.getLevelGameType()).thenReturn(GameType.Survival);
-        when(items.newItemType()).thenReturn(new Type<>(BedrockItem.class) {
-            @Override
-            public BedrockItem read(final ByteBuf buffer) {
-                assertEquals(0L, buffer.readLong()); // This fixture only supplies an empty held-item descriptor.
-                return BedrockItem.empty();
-            }
-
-            @Override
-            public void write(final ByteBuf buffer, final BedrockItem value) {
-                assertTrue(value.isEmpty());
-                buffer.writeZero(8);
-            }
-        });
         final var entityId = EntityTypes26_4.class.getDeclaredField("id");
         entityId.setAccessible(true);
         final int oldEntityId = entityId.getInt(EntityTypes26_4.PLAYER);
@@ -213,6 +255,24 @@ class PlayerSpawnPositionPacketTest {
         } finally {
             entityId.setInt(EntityTypes26_4.PLAYER, oldEntityId);
         }
+    }
+
+    private static ItemRewriter emptyItems() {
+        final var items = mock(ItemRewriter.class);
+        when(items.newItemType()).thenReturn(new Type<>(BedrockItem.class) {
+            @Override
+            public BedrockItem read(final ByteBuf buffer) {
+                assertEquals(0L, buffer.readLong()); // This fixture only supplies an empty held-item descriptor.
+                return BedrockItem.empty();
+            }
+
+            @Override
+            public void write(final ByteBuf buffer, final BedrockItem value) {
+                assertTrue(value.isEmpty());
+                buffer.writeZero(8);
+            }
+        });
+        return items;
     }
 
     private static PacketWrapper packet(final PacketType type, final ByteBuf input, final UserConnection user, final List<PacketWrapper> sent) {

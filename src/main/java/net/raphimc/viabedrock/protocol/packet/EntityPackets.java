@@ -241,29 +241,57 @@ public final class EntityPackets {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
 
-            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // entity unique id
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+            final long entityUniqueId;
+            final long entityRuntimeId;
+            final String type;
+            final Position3f position;
+            final Position3f motion;
+            final Position3f rotation;
+            final float bodyYaw;
+            final EntityAttribute[] attributes;
+            final EntityData[] entityData;
+            final EntityProperties entityProperties;
+            final EntityLink[] links;
+            final PassengerOfBlocks seat;
+            try {
+                entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (entityTracker.conflictsWithClientPlayer(entityUniqueId, entityRuntimeId)) {
+                    wrapper.cancel();
+                    return;
+                }
+                type = Key.namespaced(wrapper.read(BedrockTypes.STRING));
+                position = wrapper.read(BedrockTypes.POSITION_3F);
+                motion = wrapper.read(BedrockTypes.POSITION_3F);
+                rotation = wrapper.read(BedrockTypes.POSITION_3F);
+                bodyYaw = wrapper.read(BedrockTypes.FLOAT_LE);
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0) {
+                    wrapper.cancel();
+                    return;
+                }
+                // Grow only as complete attributes arrive, never from an unchecked wire count.
+                final List<EntityAttribute> decoded = new ArrayList<>();
+                for (int i = 0; i < count; i++) {
+                    final String name = wrapper.read(BedrockTypes.STRING);
+                    final float minValue = wrapper.read(BedrockTypes.FLOAT_LE);
+                    final float currentValue = wrapper.read(BedrockTypes.FLOAT_LE);
+                    final float maxValue = wrapper.read(BedrockTypes.FLOAT_LE);
+                    decoded.add(new EntityAttribute(name, currentValue, minValue, maxValue));
+                }
+                attributes = decoded.toArray(EntityAttribute[]::new);
+                entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY);
+                entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES);
+                links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY);
+                seat = PassengerOfBlockPackets.readSeat(wrapper);
+                if (!position.isFinite() || !motion.isFinite() || !rotation.isFinite() || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
                 wrapper.cancel();
                 return;
             }
-            final String type = Key.namespaced(wrapper.read(BedrockTypes.STRING)); // type
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
-            final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
-            final float bodyYaw = wrapper.read(BedrockTypes.FLOAT_LE);
-            final EntityAttribute[] attributes = new EntityAttribute[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // attribute count
-            for (int i = 0; i < attributes.length; i++) {
-                final String name = wrapper.read(BedrockTypes.STRING); // name
-                final float minValue = wrapper.read(BedrockTypes.FLOAT_LE); // min
-                final float currentValue = wrapper.read(BedrockTypes.FLOAT_LE); // current
-                final float maxValue = wrapper.read(BedrockTypes.FLOAT_LE); // max
-                attributes[i] = new EntityAttribute(name, currentValue, minValue, maxValue);
-            }
-            final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
-            final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
-            final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
-            final PassengerOfBlocks seat = PassengerOfBlockPackets.readSeat(wrapper); // passenger of blocks
 
             final Entity entity;
             final EntityTypes26_4 javaEntityType = BedrockProtocol.MAPPINGS.getBedrockToJavaEntities().get(type);
@@ -353,7 +381,7 @@ public final class EntityPackets {
                 motion = wrapper.read(BedrockTypes.POSITION_3F);
                 entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY);
                 wrapper.read(Types.BOOLEAN); // from fishing
-                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                if (!position.isFinite() || !motion.isFinite() || wrapper.read(Types.REMAINING_BYTES).length != 0) {
                     wrapper.cancel();
                     return;
                 }

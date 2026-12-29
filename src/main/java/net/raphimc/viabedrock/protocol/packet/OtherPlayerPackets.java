@@ -92,26 +92,51 @@ public final class OtherPlayerPackets {
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
 
-            final UUID uuid = wrapper.read(BedrockTypes.UUID); // uuid
-            final String username = wrapper.read(BedrockTypes.STRING); // username
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            final String platformOnlineId = wrapper.read(BedrockTypes.STRING); // platform online id
-            final Position3f position = wrapper.read(BedrockTypes.POSITION_3F); // position
-            final Position3f motion = wrapper.read(BedrockTypes.POSITION_3F); // motion
-            final Position3f rotation = wrapper.read(BedrockTypes.POSITION_3F); // rotation
-            final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // held item
-            final GameType gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined); // game type
-            final EntityData[] entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY); // entity data
-            final EntityProperties entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES); // entity properties
-            final PlayerAbilities abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES); // abilities
-            if (entityTracker.conflictsWithClientPlayer(abilities.entityUniqueId(), entityRuntimeId, uuid)) {
+            final UUID uuid;
+            final String username;
+            final long entityRuntimeId;
+            final String platformOnlineId;
+            final Position3f position;
+            final Position3f motion;
+            final Position3f rotation;
+            final BedrockItem item;
+            final GameType gameType;
+            final EntityData[] entityData;
+            final EntityProperties entityProperties;
+            final PlayerAbilities abilities;
+            final EntityLink[] links;
+            final PassengerOfBlocks seat;
+            final String deviceId;
+            final int buildPlatform;
+            try {
+                uuid = wrapper.read(BedrockTypes.UUID);
+                username = wrapper.read(BedrockTypes.STRING);
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                platformOnlineId = wrapper.read(BedrockTypes.STRING);
+                position = wrapper.read(BedrockTypes.POSITION_3F);
+                motion = wrapper.read(BedrockTypes.POSITION_3F);
+                rotation = wrapper.read(BedrockTypes.POSITION_3F);
+                item = wrapper.read(itemRewriter.newItemType());
+                gameType = GameType.getByValue(wrapper.read(BedrockTypes.VAR_INT), GameType.Undefined);
+                entityData = wrapper.read(BedrockTypes.ENTITY_DATA_ARRAY);
+                entityProperties = wrapper.read(BedrockTypes.ENTITY_PROPERTIES);
+                abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES);
+                if (entityTracker.conflictsWithClientPlayer(abilities.entityUniqueId(), entityRuntimeId, uuid)) {
+                    wrapper.cancel();
+                    return;
+                }
+                links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY);
+                seat = PassengerOfBlockPackets.readSeat(wrapper);
+                deviceId = wrapper.read(BedrockTypes.STRING);
+                buildPlatform = wrapper.read(BedrockTypes.INT_LE);
+                if (!position.isFinite() || !motion.isFinite() || !rotation.isFinite() || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
                 wrapper.cancel();
                 return;
             }
-            final EntityLink[] links = wrapper.read(BedrockTypes.ENTITY_LINK_ARRAY); // entity links
-            final PassengerOfBlocks seat = PassengerOfBlockPackets.readSeat(wrapper); // passenger of blocks
-            final String deviceId = wrapper.read(BedrockTypes.STRING); // device id
-            final int buildPlatform = wrapper.read(BedrockTypes.INT_LE); // build platform
 
             final PlayerEntity entity = entityTracker.addEntity(new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities));
             // AddPlayer supplies feet rather than MovePlayer's eye origin.
