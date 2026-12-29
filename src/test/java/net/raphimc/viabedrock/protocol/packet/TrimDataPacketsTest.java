@@ -17,15 +17,23 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.TrimDataStorage;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class TrimDataPacketsTest {
 
@@ -46,8 +54,42 @@ class TrimDataPacketsTest {
         final TrimDataStorage data = TrimDataPackets.read(buffer);
         assertEquals(List.of(new TrimDataStorage.Pattern("minecraft:coast_armor_trim_smithing_template", "coast")), data.patterns());
         assertEquals(2, data.materials().size());
+        assertEquals("§i", data.material("iron").orElseThrow().color());
         assertEquals("minecraft:iron_ingot", data.material("iron").orElseThrow().itemName());
         assertEquals(0, buffer.readableBytes());
+    }
+
+    @Test
+    void malformedUpdatesPreserveTheRegistryButAnEmptyUpdateClearsIt() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        TrimDataPackets.register(protocol);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.TRIM_DATA), isNull(), handler.capture());
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class));
+        final var bytes = Unpooled.buffer();
+        try {
+            // The unsigned pattern count does not fit in an int. Narrowing it would read two empty lists.
+            bytes.writeInt(0x80808080).writeByte(16).writeByte(0);
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+            // The first pattern string length must not wrap to zero either.
+            bytes.writeByte(1).writeInt(0x80808080).writeByte(16).writeShort(0);
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+            bytes.writeByte(0).writeByte(1);
+            string(bytes, "gold");
+            string(bytes, "§p");
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+            verify(user, never()).put(any(TrimDataStorage.class));
+
+            bytes.writeShort(0);
+            handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+            final var registry = ArgumentCaptor.forClass(TrimDataStorage.class);
+            verify(user).put(registry.capture());
+            assertTrue(registry.getValue().patterns().isEmpty());
+            assertTrue(registry.getValue().materials().isEmpty());
+        } finally {
+            bytes.release();
+        }
     }
 
     private static void string(final ByteBuf buffer, final String value) {

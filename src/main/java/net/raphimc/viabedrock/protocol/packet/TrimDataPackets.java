@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.TrimDataStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,26 +34,51 @@ public final class TrimDataPackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.TRIM_DATA, null, wrapper -> {
             wrapper.cancel();
-            wrapper.user().put(read(Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES))));
+            final ByteBuf buffer = Unpooled.wrappedBuffer(wrapper.read(Types.REMAINING_BYTES));
+            final TrimDataStorage registry;
+            try {
+                registry = read(buffer);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
+                // A partial update must not replace the level's last complete registry.
+                return;
+            } finally {
+                buffer.release();
+            }
+            wrapper.user().put(registry);
         });
     }
 
-    /** Protocol 2225 sends the pattern list before the material list; every field is a hashed or plain string. */
+    /** Protocol 2259 sends the pattern list before the material list; every field is a hashed or plain string. */
     static TrimDataStorage read(final ByteBuf buffer) {
-        final int patternCount = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int patternCount = readLength(buffer, 2);
         final List<TrimDataStorage.Pattern> patterns = new ArrayList<>();
         for (int i = 0; i < patternCount; i++) {
-            final String itemName = BedrockTypes.STRING.read(buffer);
-            patterns.add(new TrimDataStorage.Pattern(itemName, BedrockTypes.STRING.read(buffer)));
+            final String itemName = readString(buffer);
+            patterns.add(new TrimDataStorage.Pattern(itemName, readString(buffer)));
         }
-        final int materialCount = BedrockTypes.UNSIGNED_VAR_INT.read(buffer);
+        final int materialCount = readLength(buffer, 3);
         final List<TrimDataStorage.Material> materials = new ArrayList<>();
         for (int i = 0; i < materialCount; i++) {
-            final String materialId = BedrockTypes.STRING.read(buffer);
-            final String color = BedrockTypes.STRING.read(buffer);
-            materials.add(new TrimDataStorage.Material(materialId, color, BedrockTypes.STRING.read(buffer)));
+            final String materialId = readString(buffer);
+            final String color = readString(buffer);
+            materials.add(new TrimDataStorage.Material(materialId, color, readString(buffer)));
         }
         return new TrimDataStorage(patterns, materials);
+    }
+
+    private static String readString(final ByteBuf buffer) {
+        final int length = readLength(buffer, 1);
+        return buffer.readCharSequence(length, StandardCharsets.UTF_8).toString();
+    }
+
+    private static int readLength(final ByteBuf buffer, final int minimumBytes) {
+        // Each string needs at least its length prefix. Check the unsigned value before narrowing it.
+        final int start = buffer.readerIndex();
+        final long length = BedrockTypes.UNSIGNED_VAR_LONG.readPrimitive(buffer);
+        if (buffer.readerIndex() - start > 5 || length > buffer.readableBytes() / minimumBytes) {
+            throw new IllegalArgumentException("Invalid trim registry length");
+        }
+        return (int) length;
     }
 
     private TrimDataPackets() {
