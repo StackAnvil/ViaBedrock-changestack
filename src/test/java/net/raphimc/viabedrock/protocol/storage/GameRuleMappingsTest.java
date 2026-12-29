@@ -90,8 +90,9 @@ class GameRuleMappingsTest {
         assertEquals(Map.of(), GameRuleMappings.toJavaValues(List.of(new GameRule("playerWaypoints", true, 2))));
 
         final Map<String, GameRule> rules = Map.of("playerwaypoints", new GameRule("playerWaypoints", true, 1));
-        assertEquals("/gamerule playerWaypoints 0", GameRuleMappings.command(rules, 21, "false"));
-        assertEquals("/gamerule playerWaypoints 1", GameRuleMappings.command(rules, 21, "true"));
+        assertEquals("/gamerule playerWaypoints off", GameRuleMappings.command(rules, 21, "false"));
+        assertEquals("/gamerule playerWaypoints everyone", GameRuleMappings.command(rules, 21, "true"));
+        assertNull(GameRuleMappings.command(Map.of("playerwaypoints", new GameRule("playerWaypoints", true, 2)), 21, "true"));
         assertNull(GameRuleMappings.command(rules, 21, "1"));
     }
 

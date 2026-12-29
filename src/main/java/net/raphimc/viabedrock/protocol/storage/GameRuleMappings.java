@@ -74,8 +74,8 @@ final class GameRuleMappings {
                 continue;
             }
             if (bedrockName.equals(PLAYER_WAYPOINTS)) {
-                if (rule.value() instanceof Integer enabled && (enabled == 0 || enabled == 1)) {
-                    values.put("minecraft:" + javaRule.name(), Boolean.toString(enabled == 1));
+                if (isWaypointMode(rule.value())) {
+                    values.put("minecraft:" + javaRule.name(), Boolean.toString(rule.value().equals(1)));
                 }
             } else if (rule.value() instanceof Boolean || rule.value() instanceof Integer) {
                 values.put("minecraft:" + javaRule.name(), rule.value().toString());
@@ -94,15 +94,19 @@ final class GameRuleMappings {
             return null;
         }
         if (PLAYER_WAYPOINTS.equals(bedrockName)) {
-            if (!(rule.value() instanceof Integer) || !validValue(Boolean.FALSE, value)) {
+            if (!isWaypointMode(rule.value()) || !validValue(Boolean.FALSE, value)) {
                 return null;
             }
-            return "/gamerule " + rule.name() + " " + ("true".equals(value) ? 1 : 0);
+            return "/gamerule " + rule.name() + " " + ("true".equals(value) ? "everyone" : "off");
         }
         if (!validValue(rule.value(), value)) {
             return null;
         }
         return "/gamerule " + rule.name() + " " + value;
+    }
+
+    private static boolean isWaypointMode(final Object value) {
+        return value instanceof Integer mode && (mode == 0 || mode == 1);
     }
 
     private static boolean validValue(final Object currentValue, final String value) {
