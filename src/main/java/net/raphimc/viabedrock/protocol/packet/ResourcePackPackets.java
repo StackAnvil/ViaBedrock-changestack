@@ -207,6 +207,9 @@ public final class ResourcePackPackets {
             final byte[] hash = wrapper.read(BedrockTypes.BYTE_ARRAY); // file hash
             final boolean premium = wrapper.read(Types.BOOLEAN); // is premium pack
             final PackType type = PackType.getByValue(wrapper.read(Types.UNSIGNED_BYTE), PackType.Invalid); // pack type
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalStateException("Trailing data in resource pack description");
+            }
 
             final ResourcePackDownloadTracker.Download download = wrapper.user().get(ResourcePackDownloadTracker.class).add(key, size, chunkSize, hash, premium, type);
             requestChunks(wrapper, key, download);
@@ -221,6 +224,9 @@ public final class ResourcePackPackets {
             final long chunk = wrapper.read(BedrockTypes.UNSIGNED_INT_LE); // chunk id
             wrapper.read(BedrockTypes.UNSIGNED_LONG_LE); // byte offset
             final byte[] data = wrapper.read(BedrockTypes.BYTE_ARRAY); // chunk data
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                throw new IllegalStateException("Trailing data in resource pack chunk");
+            }
 
             final ResourcePackDownloadTracker downloadTracker = wrapper.user().get(ResourcePackDownloadTracker.class);
             final ResourcePackDownloadTracker.Download download = downloadTracker.get(key);
