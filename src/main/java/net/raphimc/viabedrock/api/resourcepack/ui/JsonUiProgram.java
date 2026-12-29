@@ -1639,6 +1639,7 @@ public final class JsonUiProgram {
                 node.add(entry.getKey(), NativeUiExpressions.BINDINGS.resolveValue(entry.getValue(), values, 0,
                         entry.getKey().equals("text_box_name") || entry.getKey().equals("collection_name")));
             }
+            final boolean panorama = "custom".equals(string(node, "type")) && "panorama_renderer".equals(string(node, "renderer"));
             for (int index = 0; index < BOUND_PROPERTIES.size(); index++) {
                 final String property = BOUND_PROPERTIES.get(index);
                 final String key = BOUND_PROPERTY_KEYS.get(index);
@@ -1646,6 +1647,10 @@ public final class JsonUiProgram {
                 if ((bound.contains(key)
                         || property.equals("collection_length") && control.has(property)
                         || ALWAYS_BOUND_PROPERTIES.contains(property)) && values.containsKey(key)) {
+                    // Panorama reads the bag for its scroll range. Only a binding also sets the image component.
+                    if (panorama && (key.equals("#texture") || key.equals("#texture_file_system")) && !hasBinding(control, key, values)) {
+                        continue;
+                    }
                     final JsonElement authored = control.get(property);
                     if (property.equals("text") && authored != null && authored.isJsonPrimitive()
                             && authored.getAsJsonPrimitive().isString()
@@ -1689,7 +1694,16 @@ public final class JsonUiProgram {
             if ("dropdown".equals(string(node, "type"))) {
                 node.addProperty("type", "toggle");
             }
-            if (!Set.of("image", "button", "toggle").contains(string(node, "type"))) {
+            if (panorama) {
+                node.remove("panorama_texture");
+                if (bound.contains("#texture")) {
+                    final String source = NativeUiExpressions.text(values.get("#texture"));
+                    if (!source.isEmpty() && safePath(source)) {
+                        node.addProperty("panorama_texture", JsonUiProgram.this.resolvedTextureId(source));
+                    }
+                }
+            }
+            if (!panorama && !Set.of("image", "button", "toggle").contains(string(node, "type"))) {
                 node.remove("texture");
                 node.remove("texture_file_system");
             }
@@ -2561,6 +2575,20 @@ public final class JsonUiProgram {
         }
 
         // A gesture arrives after layout. Retain its panel only when it supplies the complete motion vector.
+        private static boolean hasBinding(final JsonObject control, final String key, final Map<String, JsonElement> values) {
+            final JsonElement bindings = control.get("bindings");
+            if (bindings != null && bindings.isJsonArray()) {
+                for (final JsonElement element : bindings.getAsJsonArray()) {
+                    final JsonObject binding = element.getAsJsonObject();
+                    if (!NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))
+                            && key.equals(bindingTarget(binding, values))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private static String gestureSource(final JsonObject control, final Map<String, JsonElement> values) {
             final JsonElement bindings = control.get("bindings");
             if (bindings == null || !bindings.isJsonArray()) {

@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,33 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class UiGestureBindingTest {
+
+    @Test
+    void panoramaSeparatesTheImageFromTheScrollRangeTexture() {
+        final String definition = """
+                {"namespace":"example",
+                 "declared":{"type":"custom","renderer":"panorama_renderer","texture":"textures/ui/ribbon",
+                   "property_bag":{"#texture":"textures/ui/ribbon","#uv_offset_x":24}},
+                 "bound":{"type":"custom","renderer":"panorama_renderer",
+                   "bindings":[{"binding_name":"#picture","binding_name_override":"#texture"}]},
+                 "empty":{"type":"custom","renderer":"panorama_renderer","property_bag":{"#texture":"textures/ui/ribbon"}},
+                 "invalid":{"type":"custom","renderer":"panorama_renderer","texture":"../outside"}}
+                """;
+        final var ui = new JsonUiProgram(List.of(Map.of("ui/example.json", definition.getBytes(StandardCharsets.UTF_8))));
+        final var bindings = mock(UiBindings.class);
+        when(bindings.defaultCollection()).thenReturn("");
+        when(bindings.factoryKey()).thenReturn("");
+        when(bindings.globals()).thenReturn(Map.of("#picture", new JsonPrimitive("textures/ui/ribbon")));
+        final String texture = JsonUiProgram.textureId("textures/ui/ribbon");
+        final var declared = ui.resolve("example.declared", bindings).root();
+        assertEquals(texture, declared.get("texture").getAsString());
+        assertEquals(24, declared.getAsJsonObject("property_bag").get("#uv_offset_x").getAsInt());
+        assertEquals(texture, ui.resolve("example.bound", bindings).root().get("texture").getAsString());
+        final var empty = ui.resolve("example.empty", bindings).root();
+        assertFalse(empty.has("texture"));
+        assertEquals(texture, empty.get("panorama_texture").getAsString());
+        assertThrows(IllegalArgumentException.class, () -> ui.resolve("example.invalid", bindings));
+    }
 
     @Test
     void previewRequiresAllGestureBindingsFromThePanel() {
