@@ -121,6 +121,30 @@ final class PlayerGameTypePacketTest {
         checkProfileRefresh(19, true);
     }
 
+    @Test
+    void refreshingTheOldActorBeforeRemovalKeepsTheReplacementMode() throws Exception {
+        final Fixture fixture = new Fixture();
+        final UUID remote = UUID.randomUUID();
+        fixture.players.addPlayer(remote, 20, "old");
+        final var tracker = fixture.user.get(EntityTracker.class);
+        tracker.addEntity(new PlayerEntity(fixture.user, 201, tracker.getNextJavaEntityId(), remote,
+                new PlayerAbilities(21, (byte) 0, (byte) 0)), false);
+        fixture.players.setGameType(remote, 21, GameType.Spectator);
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, 3);
+            writeProfile(input, remote, 20, "old");
+            writeRemoval(input, remote);
+            writeProfile(input, remote, 21, "replacement");
+            fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
+        } finally {
+            input.release();
+        }
+        assertEquals(Map.of(remote, GameMode.SPECTATOR), fixture.addedProfileModes());
+        assertFalse(fixture.updatePlayer(21, GameType.Survival).isCancelled());
+        assertEquals(GameMode.SURVIVAL, fixture.players.getJavaGameMode(remote, GameType.Spectator));
+    }
+
     private static void checkProfileRefresh(final long previousActor, final boolean separatePackets) throws Exception {
         final Fixture fixture = new Fixture();
         final UUID remote = UUID.randomUUID();

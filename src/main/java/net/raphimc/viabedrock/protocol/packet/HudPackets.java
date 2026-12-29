@@ -505,7 +505,7 @@ public final class HudPackets {
                     profiles.remove(uuid);
                     removals.add(uuid);
                 } else {
-                    previous = playerListStorage.addPlayer(uuid, change.actorId(), change.profile().name());
+                    previous = playerListStorage.addPlayerForRefresh(uuid, change.actorId(), change.profile().name());
                     profiles.put(uuid, change.profile());
                     Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, change.skin());
                     changedActors.add(change.actorId());
@@ -542,6 +542,8 @@ public final class HudPackets {
             }
 
             if (!profiles.isEmpty()) {
+                // An earlier entry can refresh the old actor before the replacement is listed.
+                profiles.keySet().forEach(playerListStorage::clearMismatchedGameType);
                 final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                 final GameType levelGameType = wrapper.user().get(GameSessionStorage.class).getLevelGameType();
                 final PacketWrapper infoAddPacket = PacketWrapper.create(ClientboundPackets26_4.PLAYER_INFO_UPDATE, wrapper.user());
