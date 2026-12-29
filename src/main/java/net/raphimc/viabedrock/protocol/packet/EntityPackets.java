@@ -1128,29 +1128,58 @@ public final class EntityPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ATTRIBUTES, ClientboundPackets26_4.UPDATE_ATTRIBUTES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
 
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            final EntityAttribute[] attributes = new EntityAttribute[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // attribute count
-            for (int i = 0; i < attributes.length; i++) {
-                final float minValue = wrapper.read(BedrockTypes.FLOAT_LE); // min value
-                final float maxValue = wrapper.read(BedrockTypes.FLOAT_LE); // max value
-                final float currentValue = wrapper.read(BedrockTypes.FLOAT_LE); // current value
-                final float defaultMinValue = wrapper.read(BedrockTypes.FLOAT_LE); // default min value
-                final float defaultMaxValue = wrapper.read(BedrockTypes.FLOAT_LE); // default max value
-                final float defaultValue = wrapper.read(BedrockTypes.FLOAT_LE); // default value
-                final String name = wrapper.read(BedrockTypes.STRING); // name
-                final EntityAttribute.Modifier[] modifiers = new EntityAttribute.Modifier[wrapper.read(BedrockTypes.UNSIGNED_VAR_INT)]; // modifier count
-                for (int j = 0; j < modifiers.length; j++) {
-                    final String id = wrapper.read(BedrockTypes.STRING); // id
-                    final String modifierName = wrapper.read(BedrockTypes.STRING); // name
-                    final float amount = wrapper.read(BedrockTypes.FLOAT_LE); // amount
-                    final AttributeModifierOperation operation = AttributeModifierOperation.getByValue(wrapper.read(BedrockTypes.INT_LE), AttributeModifierOperation.OPERATION_INVALID); // operation
-                    final AttributeOperands operand = AttributeOperands.getByValue(wrapper.read(BedrockTypes.INT_LE), AttributeOperands.OPERAND_INVALID); // operand
-                    final boolean isSerializable = wrapper.read(Types.BOOLEAN); // is serializable
-                    modifiers[j] = new EntityAttribute.Modifier(id, modifierName, amount, operation, operand, isSerializable);
+            final long entityRuntimeId;
+            final long tick;
+            final EntityAttribute[] attributes;
+            try {
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0) {
+                    wrapper.cancel();
+                    return;
                 }
-                attributes[i] = new EntityAttribute(name, currentValue, minValue, maxValue, defaultValue, defaultMinValue, defaultMaxValue, modifiers);
+                final List<EntityAttribute> decoded = new ArrayList<>();
+                for (int i = 0; i < count; i++) {
+                    final float minValue = wrapper.read(BedrockTypes.FLOAT_LE); // min value
+                    final float maxValue = wrapper.read(BedrockTypes.FLOAT_LE); // max value
+                    final float currentValue = wrapper.read(BedrockTypes.FLOAT_LE); // current value
+                    final float defaultMinValue = wrapper.read(BedrockTypes.FLOAT_LE); // default min value
+                    final float defaultMaxValue = wrapper.read(BedrockTypes.FLOAT_LE); // default max value
+                    final float defaultValue = wrapper.read(BedrockTypes.FLOAT_LE); // default value
+                    final String name = wrapper.read(BedrockTypes.STRING); // name
+                    final int modifierCount = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    if (modifierCount < 0 || !Float.isFinite(minValue) || !Float.isFinite(maxValue) || !Float.isFinite(currentValue)
+                            || !Float.isFinite(defaultMinValue) || !Float.isFinite(defaultMaxValue) || !Float.isFinite(defaultValue)) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    final List<EntityAttribute.Modifier> modifiers = new ArrayList<>();
+                    for (int j = 0; j < modifierCount; j++) {
+                        final String id = wrapper.read(BedrockTypes.STRING); // id
+                        final String modifierName = wrapper.read(BedrockTypes.STRING); // name
+                        final float amount = wrapper.read(BedrockTypes.FLOAT_LE); // amount
+                        final AttributeModifierOperation operation = AttributeModifierOperation.getByValue(wrapper.read(BedrockTypes.INT_LE), AttributeModifierOperation.OPERATION_INVALID); // operation
+                        final AttributeOperands operand = AttributeOperands.getByValue(wrapper.read(BedrockTypes.INT_LE), AttributeOperands.OPERAND_INVALID); // operand
+                        final boolean isSerializable = wrapper.read(Types.BOOLEAN); // is serializable
+                        if (!Float.isFinite(amount)) {
+                            wrapper.cancel();
+                            return;
+                        }
+                        modifiers.add(new EntityAttribute.Modifier(id, modifierName, amount, operation, operand, isSerializable));
+                    }
+                    decoded.add(new EntityAttribute(name, currentValue, minValue, maxValue, defaultValue, defaultMinValue, defaultMaxValue,
+                            modifiers.toArray(EntityAttribute.Modifier[]::new)));
+                }
+                tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+                attributes = decoded.toArray(EntityAttribute[]::new);
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
             }
-            final long tick = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // tick
             PlayerModeStorage.sendAttributeTiming(wrapper.user(), entityRuntimeId, tick);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);

@@ -27,6 +27,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.mapping.PacketMapping;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -73,6 +74,44 @@ final class LocalUpdateTimingPacketTest {
         assertEquals(ClientboundPackets26_4.UPDATE_MOB_EFFECT, fixture.mobEffect(fixture.local.runtimeId(), 101).getPacketType());
         assertEquals(1, fixture.sent.size());
         fixture.assertTimingPlacedBeforeFrame(22);
+    }
+
+    @Test
+    void malformedAttributeBatchesLeaveMovementAndPredictionTimingUntouched() throws Exception {
+        final var fixture = new Fixture();
+        for (final String error : List.of("tail", "truncated", "value", "modifier", "count", "modifierCount")) {
+            final var input = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_LONG.write(input, fixture.local.runtimeId());
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, error.equals("count") ? -1 : 2);
+                for (int i = 0; i < 2; i++) {
+                    final float current = i == 1 && error.equals("value") ? Float.NaN : 0.16F;
+                    for (final float value : new float[]{0F, Float.MAX_VALUE, current, 0F, Float.MAX_VALUE, 0.1F}) {
+                        input.writeFloatLE(value);
+                    }
+                    BedrockTypes.STRING.write(input, "minecraft:lava_movement");
+                    if (i == 1 && error.equals("modifier")) {
+                        BedrockTypes.UNSIGNED_VAR_INT.write(input, 1);
+                        BedrockTypes.STRING.write(input, "test");
+                        BedrockTypes.STRING.write(input, "amount");
+                        input.writeFloatLE(Float.POSITIVE_INFINITY).writeIntLE(0).writeIntLE(0).writeBoolean(false);
+                    } else {
+                        BedrockTypes.UNSIGNED_VAR_INT.write(input, i == 1 && error.equals("modifierCount") ? -1 : 0);
+                    }
+                }
+                if (!error.equals("truncated")) {
+                    BedrockTypes.UNSIGNED_VAR_LONG.write(input, 101L);
+                }
+                if (error.equals("tail")) {
+                    input.writeByte(0);
+                }
+                assertTrue(fixture.translate(ClientboundBedrockPackets.UPDATE_ATTRIBUTES, input).isCancelled(), error);
+                assertFalse(fixture.local.attributes().containsKey("minecraft:lava_movement"), error);
+                assertTrue(fixture.sent.isEmpty(), error);
+            } finally {
+                input.release();
+            }
+        }
     }
 
     @Test
@@ -130,6 +169,7 @@ final class LocalUpdateTimingPacketTest {
             final ProtocolInfo info = (ProtocolInfo) Proxy.newProxyInstance(ProtocolInfo.class.getClassLoader(),
                     new Class<?>[]{ProtocolInfo.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "getPipeline" -> pipeline;
+                        case "protocolVersion", "serverProtocolVersion" -> ProtocolVersion.v26_4_1;
                         case "getServerState", "getClientState", "getState" -> State.PLAY;
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
@@ -248,7 +288,9 @@ final class LocalUpdateTimingPacketTest {
             try (var ignored = new ViaManagerOverride(manager)) {
                 mapping.handler().handle(packet);
             }
-            assertFalse(input.isReadable());
+            if (!packet.isCancelled()) {
+                assertFalse(input.isReadable());
+            }
             return packet;
         }
     }
