@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.util.EnumUtil;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.packet.HudPackets;
+import net.raphimc.viabedrock.protocol.packet.NpcDialoguePackets;
 import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
@@ -137,6 +138,8 @@ public class Entity {
     private final Map<String, Object> entityProperties = new HashMap<>();
     protected String name;
     protected int age;
+    private boolean npcSkinDirty;
+    private int npcSkin = -1;
     private final ClientActorSounds clientSounds = new ClientActorSounds();
     private final ActorStepSounds stepSounds = new ActorStepSounds();
     protected boolean hasBossBar;
@@ -230,6 +233,10 @@ public class Entity {
         this.age++;
         if (this.synchedEvents != null && this.synchedEvents.tick(this::fireActorEvent)) {
             this.synchedEvents = null;
+        }
+        if (this.npcSkinDirty) {
+            this.npcSkinDirty = false;
+            NpcDialoguePackets.synchronizeSkin(this);
         }
         this.tickClientSounds();
     }
@@ -488,6 +495,11 @@ public class Entity {
                 continue;
             }
             final EntityData previous = this.entityData.put(dataId, data);
+            // Spawn and metadata updates can carry different parts of the same selection in one tick.
+            if (dataId == ActorDataIds.HAS_NPC || dataId == ActorDataIds.NPC_DATA
+                    || dataId == ActorDataIds.VARIANT || dataId == ActorDataIds.MARK_VARIANT) {
+                this.npcSkinDirty = true;
+            }
             // Java counts down from MAX_FUSE. Keep the Bedrock ticks without rearming the cube on every update.
             if (dataId == ActorDataIds.FUSE_TIME && this.javaType == EntityTypes26_4.SULFUR_CUBE && previous != null
                     && data.<Integer>value() >= 0 && data.<Integer>value() <= previous.<Integer>value()) {
@@ -769,6 +781,15 @@ public class Entity {
 
     public void setName(final String name) {
         this.name = name;
+    }
+
+    /** The editor and synchronized actor data refer to the same server skin list. */
+    public final boolean selectNpcSkin(final int index) {
+        if (this.npcSkin == index) {
+            return false;
+        }
+        this.npcSkin = index;
+        return true;
     }
 
     public int age() {

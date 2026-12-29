@@ -17,11 +17,15 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPipeline;
+import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
@@ -33,14 +37,17 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.impl.NoticeDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -51,6 +58,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -101,12 +109,53 @@ class NpcActorDialoguePacketTest {
         }
     }
 
+    @Test
+    void skinRequestsFollowActorSelectionsWithoutRepeatingUnchangedMetadata() throws Exception {
+        final ProtocolManager protocols = Fixture.stub(ProtocolManager.class, (proxy, method, args) ->
+                new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
+        final ViaManager manager = Fixture.stub(ViaManager.class, (proxy, method, args) -> protocols);
+        try (var override = new ViaManagerOverride(manager);
+             Fixture fixture = new Fixture()) {
+            final var actor = fixture.actor;
+            actor.entityData().put(ActorDataIds.HAS_NPC, new EntityData(39, EntityDataTypesBedrock.BYTE, (byte) 1));
+            actor.entityData().put(ActorDataIds.NPC_DATA, new EntityData(40, EntityDataTypesBedrock.STRING,
+                    """
+                    {"skin_list":[{"variant":0},{"mark_variant":1},{"variant":0,"mark_variant":1}]}
+                    """));
+            NpcDialoguePackets.synchronizeSkin(actor);
+            actor.entityData().put(ActorDataIds.NAME, new EntityData(4, EntityDataTypesBedrock.STRING, "Keeper"));
+            NpcDialoguePackets.synchronizeSkin(actor);
+            final var session = fixture.storage.open(actor.uniqueId(), actor.runtimeId(), "", "[]", true);
+            final var payload = new CompoundTag();
+            payload.putInt("edit_type", 4);
+            payload.putString("data", "");
+            for (int selection : new int[]{3, 0, 2, 2}) {
+                payload.putInt("action_index", selection);
+                assertTrue(NpcDialoguePackets.handleResponse(
+                        new PacketWrapperImpl(null, null, fixture.user), session.responseIdentifier(), payload));
+            }
+            assertEquals(2, fixture.sent.size());
+            // The server reflects the editor choice in actor metadata.
+            actor.entityData().put(ActorDataIds.MARK_VARIANT, new EntityData(43, EntityDataTypesBedrock.INT, 1));
+            NpcDialoguePackets.synchronizeSkin(actor);
+            actor.entityData().put(ActorDataIds.NPC_DATA, new EntityData(40, EntityDataTypesBedrock.STRING,
+                    "{\"skin_list\":[null]}"));
+            NpcDialoguePackets.synchronizeSkin(actor);
+
+            assertEquals(2, fixture.sent.size());
+            // Protocol 2259 NPCRequest, runtime ID 1067, SetSkin, empty data, skin index, empty scene.
+            assertArrayEquals(new byte[]{98, (byte) 0xAB, 8, 4, 0, 0, 0}, fixture.sent.get(0));
+            assertArrayEquals(new byte[]{98, (byte) 0xAB, 8, 4, 0, 2, 0}, fixture.sent.get(1));
+        }
+    }
+
     private static final class Fixture extends BedrockProtocol implements AutoCloseable {
         private final Map<Class<?>, Object> storages = new HashMap<>();
         private final EmbeddedChannel channel = new EmbeddedChannel();
         private final NpcDialogueStorage storage = new NpcDialogueStorage();
         private final UserConnection user;
         private final Entity actor;
+        private final List<byte[]> sent = new ArrayList<>();
 
         private Fixture() {
             final ProtocolPipeline pipeline = stub(ProtocolPipeline.class, (proxy, method, args) -> List.of());
@@ -120,6 +169,7 @@ class NpcActorDialoguePacketTest {
                 case "getChannel" -> this.channel;
                 case "getProtocolInfo" -> info;
                 case "sendRawPacketToServer" -> {
+                    this.sent.add(ByteBufUtil.getBytes((ByteBuf) args[0]));
                     ((ByteBuf) args[0]).release();
                     yield null;
                 }

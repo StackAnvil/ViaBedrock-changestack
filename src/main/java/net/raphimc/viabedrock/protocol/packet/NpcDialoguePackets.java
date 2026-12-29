@@ -154,14 +154,8 @@ public final class NpcDialoguePackets {
                     final var texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
                     if (nativeDialogue(wrapper.user())) {
                         final JsonObject appearance = appearance(entity);
-                        final var variantData = entity.entityData().get(ActorDataIds.VARIANT);
-                        final int variant =
-                                variantData != null && variantData.value() instanceof Number number
-                                        ? number.intValue()
-                                        : 0;
-                        final var marking = entity.entityData().get(ActorDataIds.MARK_VARIANT);
-                        final int markVariant = marking != null && marking.value() instanceof Number number
-                                ? number.intValue() : 0;
+                        final int variant = number(entity, ActorDataIds.VARIANT);
+                        final int markVariant = number(entity, ActorDataIds.MARK_VARIANT);
                         final var resolver =
                                 new NpcDialogueUi(
                                         wrapper.user()
@@ -308,6 +302,29 @@ public final class NpcDialoguePackets {
                 });
     }
 
+    private static int number(final Entity entity, final ActorDataIds id) {
+        final var value = entity.entityData().get(id);
+        return value != null && value.value() instanceof Number number ? number.intValue() : 0;
+    }
+
+    public static void synchronizeSkin(final Entity entity) {
+        if (number(entity, ActorDataIds.HAS_NPC) == 0) {
+            entity.selectNpcSkin(-1);
+            return;
+        }
+        final var skins = appearance(entity).getAsJsonArray("skin_list");
+        if (skins == null) {
+            return;
+        }
+        final int index = NpcDialogueUi.skinIndex(
+                skins, number(entity, ActorDataIds.VARIANT), number(entity, ActorDataIds.MARK_VARIANT));
+        if (index >= 0 && entity.selectNpcSkin(index)) {
+            sendPacket(PacketWrapper.create(ServerboundBedrockPackets.NPC_REQUEST, entity.user()),
+                    new NpcDialogueStorage.Request(
+                            entity.runtimeId(), NpcRequestPacketPayload_RequestType.SetSkin, index, ""));
+        }
+    }
+
     private static JsonObject appearance(final Entity entity) {
         final var data = entity.entityData().get(ActorDataIds.NPC_DATA);
         if (data == null || !(data.value() instanceof String json) || json.isBlank()) {
@@ -427,7 +444,8 @@ public final class NpcDialoguePackets {
                     }
                     final var request =
                             storage.edit(id, requestType, data.getValue(), index.asInt());
-                    if (request != null) {
+                    if (request != null && (requestType != NpcRequestPacketPayload_RequestType.SetSkin
+                            || entity.selectNpcSkin(request.actionIndex()))) {
                         sendRequest(wrapper, request);
                     }
                 }
@@ -488,7 +506,10 @@ public final class NpcDialoguePackets {
 
     private static void sendRequest(
             final PacketWrapper source, final NpcDialogueStorage.Request request) {
-        final PacketWrapper wrapper = source.create(ServerboundBedrockPackets.NPC_REQUEST);
+        sendPacket(source.create(ServerboundBedrockPackets.NPC_REQUEST), request);
+    }
+
+    private static void sendPacket(final PacketWrapper wrapper, final NpcDialogueStorage.Request request) {
         writeRequest(wrapper, request);
         wrapper.sendToServer(BedrockProtocol.class);
     }
