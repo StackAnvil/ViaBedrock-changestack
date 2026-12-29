@@ -19,11 +19,13 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.NumberTag;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Enchant_Type;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker.RecipeMatch;
+import net.raphimc.viabedrock.protocol.storage.MapTracker;
 
 import java.util.List;
 
@@ -33,13 +35,14 @@ public final class CraftingGridRecipes {
     private CraftingGridRecipes() {
     }
 
-    public static RecipeMatch match(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items) {
+    public static RecipeMatch match(final CraftingDataStorage data, final BedrockItem[] inputs, final ItemRewriter items, final MapTracker maps) {
         if (!"crafting_table".equals(data.recipe().getRecipeTag())) {
             return null;
         }
         return switch (data.recipe().getUniqueId()) {
             case "RepairItemRecipe" -> repair(data, inputs, items);
             case "MapCloningRecipe" -> cloneMap(data, inputs, items);
+            case "MapExtendingRecipe" -> extendMap(data, inputs, items, maps);
             case "MapUpgradingRecipe" -> upgradeMap(data, inputs, items);
             default -> null;
         };
@@ -70,6 +73,41 @@ public final class CraftingGridRecipes {
         final var result = new BedrockItem(filled.identifier(), filled.data(), (byte) (blanks + 1),
                 filled.tag() == null ? null : filled.tag().copy());
         return new RecipeMatch(data, amounts, List.of(result));
+    }
+
+    static boolean canExtend(final BedrockItem item, final MapTracker.MapData map) {
+        return item.data() <= 2 && map != null && !map.locked() && map.scale() != null && map.scale() < 4;
+    }
+
+    static BedrockItem enlargedMap(final BedrockItem input, final List<Long> family) {
+        final var tag = input.tag().copy();
+        tag.putByte("map_is_init", (byte) 1);
+        final int index = family.indexOf(tag.getLong("map_uuid"));
+        if (index >= 0 && index + 1 < family.size()) {
+            tag.putLong("map_uuid", family.get(index + 1));
+        }
+        return new BedrockItem(input.identifier(), input.data(), (byte) 1, tag);
+    }
+
+    private static RecipeMatch extendMap(final CraftingDataStorage data, final BedrockItem[] inputs,
+                                         final ItemRewriter items, final MapTracker maps) {
+        if (inputs.length != 9 || maps == null) {
+            return null;
+        }
+        final var map = inputs[4];
+        if (map.isEmpty() || !"minecraft:filled_map".equals(items.itemIdentifier(map))
+                || map.tag() == null || !(map.tag().get("map_uuid") instanceof NumberTag id)
+                || !canExtend(map, maps.mapData(id.asLong()))) {
+            return null;
+        }
+        final int[] amounts = new int[inputs.length];
+        for (int i = 0; i < inputs.length; i++) {
+            if (i != 4 && (inputs[i].isEmpty() || !"minecraft:paper".equals(items.itemIdentifier(inputs[i])))) {
+                return null;
+            }
+            amounts[i] = 1;
+        }
+        return new RecipeMatch(data, amounts, List.of(enlargedMap(map, maps.creationMapIds(id.asLong()))));
     }
 
     static boolean hasLocator(final BedrockItem map, final boolean filled) {

@@ -74,6 +74,9 @@ class CartographyRecipesTest {
         }
         final var locked = new MapTracker.MapData((byte) 0, true, data.origin(), (byte) 2, List.of());
         assertNull(select(recipes, map, "minecraft:filled_map", paper, "minecraft:paper", locked, List.of(), ""));
+        final var special = map.copy();
+        special.setData(3);
+        assertNull(select(recipes, special, "minecraft:filled_map", paper, "minecraft:paper", data, List.of(), ""));
         final var absentFamily = select(recipes, map, "minecraft:filled_map", paper, "minecraft:paper", data, List.of(), "");
         assertEquals(400L, CartographyRecipes.mapId(absentFamily.result()));
     }

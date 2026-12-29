@@ -648,6 +648,8 @@ public final class CraftingDataTracker extends StoredObject {
         for (int slot = 0; slot < inputs.length; slot++) {
             inputs[slot] = this.input(container, slot);
         }
+        final var items = this.user().get(ItemRewriter.class);
+        final var maps = this.user().get(MapTracker.class);
         RecipeMatch selected = null;
         for (final CraftingDataStorage data : this.recipes) {
             if (!contexts.contains(data.recipe().getRecipeTag())) {
@@ -657,7 +659,7 @@ public final class CraftingDataTracker extends StoredObject {
                 continue;
             }
             if (data.type() == RecipeType.MULTI) {
-                final RecipeMatch dynamic = CraftingGridRecipes.match(data, inputs, this.user().get(ItemRewriter.class));
+                final RecipeMatch dynamic = CraftingGridRecipes.match(data, inputs, items, maps);
                 if (dynamic != null) {
                     selected = dynamic;
                 }

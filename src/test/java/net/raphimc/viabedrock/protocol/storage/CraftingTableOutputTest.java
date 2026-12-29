@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.storage;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.MultiRecipe;
@@ -63,7 +64,44 @@ class CraftingTableOutputTest {
         final var table = new CraftingTableContainer(user, (byte) 5, null, null);
         table.setItems(BedrockItem.emptyArray(table.size()));
         tracker.updateCraftingDataList(List.of(new CraftingDataStorage(RecipeType.MULTI, networkId, recipe, true)), true);
-        return new MapTable(table, tracker);
+        final var maps = new MapTracker(user);
+        storage.put(MapTracker.class, maps);
+        return new MapTable(table, tracker, maps);
+    }
+
+    @Test
+    void eightPaperSlotsEnlargeTheCenterMapUsingTheServerFamily() {
+        final var recipe = new MultiRecipe(UUID.fromString("d392b075-4ba1-40ae-8789-af868d56f6ce"));
+        final var fixture = mapTable(recipe, 2865);
+        final var table = fixture.table();
+        final var tag = new CompoundTag();
+        tag.putLong("map_uuid", 317);
+        final var map = new BedrockItem(41, (short) 0, (byte) 1, tag);
+        table.setItem(36, map);
+        for (int slot = 32; slot < 40; slot++) {
+            if (slot != 36) {
+                table.setItem(slot, new BedrockItem(43));
+            }
+        }
+        final var origin = new BlockPosition(0, 0, 0);
+        final var family = List.of(317L, -21L, 22L, 4L, 55L);
+        fixture.maps().updateData(317, (byte) 0, false, origin, (byte) 0, family);
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(40, new BedrockItem(43));
+        final var output = table.getItem(50);
+        assertEquals(41, output.identifier());
+        assertEquals(-21L, output.tag().getLong("map_uuid"));
+        assertEquals(1, output.tag().getByte("map_is_init"));
+        assertNull(tag.get("map_is_init"));
+        assertEquals(317, tag.getLong("map_uuid"));
+        assertEquals(2865, fixture.tracker().getRecipeMatch(table).data().networkId());
+        table.setItem(32, map);
+        table.setItem(36, new BedrockItem(43));
+        assertTrue(table.getItem(50).isEmpty());
+        table.setItem(32, new BedrockItem(43));
+        fixture.maps().updateData(317, (byte) 0, true, origin, (byte) 0, family);
+        table.setItem(36, map);
+        assertTrue(table.getItem(50).isEmpty());
     }
 
     @Test
@@ -209,7 +247,7 @@ class CraftingTableOutputTest {
         assertTrue(table.getItem(50).isEmpty());
     }
 
-    private record MapTable(CraftingTableContainer table, CraftingDataTracker tracker) {
+    private record MapTable(CraftingTableContainer table, CraftingDataTracker tracker, MapTracker maps) {
     }
 
 }

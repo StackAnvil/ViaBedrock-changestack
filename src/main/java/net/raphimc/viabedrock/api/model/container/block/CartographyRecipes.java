@@ -98,7 +98,7 @@ final class CartographyRecipes {
         } else if ("minecraft:empty_map".equals(additionalName) && filled) {
             operation = Operation.CLONE;
         } else if ("minecraft:paper".equals(additionalName) && filled
-                && map != null && !map.locked() && map.scale() != null && map.scale() < 4) {
+                && mapId(input) != null && CraftingGridRecipes.canExtend(input, map)) {
             operation = Operation.EXTEND;
         } else if ("minecraft:glass_pane".equals(additionalName) && filled
                 && map != null && !map.locked() && mapId(input) != null) {
@@ -124,15 +124,12 @@ final class CartographyRecipes {
                 final BedrockItem locator = new BedrockItem(input.identifier(), (short) 2, (byte) 1);
                 return new Selection(operation, recipe.networkId(), named(locator, name), 1, 1);
             }
+            if (operation == Operation.EXTEND) {
+                return new Selection(operation, recipe.networkId(), named(CraftingGridRecipes.enlargedMap(input, family), name), 1, 1);
+            }
             final BedrockItem result = input.copy();
             result.setAmount(operation == Operation.CLONE ? 2 : 1);
-            if (operation == Operation.EXTEND) {
-                final Long id = mapId(input);
-                final int index = family.indexOf(id);
-                if (index >= 0 && index + 1 < family.size()) {
-                    result.tag().putLong("map_uuid", family.get(index + 1));
-                }
-            } else if (operation == Operation.LOCATOR) {
+            if (operation == Operation.LOCATOR) {
                 final CompoundTag tag = result.tag() == null ? new CompoundTag() : result.tag();
                 tag.putByte("map_display_players", (byte) 1);
                 result.setTag(tag);
