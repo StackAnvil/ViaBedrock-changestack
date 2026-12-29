@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.inventory.SlotReconciliation;
+
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.dynamic.BundleContainer;
@@ -124,13 +126,11 @@ public final class InventoryRequestStorage {
         if (resolveSnapshotContainer(tracker, owner) != owner || !this.acceptsResponse(tracker, owner)) {
             return;
         }
-        for (final int slot : owner.storageSlots()) {
-            if (slot >= 0 && !owner.updatedSince(slot, snapshot.before().serverRevision())
-                    && this.acceptsResponse(tracker, owner, slot)
-                    && !snapshot.before().getItem(slot).equals(snapshot.after().getItem(slot))) {
-                owner.setItem(slot, snapshot.after().getItem(slot).copy());
-                changed.add(owner);
-            }
+        if (SlotReconciliation.reconcile(owner.storageSlots(),
+                slot -> !owner.updatedSince(slot, snapshot.before().serverRevision()) && this.acceptsResponse(tracker, owner, slot),
+                snapshot.before()::getItem, snapshot.after()::getItem, owner::getItem,
+                (slot, item) -> owner.setItem(slot, item.copy()), Set.of(), Set.of(), false, false)) {
+            changed.add(owner);
         }
     }
 
@@ -261,18 +261,12 @@ public final class InventoryRequestStorage {
         }
         final Set<Integer> acknowledged = reported.getOrDefault(owner, Set.of());
         final Set<Integer> redirected = remapped.getOrDefault(owner, Set.of());
-        for (final int slot : owner.storageSlots()) {
-            if (slot < 0 || owner.updatedSince(slot, snapshot.before().serverRevision())
-                    || !this.acceptsResponse(tracker, owner, slot)) {
-                continue;
-            }
-            final BedrockItem before = snapshot.before().getItem(slot);
-            final BedrockItem after = snapshot.after().getItem(slot);
-            if (!acknowledged.contains(slot) && (this.responsePolicy == ResponsePolicy.REPORTED_SLOTS || redirected.contains(slot))
-                    && !before.equals(after) && owner.getItem(slot).equals(after)) {
-                owner.setItem(slot, before.copy());
-                restored.add(owner);
-            }
+        if (SlotReconciliation.reconcile(owner.storageSlots(),
+                slot -> !owner.updatedSince(slot, snapshot.before().serverRevision()) && this.acceptsResponse(tracker, owner, slot),
+                snapshot.before()::getItem, snapshot.after()::getItem, owner::getItem,
+                (slot, item) -> owner.setItem(slot, item.copy()), acknowledged, redirected,
+                this.responsePolicy == ResponsePolicy.REPORTED_SLOTS, true)) {
+            restored.add(owner);
         }
     }
 

@@ -42,15 +42,19 @@ configurations {
 }
 
 dependencies {
-    api("net.pistonmaster.stackanvil:bedrock-camera:0.1.0") { transitive = false }
-    api("net.pistonmaster.stackanvil:bedrock-movement:0.2.0") { transitive = false }
-    api("net.pistonmaster.stackanvil:bedrock-forms:0.1.0") { transitive = false }
-    api("net.pistonmaster.stackanvil:bedrock-environment:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-camera:0.2.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-movement:0.3.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-forms:0.2.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-environment:0.2.0") { transitive = false }
     api("net.pistonmaster.stackanvil:bedrock-blocks:0.2.0") { transitive = false }
-    api("net.pistonmaster.stackanvil:bedrock-inventory:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-inventory:0.2.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-maps:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-shapes:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-text:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-commands:0.1.0") { transitive = false }
     api("net.pistonmaster.stackanvil:bedrock-lighting:0.1.0") { transitive = false }
     api("net.pistonmaster.stackanvil:bedrock-fonts:0.1.0") { transitive = false }
-    api("net.pistonmaster.stackanvil:bedrock-hud:0.1.0") { transitive = false }
+    api("net.pistonmaster.stackanvil:bedrock-hud:0.2.0") { transitive = false }
     api("net.pistonmaster.stackanvil:bedrock-crafting:0.1.0") { transitive = false }
     api("net.pistonmaster.stackanvil:json-ui:0.2.0") { transitive = false }
     mockitoAgent("org.mockito:mockito-core:5.24.0") {
@@ -81,6 +85,10 @@ repositories {
             includeModule "net.pistonmaster.stackanvil", "bedrock-environment"
             includeModule "net.pistonmaster.stackanvil", "bedrock-blocks"
             includeModule "net.pistonmaster.stackanvil", "bedrock-inventory"
+            includeModule "net.pistonmaster.stackanvil", "bedrock-maps"
+            includeModule "net.pistonmaster.stackanvil", "bedrock-shapes"
+            includeModule "net.pistonmaster.stackanvil", "bedrock-text"
+            includeModule "net.pistonmaster.stackanvil", "bedrock-commands"
             includeModule "net.pistonmaster.stackanvil", "bedrock-lighting"
             includeModule "net.pistonmaster.stackanvil", "bedrock-fonts"
             includeModule "net.pistonmaster.stackanvil", "bedrock-hud"

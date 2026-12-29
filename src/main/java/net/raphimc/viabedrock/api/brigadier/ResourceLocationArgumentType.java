@@ -17,18 +17,16 @@
  */
 package net.raphimc.viabedrock.api.brigadier;
 
+import net.pistonmaster.stackanvil.commands.CommandArguments;
+
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
-import java.util.regex.Pattern;
-
 public final class ResourceLocationArgumentType implements ArgumentType<String> {
 
-    private static final Pattern IDENTIFIER = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
-
     static boolean isValid(final String value) {
-        return IDENTIFIER.matcher(value).matches();
+        return CommandArguments.isValid(value);
     }
 
     @Override

@@ -18,7 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
-import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.pistonmaster.stackanvil.movement.PlayerModeTiming;
 import net.raphimc.viabedrock.api.model.PlayerPrediction;
 import net.raphimc.viabedrock.api.model.PlayerPosture;
 import net.raphimc.viabedrock.api.model.SneakingInputState;

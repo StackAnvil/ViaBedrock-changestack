@@ -17,13 +17,16 @@
  */
 package net.raphimc.viabedrock.api.util;
 
+import net.pistonmaster.stackanvil.text.InputKeys;
+
+import net.pistonmaster.stackanvil.text.RawText;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.libs.gson.JsonElement;
-import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.text.Style;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.TextFormatting;
@@ -46,11 +49,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 
 public final class TextUtil {
 
-    private static final Pattern INPUT_KEY = Pattern.compile(":_input_key\\.(inventory|forward|back|left|right|jump|sneak|sprint|attack|use|chat):");
     private static final Function<Character, TextFormatting> BEDROCK_FORMATTING_RESOLVER = c -> {
         if (Character.toLowerCase(c) == 'w') {
             return new TextFormatting(0x8CB3FF);
@@ -98,20 +99,11 @@ public final class TextUtil {
 
     /** Resolve item rawtext while keeping ordinary and malformed text literal. */
     public static String resolveRawText(final String value, final Function<String, String> translator) {
-        if (!value.stripLeading().startsWith("{")) {
-            return value;
-        }
-        try {
-            final var parsed = JsonParser.parseString(value);
-            if (!parsed.isJsonObject() || !parsed.getAsJsonObject().has("rawtext")) {
-                return value;
-            }
-            final var root = BedrockComponentSerializer.deserialize(value);
+        return RawText.resolveWith(value, json -> {
+            final var root = BedrockComponentSerializer.deserialize(json);
             setTranslator(root, translator);
             return root.asString();
-        } catch (final RuntimeException malformed) {
-            return value;
-        }
+        });
     }
 
     public static String stringToJson(final String text) {
@@ -188,23 +180,15 @@ public final class TextUtil {
     // Keep the key and following text under the same style, before the next formatted run.
     // The Java client resolves the binding when it renders, including after a remap.
     private static void expandInputKeys(final StringComponent literal) {
-        final String text = literal.getText();
-        final var matcher = INPUT_KEY.matcher(text);
-        if (!matcher.find()) {
+        final var runs = InputKeys.split(literal.getText());
+        if (runs.size() == 1) {
             return;
         }
-        literal.setText(text.substring(0, matcher.start()));
+        literal.setText(runs.getFirst().text());
         final List<TextComponent> parts = new ArrayList<>();
-        int end = matcher.start();
-        do {
-            if (end < matcher.start()) {
-                parts.add(TextComponent.of(text.substring(end, matcher.start())));
-            }
-            parts.add(TextComponent.keybind("key." + matcher.group(1)));
-            end = matcher.end();
-        } while (matcher.find());
-        if (end < text.length()) {
-            parts.add(TextComponent.of(text.substring(end)));
+        for (int i = 1; i < runs.size(); i++) {
+            final var run = runs.get(i);
+            parts.add(run.key() ? TextComponent.keybind(run.text()) : TextComponent.of(run.text()));
         }
         literal.getSiblings().addAll(0, parts);
     }

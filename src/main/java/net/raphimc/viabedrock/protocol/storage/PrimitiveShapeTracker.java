@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.shapes.DebugShape;
+
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.Quaternion;
@@ -51,7 +53,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Shows script debug text shapes as Java text displays. Other shape types become native line lists for a client
@@ -181,9 +182,7 @@ public class PrimitiveShapeTracker extends StoredObject {
     }
 
     private static long expiry(final PrimitiveShape shape) {
-        return shape.timeLeft() != null && shape.timeLeft() > 0F
-                ? System.nanoTime() + (long) (shape.timeLeft() * TimeUnit.SECONDS.toNanos(1))
-                : Long.MAX_VALUE;
+        return DebugShape.expiry(shape.timeLeft(), System.nanoTime());
     }
 
     public void tick() {

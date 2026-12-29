@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.definition;
 
+import net.pistonmaster.stackanvil.text.LanguageIntegerFormat;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

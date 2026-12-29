@@ -17,6 +17,10 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
+
+import net.pistonmaster.stackanvil.camera.CameraRaycast;
+
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 
 import java.util.Collection;

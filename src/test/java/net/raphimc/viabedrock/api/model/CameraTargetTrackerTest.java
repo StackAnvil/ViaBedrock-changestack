@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraTargetTracker;
+
 import net.pistonmaster.stackanvil.camera.CameraPose;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;

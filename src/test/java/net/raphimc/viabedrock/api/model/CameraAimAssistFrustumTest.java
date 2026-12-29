@@ -17,11 +17,13 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraRaycast.Box;
+import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;

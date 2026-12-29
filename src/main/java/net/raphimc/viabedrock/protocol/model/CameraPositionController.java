@@ -21,7 +21,7 @@ import net.raphimc.viabedrock.api.model.CameraAimAssistView;
 import net.pistonmaster.stackanvil.camera.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraFollowState;
 import net.raphimc.viabedrock.api.model.CameraTrackingState;
-import net.raphimc.viabedrock.api.model.CameraTargetTracker;
+import net.pistonmaster.stackanvil.camera.CameraTargetTracker;
 
 import net.pistonmaster.stackanvil.camera.CameraPose;
 import net.raphimc.viabedrock.api.model.CameraPositionState;

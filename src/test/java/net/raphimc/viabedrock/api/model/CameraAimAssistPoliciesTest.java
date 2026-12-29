@@ -17,12 +17,16 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks;
+
+import net.pistonmaster.stackanvil.camera.CameraAimAssistFrustum;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.raphimc.viabedrock.api.model.CameraAimAssistBlocks.Block;
+import net.pistonmaster.stackanvil.camera.CameraAimAssistBlocks.Block;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraRaycast.Box;
+import net.pistonmaster.stackanvil.camera.CameraRaycast.Box;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData.Category;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData.Definitions;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData.ItemCategory;

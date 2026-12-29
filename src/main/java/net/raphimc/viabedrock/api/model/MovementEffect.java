@@ -17,11 +17,12 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.movement.TimedEffect;
+
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MovementEffectType;
 
 /** Confirmed effect, exact history binding and the latest paired input clock. */
 public record MovementEffect(int entityId, int type, int duration, long serverTick, long clientFrame, long inputTick, long inputFrame, long historyStartTick) {
@@ -60,53 +61,30 @@ public record MovementEffect(int entityId, int type, int duration, long serverTi
         }
     }
 
+    public TimedEffect timed() {
+        return new TimedEffect(this.entityId, this.type, this.duration, this.serverTick, this.clientFrame, this.inputTick, this.inputFrame, this.historyStartTick);
+    }
+
     public boolean isGlideBoost() {
-        return this.type == MovementEffectType.GLIDE_BOOST.getValue();
+        return this.timed().isGlideBoost();
     }
 
     /** Native command construction uses unsigned clock order and signed 32-bit duration arithmetic. */
     public int adjustedDuration(final long tick) {
-        final int normalized = this.duration < -1 ? 0 : this.duration;
-        if (normalized != -1 && Long.compareUnsigned(this.serverTick, tick) < 0) {
-            return Math.max(0, (int) this.serverTick - (int) tick + normalized);
-        }
-        return normalized;
+        return this.timed().adjustedDuration(tick);
     }
 
     public boolean hasTiming() {
-        return this.clientFrame >= 0 || this.duration <= 0 || this.hasInputClock();
-    }
-
-    private boolean hasInputClock() {
-        return this.inputFrame >= 0;
+        return this.timed().hasTiming();
     }
 
     /** Age a confirmed snapshot from its paired frame without inventing an evicted frame identity. */
     public int remainingAt(final long frame) {
-        if (frame < 0) {
-            return 0;
-        }
-        final long start;
-        final int remaining;
-        if (this.hasInputClock()) {
-            start = this.inputFrame;
-            remaining = this.adjustedDuration(this.inputTick);
-        } else {
-            start = this.clientFrame;
-            remaining = this.duration < -1 ? 0 : this.duration;
-            if (remaining == -1 && start < 0) {
-                return -1;
-            }
-        }
-        if (start < 0 || frame < start) {
-            return 0;
-        }
-        return remaining == -1 ? -1 : (int) Math.max(0L, remaining - (frame - start));
+        return this.timed().remainingAt(frame);
     }
 
     public boolean activeAt(final long frame) {
-        final int remaining = this.remainingAt(frame);
-        return remaining == -1 || remaining > 0;
+        return this.timed().activeAt(frame);
     }
 
 }

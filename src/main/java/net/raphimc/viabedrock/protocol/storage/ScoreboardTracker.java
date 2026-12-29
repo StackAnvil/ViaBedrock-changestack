@@ -17,61 +17,17 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.hud.Sidebar;
+
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardObjective;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-
-public class ScoreboardTracker implements StorableObject {
-
-    private final Map<String, ScoreboardObjective> objectives = new HashMap<>();
-
-    private String sidebarName = "";
-    private String sidebarTitle = "";
-
-    public void setSidebar(final String name, final String title) {
-        this.sidebarName = name;
-        this.sidebarTitle = title;
-    }
-
-    public ScoreboardObjective sidebar() {
-        return this.objectives.get(this.sidebarName);
-    }
-
-    public String sidebarTitle() {
-        return this.sidebarTitle;
-    }
-
-    public boolean hasObjective(final String name) {
-        return this.objectives.containsKey(name);
-    }
-
-    public ScoreboardObjective getObjective(final String name) {
-        return this.objectives.get(name);
-    }
-
-    public void addObjective(final String name, final ScoreboardObjective objective) {
-        this.objectives.put(name, objective);
-    }
-
-    public void removeObjective(final String name) {
-        this.objectives.remove(name);
-        if (this.sidebarName.equals(name)) {
-            this.setSidebar("", "");
-        }
-    }
-
-    public Collection<ScoreboardObjective> objectives() {
-        return Collections.unmodifiableCollection(this.objectives.values());
-    }
+public class ScoreboardTracker extends Sidebar<ScoreboardObjective> implements StorableObject {
 
     public Pair<ScoreboardObjective, ScoreboardEntry> getEntry(final long scoreboardId) {
-        for (ScoreboardObjective objective : this.objectives.values()) {
+        for (ScoreboardObjective objective : this.objectives()) {
             final ScoreboardEntry entry = objective.getEntry(scoreboardId);
             if (entry != null) {
                 return new Pair<>(objective, entry);

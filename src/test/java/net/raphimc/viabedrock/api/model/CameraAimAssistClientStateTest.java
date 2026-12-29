@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraRaycast;
+
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistRegistry.ActorKey;

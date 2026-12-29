@@ -44,7 +44,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
-import net.raphimc.viabedrock.api.resourcepack.definition.LanguageIntegerFormat;
+import net.pistonmaster.stackanvil.text.LanguageIntegerFormat;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.model.NativeEquipmentHoverText;
 import net.raphimc.viabedrock.api.model.container.NativeItemStackMatcher;

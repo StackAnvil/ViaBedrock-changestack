@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.brigadier;
 
+import net.pistonmaster.stackanvil.commands.CommandArguments;
+
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
@@ -54,8 +56,7 @@ public class EnumArgumentType implements ArgumentType<Object> {
     }
 
     public static boolean usesResourceLocations(final Set<String> values) {
-        return values.stream().anyMatch(value -> value.indexOf(':') >= 0 || value.indexOf('/') >= 0)
-                && values.stream().allMatch(ResourceLocationArgumentType::isValid);
+        return CommandArguments.usesResourceLocations(values);
     }
 
     @Override

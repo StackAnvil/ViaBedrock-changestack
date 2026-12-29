@@ -27,7 +27,7 @@ import java.util.Objects;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.PlayerModeMessage;
-import net.raphimc.viabedrock.api.model.PlayerModeTiming;
+import net.pistonmaster.stackanvil.movement.PlayerModeTiming;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 
 /** Connection-owned native ability snapshots and monotonically ordered local mode events. */

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import net.pistonmaster.stackanvil.camera.CameraTargetTracker;
+
 import net.pistonmaster.stackanvil.camera.CameraEase;
 import net.pistonmaster.stackanvil.camera.CameraSplinePlayback;
 import net.pistonmaster.stackanvil.camera.CameraSplineProgram;

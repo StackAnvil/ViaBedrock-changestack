@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.brigadier;
 
+import net.pistonmaster.stackanvil.commands.CommandArguments;
+
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
@@ -34,34 +36,13 @@ public class TargetArgumentType implements ArgumentType<Object> {
     @Override
     public Object parse(final StringReader reader) throws CommandSyntaxException {
         final int start = reader.getCursor();
-        int brackets = 0;
-        boolean quoted = false;
-        boolean escaped = false;
-
-        while (reader.canRead()) {
-            final char character = reader.peek();
-            if (!quoted && brackets == 0 && character == ' ') {
-                break;
-            }
-
-            reader.skip();
-            if (escaped) {
-                escaped = false;
-            } else if (quoted && character == '\\') {
-                escaped = true;
-            } else if (character == '"') {
-                quoted = !quoted;
-            } else if (!quoted && character == '[') {
-                brackets++;
-            } else if (!quoted && character == ']' && brackets > 0) {
-                brackets--;
-            }
-        }
-
-        if (reader.getCursor() == start || brackets != 0 || quoted) {
+        try {
+            reader.setCursor(CommandArguments.targetEnd(reader.getString(), start));
+            return reader.getString().substring(start, reader.getCursor());
+        } catch (final CommandArguments.InvalidTarget invalid) {
+            reader.setCursor(invalid.cursor());
             throw INVALID_TARGET_EXCEPTION.createWithContext(reader);
         }
-        return reader.getString().substring(start, reader.getCursor());
     }
 
 }

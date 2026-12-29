@@ -25,7 +25,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BlockItemDescriptor;
 import net.raphimc.viabedrock.api.io.NbtUtf8;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
-import net.raphimc.viabedrock.api.resourcepack.definition.LanguageIntegerFormat;
+import net.pistonmaster.stackanvil.text.LanguageIntegerFormat;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;

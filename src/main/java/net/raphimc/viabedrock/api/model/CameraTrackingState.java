@@ -21,7 +21,7 @@ import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
-import net.raphimc.viabedrock.api.model.CameraTargetTracker.Settings;
+import net.pistonmaster.stackanvil.camera.CameraTargetTracker.Settings;
 
 import java.util.ArrayList;
 import java.util.HashSet;
