@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.api.model.entity;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.GlobalBlockPosition;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -129,6 +130,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
     private NativeVehicleLerp vehicleLerp;
+    private boolean groundedAtBoarding;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private Position3f lastVehicleDelta = Position3f.ZERO;
@@ -1044,6 +1046,18 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
+    public void addPredictedVehicleInput(final Entity vehicle) {
+        this.addAuthInputData(PlayerAuthInputData.IsInClientPredictedVehicle);
+        if (vehicle.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)) {
+            // Mounted Java movement updates overwrite the rider's ground flag while the boat floats.
+            if (this.groundedAtBoarding) {
+                this.addAuthInputData(PlayerAuthInputData.VerticalCollision);
+            } else {
+                this.authInputData.remove(PlayerAuthInputData.VerticalCollision);
+            }
+        }
+    }
+
     public Position3f vehiclePositionDelta(final Entity vehicle) {
         // Predicted movement does not increment the server spatial revision. Resume at the last driven position.
         this.vehicleLerp = null;
@@ -1065,6 +1079,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     @Override
     public void setMountEntityRuntimeId(final long runtimeId) {
         if (this.mountRuntimeId != runtimeId) {
+            this.groundedAtBoarding = this.isOnGround();
             this.vehicleLerp = null;
             // A new riding link can replace the old mount before its unlink arrives.
             this.requestedDismount = false;

@@ -1222,7 +1222,7 @@ public final class ClientPlayerPackets {
             final Position3f inputPosition;
             final Position3f positionDelta;
             if (vehicle != null) {
-                clientPlayer.addAuthInputData(PlayerAuthInputData.IsInClientPredictedVehicle);
+                clientPlayer.addPredictedVehicleInput(vehicle);
                 if (vehiclePrediction != null && vehiclePrediction.verticalCollision()) {
                     // Native reports a grounded vehicle's vertical collision; without it BDS rejects some horse dismounts.
                     clientPlayer.addAuthInputData(PlayerAuthInputData.VerticalCollision);

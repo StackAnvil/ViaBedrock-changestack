@@ -296,6 +296,26 @@ class ClientPlayerPacketsTest {
     }
 
     @Test
+    void boatInputsKeepTheBoardingCollisionUntilDismount() {
+        final ClientPlayerEntity player = player();
+        final Entity boat = new Entity(null, 12, 13, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
+        player.setOnGround(true);
+        player.setMountEntityRuntimeId(boat.runtimeId());
+        player.setOnGround(false);
+        player.setMountEntityRuntimeId(boat.runtimeId());
+        player.addPredictedVehicleInput(boat);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.VerticalCollision));
+
+        player.setMountEntityRuntimeId(-1);
+        player.authInputData().clear();
+        player.setMountEntityRuntimeId(boat.runtimeId());
+        player.addAuthInputData(PlayerAuthInputData.VerticalCollision);
+        player.addPredictedVehicleInput(boat);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.IsInClientPredictedVehicle));
+        assertFalse(player.authInputData().contains(PlayerAuthInputData.VerticalCollision));
+    }
+
+    @Test
     void vehicleMovementUsesVehicleDeltaAndResetsOnDismount() {
         final ClientPlayerEntity player = player();
         final Entity boat = new Entity(null, 12, 13, "minecraft:boat", 14, UUID.randomUUID(), EntityTypes26_4.OAK_BOAT);
