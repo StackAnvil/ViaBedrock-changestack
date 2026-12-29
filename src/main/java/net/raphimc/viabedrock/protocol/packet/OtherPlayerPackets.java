@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.MovementCorrectionTiming;
@@ -45,6 +46,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.PlayerInfoUpdateAction;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.EmoteData;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.EntityProperties;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
@@ -305,7 +307,13 @@ public final class OtherPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.EMOTE, null, wrapper -> {
             wrapper.cancel();
-            final var emote = wrapper.read(BedrockTypes.EMOTE);
+            final EmoteData emote;
+            try {
+                emote = wrapper.read(BedrockTypes.EMOTE);
+            } catch (final InformativeException malformed) {
+                // Empty or malformed piece IDs cannot start an animation.
+                return;
+            }
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(emote.runtimeId());
             if (!(entity instanceof PlayerEntity) || Long.compareUnsigned(emote.lengthTicks(), 12000) > 0) {
                 return;
@@ -314,14 +322,21 @@ public final class OtherPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.EMOTE_LIST, null, wrapper -> {
             wrapper.cancel();
-            final long runtimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
-            final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-            if (count < 0 || count > 256) {
+            final long runtimeId;
+            final UUID[] emotes;
+            try {
+                runtimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (count < 0 || count > 256) {
+                    return;
+                }
+                emotes = new UUID[count];
+                for (int i = 0; i < count; i++) {
+                    emotes[i] = wrapper.read(BedrockTypes.UUID);
+                }
+            } catch (final InformativeException malformed) {
+                // Do not publish a partial list.
                 return;
-            }
-            final UUID[] emotes = new UUID[count];
-            for (int i = 0; i < count; i++) {
-                emotes[i] = wrapper.read(BedrockTypes.UUID);
             }
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(runtimeId);
             if (!(entity instanceof PlayerEntity)) {

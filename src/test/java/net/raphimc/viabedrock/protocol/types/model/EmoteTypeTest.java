@@ -18,17 +18,25 @@
 package net.raphimc.viabedrock.protocol.types.model;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import java.util.UUID;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.EmoteData;
+import net.raphimc.viabedrock.protocol.packet.OtherPlayerPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
 final class EmoteTypeTest {
 
     @Test
-    void readsThe2193FieldOrderAndPreservesUnsignedDuration() {
+    void readsThe2259FieldOrderAndPreservesUnsignedDuration() {
         final var buffer = Unpooled.buffer();
         final UUID id = UUID.randomUUID();
         try {
@@ -60,6 +68,33 @@ final class EmoteTypeTest {
             assertFalse(buffer.isReadable());
         } finally {
             buffer.release();
+        }
+    }
+
+    @Test
+    void emptyEmotesAndIncompleteHintsDoNotInterruptThePlayerStream() throws Exception {
+        final var protocol = new BedrockProtocol() {
+            void translate(final PacketWrapperImpl packet) throws Exception {
+                final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+            }
+        };
+        OtherPlayerPackets.register(protocol);
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final var input = Unpooled.buffer();
+        try {
+            input.writeByte(7).writeZero(5); // Empty ID, duration, account fields and flags.
+            final var emote = new PacketWrapperImpl(ClientboundBedrockPackets.EMOTE, input, user);
+            protocol.translate(emote);
+            assertTrue(emote.isCancelled());
+
+            input.clear().writeByte(7).writeByte(2).writeZero(16); // Only the first of two IDs arrived.
+            final var list = new PacketWrapperImpl(ClientboundBedrockPackets.EMOTE_LIST, input, user);
+            protocol.translate(list);
+            assertTrue(list.isCancelled());
+        } finally {
+            input.release();
         }
     }
 
