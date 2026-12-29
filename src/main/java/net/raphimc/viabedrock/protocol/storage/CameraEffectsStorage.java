@@ -107,7 +107,7 @@ public final class CameraEffectsStorage extends StoredObject {
         if (!this.canSend(CameraAimAssistMessage.CHANNEL) || !this.aimAssistBridge.accepts(control.viewSequence(), camera)) {
             return;
         }
-        final var request = this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed());
+        final var request = this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView());
         if (request != null) {
             final var packet = PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, this.user());
             packet.write(CameraAimAssistActivation.Request.TYPE, request);

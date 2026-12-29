@@ -38,6 +38,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class CameraAimAssistActivationTest {
 
     @Test
+    void reversingTheLocalCameraRefreshesAimAssistOnceEvenWhenBothViewsAllowIt() {
+        final var activation = new CameraAimAssistActivation();
+        final var expected = new CameraAimAssistActivation.Request("", 1, true);
+        final var input = Unpooled.buffer();
+        try {
+            for (final boolean front : new boolean[]{false, true, false}) {
+                CameraAimAssistActivation.Control.TYPE.write(input, new CameraAimAssistActivation.Control(1, true, front));
+                final var received = CameraAimAssistActivation.Control.TYPE.read(input);
+                assertEquals(expected, activation.update(1, null, definitions(), received.allowed(), received.frontView()));
+                assertNull(activation.update(1, null, definitions(), received.allowed(), received.frontView()));
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void activationRequestsUseNativePresetLookupAndPerspectiveClearWithoutCommandFeedback() {
         final var activation = new CameraAimAssistActivation();
         final var definitions = definitions("minecraft:aim_assist_default", "probe:custom");

@@ -33,16 +33,24 @@ public final class CameraAimAssistActivation {
     private long epoch = -1;
     private long preset = Long.MIN_VALUE;
     private Boolean allowed;
+    private boolean frontView;
 
     /** A changed command snapshot does not reactivate the same camera or create a packet feedback loop. */
     public Request update(final long epoch, final CameraAimAssistView.Context camera, final CameraAimAssistData.Definitions definitions, final boolean allowed) {
+        return this.update(epoch, camera, definitions, allowed, false);
+    }
+
+    public Request update(final long epoch, final CameraAimAssistView.Context camera, final CameraAimAssistData.Definitions definitions,
+                          final boolean allowed, final boolean localFrontView) {
+        final boolean front = camera == null && allowed && localFrontView;
         final long preset = camera == null ? -1 : camera.presetIndex();
-        if (this.epoch == epoch && this.preset == preset && Objects.equals(this.allowed, allowed)) {
+        if (this.epoch == epoch && this.preset == preset && this.frontView == front && Objects.equals(this.allowed, allowed)) {
             return null;
         }
         this.epoch = epoch;
         this.preset = preset;
         this.allowed = allowed;
+        this.frontView = front;
         if (!allowed || camera == null || camera.preset().aimAssist() == null) {
             return new Request("", 1, allowed);
         }
@@ -69,7 +77,7 @@ public final class CameraAimAssistActivation {
         return option == null || option != 0;
     }
 
-    public record Control(long viewSequence, boolean allowed) {
+    public record Control(long viewSequence, boolean allowed, boolean frontView) {
         public static final String CHANNEL = "viabedrock:camera_aim_assist_control_v1";
         public static final Type<Control> TYPE = new Type<>(Control.class) {
             @Override
@@ -77,7 +85,9 @@ public final class CameraAimAssistActivation {
                 if (Types.VAR_INT.readPrimitive(b) != 1 || Types.VAR_INT.readPrimitive(b) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                     throw new IllegalArgumentException("Unsupported aim-assist control format");
                 }
-                final var control = new Control(b.readLong(), b.readBoolean());
+                final long sequence = b.readLong();
+                final int perspective = b.readUnsignedByte();
+                final var control = new Control(sequence, perspective != 0, perspective == 2);
                 if (b.isReadable()) {
                     throw new IllegalArgumentException("Unexpected aim-assist control fields");
                 }
@@ -88,11 +98,19 @@ public final class CameraAimAssistActivation {
             public void write(final ByteBuf b, final Control value) {
                 Types.VAR_INT.writePrimitive(b, 1);
                 Types.VAR_INT.writePrimitive(b, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
-                b.writeLong(value.viewSequence).writeBoolean(value.allowed);
+                // Older v1 receivers read this byte as a boolean and accept both third-person views.
+                b.writeLong(value.viewSequence).writeByte(value.frontView ? 2 : value.allowed ? 1 : 0);
             }
         };
 
+        public Control(final long viewSequence, final boolean allowed) {
+            this(viewSequence, allowed, false);
+        }
+
         public Control {
+            if (frontView && !allowed) {
+                throw new IllegalArgumentException("Invalid front camera perspective");
+            }
             if (viewSequence < 0) {
                 throw new IllegalArgumentException("Invalid aim-assist view sequence");
             }
