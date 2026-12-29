@@ -366,8 +366,8 @@ class EntityMetadataRewriterTest {
     }
 
     @Test
-    void combinesBeeFlagsOnceAndPreservesNectarAcrossSparseUpdates() throws Exception {
-        final List<String> fields = List.of(EntityDataFields.FLAGS, EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
+    void beeAngerUpdatesLeaveRollingAndNectarFlagsAlone() throws Exception {
+        final List<String> fields = List.of(EntityDataFields.FLAGS, EntityDataFields.ANGER_END_TIME, EntityDataFields.SHARED_FLAGS, EntityDataFields.SILENT,
                 EntityDataFields.NO_GRAVITY, EntityDataFields.LIVING_ENTITY_FLAGS, EntityDataFields.MOB_FLAGS, EntityDataFields.BABY);
         final var tracker = new EntityPropertyTracker(null);
         tracker.addEntity("minecraft:bee", new EntityPropertyList(List.of(new EntityProperty.BooleanProperty("minecraft:has_nectar"))));
@@ -383,14 +383,16 @@ class EntityMetadataRewriterTest {
             final var properties = new Int2IntOpenHashMap();
             properties.put(0, 1);
             bee.translateEntityProperties(new EntityProperties(properties, new Int2ObjectOpenHashMap<>()), translated);
-            assertEquals(List.of((byte) 0x0A), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
+            assertEquals(List.of(Long.MAX_VALUE), translated.stream().filter(data -> data.id() == 1).map(EntityData::value).toList());
+            assertEquals(List.of((byte) 0x08), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
 
             translated.clear();
             final var calm = new EntityData(0, EntityDataTypesBedrock.LONG, 0L);
             bee.entityData().put(ActorDataIds.RESERVED_0, calm);
             EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_0, calm, translated);
             EntityMetadataRewriter.rewrite(user, bee, ActorDataIds.RESERVED_092, new EntityData(92, EntityDataTypesBedrock.LONG, 0L), translated);
-            assertEquals(List.of((byte) 0x08), translated.stream().filter(data -> data.id() == 0).map(EntityData::value).toList());
+            assertTrue(translated.stream().noneMatch(data -> data.id() == 0));
+            assertEquals(List.of(0L), translated.stream().filter(data -> data.id() == 1).map(EntityData::value).toList());
         }
     }
 

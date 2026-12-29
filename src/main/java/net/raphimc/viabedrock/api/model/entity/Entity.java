@@ -140,7 +140,6 @@ public class Entity {
     private final ClientActorSounds clientSounds = new ClientActorSounds();
     private final ActorStepSounds stepSounds = new ActorStepSounds();
     protected boolean hasBossBar;
-    protected boolean hasNectar;
 
     // Mounting
     protected List<Long> passengers = new ArrayList<>();
@@ -605,14 +604,6 @@ public class Entity {
 
     public EntityTypes26_4 javaType() {
         return this.javaType;
-    }
-
-    public boolean hasNectar() {
-        return this.hasNectar;
-    }
-
-    public void setHasNectar(final boolean hasNectar) {
-        this.hasNectar = hasNectar;
     }
 
     public Position3f position() {

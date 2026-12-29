@@ -488,7 +488,7 @@ public final class HudPackets {
                 final boolean alreadyAdded = profiles.containsKey(uuid);
                 final Pair<Long, String> previous;
                 if (change.profile() == null) {
-                    previous = playerListStorage.removePlayer(uuid);
+                    previous = playerListStorage.removePlayerForRefresh(uuid, wrapper.user().get(EntityTracker.class));
                     profiles.remove(uuid);
                     removals.add(uuid);
                 } else {
@@ -516,6 +516,7 @@ public final class HudPackets {
             }
 
             if (!removals.isEmpty()) {
+                removals.forEach(playerListStorage::clearUnlistedGameType);
                 final PacketWrapper infoRemovePacket = PacketWrapper.create(ClientboundPackets26_4.PLAYER_INFO_REMOVE, wrapper.user());
                 infoRemovePacket.write(Types.UUID_ARRAY, removals.toArray(new UUID[0]));
                 infoRemovePacket.send(BedrockProtocol.class);

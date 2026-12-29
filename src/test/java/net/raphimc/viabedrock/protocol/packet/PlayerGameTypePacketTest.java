@@ -79,10 +79,19 @@ import static org.junit.jupiter.api.Assertions.*;
 final class PlayerGameTypePacketTest {
 
     @Test
+    void samePacketRefreshKeepsTheLoadedPlayersMode() throws Exception {
+        checkProfileRefresh(20);
+    }
+
+    @Test
     void samePacketReplacementKeepsTheNewActorsSpawnModeAndAcceptsUpdates() throws Exception {
+        checkProfileRefresh(19);
+    }
+
+    private static void checkProfileRefresh(final long previousActor) throws Exception {
         final Fixture fixture = new Fixture();
         final UUID remote = UUID.randomUUID();
-        fixture.players.addPlayer(remote, 19, "before");
+        fixture.players.addPlayer(remote, previousActor, "before");
         final var tracker = fixture.user.get(EntityTracker.class);
         tracker.addEntity(new PlayerEntity(fixture.user, 200, tracker.getNextJavaEntityId(), remote,
                 new PlayerAbilities(20, (byte) 0, (byte) 0)), false);
