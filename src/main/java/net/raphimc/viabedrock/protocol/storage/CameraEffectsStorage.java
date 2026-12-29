@@ -107,7 +107,16 @@ public final class CameraEffectsStorage extends StoredObject {
         if (!this.canSend(CameraAimAssistMessage.CHANNEL) || !this.aimAssistBridge.accepts(control.viewSequence(), camera)) {
             return;
         }
-        final var request = this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView());
+        this.sendAimRequest(this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView()));
+    }
+
+    public void onLocalTeleport() {
+        if (this.canSend(CameraAimAssistMessage.CHANNEL)) {
+            this.sendAimRequest(this.aimActivation.refresh(this.position.epoch(), this.position.aimAssistContext(), this.aimAssist.definitions()));
+        }
+    }
+
+    private void sendAimRequest(final CameraAimAssistActivation.Request request) {
         if (request != null) {
             final var packet = PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, this.user());
             packet.write(CameraAimAssistActivation.Request.TYPE, request);

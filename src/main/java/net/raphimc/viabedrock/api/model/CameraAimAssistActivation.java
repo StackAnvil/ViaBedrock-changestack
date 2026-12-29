@@ -51,6 +51,17 @@ public final class CameraAimAssistActivation {
         this.preset = preset;
         this.allowed = allowed;
         this.frontView = front;
+        return request(camera, definitions, allowed);
+    }
+
+    public Request refresh(final long epoch, final CameraAimAssistView.Context camera, final CameraAimAssistData.Definitions definitions) {
+        if (this.allowed == null || this.epoch != epoch || this.preset != (camera == null ? -1 : camera.presetIndex())) {
+            return null;
+        }
+        return request(camera, definitions, this.allowed);
+    }
+
+    private static Request request(final CameraAimAssistView.Context camera, final CameraAimAssistData.Definitions definitions, final boolean allowed) {
         if (!allowed || camera == null || camera.preset().aimAssist() == null) {
             return new Request("", 1, allowed);
         }

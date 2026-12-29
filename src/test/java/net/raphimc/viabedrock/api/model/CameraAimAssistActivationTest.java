@@ -55,6 +55,22 @@ class CameraAimAssistActivationTest {
     }
 
     @Test
+    void teleportRefreshesOnlyTheCurrentViewWithoutReactivatingOrdinaryUpdates() {
+        final var activation = new CameraAimAssistActivation();
+        final var definitions = definitions("minecraft:aim_assist_default");
+        final var camera = camera(1, 4, CameraPresetRegistry.Base.THIRD_PERSON, new CameraPreset.AimAssist(null, null, null, null));
+        assertNull(activation.refresh(1, null, definitions));
+        activation.update(1, null, definitions, false);
+        assertEquals(new CameraAimAssistActivation.Request("", 1, false), activation.refresh(1, null, definitions));
+        assertNull(activation.refresh(1, camera, definitions));
+        activation.update(1, camera, definitions, true);
+        assertEquals(new CameraAimAssistActivation.Request("probe:camera", 0, true), activation.refresh(1, camera, definitions));
+        assertNull(activation.update(1, camera, definitions, true));
+        assertNull(activation.refresh(2, camera, definitions));
+        assertNull(activation.refresh(1, camera, definitions()));
+    }
+
+    @Test
     void activationRequestsUseNativePresetLookupAndPerspectiveClearWithoutCommandFeedback() {
         final var activation = new CameraAimAssistActivation();
         final var definitions = definitions("minecraft:aim_assist_default", "probe:custom");
