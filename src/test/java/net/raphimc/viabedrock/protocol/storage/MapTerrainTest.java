@@ -45,6 +45,28 @@ import static org.mockito.Mockito.*;
 final class MapTerrainTest {
 
     @Test
+    void glassRevealsTheFurnaceBelowWithoutRaisingTheMapSurface() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("glass", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("furnace", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(0, 4, 0, 1);
+        blocks.setIdAt(0, 4, 1, 4);
+        blocks.setIdAt(0, 9, 1, 3);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0xFF606060, pixels[8384]);
+    }
+
+    @Test
     void blankMapReturnsOnlyNewTerrainInPixelOrderAndPreservesServerColors() {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);
