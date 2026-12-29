@@ -30,6 +30,20 @@ import static org.mockito.Mockito.*;
 class UiGestureBindingTest {
 
     @Test
+    void panoramaUsesOnlyTheHorizontalViewBinding() {
+        final String definition = """
+                {"namespace":"example","strip":{"type":"custom","renderer":"panorama_renderer",
+                 "bindings":[{"binding_type":"view","source_control_name":"photo","source_property_name":"#gesture_mouse_delta_x",
+                     "target_property_name":"#gesture_mouse_delta_x"}]}}
+                """;
+        final var program = new JsonUiProgram(List.of(Map.of("ui/example.json", definition.getBytes(StandardCharsets.UTF_8))));
+        final var bindings = mock(UiBindings.class);
+        when(bindings.defaultCollection()).thenReturn("");
+        when(bindings.factoryKey()).thenReturn("");
+        assertEquals("photo", program.resolve("example.strip", bindings).root().get("gesture_source").getAsString());
+    }
+
+    @Test
     void panoramaSeparatesTheImageFromTheScrollRangeTexture() {
         final String definition = """
                 {"namespace":"example",

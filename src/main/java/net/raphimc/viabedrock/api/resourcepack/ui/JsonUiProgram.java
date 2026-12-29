@@ -1667,9 +1667,9 @@ public final class JsonUiProgram {
                             ? new JsonPrimitive(value.getAsJsonArray().size()) : value);
                 }
             }
-            if ("3d_structure_renderer".equals(string(node, "renderer"))) {
+            if (panorama || "3d_structure_renderer".equals(string(node, "renderer"))) {
                 node.remove("gesture_source");
-                final String source = gestureSource(control, values);
+                final String source = gestureSource(control, values, panorama);
                 if (source != null) {
                     node.addProperty("gesture_source", source);
                 }
@@ -2574,7 +2574,6 @@ public final class JsonUiProgram {
             }
         }
 
-        // A gesture arrives after layout. Retain its panel only when it supplies the complete motion vector.
         private static boolean hasBinding(final JsonObject control, final String key, final Map<String, JsonElement> values) {
             final JsonElement bindings = control.get("bindings");
             if (bindings != null && bindings.isJsonArray()) {
@@ -2589,7 +2588,7 @@ public final class JsonUiProgram {
             return false;
         }
 
-        private static String gestureSource(final JsonObject control, final Map<String, JsonElement> values) {
+        private static String gestureSource(final JsonObject control, final Map<String, JsonElement> values, final boolean horizontalOnly) {
             final JsonElement bindings = control.get("bindings");
             if (bindings == null || !bindings.isJsonArray()) {
                 return null;
@@ -2610,6 +2609,11 @@ public final class JsonUiProgram {
                 } else {
                     sources.remove(target);
                 }
+            }
+            // Panoramas consume only horizontal movement. Structure previews require one complete vector.
+            if (horizontalOnly) {
+                final String horizontal = sources.get("#gesture_mouse_delta_x");
+                return horizontal == null || horizontal.isEmpty() ? null : horizontal;
             }
             final String panel = sources.get("#gesture_delta_source");
             return panel != null && !panel.isEmpty() && panel.equals(sources.get("#gesture_mouse_delta_x"))

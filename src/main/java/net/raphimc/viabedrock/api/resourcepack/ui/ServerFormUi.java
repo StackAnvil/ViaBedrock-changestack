@@ -192,6 +192,11 @@ public final class ServerFormUi {
             }
             switch (string(node, "type")) {
                 case "panel", "stack_panel", "screen" -> { }
+                case "input_panel" -> {
+                    if (!panoramaPanel(node)) {
+                        return false;
+                    }
+                }
                 case "custom", "image", "label" -> content = true;
                 default -> {
                     return false;
@@ -204,6 +209,31 @@ public final class ServerFormUi {
             }
         }
         return content;
+    }
+
+    private static boolean panoramaPanel(final JsonObject panel) {
+        final String name = string(panel, "name");
+        final String button = string(panel, "gesture_tracking_button");
+        if (name.isEmpty() || button.isEmpty() || !panel.has("children") || !panel.has("button_mappings")
+                || !panel.get("button_mappings").isJsonArray() || panel.getAsJsonArray("button_mappings").size() != 1) {
+            return false;
+        }
+        final JsonElement entry = panel.getAsJsonArray("button_mappings").get(0);
+        if (!entry.isJsonObject()) {
+            return false;
+        }
+        final JsonObject mapping = entry.getAsJsonObject();
+        if (!"button.menu_select".equals(string(mapping, "from_button_id")) || !button.equals(string(mapping, "to_button_id"))
+                || !"pressed".equals(string(mapping, "mapping_type")) || mapping.has("ignored") && mapping.get("ignored").getAsBoolean()) {
+            return false;
+        }
+        for (final JsonElement child : panel.getAsJsonArray("children")) {
+            final JsonObject image = child.getAsJsonObject();
+            if ("panorama_renderer".equals(string(image, "renderer")) && name.equals(string(image, "gesture_source"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Each selected layout must account for its missing actions. Reject unknown selectors

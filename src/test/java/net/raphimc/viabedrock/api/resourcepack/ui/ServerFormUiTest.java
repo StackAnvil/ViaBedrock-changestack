@@ -91,6 +91,26 @@ class ServerFormUiTest {
     }
 
     @Test
+    void displayOnlyPanoramaKeepsItsGesturePanelWithoutAcceptingUnrelatedInputs() {
+        final String layout = """
+                {"namespace":"server_form","main_screen_content":{"type":"panel","controls":[
+                  {"photo":{"type":"input_panel","gesture_tracking_button":"button.scroll_map",
+                   "button_mappings":[{"from_button_id":"button.menu_select","to_button_id":"button.scroll_map","mapping_type":"pressed"}],
+                   "controls":[{"strip":{"type":"custom","renderer":"panorama_renderer","texture":"textures/ui/ribbon",
+                    "property_bag":{"#texture":"textures/ui/ribbon"},"bindings":[{"binding_type":"view","source_control_name":"photo","source_property_name":"#gesture_mouse_delta_x",
+                     "target_property_name":"#gesture_mouse_delta_x"}]}}]}}]}}
+                """;
+        final var request = form("Close");
+        final var scene = new ServerFormUi(List.of(definitions(layout))).resolve(request);
+        assertNotNull(scene);
+        final var panel = named(scene.getAsJsonObject("root"), "photo");
+        assertEquals("button.scroll_map", panel.get("gesture_tracking_button").getAsString());
+        assertEquals("photo", named(panel, "strip").get("gesture_source").getAsString());
+        assertNull(new ServerFormUi(List.of(definitions(layout.replace("source_control_name\":\"photo", "source_control_name\":\"other")))).resolve(request));
+        assertNull(new ServerFormUi(List.of(definitions(layout.replace("to_button_id\":\"button.scroll_map", "to_button_id\":\"button.submit")))).resolve(request));
+    }
+
+    @Test
     void formRetainsTheHostScreensUnderlyingHudPolicy() {
         for (final boolean renderBelow : List.of(false, true)) {
             final String ui = UI.replace("\"$screen_content\":\"server_form.main_screen_content\"",
