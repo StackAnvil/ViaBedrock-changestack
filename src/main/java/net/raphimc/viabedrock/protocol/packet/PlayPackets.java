@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationTy
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
+import net.raphimc.viabedrock.protocol.storage.ScriptMessageStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.LinkedHashMap;
@@ -39,6 +40,12 @@ import java.util.Map;
 public final class PlayPackets {
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.SCRIPT_MESSAGE, null, wrapper -> {
+            wrapper.cancel();
+            final String id = wrapper.read(BedrockTypes.STRING);
+            final String value = wrapper.read(BedrockTypes.STRING);
+            wrapper.user().get(ScriptMessageStorage.class).receive(id, value);
+        });
         protocol.registerClientbound(ClientboundBedrockPackets.SIMULATION_TYPE, null, wrapper -> {
             wrapper.cancel();
             final SimulationType type = SimulationType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
