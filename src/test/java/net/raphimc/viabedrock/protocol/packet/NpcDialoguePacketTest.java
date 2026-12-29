@@ -314,6 +314,25 @@ class NpcDialoguePacketTest {
         } finally {
             input.release();
         }
+        sent.clear();
+        if (!editor) {
+            final var prior = storage.current();
+            storage.respond(prior.responseIdentifier(), 0);
+            final ByteBuf replacement = dialogue(npc.uniqueId(), 0, "[]", "next_scene");
+            try {
+                protocol.translate(new PacketWrapperImpl(ClientboundBedrockPackets.NPC_DIALOGUE, replacement, user));
+                assertEquals(
+                        List.of(
+                                NpcRequestPacketPayload_RequestType.ExecuteClosingCommands,
+                                NpcRequestPacketPayload_RequestType.ExecuteOpeningCommands),
+                        sent.stream().map(NpcDialogueStorage.Request::type).toList());
+                assertEquals(prior.scene(), sent.get(0).scene());
+                assertEquals("next_scene", sent.get(1).scene());
+                sent.clear();
+            } finally {
+                replacement.release();
+            }
+        }
         final ByteBuf unrelated = dialogue(99, 1, "[]");
         final ByteBuf closing = dialogue(npc.uniqueId(), 1, "[]");
         final String identifier = storage.current().responseIdentifier();
@@ -334,6 +353,9 @@ class NpcDialoguePacketTest {
             } else {
                 assertEquals(ClientboundPackets26_4.CLEAR_DIALOG, packet.getPacketType());
             }
+            assertEquals(
+                    editor ? List.of() : List.of(NpcRequestPacketPayload_RequestType.ExecuteClosingCommands),
+                    sent.stream().map(NpcDialogueStorage.Request::type).toList());
             assertNull(storage.current());
             assertFalse(user.get(InventoryTracker.class).isAnyScreenOpen());
             assertEquals(0, closing.readableBytes());
@@ -399,11 +421,17 @@ class NpcDialoguePacketTest {
 
     private static ByteBuf dialogue(final long uniqueId, final int action, final String buttons)
             throws Exception {
+        return dialogue(uniqueId, action, buttons, "probe_scene");
+    }
+
+    private static ByteBuf dialogue(
+            final long uniqueId, final int action, final String buttons, final String scene)
+            throws Exception {
         final ByteBuf input = Unpooled.buffer();
         BedrockTypes.LONG_LE.write(input, uniqueId);
         BedrockTypes.VAR_INT.write(input, action);
         BedrockTypes.STRING.write(input, "First line\nSecond line");
-        BedrockTypes.STRING.write(input, "probe_scene");
+        BedrockTypes.STRING.write(input, scene);
         BedrockTypes.STRING.write(input, "Core NPC probe");
         BedrockTypes.STRING.write(input, buttons);
         return input;

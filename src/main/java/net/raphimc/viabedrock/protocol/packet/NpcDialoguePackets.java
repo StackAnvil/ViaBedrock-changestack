@@ -87,8 +87,11 @@ public final class NpcDialoguePackets {
                     final String packetName = wrapper.read(BedrockTypes.STRING);
                     final String packetActions = wrapper.read(BedrockTypes.STRING);
                     final NpcDialogueStorage storage = wrapper.user().get(NpcDialogueStorage.class);
+                    final var previous = storage.conversation();
                     if (action == NpcDialogueActionType.Close) {
-                        final var previous = storage.current();
+                        if (previous != null && previous.uniqueId() == uniqueId && !previous.editor()) {
+                            sendRequest(wrapper, previous.closingRequest());
+                        }
                         if (storage.close(uniqueId)) {
                             writeClose(wrapper, previous.responseIdentifier());
                         } else {
@@ -143,6 +146,9 @@ public final class NpcDialoguePackets {
                                 .log(Level.WARNING, "Invalid NPC dialogue actions", e);
                         wrapper.cancel();
                         return;
+                    }
+                    if (previous != null && !previous.editor()) {
+                        sendRequest(wrapper, previous.closingRequest());
                     }
                     final var texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
                     if (nativeDialogue(wrapper.user())) {

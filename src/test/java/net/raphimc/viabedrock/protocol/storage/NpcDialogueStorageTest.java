@@ -32,7 +32,7 @@ import java.util.List;
 class NpcDialogueStorageTest {
 
     @Test
-    void preservesServerIndicesAndOrdersButtonThenClosingRequests() {
+    void commandSelectionSendsOnlyTheOriginalServerIndex() {
         final NpcDialogueStorage storage = new NpcDialogueStorage();
         final var session =
                 storage.open(
@@ -53,15 +53,17 @@ class NpcDialogueStorageTest {
 
         final var requests = storage.respond(session.responseIdentifier(), 3);
         assertEquals(
-                List.of(
-                        NpcRequestPacketPayload_RequestType.ExecuteAction,
-                        NpcRequestPacketPayload_RequestType.ExecuteClosingCommands),
+                List.of(NpcRequestPacketPayload_RequestType.ExecuteAction),
                 requests.stream().map(NpcDialogueStorage.Request::type).toList());
         assertEquals(3, requests.get(0).actionIndex());
         assertEquals(session.runtimeId(), requests.get(0).runtimeId());
-        assertEquals(session.scene(), requests.get(requests.size() - 1).scene());
+        assertEquals(session.scene(), requests.get(0).scene());
         assertNull(storage.current());
         assertTrue(storage.respond(session.responseIdentifier(), 3).isEmpty());
+        assertFalse(storage.close(99));
+        assertSame(session, storage.conversation());
+        assertFalse(storage.close(session.uniqueId()));
+        assertNull(storage.conversation());
     }
 
     @Test

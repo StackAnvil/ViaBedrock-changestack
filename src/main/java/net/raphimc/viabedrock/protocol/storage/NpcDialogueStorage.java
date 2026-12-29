@@ -31,6 +31,8 @@ import java.util.List;
 public final class NpcDialogueStorage implements StorableObject {
 
     private Session current;
+    // A selected command dismisses the Java controls before the server replaces or closes its scene.
+    private Session submitted;
     private long sequence;
 
     public Session open(
@@ -70,6 +72,7 @@ public final class NpcDialogueStorage implements StorableObject {
                 buttons.add(new Button(index, action.get("button_name").getAsString(), url));
             }
         }
+        this.submitted = null;
         return this.current =
                 new Session(
                         uniqueId,
@@ -84,7 +87,15 @@ public final class NpcDialogueStorage implements StorableObject {
         return this.current;
     }
 
+    public Session conversation() {
+        return this.current != null ? this.current : this.submitted;
+    }
+
+    /** Retire the matching scene and report whether it still has a visible screen. */
     public boolean close(final long uniqueId) {
+        if (this.submitted != null && this.submitted.uniqueId() == uniqueId) {
+            this.submitted = null;
+        }
         if (this.current == null || this.current.uniqueId() != uniqueId) {
             return false;
         }
@@ -107,23 +118,16 @@ public final class NpcDialogueStorage implements StorableObject {
             return List.of();
         }
         this.current = null;
-        final List<Request> requests = new ArrayList<>(2);
-        if (buttonIndex != null) {
-            requests.add(
-                    new Request(
-                            session.runtimeId(),
-                            NpcRequestPacketPayload_RequestType.ExecuteAction,
-                            buttonIndex,
-                            session.scene()));
+        if (buttonIndex == null) {
+            return List.of(session.closingRequest());
         }
-        // Closing a dialogue is a protocol interaction even when it has no exit commands.
-        requests.add(
+        this.submitted = session;
+        return List.of(
                 new Request(
                         session.runtimeId(),
-                        NpcRequestPacketPayload_RequestType.ExecuteClosingCommands,
-                        0,
+                        NpcRequestPacketPayload_RequestType.ExecuteAction,
+                        buttonIndex,
                         session.scene()));
-        return List.copyOf(requests);
     }
 
     /**
@@ -196,6 +200,10 @@ public final class NpcDialogueStorage implements StorableObject {
             String responseIdentifier,
             List<Button> buttons,
             boolean editor) {
+        public Request closingRequest() {
+            return new Request(
+                    this.runtimeId, NpcRequestPacketPayload_RequestType.ExecuteClosingCommands, 0, this.scene);
+        }
     }
 
     public record Request(
