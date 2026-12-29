@@ -91,6 +91,20 @@ final class DeathMessagePacketsTest {
     }
 
     @Test
+    void malformedHealthCorrectionsDoNotKillThePlayerOrChangeTheNextUpdate() throws Exception {
+        try (var fixture = new Fixture()) {
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> buffer.writeZero(2));
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> buffer.writeByte(0x80));
+            verify(fixture.player, never()).setHealth(anyFloat());
+            assertTrue(fixture.messages.isEmpty());
+
+            fixture.receive(ClientboundBedrockPackets.SET_HEALTH, buffer -> BedrockTypes.VAR_INT.write(buffer, 7));
+            verify(fixture.player).setHealth(7F);
+            verify(fixture.player).sendAttribute("minecraft:health");
+        }
+    }
+
+    @Test
     void setHealthPreservesFractionalHealthAndLimitsHealingToTheCurrentMaximum() throws Exception {
         try (var fixture = new Fixture()) {
             when(fixture.player.attributes()).thenReturn(Map.of("minecraft:health", new EntityAttribute("minecraft:health", 12.5F, 0F, 24F)));

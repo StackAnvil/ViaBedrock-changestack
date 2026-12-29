@@ -30,6 +30,7 @@ import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.util.Pair;
@@ -489,7 +490,15 @@ public final class ClientPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SET_HEALTH, null, wrapper -> {
             wrapper.cancel();
-            final int requested = wrapper.read(BedrockTypes.VAR_INT);
+            final int requested;
+            try {
+                requested = wrapper.read(BedrockTypes.VAR_INT);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                return;
+            }
             final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
             if (player == null) {
                 return;
