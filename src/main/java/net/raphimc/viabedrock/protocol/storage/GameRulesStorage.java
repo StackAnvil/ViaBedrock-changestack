@@ -112,8 +112,8 @@ public class GameRulesStorage extends StoredObject {
         return GameRuleMappings.toJavaValues(this.receivedGameRules.values());
     }
 
-    public String toBedrockGameRuleCommand(final String javaName, final String value) {
-        return GameRuleMappings.command(this.receivedGameRules, javaName, value);
+    public String toBedrockGameRuleCommand(final int javaId, final String value) {
+        return GameRuleMappings.command(this.receivedGameRules, javaId, value);
     }
 
 }

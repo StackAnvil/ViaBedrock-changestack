@@ -54,8 +54,8 @@ class PlayPacketsTest {
         final var user = mock(UserConnection.class);
         final var rules = mock(GameRulesStorage.class);
         when(user.get(GameRulesStorage.class)).thenReturn(rules);
-        when(rules.toBedrockGameRuleCommand("minecraft:advance_time", "false")).thenReturn("/gamerule doDaylightCycle false");
-        when(rules.toBedrockGameRuleCommand("minecraft:random_tick_speed", "3")).thenReturn("/gamerule randomTickSpeed 3");
+        when(rules.toBedrockGameRuleCommand(45, "false")).thenReturn("/gamerule showDeathMessages false");
+        when(rules.toBedrockGameRuleCommand(40, "3")).thenReturn("/gamerule randomTickSpeed 3");
         final List<PacketWrapper> sent = new ArrayList<>();
         try (var packets = mockStatic(PacketWrapper.class)) {
             packets.when(() -> PacketWrapper.create(any(PacketType.class), any(UserConnection.class))).thenAnswer(call ->
@@ -65,17 +65,22 @@ class PlayPacketsTest {
                             sent.add(this);
                         }
                     });
-            final var edit = new PacketWrapperImpl(ServerboundPackets26_3.SET_GAME_RULE, null, user);
-            edit.write(Types.VAR_INT, 3);
-            edit.write(Types.STRING, "minecraft:advance_time");
-            edit.write(Types.STRING, "false");
-            edit.write(Types.STRING, "minecraft:unknown");
-            edit.write(Types.STRING, "true");
-            edit.write(Types.STRING, "minecraft:random_tick_speed");
-            edit.write(Types.STRING, "3");
-            edit.resetReader();
-            handler.getValue().handle(edit);
-            assertTrue(edit.isCancelled());
+            final var input = Unpooled.buffer();
+            try {
+                Types.VAR_INT.writePrimitive(input, 3);
+                Types.VAR_INT.writePrimitive(input, 45); // show_death_messages
+                Types.STRING.write(input, "false");
+                Types.VAR_INT.writePrimitive(input, 999);
+                Types.STRING.write(input, "true");
+                Types.VAR_INT.writePrimitive(input, 40); // random_tick_speed
+                Types.STRING.write(input, "3");
+                final var edit = new PacketWrapperImpl(ServerboundPackets26_3.SET_GAME_RULE, input, user);
+                handler.getValue().handle(edit);
+                assertTrue(edit.isCancelled());
+                assertEquals(0, input.readableBytes());
+            } finally {
+                input.release();
+            }
         }
         assertEquals(2, sent.size());
         for (int i = 0; i < sent.size(); i++) {
@@ -85,7 +90,7 @@ class PlayPacketsTest {
             try {
                 packet.writeToBuffer(buffer);
                 assertEquals(140, Types.VAR_INT.readPrimitive(buffer));
-                assertEquals(i == 0 ? "/gamerule doDaylightCycle false" : "/gamerule randomTickSpeed 3", BedrockTypes.STRING.read(buffer));
+                assertEquals(i == 0 ? "/gamerule showDeathMessages false" : "/gamerule randomTickSpeed 3", BedrockTypes.STRING.read(buffer));
                 assertEquals(0, buffer.readByte());
                 assertEquals(0, buffer.readableBytes());
             } finally {

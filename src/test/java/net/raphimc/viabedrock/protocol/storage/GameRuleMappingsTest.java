@@ -53,7 +53,7 @@ class GameRuleMappingsTest {
         assertEquals("3", storage.getJavaGameRuleValues().get("minecraft:random_tick_speed"));
         assertEquals("false", storage.getJavaGameRuleValues().get("minecraft:locator_bar"));
         storage.updateGameRules(new GameRule[]{new GameRule("randomTickSpeed", false, 3)});
-        assertNull(storage.toBedrockGameRuleCommand("minecraft:random_tick_speed", "4"));
+        assertNull(storage.toBedrockGameRuleCommand(40, "4"));
     }
 
     @Test
@@ -74,11 +74,11 @@ class GameRuleMappingsTest {
         final Map<String, GameRule> rules = Map.of("dodaylightcycle", rule);
 
         assertEquals("/gamerule doDayLightCycle false",
-                GameRuleMappings.command(rules, "minecraft:advance_time", "false"));
-        assertNull(GameRuleMappings.command(rules, "minecraft:advance_time", "false; stop"));
-        assertNull(GameRuleMappings.command(rules, "minecraft:keep_inventory", "false"));
+                GameRuleMappings.command(rules, 0, "false"));
+        assertNull(GameRuleMappings.command(rules, 0, "false; stop"));
+        assertNull(GameRuleMappings.command(rules, 18, "false"));
         assertNull(GameRuleMappings.command(Map.of("dodaylightcycle", new GameRule("doDayLightCycle", false, true)),
-                "minecraft:advance_time", "false"));
+                0, "false"));
     }
 
     @Test
@@ -90,9 +90,9 @@ class GameRuleMappingsTest {
         assertEquals(Map.of(), GameRuleMappings.toJavaValues(List.of(new GameRule("playerWaypoints", true, 2))));
 
         final Map<String, GameRule> rules = Map.of("playerwaypoints", new GameRule("playerWaypoints", true, 1));
-        assertEquals("/gamerule playerWaypoints 0", GameRuleMappings.command(rules, "minecraft:locator_bar", "false"));
-        assertEquals("/gamerule playerWaypoints 1", GameRuleMappings.command(rules, "minecraft:locator_bar", "true"));
-        assertNull(GameRuleMappings.command(rules, "minecraft:locator_bar", "1"));
+        assertEquals("/gamerule playerWaypoints 0", GameRuleMappings.command(rules, 21, "false"));
+        assertEquals("/gamerule playerWaypoints 1", GameRuleMappings.command(rules, 21, "true"));
+        assertNull(GameRuleMappings.command(rules, 21, "1"));
     }
 
 }

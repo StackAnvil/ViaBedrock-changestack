@@ -27,64 +27,68 @@ import java.util.stream.Collectors;
 
 final class GameRuleMappings {
 
-    private static final Map<String, String> BEDROCK_TO_JAVA = Map.ofEntries(
-            Map.entry("commandblockoutput", "command_block_output"),
-            Map.entry("commandblocksenabled", "command_blocks_work"),
-            Map.entry("dodaylightcycle", "advance_time"),
-            Map.entry("doweathercycle", "advance_weather"),
-            Map.entry("dotiledrops", "block_drops"),
-            Map.entry("doentitydrops", "entity_drops"),
-            Map.entry("domobloot", "mob_drops"),
-            Map.entry("domobspawning", "spawn_mobs"),
-            Map.entry("drowningdamage", "drowning_damage"),
-            Map.entry("falldamage", "fall_damage"),
-            Map.entry("firedamage", "fire_damage"),
-            Map.entry("freezedamage", "freeze_damage"),
-            Map.entry("doimmediaterespawn", "immediate_respawn"),
-            Map.entry("keepinventory", "keep_inventory"),
-            Map.entry("dolimitedcrafting", "limited_crafting"),
-            Map.entry("mobgriefing", "mob_griefing"),
-            Map.entry("naturalregeneration", "natural_health_regeneration"),
-            Map.entry("playerssleepingpercentage", "players_sleeping_percentage"),
-            Map.entry("playerwaypoints", "locator_bar"),
-            Map.entry("projectilescanbreakblocks", "projectiles_can_break_blocks"),
-            Map.entry("pvp", "pvp"),
-            Map.entry("randomtickspeed", "random_tick_speed"),
-            Map.entry("sendcommandfeedback", "send_command_feedback"),
-            Map.entry("showdeathmessages", "show_death_messages"),
-            Map.entry("spawnradius", "respawn_radius"),
-            Map.entry("tntexplodes", "tnt_explodes"),
-            Map.entry("tntexplosiondropdecay", "tnt_explosion_drop_decay")
+    // Java 26.4.1 lists rules by resource key but submits edits by built-in registry ID.
+    private static final Map<String, JavaRule> BEDROCK_TO_JAVA = Map.ofEntries(
+            Map.entry("commandblockoutput", new JavaRule(6, "command_block_output")),
+            Map.entry("commandblocksenabled", new JavaRule(5, "command_blocks_work")),
+            Map.entry("dodaylightcycle", new JavaRule(0, "advance_time")),
+            Map.entry("doweathercycle", new JavaRule(1, "advance_weather")),
+            Map.entry("dotiledrops", new JavaRule(3, "block_drops")),
+            Map.entry("doentitydrops", new JavaRule(10, "entity_drops")),
+            Map.entry("domobloot", new JavaRule(29, "mob_drops")),
+            Map.entry("domobspawning", new JavaRule(47, "spawn_mobs")),
+            Map.entry("drowningdamage", new JavaRule(7, "drowning_damage")),
+            Map.entry("falldamage", new JavaRule(11, "fall_damage")),
+            Map.entry("firedamage", new JavaRule(12, "fire_damage")),
+            Map.entry("freezedamage", new JavaRule(15, "freeze_damage")),
+            Map.entry("doimmediaterespawn", new JavaRule(17, "immediate_respawn")),
+            Map.entry("keepinventory", new JavaRule(18, "keep_inventory")),
+            Map.entry("dolimitedcrafting", new JavaRule(20, "limited_crafting")),
+            Map.entry("mobgriefing", new JavaRule(31, "mob_griefing")),
+            Map.entry("naturalregeneration", new JavaRule(32, "natural_health_regeneration")),
+            Map.entry("playerssleepingpercentage", new JavaRule(36, "players_sleeping_percentage")),
+            Map.entry("playerwaypoints", new JavaRule(21, "locator_bar")),
+            Map.entry("projectilescanbreakblocks", new JavaRule(37, "projectiles_can_break_blocks")),
+            Map.entry("pvp", new JavaRule(38, "pvp")),
+            Map.entry("randomtickspeed", new JavaRule(40, "random_tick_speed")),
+            Map.entry("sendcommandfeedback", new JavaRule(43, "send_command_feedback")),
+            Map.entry("showdeathmessages", new JavaRule(45, "show_death_messages")),
+            Map.entry("spawnradius", new JavaRule(42, "respawn_radius")),
+            Map.entry("tntexplodes", new JavaRule(55, "tnt_explodes")),
+            Map.entry("tntexplosiondropdecay", new JavaRule(56, "tnt_explosion_drop_decay"))
     );
 
     // Protocol 2259 broadcasts both rules. Use the integer playerWaypoints for edits,
     // since locatorbar is the legacy boolean that Bedrock migrates on load.
     private static final String PLAYER_WAYPOINTS = "playerwaypoints";
 
-    private static final Map<String, String> JAVA_TO_BEDROCK = BEDROCK_TO_JAVA.entrySet().stream()
-            .collect(Collectors.toUnmodifiableMap(entry -> "minecraft:" + entry.getValue(), Map.Entry::getKey));
+    private static final Map<Integer, String> JAVA_TO_BEDROCK = BEDROCK_TO_JAVA.entrySet().stream()
+            .collect(Collectors.toUnmodifiableMap(entry -> entry.getValue().id(), Map.Entry::getKey));
 
     static Map<String, String> toJavaValues(final Collection<GameRule> gameRules) {
         final Map<String, String> values = new HashMap<>();
         for (GameRule rule : gameRules) {
             final String bedrockName = rule.name().toLowerCase(Locale.ROOT);
-            final String javaName = BEDROCK_TO_JAVA.get(bedrockName);
-            if (javaName == null || !rule.editable()) {
+            final JavaRule javaRule = BEDROCK_TO_JAVA.get(bedrockName);
+            if (javaRule == null || !rule.editable()) {
                 continue;
             }
             if (bedrockName.equals(PLAYER_WAYPOINTS)) {
                 if (rule.value() instanceof Integer enabled && (enabled == 0 || enabled == 1)) {
-                    values.put("minecraft:" + javaName, Boolean.toString(enabled == 1));
+                    values.put("minecraft:" + javaRule.name(), Boolean.toString(enabled == 1));
                 }
             } else if (rule.value() instanceof Boolean || rule.value() instanceof Integer) {
-                values.put("minecraft:" + javaName, rule.value().toString());
+                values.put("minecraft:" + javaRule.name(), rule.value().toString());
             }
         }
         return values;
     }
 
-    static String command(final Map<String, GameRule> gameRules, final String javaName, final String value) {
-        final String bedrockName = JAVA_TO_BEDROCK.get(javaName);
+    static String command(final Map<String, GameRule> gameRules, final int javaId, final String value) {
+        final String bedrockName = JAVA_TO_BEDROCK.get(javaId);
+        if (bedrockName == null) {
+            return null;
+        }
         final GameRule rule = gameRules.get(bedrockName);
         if (rule == null || !rule.editable()) {
             return null;
@@ -117,6 +121,9 @@ final class GameRuleMappings {
     }
 
     private GameRuleMappings() {
+    }
+
+    private record JavaRule(int id, String name) {
     }
 
 }

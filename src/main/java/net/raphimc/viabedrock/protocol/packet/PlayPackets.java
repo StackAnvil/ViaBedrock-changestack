@@ -139,9 +139,9 @@ public final class PlayPackets {
             final GameRulesStorage gameRules = wrapper.user().get(GameRulesStorage.class);
             final int count = wrapper.read(Types.VAR_INT);
             for (int i = 0; i < count; i++) {
-                final String javaName = wrapper.read(Types.STRING);
+                final int javaId = wrapper.read(Types.VAR_INT);
                 final String value = wrapper.read(Types.STRING);
-                final String command = gameRules.toBedrockGameRuleCommand(javaName, value);
+                final String command = gameRules.toBedrockGameRuleCommand(javaId, value);
                 if (command == null) {
                     continue;
                 }
