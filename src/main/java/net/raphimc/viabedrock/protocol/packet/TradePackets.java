@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -53,7 +54,17 @@ public final class TradePackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_TRADE, ClientboundPackets26_4.OPEN_SCREEN, wrapper -> {
-            final Update update = Update.read(wrapper);
+            final Update update;
+            try {
+                update = Update.read(wrapper);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException | IllegalArgumentException malformed) {
+                wrapper.cancel();
+                return;
+            }
             final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
             final EntityTracker entities = wrapper.user().get(EntityTracker.class);
             final Entity actor = entities.getEntityByUid(update.traderId());

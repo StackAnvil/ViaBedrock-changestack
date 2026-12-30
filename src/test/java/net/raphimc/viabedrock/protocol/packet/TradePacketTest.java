@@ -19,25 +19,74 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class TradePacketTest {
+
+    @Test
+    void malformedTradeRefreshCannotReachTheOpenInventory() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        TradePackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.UPDATE_TRADE), eq(ClientboundPackets26_4.OPEN_SCREEN), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var inventory = mock(InventoryTracker.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var input = Unpooled.buffer();
+        try {
+            // Container, type, legacy size, tier, two signed actor ids, empty title and both UI flags.
+            input.writeBytes(new byte[]{2, 15, 0, 0, 2, 1, 0, 1, 1});
+            final int header = input.writerIndex();
+            final CompoundTag offers = new CompoundTag();
+            offers.put("Recipes", new ListTag<>(CompoundTag.class));
+            BedrockTypes.NETWORK_TAG.write(input, offers);
+            final int size = input.writerIndex();
+            input.writeByte(0);
+            for (int length : new int[]{size + 1, size - 1, header - 1}) {
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_TRADE, input.slice(0, length), user);
+                handler.getValue().handle(packet);
+                assertTrue(packet.isCancelled());
+            }
+            input.writerIndex(header);
+            BedrockTypes.NETWORK_TAG.write(input, new ListTag<>(CompoundTag.class));
+            final var wrongRoot = new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_TRADE, input, user);
+            handler.getValue().handle(wrongRoot);
+            assertTrue(wrongRoot.isCancelled());
+            verifyNoInteractions(inventory);
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void readsNativeZeroSizeWithSignedActorIdsAndNetworkNbt() throws Exception {
