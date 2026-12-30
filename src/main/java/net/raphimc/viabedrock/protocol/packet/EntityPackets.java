@@ -1392,12 +1392,21 @@ public final class EntityPackets {
             }
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
-            final boolean inventory = containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue();
-            if (inventory && entity instanceof PlayerEntity player) {
+            final HandSlot hand;
+            if (containerId == ContainerID.CONTAINER_ID_OFFHAND.getValue()) {
+                hand = HandSlot.Offhand;
+            } else if (entity instanceof PlayerEntity player) {
+                if (containerId != ContainerID.CONTAINER_ID_INVENTORY.getValue()) {
+                    wrapper.cancel();
+                    return;
+                }
                 // MobEquipment writes one stack and selects a hotbar slot independently.
                 item = player.updateRemoteHotbar(slot, item, selectedSlot);
+                hand = HandSlot.Mainhand;
+            } else {
+                hand = HandSlot.getByValue(slot);
             }
-            if (inventory && (entity instanceof PlayerEntity || slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0))) {
+            if (hand == HandSlot.Mainhand) {
                 final var stack = itemRewriter.javaItem(item);
                 final boolean cube = entity.javaType() == EntityTypes26_4.SULFUR_CUBE;
                 wrapper.write(Types.BYTE, (byte) (EquipmentSlot.MAINHAND.ordinal() | (cube ? Byte.MIN_VALUE : 0))); // slot
@@ -1426,7 +1435,7 @@ public final class EntityPackets {
                             VersionedTypes.V26_4.entityDataTypes().optionalBlockStateType, EntityMetadataRewriter.carriedBlockState(item, wrapper.user().get(BlockStateRewriter.class)::javaId)))); // entity data
                     setEntityData.scheduleSend(BedrockProtocol.class);
                 }
-            } else if (containerId == ContainerID.CONTAINER_ID_OFFHAND.getValue()) {
+            } else if (hand == HandSlot.Offhand) {
                 final boolean offhandShield = item.identifier() == itemRewriter.getItems().getOrDefault("minecraft:shield", -1);
                 final boolean shieldChanged = entity.isOffhandShield() != offhandShield;
                 entity.setOffhandShield(offhandShield);

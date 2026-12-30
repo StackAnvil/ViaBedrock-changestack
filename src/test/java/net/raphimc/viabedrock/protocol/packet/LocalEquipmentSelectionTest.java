@@ -153,6 +153,16 @@ final class LocalEquipmentSelectionTest {
     }
 
     @Test
+    void nonPlayerEquipmentUsesTheHandIndexInsteadOfTheHotbarSelection() throws Exception {
+        final var fixture = new Fixture();
+        assertEquals((byte) EquipmentSlot.MAINHAND.ordinal(), fixture.receive(2, 0, 4, 0).get(Types.BYTE, 0));
+        assertEquals((byte) EquipmentSlot.OFFHAND.ordinal(), fixture.receive(2, 1, 1, 0).get(Types.BYTE, 0));
+        assertTrue(fixture.receive(2, 2, 2, 0).isCancelled());
+        assertEquals((byte) EquipmentSlot.MAINHAND.ordinal(), fixture.receive(2, 0, 2, 120).get(Types.BYTE, 0));
+        assertEquals((byte) EquipmentSlot.OFFHAND.ordinal(), fixture.receive(2, 0, 0, 119).get(Types.BYTE, 0));
+    }
+
+    @Test
     void armorRefreshSkipsNonLivingTargetsAndTheLocalPlayer() throws Exception {
         final var fixture = new Fixture();
         when(fixture.user.get(EntityTracker.class).getEntityByRid(3)).thenReturn(mock(Entity.class));
