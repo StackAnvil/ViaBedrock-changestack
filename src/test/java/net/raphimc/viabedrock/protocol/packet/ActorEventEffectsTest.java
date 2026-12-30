@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.NativeSquidInk;
 import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
@@ -671,6 +672,37 @@ class ActorEventEffectsTest {
         when(guardian.javaPosition()).thenReturn(new Position3f(-0.2F, 63.5F, 1.5F));
         actorEvent(user, 7, 3, 0);
         verify(guardian).playSound("death.in.water");
+    }
+
+    @Test
+    void droppedItemsIgnoreMobDamageAndDeathButStillEmitBaseActorParticles() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var drop = mock(DroppedItemEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(entities.getEntityByRid(7L)).thenReturn(drop);
+        when(drop.javaType()).thenReturn(EntityTypes26_4.ITEM);
+        final Position3f position = new Position3f(2F, 5F, 6F);
+        when(drop.position()).thenReturn(position);
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(actorEvent(user, 7, 3).isCancelled());
+            verify(drop, never()).playSound("death");
+            assertTrue(actorEvent(user, 7, 2).isCancelled());
+            assertTrue(actorEvent(user, 7, 81).isCancelled());
+            verify(drop, never()).playSound("hurt");
+            packets.verifyNoInteractions();
+
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.BalloonGas,
+                    new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1)));
+            assertTrue(actorEvent(user, 7, 71).isCancelled());
+            packets.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(position),
+                    argThat(p -> p.count() == 0 && p.speed() == 1F && Math.abs(p.offsetX()) <= 0.2F
+                            && Math.abs(p.offsetY()) <= 0.2F && Math.abs(p.offsetZ()) <= 0.2F)), times(10));
+            verify(drop).playSound("balloonpop");
+        }
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
 
 import java.util.UUID;
 
@@ -33,6 +34,15 @@ public final class DroppedItemEntity extends Entity {
         super(user, uniqueId, runtimeId, "minecraft:item", javaId, UUID.randomUUID(), EntityTypes26_4.ITEM);
         this.stack = stack;
         this.maximum = maximum > 0 ? maximum : 255;
+    }
+
+    public static boolean handlesEvent(final ActorEvent event) {
+        // The item handles stack changes itself and delegates everything else to Actor, not Mob.
+        return switch (event) {
+            case UPDATE_STACK_SIZE, TAMING_FAILED, TAMING_SUCCEEDED, LOVE_HEARTS, GROUND_DUST, SHAKE, FEED, BABY_AGE,
+                    INSTANT_DEATH, NOTIFY_TRADE, LEASH_DESTROYED, PUKE, BALLOON_POP, TREASURE_HUNT, VIBRATION_DETECTED -> true;
+            default -> false;
+        };
     }
 
     public int pickupAmount() {

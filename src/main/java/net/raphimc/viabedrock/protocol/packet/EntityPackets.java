@@ -705,7 +705,7 @@ public final class EntityPackets {
             final Position3f fireAt = wrapper.read(BedrockTypes.OPTIONAL_POSITION_3F);
 
             final Entity entity = entityTracker.getEntityByRid(entityRuntimeId);
-            if (entity == null) {
+            if (entity == null || entity instanceof DroppedItemEntity && !DroppedItemEntity.handlesEvent(event)) {
                 wrapper.cancel();
                 return;
             }
