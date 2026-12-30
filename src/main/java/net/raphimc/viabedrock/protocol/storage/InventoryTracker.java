@@ -94,6 +94,10 @@ public class InventoryTracker extends StoredObject {
     private ContainerOpenContext currentContainerOpenContext;
     private ContainerOpenContext pendingCloseContainerOpenContext;
     private IntObjectPair<Form> currentForm = null;
+    private boolean nativeForm;
+    private int nextFormExit;
+    private Integer closingFormId;
+    private Runnable afterFormExit;
     private List<Integer> currentFormTextLimits = List.of();
 
     public InventoryTracker(final UserConnection user) {
@@ -370,6 +374,10 @@ public class InventoryTracker extends StoredObject {
 
     /** A server-requested exit owns the screen until the frontend finishes its animation. */
     public boolean deferFormUntilExit(final Runnable present) {
+        if (this.closingFormId != null) {
+            this.afterFormExit = present;
+            return true;
+        }
         if (this.currentContainer instanceof VirtualContainer menu && menu.isExiting()) {
             menu.afterExit(present);
             return true;
@@ -385,19 +393,58 @@ public class InventoryTracker extends StoredObject {
         return false;
     }
 
+    public void setNativeForm(final boolean nativeForm) {
+        this.nativeForm = nativeForm;
+    }
+
+    public boolean hasNativeForm() {
+        return this.nativeForm;
+    }
+
+    public boolean awaitingFormExit() {
+        return this.closingFormId != null;
+    }
+
+    public int beginFormExit() {
+        if (!this.nativeForm || this.currentForm == null || this.awaitingFormExit()) {
+            throw new IllegalStateException("No native form available to close");
+        }
+        this.closingFormId = this.currentForm.leftInt();
+        this.setCurrentForm(null);
+        return ++this.nextFormExit;
+    }
+
+    public void finishFormExit(final String token) {
+        if (this.closingFormId == null || !Integer.toString(this.nextFormExit).equals(token)) {
+            return;
+        }
+        final int id = this.closingFormId;
+        final Runnable next = this.afterFormExit;
+        this.closingFormId = null;
+        this.afterFormExit = null;
+        this.sendFormClose(id);
+        if (next != null) {
+            next.run();
+        }
+    }
+
     public void closeCurrentForm() {
         if (this.currentForm == null) {
             throw new IllegalStateException("There is no form currently open");
         }
+        this.sendFormClose(this.currentForm.leftInt());
+        this.setCurrentForm(null);
+    }
+
+    private void sendFormClose(final int id) {
         final PacketWrapper modalFormResponse =
                 PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, this.user());
-        modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, this.currentForm.leftInt()); // id
+        modalFormResponse.write(BedrockTypes.UNSIGNED_VAR_INT, id); // id
         modalFormResponse.write(Types.BOOLEAN, false); // has response
         modalFormResponse.write(Types.BOOLEAN, true); // has cancel reason
         modalFormResponse.write(
                 Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue()); // cancel reason
         modalFormResponse.sendToServer(BedrockProtocol.class);
-        this.currentForm = null;
     }
 
     public void tick() {
@@ -663,6 +710,7 @@ public class InventoryTracker extends StoredObject {
 
     public void setCurrentForm(final IntObjectPair<Form> currentForm) {
         this.currentForm = currentForm;
+        this.nativeForm = false;
         this.currentFormTextLimits = List.of();
     }
 

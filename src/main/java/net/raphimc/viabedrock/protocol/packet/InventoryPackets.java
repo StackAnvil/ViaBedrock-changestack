@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import java.nio.charset.StandardCharsets;
 
+import net.raphimc.viabedrock.api.model.NativeFormMessage;
 import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeContainerMessage;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
@@ -659,6 +660,15 @@ public final class InventoryPackets {
                         wrapper.cancel();
                         return;
                     }
+                    if (inventoryTracker.hasNativeForm() && ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CLOSE_CHANNEL) != 0) {
+                        wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+                        wrapper.write(Types.STRING, NativeFormMessage.CLOSE_CHANNEL);
+                        wrapper.write(Types.INT, inventoryTracker.beginFormExit());
+                        return;
+                    }
+                    if (inventoryTracker.awaitingFormExit()) {
+                        wrapper.cancel();
+                    }
                     inventoryTracker.closeCurrentForm();
                 });
         protocol.registerClientbound(
@@ -1049,7 +1059,14 @@ public final class InventoryPackets {
                     }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
-                    if (inventoryTracker.getCurrentForm() == null) {
+                    if (id.startsWith(NativeFormMessage.CLOSE_PREFIX)) {
+                        wrapper.cancel();
+                        if (payload != null && payload.isEmpty()) {
+                            inventoryTracker.finishFormExit(id.substring(NativeFormMessage.CLOSE_PREFIX.length()));
+                        }
+                        return;
+                    }
+                    if (inventoryTracker.awaitingFormExit() || inventoryTracker.getCurrentForm() == null) {
                         wrapper.cancel();
                         return;
                     }
@@ -1062,6 +1079,7 @@ public final class InventoryPackets {
                     }
 
                     if (payload != null && (form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
+                        inventoryTracker.setNativeForm(false);
                         inventoryTracker.setCurrentFormTextLimits(List.of());
                         wrapper.cancel();
                         final Dialog dialog = FormPackets.createFormDialog(wrapper.user(), formId, form, null);

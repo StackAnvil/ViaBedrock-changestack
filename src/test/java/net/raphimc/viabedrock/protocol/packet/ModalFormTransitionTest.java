@@ -276,6 +276,51 @@ class ModalFormTransitionTest {
     }
 
     @Test
+    void replacementWithReusedIdWaitsForTheRightExitAndSurvivesDuplicateAcknowledgement() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
+        final var close = mock(PacketWrapper.class);
+        final var show = mock(PacketWrapper.class);
+        when(show.user()).thenReturn(user);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, user)).thenReturn(close);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, user)).thenReturn(show);
+            final var first = request(user, 451);
+            FormPackets.handleModalFormRequest(first);
+            inventory.setNativeForm(true);
+            final int token = inventory.beginFormExit();
+            final var second = request(user, 451);
+            FormPackets.handleModalFormRequest(second);
+            assertTrue(second.isCancelled());
+            final var replacement = inventory.getCurrentForm();
+            assertNotNull(replacement);
+            inventory.finishFormExit(Integer.toString(token + 1));
+            verifyNoInteractions(close, show);
+            inventory.finishFormExit(Integer.toString(token));
+            inventory.finishFormExit(Integer.toString(token));
+            final var order = inOrder(close, show);
+            order.verify(close).write(BedrockTypes.UNSIGNED_VAR_INT, 451);
+            order.verify(close).sendToServer(BedrockProtocol.class);
+            order.verify(show).send(BedrockProtocol.class);
+            verify(close, times(1)).sendToServer(BedrockProtocol.class);
+            assertSame(replacement, inventory.getCurrentForm());
+        }
+    }
+
+    private static PacketWrapper request(final UserConnection user, final int id) throws Exception {
+        final var request = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
+        request.write(BedrockTypes.UNSIGNED_VAR_INT, id);
+        request.write(BedrockTypes.STRING, """
+                {"type":"form","title":"Selection","content":"","buttons":[{"text":"Choose"}]}
+                """);
+        request.resetReader();
+        return request;
+    }
+
+    @Test
     void modalFormWaitsForVirtualExitAndReservesTheScreen() throws Exception {
         final var user = mock(UserConnection.class);
         final var inventory = new InventoryTracker(user);

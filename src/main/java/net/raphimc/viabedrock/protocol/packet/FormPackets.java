@@ -208,6 +208,7 @@ final class FormPackets {
             wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
             wrapper.write(Types.STRING, NativeFormMessage.CHANNEL);
             wrapper.write(NativeFormMessage.TYPE, new NativeFormMessage(context, id, formInputs));
+            inventoryTracker.setNativeForm(true);
             if (form instanceof ActionForm) {
                 inventoryTracker.setCurrentFormTextLimits(ServerFormUi.actionTextLimits(scene));
             }

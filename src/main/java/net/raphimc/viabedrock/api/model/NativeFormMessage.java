@@ -30,6 +30,8 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 public record NativeFormMessage(int context, int formId, String form) {
 
     public static final String CHANNEL = FormMessage.CHANNEL;
+    public static final String CLOSE_CHANNEL = "viabedrock:native_form_close_v1";
+    public static final String CLOSE_PREFIX = "viabedrock:form_closed/";
     public static final int MAX_PAYLOAD_BYTES = FormMessage.MAX_PAYLOAD_BYTES;
     public static final Type<NativeFormMessage> TYPE = new Type<>(NativeFormMessage.class) {
         @Override
