@@ -575,6 +575,11 @@ public final class InventoryPackets {
                     final BedrockItem storageItem =
                             wrapper.read(itemRewriter.optionalNewItemType()); // storage item
                     final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
+                    // InventorySlot carries a compressed uint8. Narrow only after validating the full wire value.
+                    if (containerId < 0 || containerId > 255) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final Container container =

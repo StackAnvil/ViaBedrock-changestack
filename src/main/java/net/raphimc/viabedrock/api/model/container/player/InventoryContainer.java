@@ -318,8 +318,12 @@ public class InventoryContainer extends Container {
             final BedrockItem newItem,
             final PacketWrapper mobEquipment) {
         final BedrockItem previous = this.pendingSelection == null ? oldItem : this.pendingSelection.previousItem();
+        // A different name, damage tag or enchantment changes the label, not the hovered actor.
+        final boolean refresh = this.pendingSelection == null ? previous.isDifferent(newItem)
+                : previous.identifier() != newItem.identifier() || previous.data() != newItem.data()
+                || previous.hasBlockState() != newItem.hasBlockState() || previous.blockRuntimeId() != newItem.blockRuntimeId();
         this.pendingSelection = null;
-        if (previous.isDifferent(newItem)) {
+        if (refresh) {
             final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
             ClientPlayerPackets.writeInteractUpdate(interact, this.user.get(EntityTracker.class).getClientPlayer());
             interact.sendToServer(BedrockProtocol.class);

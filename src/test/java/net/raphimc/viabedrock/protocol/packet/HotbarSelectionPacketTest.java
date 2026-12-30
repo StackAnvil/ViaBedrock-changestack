@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -59,6 +60,13 @@ class HotbarSelectionPacketTest {
             item.setAmount(slot + 2);
             items[slot] = item;
         }
+        items[5] = items[4].copy();
+        final CompoundTag tag = new CompoundTag();
+        tag.putInt("Damage", 470);
+        final CompoundTag display = new CompoundTag();
+        display.putString("Name", "North");
+        tag.put("display", display);
+        items[5].setTag(tag);
         fixture.inventory.setItems(items);
 
         final EntityTracker entities = mock(EntityTracker.class);
@@ -92,6 +100,8 @@ class HotbarSelectionPacketTest {
             // Local MobEquipment selects the slot without a PlayerHotbar packet.
             assertTrue(fixture.inventory.setSelectedHotbarSlot(4));
             fixture.inventory.setSelectedHotbarSlot(4, equipment);
+            fixture.serverSelection(5, true, true);
+            fixture.inventory.setSelectedHotbarSlot(5, equipment);
             verify(update, times(2)).write(BedrockTypes.UNSIGNED_VAR_LONG, 174L);
             verify(update, times(2)).sendToServer(BedrockProtocol.class);
             packets.verify(() -> PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, fixture.user), never());

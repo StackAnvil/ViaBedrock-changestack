@@ -110,6 +110,20 @@ class BundleHolderPacketTest {
     }
 
     @Test
+    void oversizedSlotContainerIdCannotAliasTheBundleRegistry() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer inner = f.register(1);
+        final int registry = ContainerID.CONTAINER_ID_REGISTRY.getValue();
+        assertTrue(f.slot(registry + 256, name(1), null, 0, item(306, 2, 40)).isCancelled());
+        assertEquals(0, inner.serverRevision());
+        assertTrue(inner.getItem(0).isEmpty());
+
+        f.slot(name(1), null, 0, item(306, 3, 41));
+        assertEquals(1, inner.serverRevision());
+        assertEquals(41, inner.getItem(0).netId());
+    }
+
+    @Test
     void orphanSlotUpdateRetainsAuthoritativeRevisionAndResolvesLaterAttachment() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer inner = f.register(1);
@@ -450,9 +464,14 @@ class BundleHolderPacketTest {
         }
 
         private PacketWrapper slot(final FullContainerName name, final BedrockItem storage, final int slot, final BedrockItem item) throws Exception {
+            return this.slot(ContainerID.CONTAINER_ID_REGISTRY.getValue(), name, storage, slot, item);
+        }
+
+        private PacketWrapper slot(final int containerId, final FullContainerName name, final BedrockItem storage,
+                                   final int slot, final BedrockItem item) throws Exception {
             final ByteBuf input = Unpooled.buffer();
             try {
-                BedrockTypes.UNSIGNED_VAR_INT.write(input, ContainerID.CONTAINER_ID_REGISTRY.getValue());
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, containerId);
                 BedrockTypes.UNSIGNED_VAR_INT.write(input, slot);
                 BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME.write(input, name);
                 this.optionalItem.write(input, storage);
