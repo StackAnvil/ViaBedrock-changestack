@@ -342,10 +342,19 @@ public final class OtherPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_SKIN, null, wrapper -> {
             wrapper.cancel();
-            final UUID uuid = wrapper.read(BedrockTypes.UUID); // uuid
-            final SkinData skin = wrapper.read(BedrockTypes.SKIN); // skin
-            wrapper.read(BedrockTypes.STRING); // new skin name
-            wrapper.read(BedrockTypes.STRING); // old skin name
+            final UUID uuid;
+            final SkinData skin;
+            try {
+                uuid = wrapper.read(BedrockTypes.UUID);
+                skin = wrapper.read(BedrockTypes.SKIN);
+                wrapper.read(BedrockTypes.STRING); // localized new skin name
+                wrapper.read(BedrockTypes.STRING); // localized old skin name
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                return;
+            }
 
             Via.getManager().getProviders().get(SkinProvider.class).setSkin(wrapper.user(), uuid, skin);
             if (skin.skinData() == null && skin.skinId().isEmpty()) {
