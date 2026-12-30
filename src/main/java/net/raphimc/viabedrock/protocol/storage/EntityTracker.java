@@ -320,6 +320,17 @@ public class EntityTracker extends StoredObject {
         if (vehicle.passengers().contains(passenger.uniqueId())) {
             return;
         }
+        // Java rejects a vehicle in the rider's passenger tree. Check before detaching the existing mount.
+        Entity ancestor = vehicle;
+        for (int depth = 0; ancestor != null; depth++) {
+            if (ancestor == passenger || depth >= this.entities.size()) {
+                return;
+            }
+            if (ancestor.mountEntityRuntimeId() == -1) {
+                break;
+            }
+            ancestor = this.getEntityByRid(ancestor.mountEntityRuntimeId());
+        }
         final Entity previousVehicle = this.getEntityByRid(passenger.mountEntityRuntimeId());
         if (previousVehicle != null && previousVehicle != vehicle) {
             previousVehicle.removePassenger(passenger.uniqueId());

@@ -63,6 +63,28 @@ class EntityTrackerTest {
     }
 
     @Test
+    void mountingDescendantKeepsTheOriginalRideAndSendsNoPassengerChanges() {
+        final EntityTracker tracker = new EntityTracker(user());
+        final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity rider = tracker.addEntity(11, 101, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity child = tracker.addEntity(12, 102, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        final Entity grandchild = tracker.addEntity(13, 103, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
+        tracker.applyEntityLink(link(vehicle.uniqueId(), rider.uniqueId(), ActorLinkType.Riding));
+        tracker.applyEntityLink(link(rider.uniqueId(), child.uniqueId(), ActorLinkType.Riding));
+        tracker.applyEntityLink(link(child.uniqueId(), grandchild.uniqueId(), ActorLinkType.Riding));
+        tracker.drainPassengerUpdates();
+
+        tracker.applyEntityLink(link(grandchild.uniqueId(), rider.uniqueId(), ActorLinkType.Riding));
+
+        assertEquals(vehicle.runtimeId(), rider.mountEntityRuntimeId());
+        assertEquals(List.of(rider), tracker.getTrackedPassengers(vehicle));
+        assertEquals(List.of(child), tracker.getTrackedPassengers(rider));
+        assertEquals(List.of(grandchild), tracker.getTrackedPassengers(child));
+        assertTrue(grandchild.passengers().isEmpty());
+        assertTrue(tracker.drainPassengerUpdates().isEmpty());
+    }
+
+    @Test
     void unlinkRemovesStaleUniqueIdWithoutLivePassenger() {
         final EntityTracker tracker = new EntityTracker(user());
         final Entity vehicle = tracker.addEntity(10, 100, EntityTypes26_4.PIG.identifier(), EntityTypes26_4.PIG);
