@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PositionMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerLocationPacketType;
@@ -405,7 +406,20 @@ public final class OtherPlayerPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_ABILITIES, ClientboundPackets26_4.PLAYER_ABILITIES, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final PlayerAbilities abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES); // abilities
+            final PlayerAbilities abilities;
+            try {
+                abilities = wrapper.read(BedrockTypes.PLAYER_ABILITIES);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0
+                        || !Float.isFinite(abilities.getFloatValue(AbilitiesIndex.FlySpeed))
+                        || !Float.isFinite(abilities.getFloatValue(AbilitiesIndex.VerticalFlySpeed))
+                        || !Float.isFinite(abilities.getFloatValue(AbilitiesIndex.WalkSpeed))) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
             final Entity entity = entityTracker.getEntityByUid(abilities.entityUniqueId());
             if (entity instanceof ClientPlayerEntity clientPlayer) {
                 clientPlayer.setAbilities(abilities, wrapper);

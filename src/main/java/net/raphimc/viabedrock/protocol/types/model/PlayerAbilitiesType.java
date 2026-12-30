@@ -42,6 +42,9 @@ public class PlayerAbilitiesType extends Type<PlayerAbilities> {
         final byte commandPermission = buffer.readByte();
 
         final int layerCount = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+        if (layerCount < 0) {
+            throw new IllegalArgumentException("Ability layer count exceeds the supported range");
+        }
         final Map<SerializedAbilitiesData_SerializedAbilitiesLayer, PlayerAbilities.AbilitiesLayer> abilityLayers = new EnumMap<>(SerializedAbilitiesData_SerializedAbilitiesLayer.class);
         for (int i = 0; i < layerCount; i++) {
             final SerializedAbilitiesData_SerializedAbilitiesLayer layer = SerializedAbilitiesData_SerializedAbilitiesLayer.getByValue(buffer.readUnsignedShortLE(), SerializedAbilitiesData_SerializedAbilitiesLayer.Base);
