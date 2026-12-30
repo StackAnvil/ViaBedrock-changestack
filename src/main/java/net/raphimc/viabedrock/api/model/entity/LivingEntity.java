@@ -56,9 +56,19 @@ public class LivingEntity extends Entity {
     protected final Map<String, EntityEffect> effects = new HashMap<>();
     private final Map<String, NavigableMap<Integer, EntityEffect>> hiddenEffects = new HashMap<>();
 
+    private boolean wearingWolfArmor;
+
     public LivingEntity(final UserConnection user, final long uniqueId, final long runtimeId, final String type, final int javaId, final UUID javaUuid, final EntityTypes26_4 javaType) {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, javaType);
         this.attributes.put("minecraft:health", new EntityAttribute("minecraft:health", 20F, 0, 20F));
+    }
+
+    public boolean isWearingWolfArmor() {
+        return this.wearingWolfArmor;
+    }
+
+    public void setWearingWolfArmor(final boolean wearingWolfArmor) {
+        this.wearingWolfArmor = wearingWolfArmor;
     }
 
     public EntityEvent offerFlower(final int ticks) {

@@ -60,8 +60,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 final class LocalEquipmentSelectionTest {
@@ -163,6 +167,28 @@ final class LocalEquipmentSelectionTest {
     }
 
     @Test
+    void wolfArmorChangesHurtFeedbackOnlyWhileEquippedAndForAbsorbedCauses() throws Exception {
+        final var fixture = new Fixture();
+        final var wolf = mock(LivingEntity.class, CALLS_REAL_METHODS);
+        when(wolf.type()).thenReturn("minecraft:wolf");
+        doNothing().when(wolf).playSound(any(String.class));
+        when(fixture.user.get(EntityTracker.class).getEntityByRid(3)).thenReturn(wolf);
+        final var items = fixture.user.get(ItemRewriter.class);
+        when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call ->
+                call.<BedrockItem>getArgument(0).identifier() == 723 ? "minecraft:wolf_armor" : null);
+
+        fixture.armor(3, 723);
+        fixture.hurt(3, 2);
+        fixture.hurt(3, 33);
+        verify(wolf, times(2)).playSound("hurt.reduced");
+        fixture.hurt(3, 9);
+        verify(wolf).playSound("hurt");
+        fixture.clearArmor(3);
+        fixture.hurt(3, 2);
+        verify(wolf, times(2)).playSound("hurt");
+    }
+
+    @Test
     void armorRefreshSkipsNonLivingTargetsAndTheLocalPlayer() throws Exception {
         final var fixture = new Fixture();
         when(fixture.user.get(EntityTracker.class).getEntityByRid(3)).thenReturn(mock(Entity.class));
@@ -222,12 +248,7 @@ final class LocalEquipmentSelectionTest {
             final ByteBuf input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, actor);
-                input.writeShortLE(itemId).writeShortLE(1);
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);
-                input.writeBoolean(false);
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);
-                BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 10);
-                input.writeZero(10);
+                writeItem(input, itemId);
                 input.writeByte(slot).writeByte(selected).writeByte(container);
                 return this.decode(ClientboundBedrockPackets.MOB_EQUIPMENT, input);
             } finally {
@@ -235,13 +256,43 @@ final class LocalEquipmentSelectionTest {
             }
         }
 
+        private static void writeItem(final ByteBuf input, final int itemId) {
+            input.writeShortLE(itemId).writeShortLE(1);
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);
+            input.writeBoolean(false);
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 10);
+            input.writeZero(10);
+        }
+
+        private void hurt(final long target, final int cause) throws Exception {
+            final ByteBuf event = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(event, target);
+                event.writeByte(81);
+                BedrockTypes.VAR_INT.writePrimitive(event, cause);
+                event.writeBoolean(false);
+                assertTrue(this.decode(ClientboundBedrockPackets.ENTITY_EVENT, event).isCancelled());
+            } finally {
+                event.release();
+            }
+        }
+
         private PacketWrapper clearArmor(final long target) throws Exception {
+            return this.armor(target, 0);
+        }
+
+        private PacketWrapper armor(final long target, final int body) throws Exception {
             final ByteBuf armor = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(armor, target);
                 final var items = this.user.get(ItemRewriter.class);
                 for (int slot = 0; slot < 5; slot++) {
-                    items.newItemType().write(armor, BedrockItem.empty());
+                    if (slot == 4 && body != 0) {
+                        writeItem(armor, body);
+                    } else {
+                        items.newItemType().write(armor, BedrockItem.empty());
+                    }
                 }
                 return this.decode(ClientboundBedrockPackets.MOB_ARMOR_EQUIPMENT, armor);
             } finally {

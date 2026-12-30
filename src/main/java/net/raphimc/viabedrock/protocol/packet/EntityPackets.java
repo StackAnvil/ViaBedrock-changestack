@@ -1333,11 +1333,14 @@ public final class EntityPackets {
             final BedrockItem body = wrapper.read(itemRewriter.newItemType()); // body
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
-            if (!(entity instanceof LivingEntity) || entity instanceof ClientPlayerEntity) {
+            if (!(entity instanceof LivingEntity living) || entity instanceof ClientPlayerEntity) {
                 wrapper.cancel();
                 return;
             }
 
+            if ("minecraft:wolf".equals(entity.type())) {
+                living.setWearingWolfArmor("minecraft:wolf_armor".equals(itemRewriter.itemIdentifier(body)));
+            }
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(Types.BYTE, (byte) (EquipmentSlot.FEET.ordinal() | Byte.MIN_VALUE)); // slot
             wrapper.write(VersionedTypes.V26_4.item, itemRewriter.javaItem(feet)); // item
@@ -1783,7 +1786,19 @@ public final class EntityPackets {
         return 0;
     }
 
+    private static boolean wolfArmorAbsorbs(final SharedTypes_Legacy_ActorDamageCause cause) {
+        return switch (cause) {
+            case Anvil, BlockExplosion, Campfire, Charging, Contact, EntityAttack, EntityExplosion, Fall,
+                 FallingBlock, Fire, FireTick, Fireworks, FlyIntoWall, Lava, Lightning, Magma, Projectile,
+                 RamAttack, SonicBoom, SoulCampfire, Stalactite, Stalagmite -> true;
+            default -> false;
+        };
+    }
+
     private static String hurtSound(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause, final GameSessionStorage session) {
+        if (entity instanceof LivingEntity living && living.isWearingWolfArmor() && wolfArmorAbsorbs(cause)) {
+            return "hurt.reduced";
+        }
         if (entity instanceof ArmadilloEntity armadillo && armadillo.isRolledUp()) {
             return "hurt.reduced";
         }
