@@ -184,13 +184,12 @@ final class PassengerOfBlockPacketsTest {
     }
 
     @Test
-    void seatedLocalPlayerIsTeleportedWithAbsoluteRotationAndNoVelocity() throws Exception {
+    void localSeatKeepsFreeLookAndAppliesThePriorLimitOnlyOnReplacement() throws Exception {
         final var context = new Context();
         final var player = mock(ClientPlayerEntity.class, CALLS_REAL_METHODS);
         doReturn(context.user).when(player).user();
-        doReturn(new Position3f(15F, 25F, 35F)).when(player).rotation();
+        player.setRotation(new Position3f(15F, 0F, 0F));
         doNothing().when(player).setPosition(any());
-        doNothing().when(player).setRotation(any());
         doNothing().when(player).writePlayerPositionPacketToClient(any(), any(), anyBoolean());
         when(context.tracker.getEntityByUid(UNIQUE_ID)).thenReturn(player);
         when(context.tracker.getClientPlayer()).thenReturn(player);
@@ -208,8 +207,17 @@ final class PassengerOfBlockPacketsTest {
         }
         assertFalse(predictions.acceptsCorrectionTick(27));
         verify(player).setPosition(new Position3f(10.5F, 64.25F, -2.5F));
-        verify(player).setRotation(new Position3f(15F, 270F, 270F));
+        assertEquals(new Position3f(15F, 0F, 0F), player.rotation());
+        verify(player).writePlayerPositionPacketToClient(any(), same(Relative.ROTATION), eq(true));
+
+        final var opposite = new PassengerOfBlocks(SEAT.position(), SEAT.offset(), 90F, 45F, SEAT.emote());
+        context.translate(opposite).release();
+        assertEquals(new Position3f(15F, -22.5F, -22.5F), player.rotation());
         verify(player).writePlayerPositionPacketToClient(any(), same(Relative.NONE), eq(true));
+
+        assertNull(context.translate(null));
+        context.translate(SEAT).release();
+        assertEquals(new Position3f(15F, -22.5F, -22.5F), player.rotation());
     }
 
     @Test

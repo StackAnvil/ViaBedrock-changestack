@@ -31,6 +31,7 @@ import com.viaversion.viaversion.util.Key;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.util.EnumUtil;
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
@@ -47,6 +48,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.api.model.HoveredActor;
 import net.raphimc.viabedrock.api.model.PlayerCorrection;
 import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
@@ -127,6 +129,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean gliding;
 
     // Riding
+    private BlockSeatView blockSeatView;
     private boolean requestedDismount = false;
     private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
@@ -787,6 +790,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setDimensionChangeInfo(final DimensionChangeInfo dimensionChangeInfo) {
         this.dimensionChangeInfo = dimensionChangeInfo;
         if (dimensionChangeInfo != null) {
+            this.blockSeatView = null;
             this.waitingForTickingAreas = false;
             this.currentStructureFeature = "";
         }
@@ -1085,8 +1089,29 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.lastVehicleDelta = Position3f.ZERO;
     }
 
+    /** Local free look survives entry. Replacing a seat applies the previous view limit before setting a new one. */
+    public boolean replaceBlockSeatView(final PassengerOfBlocks seat) {
+        if (seat == null) {
+            this.blockSeatView = null;
+            return false;
+        }
+
+        final float yaw = this.rotation.y();
+        final float nextYaw = this.blockSeatView == null ? yaw : this.blockSeatView.constrain(yaw);
+        final float center = new BlockSeatView(seat.rotation(), seat.rotationLimit() * 0.5F).constrain(nextYaw);
+        this.blockSeatView = new BlockSeatView(center, seat.rotationLimit());
+        if (nextYaw == yaw) {
+            return false;
+        }
+        this.setRotation(new Position3f(this.rotation.x(), nextYaw, nextYaw));
+        return true;
+    }
+
     @Override
     public void setMountEntityRuntimeId(final long runtimeId) {
+        if (runtimeId != -1) {
+            this.blockSeatView = null;
+        }
         if (this.mountRuntimeId != runtimeId) {
             this.groundedAtBoarding = this.isOnGround();
             this.vehicleLerp = null;
@@ -1132,6 +1157,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     /** Holds PlayerAuthInput until Java confirms the respawn position, the first tick of its respawned player. */
     public void awaitRespawn() {
+        this.blockSeatView = null;
         this.respawnTeleportId = this.pendingTeleportId;
     }
 
@@ -1370,6 +1396,16 @@ public class ClientPlayerEntity extends PlayerEntity {
             this(action, null, -1);
         }
 
+    }
+
+    private record BlockSeatView(float center, float limit) {
+        float constrain(final float yaw) {
+            final float delta = MathUtil.wrapDegrees(yaw - this.center);
+            if (Math.abs(delta) <= this.limit) {
+                return yaw;
+            }
+            return MathUtil.wrapDegrees(this.center + Math.copySign(this.limit, delta));
+        }
     }
 
 }

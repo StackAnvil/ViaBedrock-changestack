@@ -70,20 +70,26 @@ public final class PassengerOfBlockPackets {
 
             final Entity entity = entityTracker.getEntityByUid(passengerUniqueId);
             sendPlayerPose(entity, seat);
-            if (seat == null || entity == null) {
+            if (entity == null) {
+                wrapper.cancel();
+                return;
+            }
+            final boolean local = entity == entityTracker.getClientPlayer();
+            final boolean turn = local && entityTracker.getClientPlayer().replaceBlockSeatView(seat);
+            if (seat == null) {
                 wrapper.cancel();
                 return;
             }
             seat(entityTracker, entity, seat);
             InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
 
-            if (entity == entityTracker.getClientPlayer()) {
+            if (local) {
                 final PlayerPredictionStorage predictions = wrapper.user().get(PlayerPredictionStorage.class);
                 if (predictions != null) {
                     predictions.clearHistory();
                 }
                 wrapper.setPacketType(ClientboundPackets26_4.PLAYER_POSITION);
-                entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, Relative.NONE, true);
+                entityTracker.getClientPlayer().writePlayerPositionPacketToClient(wrapper, turn ? Relative.NONE : Relative.ROTATION, true);
                 return;
             }
 
@@ -143,7 +149,9 @@ public final class PassengerOfBlockPackets {
     /** Applies the actor state that the native client sets when the actor starts riding the block. */
     public static void seat(final EntityTracker entityTracker, final Entity entity, final PassengerOfBlocks seat) {
         entityTracker.detachForBlockSeat(entity);
-        entity.setRotation(rotation(entity.rotation(), seat));
+        if (entity != entityTracker.getClientPlayer()) {
+            entity.setRotation(rotation(entity.rotation(), seat));
+        }
         entity.setPosition(position(seat));
     }
 
