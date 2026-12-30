@@ -158,6 +158,24 @@ class BundleTooltipUiTest {
     }
 
     @Test
+    void openingInventoryDoesNotCreateAnEmptyItemLockNotification() {
+        final String ui = """
+                {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
+                  {"item_lock_notification_factory":{"type":"factory","control_name":"@chest.notice"}},
+                  {"header":{"type":"factory","control_name":"@chest.title"}}]},
+                 "notice":{"type":"image","texture":"textures/ui/hud_tip_text_background"},
+                 "title":{"type":"label","text":"Storage","localize":false}}
+                """;
+        final var imported = ContainerUi.forContext(new JsonUiProgram(List.of(Map.of("ui/chest.json", ui.getBytes(StandardCharsets.UTF_8)))),
+                new ContainerUi.Title("Chest", false), false);
+        final var slots = IntStream.range(0, 63).mapToObj(slot -> new ContainerUi.Slot(slot, Map.of())).toList();
+        final var menu = new ContainerUi.MenuView(7, ContainerUi.Kind.CHEST_3_ROWS, "Chest", slots, Map.of(), List.of());
+        final var scene = imported.resolve(menu);
+        assertTrue(node(scene, "item_lock_notification_factory").getAsJsonArray("children").isEmpty());
+        assertEquals("Storage", node(scene, "header").getAsJsonArray("children").get(0).getAsJsonObject().get("text").getAsString());
+    }
+
+    @Test
     void itemDetailsFactoryCreatesOnlyRequestedPopupsAndRetainsTheirCreationIdentity() {
         final String ui = """
                 {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[

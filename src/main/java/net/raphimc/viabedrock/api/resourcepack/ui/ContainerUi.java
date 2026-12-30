@@ -763,7 +763,12 @@ public final class ContainerUi {
 
         @Override
         public List<UiFactoryInstances.Instance> factoryInstances(final String name, final Scope scope) {
-            return name.equals("selected_item_details_factory") ? this.itemDetails : null;
+            return switch (name) {
+                case "selected_item_details_factory" -> this.itemDetails;
+                // Opening a menu does not create an item-lock message, even when the pack supplies a template.
+                case "item_lock_notification_factory" -> List.of();
+                default -> null;
+            };
         }
 
         @Override
