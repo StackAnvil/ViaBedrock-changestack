@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -50,7 +51,7 @@ import static org.mockito.Mockito.*;
 class HotbarSelectionPacketTest {
 
     @Test
-    void serverSelectionRefreshesHoveredActorOnlyOnItemChangeAndLeavesEquipmentToJava() throws Exception {
+    void onlyTheFinalItemReportedByJavaRefreshesTheHoveredActor() throws Exception {
         final Fixture fixture = new Fixture();
         final BedrockItem[] items = fixture.inventory.getItems();
         for (int slot = 0; slot < 9; slot++) {
@@ -65,18 +66,34 @@ class HotbarSelectionPacketTest {
         when(entities.getClientPlayer()).thenReturn(player);
         when(player.hoveredActorRuntimeId()).thenReturn(174L);
         fixture.stores.put(EntityTracker.class, entities);
+        fixture.stores.put(ItemRewriter.class, mock(ItemRewriter.class));
+        final PacketWrapper equipment = mock(PacketWrapper.class);
         final PacketWrapper update = mock(PacketWrapper.class);
         try (var packets = mockStatic(PacketWrapper.class)) {
             packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.INTERACT, fixture.user)).thenReturn(update);
-            for (int slot : new int[]{8, 3, 0, 3, 3, 7}) {
+            for (int slot : new int[]{8, 3, 0}) {
                 fixture.serverSelection(slot, true, true);
                 assertEquals(slot, fixture.inventory.getSelectedHotbarSlot());
                 assertSame(items[slot], fixture.inventory.getSelectedHotbarItem());
                 assertArrayEquals(items, fixture.inventory.getItems());
             }
             fixture.serverSelection(1, false, false);
-            verify(update, times(5)).write(BedrockTypes.UNSIGNED_VAR_LONG, 174L);
-            verify(update, times(5)).sendToServer(BedrockProtocol.class);
+            fixture.serverSelection(8, true, true);
+            fixture.inventory.setSelectedHotbarSlot(0, equipment);
+            verifyNoInteractions(update);
+
+            fixture.serverSelection(3, true, true);
+            fixture.serverSelection(3, true, true);
+            fixture.serverSelection(7, true, true);
+            verifyNoInteractions(update);
+            fixture.inventory.setSelectedHotbarSlot(7, equipment);
+            verify(update).sendToServer(BedrockProtocol.class);
+
+            // Local MobEquipment selects the slot without a PlayerHotbar packet.
+            assertTrue(fixture.inventory.setSelectedHotbarSlot(4));
+            fixture.inventory.setSelectedHotbarSlot(4, equipment);
+            verify(update, times(2)).write(BedrockTypes.UNSIGNED_VAR_LONG, 174L);
+            verify(update, times(2)).sendToServer(BedrockProtocol.class);
             packets.verify(() -> PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, fixture.user), never());
         }
     }

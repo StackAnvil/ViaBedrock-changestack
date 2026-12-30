@@ -55,6 +55,7 @@ import java.util.List;
 public class InventoryContainer extends Container {
 
     private byte selectedHotbarSlot = 0;
+    private PendingSelection pendingSelection;
     private BedrockItem craftingPreview = BedrockItem.empty();
 
     public InventoryContainer(final UserConnection user) {
@@ -274,23 +275,20 @@ public class InventoryContainer extends Container {
         if (slot < 0 || slot >= 9) {
             return false;
         }
+        // A server burst may select several slots before Java reports one equipment change.
+        // Returning to the original slot can leave Java with nothing to report.
+        if (this.pendingSelection != null && slot == this.pendingSelection.previousSlot()) {
+            this.pendingSelection = null;
+        } else if (this.pendingSelection == null && slot != this.selectedHotbarSlot) {
+            this.pendingSelection = new PendingSelection(this.selectedHotbarSlot, this.getSelectedHotbarItem());
+        }
         this.selectedHotbarSlot = (byte) slot;
         this.updateMiningAttributes();
         return true;
     }
 
-    public boolean applyServerHotbarSelection(final int slot) {
-        final BedrockItem oldItem = this.getSelectedHotbarItem();
-        if (!this.setSelectedHotbarSlot(slot)) {
-            return false;
-        }
-        // Java reports equipment on its next tick, when both slots already refer to the new item.
-        this.updateInteractionTarget(oldItem, this.getSelectedHotbarItem());
-        return true;
-    }
-
     public void setSelectedHotbarSlot(final int slot, final PacketWrapper mobEquipment) {
-        final BedrockItem oldItem = this.getItem(this.selectedHotbarSlot);
+        final BedrockItem oldItem = this.pendingSelection == null ? this.getSelectedHotbarItem() : this.pendingSelection.previousItem();
         if (!this.setSelectedHotbarSlot(slot)) {
             mobEquipment.cancel();
             return;
@@ -315,19 +313,17 @@ public class InventoryContainer extends Container {
         }
     }
 
-    private void updateInteractionTarget(final BedrockItem oldItem, final BedrockItem newItem) {
-        if (oldItem.isDifferent(newItem)) {
-            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
-            ClientPlayerPackets.writeInteractUpdate(interact, this.user.get(EntityTracker.class).getClientPlayer());
-            interact.sendToServer(BedrockProtocol.class);
-        }
-    }
-
     private void onSelectedHotbarSlotChanged(
             final BedrockItem oldItem,
             final BedrockItem newItem,
             final PacketWrapper mobEquipment) {
-        this.updateInteractionTarget(oldItem, newItem);
+        final BedrockItem previous = this.pendingSelection == null ? oldItem : this.pendingSelection.previousItem();
+        this.pendingSelection = null;
+        if (previous.isDifferent(newItem)) {
+            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, this.user);
+            ClientPlayerPackets.writeInteractUpdate(interact, this.user.get(EntityTracker.class).getClientPlayer());
+            interact.sendToServer(BedrockProtocol.class);
+        }
         mobEquipment.write(
                 BedrockTypes.UNSIGNED_VAR_LONG,
                 this.user
@@ -338,6 +334,9 @@ public class InventoryContainer extends Container {
         mobEquipment.write(Types.BYTE, this.selectedHotbarSlot); // slot
         mobEquipment.write(Types.BYTE, this.selectedHotbarSlot); // selected slot
         mobEquipment.write(Types.BYTE, this.containerId); // container id
+    }
+
+    private record PendingSelection(byte previousSlot, BedrockItem previousItem) {
     }
 
 }

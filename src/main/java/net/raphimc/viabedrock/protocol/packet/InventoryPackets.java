@@ -695,7 +695,7 @@ public final class InventoryPackets {
                     }
 
                     final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
-                    if (select && containerId == inventory.containerId() && inventory.applyServerHotbarSelection(slot)) {
+                    if (select && containerId == inventory.containerId() && inventory.setSelectedHotbarSlot(slot)) {
                         wrapper.write(Types.VAR_INT, slot);
                     } else {
                         wrapper.cancel();
