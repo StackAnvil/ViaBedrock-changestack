@@ -46,6 +46,10 @@ public class ArmadilloEntity extends MobEntity {
         super(user, uniqueId, runtimeId, type, javaId, javaUuid, EntityTypes26_4.ARMADILLO);
     }
 
+    public boolean isRolledUp() {
+        return this.bedrockState != null && !"unrolled".equals(this.bedrockState);
+    }
+
     public void translateState(final String state, final List<EntityData> javaEntityData) {
         if (state.equals(this.bedrockState)) {
             return;

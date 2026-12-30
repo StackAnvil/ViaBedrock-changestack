@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.NativeSquidInk;
+import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -69,6 +70,7 @@ import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -598,6 +600,47 @@ class ActorEventEffectsTest {
         when(session.getBedrockBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.16.220"));
         assertTrue(actorEvent(user, 7, 81, 9).isCancelled());
         verify(player, times(2)).playSound("hurt");
+    }
+
+    @Test
+    void hurtFeedbackFollowsCurrentTurtleAgeGoatVariantAndArmadilloState() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+        final var turtle = mock(LivingEntity.class);
+        when(turtle.type()).thenReturn("minecraft:turtle");
+        when(entities.getEntityByRid(7L)).thenReturn(turtle);
+        when(turtle.entityFlags()).thenReturn(Set.of(ActorFlags.BABY));
+        assertTrue(actorEvent(user, 7, 81, 2).isCancelled());
+        verify(turtle).playSound("hurt.baby");
+        when(turtle.entityFlags()).thenReturn(Set.of());
+        actorEvent(user, 7, 81, 2);
+        verify(turtle).playSound("hurt");
+
+        final var goat = mock(LivingEntity.class);
+        when(goat.type()).thenReturn("minecraft:goat");
+        when(entities.getEntityByRid(8L)).thenReturn(goat);
+        actorEvent(user, 8, 81, 2);
+        verify(goat).playSound("hurt");
+        final var variant = new EntityData(ActorDataIds.VARIANT.getValue(), EntityDataTypesBedrock.INT, 1);
+        when(goat.entityData()).thenReturn(Map.of(ActorDataIds.VARIANT, variant));
+        actorEvent(user, 8, 81, 2);
+        verify(goat).playSound("hurt.screamer");
+
+        final var armadillo = mock(ArmadilloEntity.class);
+        when(entities.getEntityByRid(9L)).thenReturn(armadillo);
+        doCallRealMethod().when(armadillo).translateState(anyString(), anyList());
+        when(armadillo.isRolledUp()).thenCallRealMethod();
+        actorEvent(user, 9, 81, 2);
+        armadillo.translateState("rolled_up", new ArrayList<>());
+        actorEvent(user, 9, 81, 2);
+        armadillo.translateState("rolled_up_unrolling", new ArrayList<>());
+        actorEvent(user, 9, 81, 2);
+        armadillo.translateState("unrolled", new ArrayList<>());
+        actorEvent(user, 9, 81, 2);
+        verify(armadillo, times(2)).playSound("hurt.reduced");
+        verify(armadillo, times(2)).playSound("hurt");
     }
 
     @Test

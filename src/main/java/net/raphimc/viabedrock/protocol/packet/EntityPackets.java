@@ -54,6 +54,7 @@ import net.raphimc.viabedrock.api.model.PlayerUpdateTiming;
 import net.raphimc.viabedrock.api.model.RemotePlayerMovement;
 import net.raphimc.viabedrock.api.model.VehiclePredictionContext;
 import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
+import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.CustomEntity;
 import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
@@ -1783,6 +1784,18 @@ public final class EntityPackets {
     }
 
     private static String hurtSound(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause, final GameSessionStorage session) {
+        if (entity instanceof ArmadilloEntity armadillo && armadillo.isRolledUp()) {
+            return "hurt.reduced";
+        }
+        if ("minecraft:goat".equals(entity.type())) {
+            final EntityData variant = entity.entityData().get(ActorDataIds.VARIANT);
+            if (variant != null && variant.value() instanceof Number value && value.intValue() == 1) {
+                return "hurt.screamer";
+            }
+        }
+        if ("minecraft:turtle".equals(entity.type()) && entity.entityFlags().contains(ActorFlags.BABY)) {
+            return "hurt.baby";
+        }
         if (!(entity instanceof PlayerEntity) || session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
             return "hurt";
         }
