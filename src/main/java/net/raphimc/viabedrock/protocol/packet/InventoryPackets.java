@@ -666,8 +666,10 @@ public final class InventoryPackets {
                         wrapper.write(Types.INT, inventoryTracker.beginFormExit());
                         return;
                     }
+                    // A repeated close still targets the exiting screen, even if a replacement is queued.
                     if (inventoryTracker.awaitingFormExit()) {
                         wrapper.cancel();
+                        return;
                     }
                     inventoryTracker.closeCurrentForm();
                 });
