@@ -84,6 +84,15 @@ public interface BedrockChunkSection extends ChunkSection, Cloneable {
 
     void addPendingBlockUpdate(final int x, final int y, final int z, final int layer, final int blockState);
 
-    void applyPendingBlockUpdates(final int airId);
+    default void applyPendingBlockUpdates(final int airId) {
+        this.applyPendingBlockUpdates(airId, (previous, replacement) -> false);
+    }
+
+    void applyPendingBlockUpdates(int airId, WaterTransfer waterTransfer);
+
+    @FunctionalInterface
+    interface WaterTransfer {
+        boolean retain(int previous, int replacement);
+    }
 
 }

@@ -91,7 +91,7 @@ public class BedrockChunkSectionImpl implements BedrockChunkSection {
     }
 
     @Override
-    public void applyPendingBlockUpdates(final int airId) {
+    public void applyPendingBlockUpdates(final int airId, final WaterTransfer waterTransfer) {
         if (this.hasPendingBlockUpdates()) {
             for (int[] blockUpdate : this.pendingBlockUpdates) {
                 final int layer = blockUpdate[0];
@@ -99,20 +99,29 @@ public class BedrockChunkSectionImpl implements BedrockChunkSection {
                 if (layer == 1 && this.blockPalettes.size() == 1 && blockState == airId) {
                     continue;
                 }
-                while (this.blockPalettes.size() <= layer) {
-                    final BedrockDataPalette palette = new BedrockDataPalette();
-                    palette.addId(airId);
-                    this.addPalette(PaletteType.BLOCKS, palette);
-                }
-
-                final DataPalette palette = this.blockPalettes.get(layer);
+                final DataPalette palette = this.ensureBlockPalette(layer, airId);
                 final int sectionIndex = palette.index(blockUpdate[1], blockUpdate[2], blockUpdate[3]);
+                if (layer == 0) {
+                    final int previous = palette.idAt(sectionIndex);
+                    if (waterTransfer.retain(previous, blockState)) {
+                        this.ensureBlockPalette(1, airId).setIdAt(sectionIndex, previous);
+                    }
+                }
 
                 // Extra storage can arrive before the primary block replacing snapshot air.
                 palette.setIdAt(sectionIndex, blockState);
             }
             this.pendingBlockUpdates = null;
         }
+    }
+
+    private DataPalette ensureBlockPalette(final int layer, final int airId) {
+        while (this.blockPalettes.size() <= layer) {
+            final BedrockDataPalette palette = new BedrockDataPalette();
+            palette.addId(airId);
+            this.addPalette(PaletteType.BLOCKS, palette);
+        }
+        return this.blockPalettes.get(layer);
     }
 
     @Override

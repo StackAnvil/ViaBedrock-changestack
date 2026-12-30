@@ -569,7 +569,8 @@ public class ChunkTracker extends StoredObject {
         if (!section.hasPendingBlockUpdates()) {
             return false;
         }
-        if (!mergeSectionIfPending(section, this.handleBlockPalette(other), this.bedrockAirId())) {
+        if (!mergeSectionIfPending(section, this.handleBlockPalette(other), this.bedrockAirId(),
+                this.user().get(BlockStateRewriter.class))) {
             return false;
         }
         this.invalidateJavaBlockStates(chunkX, subChunkY, chunkZ);
@@ -578,13 +579,25 @@ public class ChunkTracker extends StoredObject {
         return true;
     }
 
+    public static void applyPendingBlockUpdates(final BedrockChunkSection section, final int airId, final BlockStateRewriter rewriter) {
+        section.applyPendingBlockUpdates(airId, (previous, replacement) -> retainsWater(rewriter, previous, replacement));
+    }
+
+    private static boolean retainsWater(final BlockStateRewriter rewriter, final int previous, final int replacement) {
+        if (!CustomBlockTags.WATER.equals(rewriter.tag(previous)) || CustomBlockTags.WATER.equals(rewriter.tag(replacement))) {
+            return false;
+        }
+        final int javaId = rewriter.javaId(replacement);
+        return javaId != -1 && rewriter.waterlog(javaId) != -1;
+    }
+
     static boolean mergeSectionIfPending(final BedrockChunkSection section,
-                                         final BedrockChunkSection other, final int airId) {
+                                         final BedrockChunkSection other, final int airId, final BlockStateRewriter rewriter) {
         if (!section.hasPendingBlockUpdates()) {
             return false;
         }
         section.mergeWith(other);
-        section.applyPendingBlockUpdates(airId);
+        applyPendingBlockUpdates(section, airId, rewriter);
         return true;
     }
 
@@ -633,6 +646,10 @@ public class ChunkTracker extends StoredObject {
         final int previousJavaState = this.getLightBlockState(section, sectionX, sectionY, sectionZ);
         final String prevTag = blockStateRewriter.tag(prevBlockState);
         palette.setIdAt(sectionX, sectionY, sectionZ, blockState);
+        // A waterloggable block takes the primary water even when the updates arrive in separate packets.
+        if (layer == 0 && retainsWater(blockStateRewriter, prevBlockState, blockState)) {
+            this.handleBlockChange(blockPosition, 1, prevBlockState);
+        }
         final int currentJavaState = this.getLightBlockState(section, sectionX, sectionY, sectionZ);
         final String tag = blockStateRewriter.tag(blockState);
 

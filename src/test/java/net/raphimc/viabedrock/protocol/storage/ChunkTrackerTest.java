@@ -399,7 +399,7 @@ class ChunkTrackerTest {
             tracker.handleBlockChange(pos, 0, fence);
         }
 
-        assertTrue(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(AIR), AIR));
+        assertTrue(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(AIR), AIR, rewriter));
         final var layers = section.palettes(PaletteType.BLOCKS);
         assertEquals(fence, layers.get(0).idAt(0, 0, 0));
         assertEquals(fence, layers.get(0).idAt(1, 0, 0));
@@ -408,14 +408,43 @@ class ChunkTrackerTest {
     }
 
     @Test
+    void pendingFenceTakesPrimaryWaterUnlessAnotherBlockReplacedItFirst() {
+        final var section = new BedrockChunkSectionImpl();
+        final var rewriter = mock(BlockStateRewriter.class);
+        final int fence = 12;
+        when(rewriter.tag(WATER)).thenReturn(CustomBlockTags.WATER);
+        when(rewriter.javaId(fence)).thenReturn(14);
+        when(rewriter.waterlog(14)).thenReturn(15);
+        when(rewriter.javaId(STONE)).thenReturn(16);
+        when(rewriter.waterlog(16)).thenReturn(-1);
+
+        section.addPendingBlockUpdate(0, 0, 0, 0, WATER);
+        section.addPendingBlockUpdate(1, 0, 0, 0, STONE);
+        for (int x = 0; x < 3; x++) {
+            section.addPendingBlockUpdate(x, 0, 0, 0, fence);
+        }
+        section.addPendingBlockUpdate(2, 0, 0, 1, AIR);
+
+        final var snapshot = sectionWithBlock(WATER);
+        snapshot.palette(PaletteType.BLOCKS).setIdAt(0, 0, 0, AIR);
+        assertTrue(ChunkTracker.mergeSectionIfPending(section, snapshot, AIR, rewriter));
+        final var layers = section.palettes(PaletteType.BLOCKS);
+        assertEquals(2, layers.size());
+        assertEquals(WATER, layers.get(1).idAt(0, 0, 0));
+        assertEquals(AIR, layers.get(1).idAt(1, 0, 0));
+        assertEquals(AIR, layers.get(1).idAt(2, 0, 0));
+    }
+
+    @Test
     void ignoresRepeatedSubChunkAfterApplyingPendingUpdates() {
         final BedrockChunkSectionImpl section = new BedrockChunkSectionImpl();
         section.addPendingBlockUpdate(0, 0, 0, 0, 3);
+        final var rewriter = mock(BlockStateRewriter.class);
 
-        assertTrue(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(1), 0));
+        assertTrue(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(1), 0, rewriter));
         assertEquals(3, section.palette(PaletteType.BLOCKS).idAt(0));
 
-        assertFalse(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(2), 0));
+        assertFalse(ChunkTracker.mergeSectionIfPending(section, sectionWithBlock(2), 0, rewriter));
         assertEquals(3, section.palette(PaletteType.BLOCKS).idAt(0));
     }
 
