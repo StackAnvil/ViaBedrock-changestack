@@ -592,15 +592,27 @@ public final class WorldPackets {
             }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.NETWORK_CHUNK_PUBLISHER_UPDATE, ClientboundPackets26_4.SET_CHUNK_CACHE_RADIUS, wrapper -> {
-            final BlockPosition position = wrapper.read(BedrockTypes.BLOCK_POSITION); // center position
-            final int radius = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) >>> 4; // radius
-            final int count = wrapper.read(BedrockTypes.INT_LE); // server built chunks count
-            if (count < 0) {
-                throw new IllegalArgumentException("Negative server-built chunk count: " + count);
-            }
-            for (int i = 0; i < count; i++) {
-                wrapper.read(BedrockTypes.VAR_INT); // chunk x
-                wrapper.read(BedrockTypes.VAR_INT); // chunk z
+            final BlockPosition position;
+            final int radius;
+            try {
+                position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+                radius = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT) >>> 4;
+                final int count = wrapper.read(BedrockTypes.INT_LE);
+                if (count < 0) {
+                    wrapper.cancel();
+                    return;
+                }
+                for (int i = 0; i < count; i++) {
+                    wrapper.read(BedrockTypes.VAR_INT); // chunk x
+                    wrapper.read(BedrockTypes.VAR_INT); // chunk z
+                }
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
             }
 
             wrapper.write(Types.VAR_INT, radius); // radius

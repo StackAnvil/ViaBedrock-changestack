@@ -19,20 +19,28 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.packet.WorldPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -44,12 +52,45 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ChunksAheadOfCenterTest {
+
+    @Test
+    void malformedServerBuiltChunksCannotMoveThePublisher() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        WorldPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.NETWORK_CHUNK_PUBLISHER_UPDATE),
+                eq(ClientboundPackets26_4.SET_CHUNK_CACHE_RADIUS), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(ChunkTracker.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        final var input = Unpooled.buffer();
+        try {
+            for (int count : new int[]{-1, 2, 0}) {
+                input.clear();
+                BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(-144, 64, 48));
+                BedrockTypes.UNSIGNED_VAR_INT.write(input, 48);
+                input.writeIntLE(count);
+                BedrockTypes.VAR_INT.write(input, -10);
+                BedrockTypes.VAR_INT.write(input, 4);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.NETWORK_CHUNK_PUBLISHER_UPDATE, input, user);
+                handler.getValue().handle(packet);
+                assertTrue(packet.isCancelled());
+            }
+            verifyNoInteractions(tracker);
+        } finally {
+            input.release();
+        }
+    }
 
     @Test
     void shrinkingAndMovingThePublisherKeepsChunksInsideBothViews() throws Exception {
