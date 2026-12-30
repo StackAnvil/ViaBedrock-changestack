@@ -546,16 +546,28 @@ public final class WorldPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.BLOCK_ENTITY_DATA, ClientboundPackets26_4.BLOCK_ENTITY_DATA, new PacketHandlers() {
             @Override
             protected void register() {
-                map(BedrockTypes.BLOCK_POSITION, Types.BLOCK_POSITION1_14); // position
                 handler(wrapper -> {
-                    final Tag tag = wrapper.read(BedrockTypes.NETWORK_TAG); // block entity tag
-                    if (!(tag instanceof CompoundTag)) {
+                    final BlockPosition position;
+                    final Tag tag;
+                    try {
+                        position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+                        tag = wrapper.read(BedrockTypes.NETWORK_TAG);
+                        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    if (!(tag instanceof CompoundTag data)) {
                         wrapper.cancel();
                         return;
                     }
 
+                    wrapper.write(Types.BLOCK_POSITION1_14, position);
                     final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
-                    final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(wrapper.get(Types.BLOCK_POSITION1_14, 0), (CompoundTag) tag);
+                    final BedrockBlockEntity bedrockBlockEntity = new BedrockBlockEntity(position, data);
                     final BedrockBlockEntity previousBlockEntity = chunkTracker.getBlockEntity(bedrockBlockEntity.position());
                     chunkTracker.addBlockEntity(bedrockBlockEntity);
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer()
