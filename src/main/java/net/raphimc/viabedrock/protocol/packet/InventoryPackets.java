@@ -49,6 +49,7 @@ import io.netty.buffer.ByteBufUtil;
 import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
+import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.protocol.storage.CommandBlockSession;
 import net.raphimc.viabedrock.api.model.CommandBlockOpen;
@@ -1080,7 +1081,7 @@ public final class InventoryPackets {
                         return;
                     }
 
-                    if (payload != null && (form instanceof CustomForm || form instanceof ActionForm) && payload.getBoolean("fallback", false)) {
+                    if (payload != null && (form instanceof CustomForm || form instanceof ActionForm || form instanceof ModalForm) && payload.getBoolean("fallback", false)) {
                         inventoryTracker.setNativeForm(false);
                         inventoryTracker.setCurrentFormTextLimits(List.of());
                         wrapper.cancel();

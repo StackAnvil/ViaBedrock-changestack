@@ -51,6 +51,7 @@ final class FormBindings implements UiBindings {
     private final JsonArray elements;
     final JsonArray state;
     private final boolean custom;
+    private final boolean modal;
     private final Set<Integer> expanded;
     private final FormScene scene;
     private final UnaryOperator<String> translator;
@@ -70,12 +71,22 @@ final class FormBindings implements UiBindings {
         this.translator = translator;
         this.loadedImages = loadedImages;
         this.custom = "custom_form".equals(string(form, "type"));
+        this.modal = "modal".equals(string(form, "type"));
         this.elements = form.getAsJsonArray(this.custom ? "content" : "elements");
         this.state = state;
         this.expanded = Set.copyOf(expanded);
         this.scene = new FormScene(JsonParser.parseString(form.toString()).getAsJsonObject(),
                 state == null ? null : JsonParser.parseString(state.toString()).getAsJsonArray(), translator);
         this.scene.globals().forEach((key, value) -> this.initial.put(key, parseString(value.toString())));
+        if (this.modal) {
+            this.initial.put("$screen_content", new JsonPrimitive("popup_dialog.modal_dialog_popup"));
+            this.initial.put("$two_buttons_visible", new JsonPrimitive(true));
+            this.initial.put("#close_button_visible", new JsonPrimitive(false));
+            this.initial.put("#modal_title_text", this.initial.get("#title_text"));
+            this.initial.put("#modal_label_text", this.initial.get("#form_text"));
+            this.initial.put("#modal_left_button_text", form.get("button1"));
+            this.initial.put("#modal_rightcancel_button_text", form.get("button2"));
+        }
     }
 
     JsonArray inputs() {
@@ -192,15 +203,15 @@ final class FormBindings implements UiBindings {
                     }
                 }
             }
-            if (action.equals("button.menu_exit") || !this.custom && action.equals("button.form_button_click") && this.elementScope(scope) == null && !values.containsKey("#collection_index")) {
+            if (this.modal && (action.equals("popup_dialog.left_button") || action.equals("popup_dialog.rightcancel_button"))) {
+                final int responseIndex = action.equals("popup_dialog.left_button") ? 0 : 1;
+                this.bindAction(node, responseIndex);
+            } else if (action.equals("button.menu_exit") || !this.custom && action.equals("button.form_button_click") && this.elementScope(scope) == null && !values.containsKey("#collection_index")) {
                 node.addProperty("action", -1);
             } else if (action.equals("button.form_button_click") && selectedElement >= 0
                 && this.scene.buttonIndex(selectedElement) >= 0) {
                 final int responseIndex = this.scene.buttonIndex(selectedElement);
-                node.addProperty("action", responseIndex);
-                if (node.get("visible").getAsBoolean()) {
-                    this.actions.add(responseIndex);
-                }
+                this.bindAction(node, responseIndex);
             }
         }
         if (this.custom && selectedElement >= 0) {
@@ -229,6 +240,13 @@ final class FormBindings implements UiBindings {
             } else if (pressed.equals("button.menu_exit") || (node.has("action") && node.get("action").getAsInt() == -1)) {
                 node.addProperty("command", "cancel");
             }
+        }
+    }
+
+    private void bindAction(final JsonObject node, final int responseIndex) {
+        node.addProperty("action", responseIndex);
+        if (node.get("visible").getAsBoolean()) {
+            this.actions.add(responseIndex);
         }
     }
 

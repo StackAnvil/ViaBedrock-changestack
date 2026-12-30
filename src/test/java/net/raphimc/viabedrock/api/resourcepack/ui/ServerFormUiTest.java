@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
@@ -69,6 +70,22 @@ class ServerFormUiTest {
                "controls":[{"caption":{"type":"label","text":"#form_button_text"}}]},
              "prose":{"type":"label","text":"#form_button_text"}}
             """;
+
+    @Test
+    void bundledConfirmationKeepsTheQuestionAndBothBooleanChoices() {
+        Assumptions.assumeTrue(ServerFormUiTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var ui = new ResourcePackStorage(List.of()).getServerFormUi();
+        final JsonObject form = JsonParser.parseString("""
+                {"type":"modal","title":"Confirm","content":"Select an option","button1":"First","button2":"Second"}
+                """).getAsJsonObject();
+        final JsonObject scene = ui.resolve(form);
+        assertNotNull(scene);
+        final var root = scene.getAsJsonObject("root");
+        assertEquals("Confirm", named(root, "title").get("text").getAsString());
+        assertEquals("Select an option", named(named(root, "scrolling_content"), "text").get("text").getAsString());
+        assertEquals(0, named(root, "left").get("action").getAsInt());
+        assertEquals(1, named(root, "right").get("action").getAsInt());
+    }
 
     private static Map<String, byte[]> definitions(final String content) {
         return Map.of("ui/server_form.json", content.getBytes(StandardCharsets.UTF_8));

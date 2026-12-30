@@ -198,11 +198,11 @@ final class FormPackets {
             return;
         }
         final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
-        final boolean nativeCustom = form instanceof CustomForm && context != 0;
+        final boolean nativeOnly = context != 0 && (form instanceof CustomForm || form instanceof ModalForm);
         final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
         final String formInputs = formData.toString();
         // The backend scene selects native or vanilla presentation; a confirmed frontend resolves the same form itself.
-        final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
+        final var scene = (form instanceof ActionForm || nativeOnly) && resourcePackStorage.isLoadedOnJavaClient()
                 && (context != 0 || resourcePackStorage.getJsonUiProgram().customizes("ui/server_form.json"))
                 ? resourcePackStorage.getServerFormUi().resolve(formData) : null;
         if (scene != null && context != 0 && formInputs.getBytes(StandardCharsets.UTF_8).length <= NativeFormMessage.MAX_PAYLOAD_BYTES) {
@@ -215,7 +215,7 @@ final class FormPackets {
             }
             return;
         }
-        final var presentation = scene == null || nativeCustom ? null
+        final var presentation = scene == null || nativeOnly ? null
                 : ServerFormUi.presentation(scene);
 
         // An empty authored selection has no actions to project into a Java dialog.

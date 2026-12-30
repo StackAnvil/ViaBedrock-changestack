@@ -90,11 +90,26 @@ public final class ServerFormUi {
         return this.resolveScene(form, values, expanded, url -> true);
     }
 
-    private JsonObject resolveScene(final JsonObject form, final JsonArray values, final Set<Integer> expanded,
+    private static JsonObject confirmation(final JsonObject source) {
+        final JsonObject form = source.deepCopy();
+        final JsonArray buttons = new JsonArray();
+        for (final String key : List.of("button1", "button2")) {
+            final JsonObject button = new JsonObject();
+            button.addProperty("type", "button");
+            button.addProperty("text", string(source, key));
+            buttons.add(button);
+        }
+        form.add("elements", buttons);
+        return form;
+    }
+
+    private JsonObject resolveScene(final JsonObject source, final JsonArray values, final Set<Integer> expanded,
                                     final Predicate<String> loaded) {
+        final boolean modal = "modal".equals(string(source, "type"));
+        final JsonObject form = modal ? confirmation(source) : source;
         final boolean custom = "custom_form".equals(string(form, "type"));
         final String collection = custom ? "content" : "elements";
-        if ((!custom && !"form".equals(string(form, "type"))) || !form.has(collection)
+        if ((!modal && !custom && !"form".equals(string(form, "type"))) || !form.has(collection)
                 || !form.get(collection).isJsonArray() || form.getAsJsonArray(collection).size() > MAX_BUTTONS) {
             return null;
         }
@@ -109,9 +124,11 @@ public final class ServerFormUi {
             throw new IllegalArgumentException("Invalid expanded custom form input");
         }
         final FormBindings bindings = new FormBindings(form, custom ? responseValues(form, values) : null, expanded, this.program::translate, loaded);
-        final JsonUiProgram.Resolution resolution = this.program.resolveScreen("server_form.third_party_server_screen", "server_form.main_screen_content", bindings);
+        final JsonUiProgram.Resolution resolution = modal
+                ? this.program.resolveScreen("common.base_screen", "popup_dialog.modal_dialog_popup", bindings)
+                : this.program.resolveScreen("server_form.third_party_server_screen", "server_form.main_screen_content", bindings);
         final JsonObject root = resolution.root();
-        if (root == null) {
+        if (root == null || modal && !bindings.actions.equals(Set.of(0, 1))) {
             return null;
         }
         if (!custom && bindings.actions.isEmpty()) {

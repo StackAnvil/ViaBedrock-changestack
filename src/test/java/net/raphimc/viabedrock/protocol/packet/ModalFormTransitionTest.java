@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -65,8 +66,38 @@ import static org.mockito.Mockito.*;
 
 class ModalFormTransitionTest {
 
+    @ParameterizedTest
+    @CsvSource({"0,true", "1,false"})
+    void confirmationReturnsTheBooleanForTheSelectedButton(final int index, final String expected) throws Exception {
+        final var user = confirmedFormClient();
+        final var open = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
+        open.write(BedrockTypes.UNSIGNED_VAR_INT, 12);
+        open.write(BedrockTypes.STRING, """
+                {"type":"modal","title":"Confirm","content":"Select an option","button1":"First","button2":"Second"}
+                """);
+        open.resetReader();
+        FormPackets.handleModalFormRequest(open);
+        assertEquals(NativeFormMessage.CHANNEL, open.get(Types.STRING, 0));
+        final var selection = new CompoundTag();
+        selection.putInt("button_id", index);
+        assertEquals(expected, FormPackets.modalResponse(user.get(InventoryTracker.class).getCurrentForm().right(), selection, List.of()));
+    }
+
     @Test
     void confirmedClientCanOpenTheBundledFormWithoutServerOverrides() throws Exception {
+        final var user = confirmedFormClient();
+        final var open = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
+        open.write(BedrockTypes.UNSIGNED_VAR_INT, 12);
+        open.write(BedrockTypes.STRING, """
+                {"type":"form","title":"Colors","content":"Choose a color","buttons":[{"text":"Red"}]}
+                """);
+        open.resetReader();
+        FormPackets.handleModalFormRequest(open);
+        assertEquals(NativeFormMessage.CHANNEL, open.get(Types.STRING, 0));
+        assertEquals(12, open.get(NativeFormMessage.TYPE, 0).formId());
+    }
+
+    private static UserConnection confirmedFormClient() {
         Assumptions.assumeTrue(ModalFormTransitionTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
         final var user = mock(UserConnection.class);
         final var inventory = new InventoryTracker(user);
@@ -78,15 +109,7 @@ class ModalFormTransitionTest {
         packs.setLoadedOnJavaClient();
         doReturn(5).when(packs).getUiContextGeneration();
         when(user.get(ResourcePackStorage.class)).thenReturn(packs);
-        final var open = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
-        open.write(BedrockTypes.UNSIGNED_VAR_INT, 12);
-        open.write(BedrockTypes.STRING, """
-                {"type":"form","title":"Colors","content":"Choose a color","buttons":[{"text":"Red"}]}
-                """);
-        open.resetReader();
-        FormPackets.handleModalFormRequest(open);
-        assertEquals(NativeFormMessage.CHANNEL, open.get(Types.STRING, 0));
-        assertEquals(12, open.get(NativeFormMessage.TYPE, 0).formId());
+        return user;
     }
 
     @ParameterizedTest
