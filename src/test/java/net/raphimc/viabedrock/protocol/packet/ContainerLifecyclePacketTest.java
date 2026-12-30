@@ -390,6 +390,22 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void virtualOpeningBeforeSpawnReportsBusyAndRetiresOnlyThatSession() throws Exception {
+        try (var f = new Fixture(false)) {
+            f.virtualOpen(9, 9);
+            assertFalse(f.inventory.isContainerOpen());
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 9, VirtualContainerCloseCause.UserBusy));
+
+            f.player.setInitiallySpawned();
+            f.virtualOpen(9, 9);
+            f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 9, VirtualContainerCloseCause.UiCancelled));
+            assertFalse(f.inventory.isContainerOpen());
+            f.virtualOpen(10, 9);
+            assertEquals(9, f.inventory.getCurrentContainer().size());
+        }
+    }
+
+    @Test
     void dimensionChangesKeepVirtualWindowsBusyUntilTheServerConfirms() throws Exception {
         try (var f = new Fixture()) {
             f.virtualOpen(11, 9);
@@ -660,6 +676,13 @@ class ContainerLifecyclePacketTest {
         private final List<byte[]> deferred = new ArrayList<>();
 
         private Fixture() {
+            this(true);
+        }
+
+        private Fixture(final boolean spawned) {
+            if (spawned) {
+                this.player.setInitiallySpawned();
+            }
             ConnectionFixtures.bindStorage(this.user, this.storage);
             this.storage.put(InventoryTracker.class, this.inventory);
             this.storage.put(ChannelStorage.class, new ChannelStorage());

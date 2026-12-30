@@ -258,7 +258,9 @@ public class InventoryTracker extends StoredObject {
     }
 
     public boolean isVirtualContainerBusy() {
-        return this.loadingDimension || this.isAnyScreenOpen();
+        final EntityTracker entities = this.user().get(EntityTracker.class);
+        final var player = entities != null ? entities.getClientPlayer() : null;
+        return player == null || !player.isInitiallySpawned() || this.loadingDimension || this.isAnyScreenOpen();
     }
 
     public void finishDimensionLoad() {
