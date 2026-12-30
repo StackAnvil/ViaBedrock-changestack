@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import net.raphimc.viabedrock.protocol.types.item.NetworkItemStackFixtures;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -107,6 +108,42 @@ class BundleHolderPacketTest {
         assertTrue(f.slot(name(1), null, 0, item(306, 3, 41)).isCancelled());
         assertNull(f.inventory.getDynamicContainer(name(1)));
         assertEquals(40, inner.getItem(0).netId());
+    }
+
+    @Test
+    void incompleteOrTrailingInventoryFramesCannotCommitBundleUpdates() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer inner = f.register(1);
+        for (final var type : new ClientboundBedrockPackets[]{ClientboundBedrockPackets.INVENTORY_SLOT, ClientboundBedrockPackets.INVENTORY_CONTENT}) {
+            final ByteBuf frame = Unpooled.buffer();
+            try {
+                BedrockTypes.UNSIGNED_VAR_INT.write(frame, ContainerID.CONTAINER_ID_REGISTRY.getValue());
+                if (type == ClientboundBedrockPackets.INVENTORY_SLOT) {
+                    BedrockTypes.UNSIGNED_VAR_INT.write(frame, 0);
+                    BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME.write(frame, name(1));
+                    f.optionalItem.write(frame, null);
+                    f.itemType.write(frame, item(306, 2, 40));
+                } else {
+                    f.itemArray.write(frame, new BedrockItem[]{item(306, 2, 40)});
+                    BedrockTypes.FULL_CONTAINER_NAME.write(frame, name(1));
+                    f.itemType.write(frame, bundle(1));
+                }
+                final int size = frame.readableBytes();
+                frame.writeByte(0);
+                for (final int length : new int[]{size - 1, size + 1}) {
+                    final PacketWrapper packet = new PacketWrapperImpl(type, frame.slice(0, length), f.user);
+                    f.protocol.clientbound(packet);
+                    assertTrue(packet.isCancelled());
+                    assertEquals(0, inner.serverRevision());
+                    assertTrue(inner.getItem(0).isEmpty());
+                }
+            } finally {
+                frame.release();
+            }
+        }
+        f.slot(name(1), null, 0, item(306, 3, 41));
+        assertEquals(41, inner.getItem(0).netId());
+        assertEquals(1, inner.serverRevision());
     }
 
     @Test
@@ -422,7 +459,11 @@ class BundleHolderPacketTest {
     private static final class Fixture {
         private final Map<Class<?>, Object> stores = new HashMap<>();
         private final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? this.stores.get(args[0]) : null);
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "get" -> this.stores.get(args[0]);
+                    case "getProtocolInfo" -> mock(ProtocolInfo.class, RETURNS_DEEP_STUBS);
+                    default -> null;
+                });
         private final InventoryTracker inventory = new InventoryTracker(this.user);
         private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
         private final Container screen = new Container(this.user, (byte) 5, ContainerType.CONTAINER, null, null, 9) { };

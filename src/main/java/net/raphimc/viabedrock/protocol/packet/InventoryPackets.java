@@ -515,14 +515,23 @@ public final class InventoryPackets {
                 ClientboundPackets26_4.CONTAINER_SET_CONTENT,
                 wrapper -> {
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-                    final int containerId =
-                            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // container id
-                    final BedrockItem[] items =
-                            wrapper.read(itemRewriter.newItemArrayType()); // items
-                    final FullContainerName containerName =
-                            wrapper.read(BedrockTypes.FULL_CONTAINER_NAME); // container name
-                    final BedrockItem storageItem =
-                            wrapper.read(itemRewriter.newItemType()); // storage item
+                    final int containerId;
+                    final BedrockItem[] items;
+                    final FullContainerName containerName;
+                    final BedrockItem storageItem;
+                    try {
+                        containerId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // container id
+                        items = wrapper.read(itemRewriter.newItemArrayType()); // items
+                        containerName = wrapper.read(BedrockTypes.FULL_CONTAINER_NAME); // container name
+                        storageItem = wrapper.read(itemRewriter.newItemType()); // storage item
+                        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        wrapper.cancel();
+                        return;
+                    }
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
                     final Container container =
@@ -566,17 +575,23 @@ public final class InventoryPackets {
                 ClientboundPackets26_4.CONTAINER_SET_SLOT,
                 wrapper -> {
                     final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-                    final int containerId =
-                            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // container id
-                    final int slot = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // slot
-                    final FullContainerName containerName =
-                            wrapper.read(
-                                    BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME); // container name
-                    final BedrockItem storageItem =
-                            wrapper.read(itemRewriter.optionalNewItemType()); // storage item
-                    final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
-                    // InventorySlot carries a compressed uint8. Narrow only after validating the full wire value.
-                    if (containerId < 0 || containerId > 255) {
+                    final int containerId;
+                    final int slot;
+                    final FullContainerName containerName;
+                    final BedrockItem storageItem;
+                    final BedrockItem item;
+                    try {
+                        containerId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // container id
+                        slot = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // slot
+                        containerName = wrapper.read(BedrockTypes.OPTIONAL_FULL_CONTAINER_NAME); // container name
+                        storageItem = wrapper.read(itemRewriter.optionalNewItemType()); // storage item
+                        item = wrapper.read(itemRewriter.newItemType()); // item
+                        // InventorySlot carries a compressed uint8. Validate it before narrowing.
+                        if (containerId < 0 || containerId > 255 || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
                         wrapper.cancel();
                         return;
                     }
