@@ -106,7 +106,7 @@ public final class TradePackets {
                 wrapper.send(BedrockProtocol.class);
             }
             wrapper.cancel();
-            merchant.updateActorState(actor);
+            merchant.applyTradeUpdate(actor);
             sendOffers(wrapper.user(), merchant);
             PacketFactory.sendJavaContainerSetContent(wrapper.user(), merchant);
         });

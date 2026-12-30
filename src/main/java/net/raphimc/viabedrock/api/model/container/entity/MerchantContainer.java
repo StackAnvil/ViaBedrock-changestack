@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.packet.TradePackets;
@@ -152,20 +153,40 @@ public final class MerchantContainer extends InputContainer {
         return false;
     }
 
-    public void updateActorState(final Entity actor) {
-        boolean changed = false;
+    public void applyTradeUpdate(final Entity actor) {
+        if (!this.economy) {
+            return;
+        }
+        // UpdateTrade writes the economy tier to the actor before the screen reads it.
         final EntityData tierData = actor.entityData().get(ActorDataIds.TRADE_TIER);
-        if (tierData != null && tierData.value() instanceof Number number && this.tier != number.intValue()) {
-            this.tier = Math.max(0, number.intValue());
-            this.refreshOutput();
-            changed = true;
+        if (tierData != null && tierData.dataType() == EntityDataTypesBedrock.INT && tierData.value() instanceof Integer value && value != this.tier) {
+            actor.updateEntityData(new EntityData[]{new EntityData(tierData.id(), EntityDataTypesBedrock.INT, this.tier)});
         }
+        this.readExperience(actor);
+    }
+
+    private void readExperience(final Entity actor) {
         final EntityData data = actor.entityData().get(ActorDataIds.TRADE_EXPERIENCE);
-        if (data != null && data.value() instanceof Number number && this.experience != number.intValue()) {
+        if (data != null && data.value() instanceof Number number) {
             this.experience = Math.max(0, number.intValue());
-            changed = true;
         }
-        if (changed) {
+    }
+
+    public void updateActorState(final Entity actor) {
+        if (!this.economy) {
+            return;
+        }
+        final int previousTier = this.tier;
+        final int previousExperience = this.experience;
+        final EntityData tierData = actor.entityData().get(ActorDataIds.TRADE_TIER);
+        if (tierData != null && tierData.value() instanceof Number number) {
+            this.tier = Math.max(0, number.intValue());
+        }
+        this.readExperience(actor);
+        if (previousTier != this.tier) {
+            this.refreshOutput();
+        }
+        if (previousTier != this.tier || previousExperience != this.experience) {
             TradePackets.sendOffers(this.user, this);
         }
     }

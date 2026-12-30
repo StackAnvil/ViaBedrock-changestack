@@ -17,15 +17,49 @@
  */
 package net.raphimc.viabedrock.api.model.container.entity;
 
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class MerchantContainerTest {
+
+    @Test
+    void economyRefreshReplacesAnOldActorTierAndReadsCurrentExperience() {
+        final Entity trader = mock(Entity.class);
+        when(trader.entityData()).thenReturn(Map.of(
+                ActorDataIds.TRADE_TIER, new EntityData(101, EntityDataTypesBedrock.INT, 0),
+                ActorDataIds.TRADE_EXPERIENCE, new EntityData(103, EntityDataTypesBedrock.INT, 84)));
+        final MerchantContainer merchant = merchant(offer(0));
+        merchant.replaceOffers(2, List.of(offer(0)));
+        merchant.applyTradeUpdate(trader);
+        final var data = ArgumentCaptor.forClass(EntityData[].class);
+        verify(trader).updateEntityData(data.capture());
+        assertEquals(101, data.getValue()[0].id());
+        assertEquals(2, (int) data.getValue()[0].value());
+        assertEquals(2, merchant.tier());
+        assertEquals(84, merchant.experience());
+    }
+
+    @Test
+    void legacyOffersKeepTheirOwnTierWhenActorMetadataDisagrees() {
+        final Entity trader = mock(Entity.class);
+        when(trader.entityData()).thenReturn(Map.of(ActorDataIds.TRADE_TIER,
+                new EntityData(101, EntityDataTypesBedrock.INT, 0)));
+        final MerchantContainer merchant = new MerchantContainer(null, (byte) 2, null, -42, false, false, 2, List.of(offer(0)));
+        merchant.updateActorState(trader);
+        assertEquals(2, merchant.tier());
+    }
 
     @Test
     void legacyNotificationsExhaustOnlyTheNamedTradersIndexedOfferAndClearItsPreview() {
