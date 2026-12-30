@@ -131,8 +131,10 @@ public final class ServerFormUi {
         if (root == null || modal && !bindings.actions.equals(Set.of(0, 1))) {
             return null;
         }
+        final JsonArray textInputs = bindings.actionTextInputs();
         if (!custom && bindings.actions.isEmpty()) {
-            if (!resolution.missingTemplates().isEmpty() || !(onlyEmptySelections(root) || displayOnly(root))) {
+            if (!resolution.missingTemplates().isEmpty() || !(onlyEmptySelections(root) || displayOnly(root)
+                    || !textInputs.isEmpty() && hasTextSubmission(root))) {
                 return null;
             }
             root.addProperty("empty_action_collection", true);
@@ -142,7 +144,6 @@ public final class ServerFormUi {
         scene.addProperty("force_render_below", resolution.forceRenderBelow());
         scene.add("root", root);
         if (!custom) {
-            final JsonArray textInputs = bindings.actionTextInputs();
             if (textInputs.isEmpty()) {
                 removeActionTextControls(root);
             } else {
@@ -289,6 +290,31 @@ public final class ServerFormUi {
             }
         }
         return selected;
+    }
+
+    private static boolean hasTextSubmission(final JsonObject root) {
+        final var pending = new ArrayDeque<JsonObject>();
+        pending.push(root);
+        boolean field = false;
+        boolean submit = false;
+        while (!pending.isEmpty()) {
+            final JsonObject node = pending.pop();
+            if (node.has("visible") && !NativeUiExpressions.truth(node.get("visible"))
+                    || node.has("enabled") && !NativeUiExpressions.truth(node.get("enabled"))) {
+                continue;
+            }
+            field |= "edit_box".equals(string(node, "type")) && node.has("input");
+            submit |= "submit".equals(string(node, "command"));
+            if (field && submit) {
+                return true;
+            }
+            if (node.has("children")) {
+                for (final JsonElement child : node.getAsJsonArray("children")) {
+                    pending.push(child.getAsJsonObject());
+                }
+            }
+        }
+        return false;
     }
 
     /** Without one unambiguous submitted value, action-form edit boxes and submit controls stay inert. */

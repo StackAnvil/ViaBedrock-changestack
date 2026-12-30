@@ -986,6 +986,33 @@ class ServerFormUiTest {
     }
 
     @Test
+    void searchOnlyActionFormSubmitsTextWithoutDisplayingFallbackButtons() {
+        final String definition = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                  {"search":{"type":"edit_box","max_length":40,"text_edit_box_grid_collection_name":"custom_form"}},
+                  {"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form"}}]}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(definition))).resolve(form("Fallback"));
+        assertNotNull(scene);
+        assertEquals(List.of(40), ServerFormUi.actionTextLimits(scene));
+        assertEquals("submit", named(scene.getAsJsonObject("root"), "submit").get("command").getAsString());
+        assertTrue(ServerFormUi.presentation(scene).buttons().isEmpty());
+    }
+
+    @Test
+    void hiddenSearchSubmissionCannotReplaceTheFallbackButtons() {
+        final String definition = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                  {"search":{"type":"edit_box","text_edit_box_grid_collection_name":"custom_form"}},
+                  {"hidden":{"type":"panel","visible":false,"controls":[
+                    {"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form"}}]}}]}}
+                """;
+        assertNull(new ServerFormUi(List.of(definitions(definition))).resolve(form("Fallback")));
+    }
+
+    @Test
     void actionFormSearchBoxSubmitsItsTextWhileRowsKeepButtonOrdinals() {
         final var scene = new ServerFormUi(List.of(definitions(searchForm(true, false)))).resolve(form("One", "Two"));
         assertNotNull(scene);
