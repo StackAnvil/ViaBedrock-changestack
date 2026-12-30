@@ -114,6 +114,17 @@ class EmoteProviderTest {
             verify(list).write(BedrockTypes.UNSIGNED_VAR_LONG, 123L);
             verify(list).write(BedrockTypes.UUID_ARRAY, new UUID[]{emote});
             verify(list).sendToServer(BedrockProtocol.class);
+            clearInvocations(list);
+            final UUID other = UUID.randomUUID();
+            EmoteProvider.handleAction(user, new EmoteAction.Available(List.of(other, emote, other)));
+            verify(list).write(BedrockTypes.UUID_ARRAY, new UUID[]{other});
+            verify(list).sendToServer(BedrockProtocol.class);
+            clearInvocations(list);
+            EmoteProvider.handleAction(user, new EmoteAction.Available(List.of()));
+            assertFalse(state.contains(emote));
+            EmoteProvider.handleAction(user, new EmoteAction.Available(List.of(emote)));
+            verifyNoInteractions(list);
+            assertFalse(state.contains(other));
             final var play = mock(PacketWrapper.class);
             packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.EMOTE, user)).thenReturn(play);
             EmoteProvider.handleAction(user, new EmoteAction.Play(emote, 120));

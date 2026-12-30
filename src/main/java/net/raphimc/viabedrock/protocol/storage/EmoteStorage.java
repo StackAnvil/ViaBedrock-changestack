@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.StorableObject;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +28,7 @@ import java.util.function.LongSupplier;
 public final class EmoteStorage implements StorableObject {
 
     private final LongSupplier clock;
+    private final Set<UUID> advertised = new HashSet<>();
     private Set<UUID> available = Set.of();
     private boolean active;
     private long started;
@@ -42,6 +44,14 @@ public final class EmoteStorage implements StorableObject {
 
     public void available(final List<UUID> emotes) {
         this.available = Set.copyOf(emotes);
+    }
+
+    public boolean advertised(final UUID emote) {
+        return this.advertised.contains(emote);
+    }
+
+    public void markAdvertised(final List<UUID> emotes) {
+        this.advertised.addAll(emotes);
     }
 
     public boolean contains(final UUID emote) {

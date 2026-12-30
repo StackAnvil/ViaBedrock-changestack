@@ -123,10 +123,16 @@ public class EmoteProvider implements Provider {
                 if (entities == null || entities.getClientPlayer() == null) {
                     return;
                 }
+                // The wheel controls local playback. The peer only needs new preload hints.
+                final var added = available.emotes().stream().distinct().filter(id -> !state.advertised(id)).toList();
+                if (added.isEmpty()) {
+                    return;
+                }
                 final var packet = PacketWrapper.create(ServerboundBedrockPackets.EMOTE_LIST, user);
                 packet.write(BedrockTypes.UNSIGNED_VAR_LONG, entities.getClientPlayer().runtimeId());
-                packet.write(BedrockTypes.UUID_ARRAY, available.emotes().toArray(UUID[]::new));
+                packet.write(BedrockTypes.UUID_ARRAY, added.toArray(UUID[]::new));
                 packet.sendToServer(BedrockProtocol.class);
+                state.markAdvertised(added);
             }
             case EmoteAction.Play play -> {
                 final var entities = user.get(EntityTracker.class);
