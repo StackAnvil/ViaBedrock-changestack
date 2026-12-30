@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
  */
 public final class PassengerOfBlockPackets {
 
+    private static final String BLOCK_SEAT_STATE = "viabedrock:block_seat_state";
     private static final String BLOCK_SEAT_POSE = "viabedrock:block_seat_pose";
     private static final String BLOCK_SEAT = "viabedrock:block_seat";
     private static final int INTERPOLATION_STEP_TICKS = 3;
@@ -120,13 +121,18 @@ public final class PassengerOfBlockPackets {
             return;
         }
         final ChannelStorage channels = entity.user().get(ChannelStorage.class);
-        if (channels == null || !channels.hasChannel(BLOCK_SEAT_POSE)) {
+        final boolean fullState = channels != null && channels.hasChannel(BLOCK_SEAT_STATE);
+        if (!fullState && (channels == null || !channels.hasChannel(BLOCK_SEAT_POSE))) {
             return;
         }
         final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, entity.user());
-        payload.write(Types.STRING, BLOCK_SEAT_POSE);
+        payload.write(Types.STRING, fullState ? BLOCK_SEAT_STATE : BLOCK_SEAT_POSE);
         payload.write(Types.UUID, entity.javaUuid());
-        payload.write(Types.BOOLEAN, seat != null && seat.emote() == PassengerOfBlockArguments_EmoteType.Riding);
+        if (fullState) {
+            payload.write(Types.BYTE, (byte) (seat == null ? -1 : seat.emote().getValue()));
+        } else {
+            payload.write(Types.BOOLEAN, seat != null && seat.emote() == PassengerOfBlockArguments_EmoteType.Riding);
+        }
         payload.send(BedrockProtocol.class);
     }
 

@@ -33,6 +33,7 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -139,6 +140,35 @@ final class PassengerOfBlockPacketsTest {
             verify(context.tracker, never()).detachForBlockSeat(actor);
             assertEquals(new Position3f(1, 2, 3), actor.position());
             packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void uprightBlockSeatIsDistinctFromLeavingTheSeatOnCapableClients() {
+        final var context = new Context();
+        final var channels = new ChannelStorage();
+        when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+        final var actor = mock(PlayerEntity.class);
+        when(actor.user()).thenReturn(context.user);
+        final UUID uuid = UUID.randomUUID();
+        when(actor.javaUuid()).thenReturn(uuid);
+        final var upright = new PassengerOfBlocks(SEAT.position(), SEAT.offset(), SEAT.rotation(), SEAT.rotationLimit(),
+                PassengerOfBlockArguments_EmoteType.Standing);
+        final PacketWrapper payload = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, context.user)).thenReturn(payload);
+            channels.addChannels(List.of("viabedrock:block_seat_pose"));
+            PassengerOfBlockPackets.sendPlayerPose(actor, upright);
+            verify(payload).write(Types.BOOLEAN, false);
+            channels.addChannels(List.of("viabedrock:block_seat_state"));
+            PassengerOfBlockPackets.sendPlayerPose(actor, upright);
+            PassengerOfBlockPackets.sendPlayerPose(actor, SEAT);
+            PassengerOfBlockPackets.sendPlayerPose(actor, null);
+            verify(payload, times(3)).write(Types.STRING, "viabedrock:block_seat_state");
+            verify(payload).write(Types.BYTE, (byte) 0);
+            verify(payload).write(Types.BYTE, (byte) 1);
+            verify(payload).write(Types.BYTE, (byte) -1);
+            verify(payload, times(4)).send(BedrockProtocol.class);
         }
     }
 
