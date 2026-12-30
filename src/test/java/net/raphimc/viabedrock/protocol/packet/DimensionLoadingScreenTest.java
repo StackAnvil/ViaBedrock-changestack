@@ -32,11 +32,31 @@ import static org.mockito.Mockito.*;
 final class DimensionLoadingScreenTest {
 
     @Test
+    void travelThatFinishesBeforeTheFirstTickReportsOnlyTheFinalDestination() {
+        final UserConnection user = mock(UserConnection.class);
+        final var player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        try (var packets = mockStatic(PacketFactory.class)) {
+            player.beginDimensionChange(1L);
+            player.beginDimensionChange(2L);
+            packets.verifyNoInteractions();
+            player.setDimensionChangeInfo(null);
+            player.finishDimensionLoad();
+            player.tickDimensionScreen();
+            packets.verify(() -> PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, 2L));
+            packets.verify(() -> PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.EndLoadingScreen, 2L));
+            packets.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void interruptedTravelStartsOnceAndEndsWithTheLastDestinationWhenTerrainIsReady() {
         final UserConnection user = mock(UserConnection.class);
         final var player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         try (var packets = mockStatic(PacketFactory.class)) {
             player.beginDimensionChange(0L);
+            packets.verifyNoInteractions();
+            player.tickDimensionScreen();
+            player.tickDimensionScreen();
             player.beginDimensionChange(0xFFFFFFFFL);
             player.finishDimensionLoad();
             player.setDimensionChangeInfo(null);

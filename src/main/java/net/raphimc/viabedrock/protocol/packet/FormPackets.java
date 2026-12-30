@@ -104,7 +104,8 @@ final class FormPackets {
 
         final var entities = wrapper.user().get(EntityTracker.class);
         final var player = entities != null ? entities.getClientPlayer() : null;
-        if (inventoryTracker.isFormBlocked() || player != null && (!player.isInitiallySpawned() || player.isLoadingDimension())) {
+        final boolean beforeScreen = player != null && player.isDimensionScreenPending();
+        if (inventoryTracker.isFormBlocked() || player != null && (!player.isInitiallySpawned() || player.isLoadingDimension() && !beforeScreen)) {
             final PacketWrapper modalFormResponse =
                     PacketWrapper.create(
                             ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
@@ -132,6 +133,11 @@ final class FormPackets {
         final UserConnection user = wrapper.user();
         final var current = IntObjectPair.of(id, form);
         inventoryTracker.setCurrentForm(current);
+        if (beforeScreen) {
+            // Reserve the ID for CloseForm, but do not cover the incoming terrain screen with a dialog.
+            wrapper.cancel();
+            return;
+        }
         if (inventoryTracker.deferFormUntilExit(() -> {
             if (inventoryTracker.getCurrentForm() == current) {
                 final var show = PacketWrapper.create(ClientboundPackets26_4.SHOW_DIALOG, user);

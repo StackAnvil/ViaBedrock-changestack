@@ -30,6 +30,7 @@ import com.viaversion.viaversion.libs.mcstructs.dialog.body.PlainMessageBody;
 import com.viaversion.viaversion.libs.mcstructs.dialog.impl.MultiActionDialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
@@ -330,6 +331,40 @@ class ModalFormTransitionTest {
         when(player.isLoadingDimension()).thenReturn(changingDimension);
         assertFormBusy(user);
         assertNull(inventory.getCurrentForm());
+    }
+
+    @Test
+    void formBeforeLoadingScreenClosesOnceWhenTerrainIsReady() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ResourcePackStorage.class)).thenReturn(new ResourcePackStorage(List.of()));
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(player.isInitiallySpawned()).thenReturn(true);
+        when(player.isLoadingDimension()).thenReturn(true);
+        when(player.isDimensionScreenPending()).thenReturn(true);
+        final var protocol = mock(BedrockProtocol.class);
+        ClientPlayerPackets.register(protocol);
+        final var ready = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.PLAYER_LOADED), isNull(), ready.capture());
+        final var response = mock(PacketWrapper.class);
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MODAL_FORM_RESPONSE, user)).thenReturn(response);
+            final var early = request(user, 451);
+            FormPackets.handleModalFormRequest(early);
+            assertTrue(early.isCancelled());
+            verifyNoInteractions(response);
+            when(player.isDimensionScreenPending()).thenReturn(false);
+            ready.getValue().handle(new PacketWrapperImpl(0, Unpooled.EMPTY_BUFFER, user));
+            ready.getValue().handle(new PacketWrapperImpl(0, Unpooled.EMPTY_BUFFER, user));
+            verify(response).write(BedrockTypes.UNSIGNED_VAR_INT, 451);
+            verify(response).write(Types.BYTE, (byte) ModalFormCancelReason.UserClosed.getValue());
+            verify(response).sendToServer(BedrockProtocol.class);
+            assertNull(inventory.getCurrentForm());
+        }
     }
 
     @Test

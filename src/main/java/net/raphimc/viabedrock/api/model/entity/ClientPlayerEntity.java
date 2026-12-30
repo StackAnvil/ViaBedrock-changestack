@@ -92,6 +92,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private volatile boolean waitingForTickingAreas;
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
+    private boolean dimensionScreenStarted;
     private DimensionChangeInfo loadingDimension;
     private boolean respawnDimensionAck;
     private ScheduledFuture<?> pendingRespawn;
@@ -833,9 +834,9 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void beginDimensionChange(final Long loadingScreenId) {
-        // A second destination replaces the id on the open screen. Respawns without an id never report a screen.
-        if (loadingScreenId != null && (this.loadingDimension == null || this.loadingDimension.loadingScreenId() == null)) {
-            PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, loadingScreenId);
+        // A second destination replaces the ID on an open screen. Respawns without an ID do not report a screen.
+        if (loadingScreenId == null) {
+            this.dimensionScreenStarted = false;
         }
         this.cancelPendingRespawn();
         this.respawnDimensionAck = false;
@@ -847,11 +848,31 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.loadingDimension != null;
     }
 
+    public boolean isDimensionScreenPending() {
+        return this.loadingDimension != null && this.loadingDimension.loadingScreenId() != null && !this.dimensionScreenStarted;
+    }
+
+    public void tickDimensionScreen() {
+        // Ignore ticks still in flight from the old world.
+        if (this.pendingTeleportId == 0) {
+            this.startDimensionScreen();
+        }
+    }
+
+    private void startDimensionScreen() {
+        if (this.isDimensionScreenPending()) {
+            this.dimensionScreenStarted = true;
+            PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, this.loadingDimension.loadingScreenId());
+        }
+    }
+
     public void finishDimensionLoad() {
         // Ignore an earlier world's ready signal while the latest change still awaits its server acknowledgment.
         if (this.dimensionChangeInfo != null || this.loadingDimension == null) {
             return;
         }
+        this.startDimensionScreen();
+        this.dimensionScreenStarted = false;
         final Long id = this.loadingDimension.loadingScreenId();
         this.loadingDimension = null;
         if (id != null) {

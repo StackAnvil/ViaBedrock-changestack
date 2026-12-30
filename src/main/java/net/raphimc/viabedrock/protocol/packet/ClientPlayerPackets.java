@@ -823,7 +823,14 @@ public final class ClientPlayerPackets {
 
         protocol.registerServerbound(ServerboundPackets26_3.PLAYER_LOADED, null, wrapper -> {
             wrapper.cancel();
-            wrapper.user().get(EntityTracker.class).getClientPlayer().finishDimensionLoad();
+            final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            if (player.isLoadingDimension() && player.dimensionChangeInfo() == null) {
+                final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+                if (inventory.getCurrentForm() != null) {
+                    inventory.closeCurrentForm();
+                }
+            }
+            player.finishDimensionLoad();
         });
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_COMMAND, ServerboundBedrockPackets.RESPAWN, wrapper -> {
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
@@ -1102,6 +1109,7 @@ public final class ClientPlayerPackets {
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_TICK_END, ServerboundBedrockPackets.PLAYER_AUTH_INPUT, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            clientPlayer.tickDimensionScreen();
             final PlayerPredictionStorage predictionStorage = wrapper.user().get(PlayerPredictionStorage.class);
             final Position3f prevPosition = clientPlayer.prevPosition();
             final boolean prevOnGround = clientPlayer.prevOnGround();
