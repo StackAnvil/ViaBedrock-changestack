@@ -74,30 +74,39 @@ final class LegacyStorageClick {
                 player.containerId(), InventorySourceFlags.No_Flag);
         final var ui = new InventorySource(InventorySourceType.Container_Inventory,
                 ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), InventorySourceFlags.No_Flag);
-        // Native closes the lower input first. Each return names the destination before the UI slot.
-        for (int i = inputs.length - 1; i >= 0; i--) {
-            final int slot = inputs[i];
-            final BedrockItem item = menu.getItem(slot);
-            if (item.isEmpty()) {
-                continue;
+        final BedrockItem[] before = player.getItems();
+        BedrockItem[] contents = before;
+        try {
+            // Native closes the lower input first. Each return names the destination before the UI slot.
+            for (int i = inputs.length - 1; i >= 0; i--) {
+                final int slot = inputs[i];
+                final BedrockItem item = menu.getItem(slot);
+                if (item.isEmpty()) {
+                    continue;
+                }
+                final var returned = InventoryPlacement.returnLegacyInput(item, contents, user.get(ItemRewriter.class)::maxStackSize);
+                final var actions = new ArrayList<InventoryActionData>();
+                for (final var transfer : returned.transfers()) {
+                    final int destination = transfer.destination();
+                    actions.add(new InventoryActionData(target, destination, contents[destination], returned.inventory()[destination]));
+                }
+                if (returned.dropped() > 0) {
+                    final BedrockItem dropped = item.copy();
+                    dropped.setAmount(returned.dropped());
+                    actions.add(new InventoryActionData(new InventorySource(InventorySourceType.World_Interaction,
+                            ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag), 0, BedrockItem.empty(), dropped));
+                }
+                actions.add(new InventoryActionData(ui, slot, item, BedrockItem.empty()));
+                PacketFactory.sendBedrockInventoryTransaction(user, new BedrockInventoryTransaction(0, List.of(), actions,
+                        ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData()));
+                contents = returned.inventory();
+                menu.setItem(slot, BedrockItem.empty());
             }
-            final var returned = InventoryPlacement.returnLegacyInput(item, player.getItems(), user.get(ItemRewriter.class)::maxStackSize);
-            final var actions = new ArrayList<InventoryActionData>();
-            for (final var transfer : returned.transfers()) {
-                final int destination = transfer.destination();
-                actions.add(new InventoryActionData(target, destination, player.getItem(destination), returned.inventory()[destination]));
+        } finally {
+            // Publish the selected hotbar item only after all successful returns.
+            if (contents != before) {
+                player.setItems(contents);
             }
-            if (returned.dropped() > 0) {
-                final BedrockItem dropped = item.copy();
-                dropped.setAmount(returned.dropped());
-                actions.add(new InventoryActionData(new InventorySource(InventorySourceType.World_Interaction,
-                        ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag), 0, BedrockItem.empty(), dropped));
-            }
-            actions.add(new InventoryActionData(ui, slot, item, BedrockItem.empty()));
-            PacketFactory.sendBedrockInventoryTransaction(user, new BedrockInventoryTransaction(0, List.of(), actions,
-                    ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData()));
-            player.setItems(returned.inventory());
-            menu.setItem(slot, BedrockItem.empty());
         }
     }
 
