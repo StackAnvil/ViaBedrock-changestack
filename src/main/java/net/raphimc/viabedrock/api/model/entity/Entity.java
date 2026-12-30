@@ -491,6 +491,10 @@ public class Entity {
         if (this.javaType == EntityTypes26_4.WITHER_SKULL && "minecraft:wither_skull_dangerous".equals(this.type)) {
             javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.DANGEROUS), VersionedTypes.V26_4.entityDataTypes().booleanType, true));
         }
+        if (this.javaType == EntityTypes26_4.EVOKER_FANGS) {
+            // Keep the attack animation but replace Java's fixed sound with the Bedrock actor event.
+            javaEntityData.add(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_4.entityDataTypes().booleanType, true));
+        }
         this.translateEntityProperties(properties, javaEntityData);
         if (!javaEntityData.isEmpty()) {
             this.sendEntityData(javaEntityData);

@@ -1113,6 +1113,9 @@ public final class EntityPackets {
                             return;
                         }
                     }
+                    if (event == ActorEvent.START_ATTACKING && entity.javaType() == EntityTypes26_4.EVOKER_FANGS) {
+                        entity.playSound("fang");
+                    }
                     final EntityEvent javaEvent = javaEntityEvent(event, entity.javaType());
                     if (event == ActorEvent.START_ATTACKING && javaEvent == null && entity instanceof LivingEntity) {
                         wrapper.write(Types.VAR_INT, entity.javaId());

@@ -108,9 +108,12 @@ public final class EntityMetadataRewriter {
                             VersionedTypes.V26_4.entityDataTypes().booleanType, bedrockFlags.contains(ActorFlags.USINGITEM)));
                 }
 
-                // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
-                final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_4.WARDEN;
-                javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_4.entityDataTypes().booleanType, javaSilent));
+                // Fangs stay silent on Java from spawn. Bedrock flags still control their translated attack sound.
+                if (entity.javaType() != EntityTypes26_4.EVOKER_FANGS) {
+                    // Java wardens play their own heartbeat unless silent; the translation plays the server's heartbeat data instead.
+                    final boolean javaSilent = bedrockFlags.contains(ActorFlags.SILENT) || entity.javaType() == EntityTypes26_4.WARDEN;
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.SILENT), VersionedTypes.V26_4.entityDataTypes().booleanType, javaSilent));
+                }
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.NO_GRAVITY), VersionedTypes.V26_4.entityDataTypes().booleanType, !bedrockFlags.contains(ActorFlags.HAS_GRAVITY)));
 
                 if (entity.javaType().is(EntityTypes26_4.END_CRYSTAL)) {

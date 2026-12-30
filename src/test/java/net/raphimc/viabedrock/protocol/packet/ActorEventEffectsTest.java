@@ -115,6 +115,12 @@ class ActorEventEffectsTest {
             assertEquals(ClientboundPackets26_4.ENTITY_EVENT, golem.getPacketType());
             assertEquals((byte) 4, golem.get(Types.BYTE, 0));
 
+            when(actor.javaType()).thenReturn(EntityTypes26_4.EVOKER_FANGS);
+            final var fangs = actorEvent(user, 7, 4);
+            assertEquals(ClientboundPackets26_4.ENTITY_EVENT, fangs.getPacketType());
+            assertEquals((byte) 4, fangs.get(Types.BYTE, 0));
+            verify(actor).playSound("fang");
+
             assertTrue(actorEvent(user, 8, 4).isCancelled());
             replies.verifyNoInteractions();
             assertEquals(ClientboundPackets26_4.SWING_ANIMATION, actorEvent(user, 8, 4).getPacketType());
