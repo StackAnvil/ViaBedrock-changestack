@@ -203,39 +203,76 @@ class BundleHolderPacketTest {
     }
 
     @Test
-    void registryCleanupRefreshesTheVisibleRootOnceAfterRemovingNestedBundles() throws Exception {
+    void cleanupKeepsHeldBundlesLiveAndRemovesOnlyUnreferencedEntries() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer outer = f.register(0);
         f.inventory.getInventoryContainer().setItem(9, bundle(0));
         outer.setItem(0, bundle(1));
-        outer.setItem(1, bundle(2));
-        f.register(1).setItem(0, item(306, 2, 40));
-        f.register(2).setItem(0, item(306, 3, 41));
+        final BundleContainer inner = f.register(1);
+        inner.setItem(0, item(306, 7, 40));
         f.register(3);
 
         try (var packets = mockStatic(PacketFactory.class)) {
-            packets.when(() -> PacketFactory.sendJavaContainerSetContent(f.user, f.inventory.getInventoryContainer())).thenAnswer(call -> {
-                assertNull(f.inventory.getDynamicContainer(name(1)));
-                assertNull(f.inventory.getDynamicContainer(name(2)));
-                return null;
-            });
-            f.cleanup(name(1), name(2), name(1), name(3), name(99));
-            f.cleanup(name(1));
-            packets.verify(() -> PacketFactory.sendJavaContainerSetContent(f.user, f.inventory.getInventoryContainer()));
-            packets.verifyNoMoreInteractions();
+            f.cleanup(name(0), name(1), name(1), name(3), name(99));
+            packets.verifyNoInteractions();
         }
         assertSame(outer, f.inventory.getDynamicContainer(name(0)));
+        assertSame(inner, f.inventory.getDynamicContainer(name(1)));
         assertNull(f.inventory.getDynamicContainer(name(3)));
+        assertEquals(7, inner.getItem(0).amount());
+        assertFalse(f.slot(name(1), null, 0, item(306, 3, 41)).isCancelled());
+        assertEquals(3, inner.getItem(0).amount());
+
+        f.inventory.getInventoryContainer().setItem(9, BedrockItem.empty());
+        f.cleanup(name(0), name(1));
+        assertNull(f.inventory.getDynamicContainer(name(0)));
+        assertNull(f.inventory.getDynamicContainer(name(1)));
         assertTrue(f.register(1).getItem(0).isEmpty());
     }
 
     @Test
-    void oversizedRegistryCleanupLeavesThePreviousContentsIntact() {
+    void incompleteOrTrailingCleanupCannotRemoveAnOrphanBeforeItsHolderArrives() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer pending = f.register(1);
+        pending.setItem(0, item(306, 7, 40));
+        final ByteBuf frame = Unpooled.buffer();
+        try {
+            BedrockTypes.FULL_CONTAINER_NAME_ARRAY.write(frame, new FullContainerName[]{name(1), name(2)});
+            final int size = frame.readableBytes();
+            frame.writeByte(0);
+            for (final int length : new int[]{size - 1, size + 1}) {
+                final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.CONTAINER_REGISTRY_CLEANUP, frame.slice(0, length), f.user);
+                f.protocol.clientbound(packet);
+                assertTrue(packet.isCancelled());
+                assertSame(pending, f.inventory.getDynamicContainer(name(1)));
+            }
+        } finally {
+            frame.release();
+        }
+        f.cleanup(name(1));
+        assertNull(f.inventory.getDynamicContainer(name(1)));
+    }
+
+    @Test
+    void registrySlotRequiresDynamicNameAndCompatibleStorage() throws Exception {
+        final Fixture f = new Fixture();
+        final BundleContainer live = f.register(1);
+        final BedrockItem change = item(306, 2, 40);
+        assertTrue(f.slot(null, bundle(1), 0, change).isCancelled());
+        assertTrue(f.slot(new FullContainerName(ContainerEnumName.DynamicContainer, null), bundle(1), 0, change).isCancelled());
+        assertTrue(f.slot(FullContainerName.EMPTY, bundle(1), 0, change).isCancelled());
+        assertTrue(f.slot(name(1), item(306, 1, 41), 0, change).isCancelled());
+        assertEquals(0, live.serverRevision());
+        assertTrue(live.getItem(0).isEmpty());
+    }
+
+    @Test
+    void oversizedRegistryCleanupLeavesThePreviousContentsIntact() throws Exception {
         final Fixture f = new Fixture();
         final BundleContainer existing = f.register(1);
         final FullContainerName[] removed = new FullContainerName[1001];
         Arrays.fill(removed, name(1));
-        assertThrows(IllegalArgumentException.class, () -> f.cleanup(removed));
+        f.cleanup(removed);
         assertSame(existing, f.inventory.getDynamicContainer(name(1)));
     }
 

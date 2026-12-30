@@ -83,11 +83,9 @@ import net.raphimc.viabedrock.protocol.types.recipe.CraftingDataReader;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 import java.util.random.RandomGenerator;
@@ -728,26 +726,21 @@ public final class InventoryPackets {
                     wrapper.cancel();
                     final InventoryTracker inventoryTracker =
                             wrapper.user().get(InventoryTracker.class);
-                    final FullContainerName[] removedContainers =
-                            wrapper.read(
-                                    BedrockTypes.FULL_CONTAINER_NAME_ARRAY); // removed containers
-                    if (removedContainers.length > 1000) {
-                        throw new IllegalArgumentException("Invalid removed container count " + removedContainers.length);
+                    final FullContainerName[] removedContainers;
+                    try {
+                        removedContainers = wrapper.read(BedrockTypes.FULL_CONTAINER_NAME_ARRAY);
+                        if (removedContainers.length > 1000 || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        return;
                     }
-                    final Set<Container> holders = new LinkedHashSet<>();
+                    // A held bundle still receives slot deltas without a storage item after cleanup.
                     for (final FullContainerName containerName : removedContainers) {
                         final BundleContainer bundle = inventoryTracker.getDynamicContainer(containerName);
-                        if (bundle != null) {
-                            final Container holder = bundle.javaHoldingContainer();
-                            if (holder != null) {
-                                holders.add(holder);
-                            }
+                        if (bundle != null && bundle.javaHoldingContainer() == null) {
                             inventoryTracker.removeDynamicContainer(containerName);
                         }
-                    }
-                    // Java stores nested contents on the visible item. Rebuild it after the entire batch.
-                    for (final Container holder : holders) {
-                        PacketFactory.sendJavaContainerSetContent(wrapper.user(), holder);
                     }
                 });
         protocol.registerClientbound(
