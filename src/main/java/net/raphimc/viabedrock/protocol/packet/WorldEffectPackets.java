@@ -821,14 +821,12 @@ public final class WorldEffectPackets {
                     return;
                 }
                 case CustomBlockTags.MOB_SPAWNER -> {
-                    if (type == 1) { // set spawn delay
-                        wrapper.write(Types.UNSIGNED_BYTE, (short) type); // event type
-                        wrapper.write(Types.UNSIGNED_BYTE, (short) MathUtil.clamp(data, 0, 255)); // event data
-                    } else {
+                    // Bedrock keeps spinning at the current delay. Java event 1 would reset it to MinSpawnDelay.
+                    if (type != 1) {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Unhandled mob spawner block event: " + type + " " + data);
-                        wrapper.cancel();
-                        return;
                     }
+                    wrapper.cancel();
+                    return;
                 }
                 case CustomBlockTags.END_GATEWAY -> {
                     if (type == 1) { // set cooldown
