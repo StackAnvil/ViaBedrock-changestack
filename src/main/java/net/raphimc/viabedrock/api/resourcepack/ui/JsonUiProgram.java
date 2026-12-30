@@ -695,25 +695,52 @@ public final class JsonUiProgram {
         final String content = selected.isEmpty() ? fallback : selected;
         final String reference = content.contains("@") ? content : content + "@" + content;
         final JsonElement animations = NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_animations"), values, 0);
-        final JsonObject root;
+        String rootName = reference;
+        JsonObject panel = new JsonObject();
         if (animations != null && animations.isJsonArray() && !animations.getAsJsonArray().isEmpty()) {
             // The common screen animates a full-size parent independently of the content's own offset and alpha.
-            final JsonObject panel = new JsonObject();
-            panel.addProperty("type", "panel");
-            panel.addProperty("propagate_alpha", true);
-            panel.addProperty("disable_anim_fast_forward", true);
-            panel.add("anims", animations);
-            final JsonObject child = new JsonObject();
-            child.add(reference, new JsonObject());
-            final JsonArray controls = new JsonArray();
-            controls.add(child);
-            panel.add("controls", controls);
-            root = session.expand("screen_content", panel, values, null, null, 0);
-        } else {
-            root = session.expand(reference, new JsonObject(), values, null, null, 0);
+            rootName = "screen_content";
+            panel = screenPanel(screenLayer(reference, panel));
+            animateScreenLayer(panel, animations);
         }
+        final JsonElement background = NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$background_animations"), values, 0);
+        final String backdrop = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_bg_content"), values, 0));
+        final boolean animated = background != null && background.isJsonArray() && !background.getAsJsonArray().isEmpty();
+        if (!backdrop.isEmpty() && !backdrop.startsWith("$") && (animated || !backdrop.equals("common.base_screen_empty_panel"))) {
+            // The backdrop can keep the exit alive without moving or fading the foreground.
+            final JsonObject back = new JsonObject();
+            if (animated) {
+                animateScreenLayer(back, background);
+            }
+            panel = screenPanel(screenLayer("bg_no_safezone_screen_panel@" + backdrop, back), screenLayer(rootName, panel));
+            rootName = "screen";
+        }
+        final JsonObject root = session.expand(rootName, panel, values, null, null, 0);
         final boolean forceRenderBelow = screen != null && NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(screen.get("force_render_below"), values, 0));
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates), forceRenderBelow);
+    }
+
+    private static void animateScreenLayer(final JsonObject layer, final JsonElement animations) {
+        layer.addProperty("propagate_alpha", true);
+        layer.addProperty("disable_anim_fast_forward", true);
+        layer.add("anims", animations);
+    }
+
+    private static JsonObject screenLayer(final String name, final JsonObject properties) {
+        final JsonObject control = new JsonObject();
+        control.add(name, properties);
+        return control;
+    }
+
+    private static JsonObject screenPanel(final JsonObject... layers) {
+        final JsonObject panel = new JsonObject();
+        panel.addProperty("type", "panel");
+        final JsonArray controls = new JsonArray();
+        for (final JsonObject layer : layers) {
+            controls.add(layer);
+        }
+        panel.add("controls", controls);
+        return panel;
     }
 
     private void loadFiles(final Map<String, byte[]> files, final boolean server) {

@@ -108,6 +108,39 @@ class ServerFormUiTest {
     }
 
     @Test
+    void staticBackdropStaysBehindTheQuestionWithoutAddingAnExit() {
+        final String ui = """
+                {"namespace":"server_form",
+                 "third_party_server_screen":{"$screen_content":"server_form.body","$screen_bg_content":"server_form.backdrop"},
+                 "backdrop":{"type":"label","text":"Welcome"},"body":{"type":"label","text":"Question"}}
+                """;
+        final var root = new ServerFormUi(List.of(definitions(ui))).resolve(form("Close")).getAsJsonObject("root");
+        final var layers = root.getAsJsonArray("children");
+        assertEquals("Welcome", layers.get(0).getAsJsonObject().get("text").getAsString());
+        assertEquals("Question", layers.get(1).getAsJsonObject().get("text").getAsString());
+        assertFalse(layers.get(0).getAsJsonObject().has("animation_program"));
+    }
+
+    @Test
+    void backgroundExitWaitsWithoutFadingTheFormWhenContentAnimationsAreDisabled() {
+        final String ui = """
+                {"namespace":"server_form",
+                 "third_party_server_screen":{"$screen_content":"server_form.body","$screen_animations":[],
+                   "$screen_bg_content":"server_form.backdrop","$background_animations":["@server_form.fade"]},
+                 "fade":{"anim_type":"alpha","from":1,"to":0,"duration":0.4,
+                   "play_event":"screen.exit_pop","end_event":"screen.exit_end"},
+                 "backdrop":{"type":"panel"},"body":{"type":"label","text":"Question"}}
+                """;
+        final var root = new ServerFormUi(List.of(definitions(ui))).resolve(form("Close")).getAsJsonObject("root");
+        final var background = named(root, "bg_no_safezone_screen_panel");
+        assertNotNull(background);
+        final var exit = background.getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0).getAsJsonObject();
+        assertEquals("screen.exit_end", exit.get("end_event").getAsString());
+        assertFalse(root.has("animation_program"));
+        assertFalse(named(root, "server_form.body").has("animation_program"));
+    }
+
+    @Test
     void screenExitWrapsContentWithoutReplacingItsOwnAnimations() {
         final String ui = """
                 {"namespace":"server_form",
