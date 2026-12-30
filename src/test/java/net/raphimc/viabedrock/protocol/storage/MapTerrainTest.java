@@ -70,6 +70,7 @@ final class MapTerrainTest {
         when(states.blockState(5)).thenReturn(new BlockState("fern", Map.of()));
         when(states.blockState(6)).thenReturn(new BlockState("acacia_leaves", Map.of()));
         when(states.blockState(7)).thenReturn(new BlockState("horn_coral_wall_fan", Map.of()));
+        when(states.blockState(8)).thenReturn(new BlockState("brain_coral_fan", Map.of()));
         final var section = new BedrockChunkSectionImpl(true);
         final var blocks = new BedrockDataPalette();
         final var biomes = new BedrockDataPalette();
@@ -82,10 +83,13 @@ final class MapTerrainTest {
         blocks.setIdAt(10, 2, 7, 1);
         blocks.setIdAt(9, 6, 8, 5);
         blocks.setIdAt(10, 6, 8, 7);
+        blocks.setIdAt(11, 2, 7, 1);
+        blocks.setIdAt(11, 6, 8, 8);
         blocks.setIdAt(9, 10, 9, 6);
         biomes.setIdAt(8, 6, 8, 7);
         biomes.setIdAt(9, 6, 8, 7);
         biomes.setIdAt(10, 6, 8, 7);
+        biomes.setIdAt(11, 6, 8, 7);
         biomes.setIdAt(8, 10, 9, 7);
         biomes.setIdAt(12, 10, 9, 7);
         biomes.setIdAt(13, 10, 9, 7);
@@ -109,6 +113,7 @@ final class MapTerrainTest {
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 72]);
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 73]);
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 74]);
+            assertEquals(0xFF5EBD7D, pixels[72 * 128 + 75]);
             assertEquals(0xFF1B5D31, pixels[73 * 128 + 72]);
             assertEquals(0xFF1B5D31, pixels[73 * 128 + 73]);
         }

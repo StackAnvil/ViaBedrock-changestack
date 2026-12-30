@@ -268,8 +268,9 @@ final class MapTerrain {
         }
         return switch (state.identifier()) {
             case "water", "flowing_water" -> WATER;
-            case "brain_coral_wall_fan", "bubble_coral_wall_fan", "fern", "fire_coral_wall_fan", "grass_block",
-                    "horn_coral_fan", "horn_coral_wall_fan", "short_grass", "tube_coral_fan", "tube_coral_wall_fan" -> GRASS;
+            case "brain_coral_fan", "brain_coral_wall_fan", "bubble_coral_fan", "bubble_coral_wall_fan", "fern",
+                    "fire_coral_fan", "fire_coral_wall_fan", "grass_block", "horn_coral_fan", "horn_coral_wall_fan",
+                    "short_grass", "tube_coral_fan", "tube_coral_wall_fan" -> GRASS;
             case "acacia_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves", "oak_leaves" -> FOLIAGE;
             default -> MapPixels.color(state.identifier());
         };
