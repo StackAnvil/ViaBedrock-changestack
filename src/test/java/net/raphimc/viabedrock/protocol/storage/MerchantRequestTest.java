@@ -49,7 +49,7 @@ final class MerchantRequestTest {
     private final InventoryTracker inventory = new InventoryTracker(this.user);
     private final InventoryRequestTracker requests = new InventoryRequestTracker(this.user);
     private final MerchantContainer menu = new MerchantContainer(this.user, (byte) 2, null, -42, true, true, 0,
-            List.of(new TradeOffer(4925, 0, new TradeOffer.Ingredient(new BedrockItem(1), false, 1),
+            List.of(new TradeOffer(0, 4925, 0, new TradeOffer.Ingredient(new BedrockItem(1), false, 1),
                     null, new BedrockItem(2, (short) 0, (byte) 2), 0, 12, 1)));
     private MockedStatic<PacketFactory> packets;
 
@@ -144,7 +144,7 @@ final class MerchantRequestTest {
     @Test
     void shiftClickWritesTheNativeTradeSequenceForBothAffordableResults() throws Exception {
         final var price = new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 24), true, 24);
-        this.menu.replaceOffers(0, List.of(new TradeOffer(4925, 0, price, null, new BedrockItem(3), 0, 16, 2)));
+        this.menu.replaceOffers(0, List.of(new TradeOffer(0, 4925, 0, price, null, new BedrockItem(3), 0, 16, 2)));
         this.menu.setItem(4, stack(1, 64, 14));
         assertFalse(this.menu.ownsBedrockSlot(new FullContainerName(ContainerEnumName.Trade2Ingredient2Container, null), 4));
         assertEquals(3, this.menu.getItem(50).identifier());

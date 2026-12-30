@@ -86,7 +86,7 @@ class InputContainerCloseTest {
             when(user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
 
             final MerchantContainer merchant = new MerchantContainer(user, (byte) 2, null, -42, true, true, 0,
-                    List.of(new TradeOffer(4925, 0, new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 24), true, 24),
+                    List.of(new TradeOffer(0, 4925, 0, new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 24), true, 24),
                             null, new BedrockItem(3), 0, 16, 2)));
             inventory.setCurrentContainer(merchant);
             final int pending = requests.nextRequestId();
@@ -99,6 +99,8 @@ class InputContainerCloseTest {
 
             // The trader walks away before the drag settles.
             merchant.beginClose();
+            assertFalse(merchant.notifyTrade(-42, 0));
+            assertEquals(0, merchant.offers().getFirst().uses());
             requests.removeRequest(pending);
             requests.drainQueuedInteractions();
 

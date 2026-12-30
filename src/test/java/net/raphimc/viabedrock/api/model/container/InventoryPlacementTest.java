@@ -150,7 +150,7 @@ class InventoryPlacementTest {
 
     private static TradeOffer offer(final int firstCount, final TradeOffer.Ingredient second) {
         final var first = new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) firstCount), true, firstCount);
-        return new TradeOffer(4925, 0, first, second, new BedrockItem(3), 0, 16, 2);
+        return new TradeOffer(0, 4925, 0, first, second, new BedrockItem(3), 0, 16, 2);
     }
 
     private static BedrockItem stack(final int id, final int amount, final int networkId) {

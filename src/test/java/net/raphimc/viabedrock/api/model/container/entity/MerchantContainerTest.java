@@ -30,7 +30,7 @@ class MerchantContainerTest {
     @Test
     void legacyNotificationsExhaustOnlyTheNamedTradersIndexedOfferAndClearItsPreview() {
         final MerchantContainer merchant = merchant(offer(15));
-        merchant.replaceOffers(0, List.of(offer(15), offer(10)));
+        merchant.replaceOffers(0, List.of(offer(15), offer(1, 10)));
         merchant.setItem(4, new BedrockItem(1, (short) 0, (byte) 24));
 
         assertFalse(merchant.notifyTrade(-41, 0));
@@ -95,7 +95,11 @@ class MerchantContainerTest {
     }
 
     private static TradeOffer offer(final int uses) {
-        return new TradeOffer(4925, 0,
+        return offer(0, uses);
+    }
+
+    private static TradeOffer offer(final int index, final int uses) {
+        return new TradeOffer(index, 4925, 0,
                 new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 24), true, 24),
                 null, new BedrockItem(3), uses, 16, 2);
     }

@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient second,
+public record TradeOffer(int recipeIndex, int networkId, int tier, Ingredient first, Ingredient second,
                          BedrockItem result, int uses, int maxUses, int experience) implements InventoryPlacement.Offer<BedrockItem> {
 
     public static List<TradeOffer> read(final CompoundTag data,
@@ -36,9 +36,10 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
             throw new IllegalArgumentException("Invalid trade recipe list");
         }
         final List<TradeOffer> offers = new ArrayList<>(recipes.size());
-        for (final CompoundTag recipe : recipes) {
+        for (int index = 0; index < recipes.size(); index++) {
+            final CompoundTag recipe = recipes.get(index);
             final int maxUses = recipe.get("maxUses") instanceof IntTag limit ? limit.asInt() : 7;
-            // Some servers append a hidden recipe for the trading screen's progress bar.
+            // Keep the original event index even when Java omits a progress placeholder.
             if (recipe.getInt("tier") == 5 && maxUses == 0
                     && !recipe.contains("netId") && !recipe.contains("buyA")
                     && !recipe.contains("buyB") && !recipe.contains("sell")) {
@@ -59,7 +60,7 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
                 throw new IllegalArgumentException("Trade has an invalid result or recipe ID");
             }
             result.setData(resultTag.getShort("Damage"));
-            offers.add(new TradeOffer(networkId, Math.max(0, recipe.getInt("tier")), first, second,
+            offers.add(new TradeOffer(index, networkId, Math.max(0, recipe.getInt("tier")), first, second,
                     result, Math.max(0, recipe.getInt("uses")), Math.max(0, maxUses),
                     Math.max(0, recipe.getInt("traderExp"))));
         }
@@ -86,7 +87,7 @@ public record TradeOffer(int networkId, int tier, Ingredient first, Ingredient s
     }
 
     public TradeOffer used(final int count) {
-        return new TradeOffer(this.networkId, this.tier, this.first, this.second, this.result,
+        return new TradeOffer(this.recipeIndex, this.networkId, this.tier, this.first, this.second, this.result,
                 (int) Math.min(this.maxUses, (long) this.uses + count), this.maxUses, this.experience);
     }
 

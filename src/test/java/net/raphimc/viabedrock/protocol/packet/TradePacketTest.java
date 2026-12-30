@@ -101,7 +101,7 @@ class TradePacketTest {
     }
 
     private static TradeOffer offer(final int cost, final int base, final int tier) {
-        return new TradeOffer(4925, tier, new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) cost), true, base),
+        return new TradeOffer(0, 4925, tier, new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) cost), true, base),
                 null, new BedrockItem(3), 0, 16, 2);
     }
 

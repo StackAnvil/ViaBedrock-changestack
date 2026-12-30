@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.model;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.ListTag;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -110,6 +111,31 @@ class TradeOfferTest {
     }
 
     @Test
+    void hiddenProgressRecipeDoesNotRedirectLegacyStockChanges() {
+        final CompoundTag first = new CompoundTag();
+        first.put("buyA", item((byte) 2, (short) 0));
+        first.put("sell", item((byte) 1, (short) 0));
+        first.putInt("netId", 11);
+        final CompoundTag placeholder = new CompoundTag();
+        placeholder.putInt("tier", 5);
+        placeholder.putInt("maxUses", 0);
+        final CompoundTag last = first.copy();
+        last.putInt("netId", 17);
+        final CompoundTag root = new CompoundTag();
+        root.put("Recipes", new ListTag<>(List.of(first, placeholder, last)));
+        final var offers = TradeOffer.read(root, tag -> new BedrockItem(9, (short) 0, tag.getByte("Count")));
+        final var merchant = new MerchantContainer(null, (byte) 2, null, -42, true, true, 0, offers);
+
+        assertEquals(2, merchant.offers().size());
+        assertFalse(merchant.notifyTrade(-42, 1));
+        assertTrue(merchant.notifyTrade(-42, 2));
+        assertTrue(merchant.notifyTrade(-42, 2));
+        assertEquals(0, merchant.offers().getFirst().uses());
+        assertEquals(17, merchant.offers().getLast().networkId());
+        assertEquals(2, merchant.offers().getLast().uses());
+    }
+
+    @Test
     void readsSingleIngredientOfferWithEmptySecondCostAndProgressPlaceholder() {
         final CompoundTag recipe = new CompoundTag();
         recipe.put("buyA", item((byte) 2, (short) 0));
@@ -152,7 +178,7 @@ class TradeOfferTest {
     void capsCraftsByBothIngredientsStockAndUnlockedTier() {
         final var first = new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 16), true, 24);
         final var second = new TradeOffer.Ingredient(new BedrockItem(2), false, 1);
-        final TradeOffer offer = new TradeOffer(7, 1, first, second, new BedrockItem(3), 2, 5, 10);
+        final TradeOffer offer = new TradeOffer(0, 7, 1, first, second, new BedrockItem(3), 2, 5, 10);
         assertEquals(2, offer.crafts(new BedrockItem(1, (short) 5, (byte) 64), new BedrockItem(2, (short) 0, (byte) 2), 1));
         assertEquals(3, offer.crafts(new BedrockItem(1, (short) 0, (byte) 64), new BedrockItem(2, (short) 0, (byte) 64), 1));
         assertEquals(0, offer.crafts(new BedrockItem(1, (short) 0, (byte) 64), BedrockItem.empty(), 1));

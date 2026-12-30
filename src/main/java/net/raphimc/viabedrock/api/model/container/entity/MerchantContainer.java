@@ -132,18 +132,24 @@ public final class MerchantContainer extends InputContainer {
         this.refreshOutput();
     }
 
-    public boolean notifyTrade(final long actorId, final int index) {
-        if (this.isClosing() || actorId != this.traderId || index < 0 || index >= this.offers.size()) {
+    public boolean notifyTrade(final long actorId, final int recipeIndex) {
+        if (this.isClosing() || actorId != this.traderId || recipeIndex < 0) {
             return false;
         }
-        final TradeOffer offer = this.offers.get(index);
-        if (offer.uses() >= offer.maxUses()) {
-            return false;
+        for (int slot = 0; slot < this.offers.size(); slot++) {
+            final TradeOffer offer = this.offers.get(slot);
+            if (offer.recipeIndex() != recipeIndex) {
+                continue;
+            }
+            if (offer.uses() >= offer.maxUses()) {
+                return false;
+            }
+            final List<TradeOffer> updated = new ArrayList<>(this.offers);
+            updated.set(slot, offer.used(1));
+            this.replaceOffers(this.tier, updated);
+            return true;
         }
-        final List<TradeOffer> updated = new ArrayList<>(this.offers);
-        updated.set(index, offer.used(1));
-        this.replaceOffers(this.tier, updated);
-        return true;
+        return false;
     }
 
     public void updateActorState(final Entity actor) {
