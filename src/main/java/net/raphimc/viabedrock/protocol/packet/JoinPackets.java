@@ -35,6 +35,7 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.v1_7.ClientboundBaseProtocol1_7;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
@@ -445,9 +446,19 @@ public final class JoinPackets {
             State.CONFIGURATION, (PacketHandler) PacketWrapper::cancel, // Bedrock client ignores entity identifiers before start game
             State.PLAY, (PacketHandler) wrapper -> {
                 wrapper.cancel();
-                final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
-                final CompoundTag entityIdentifiers = (CompoundTag) wrapper.read(BedrockTypes.NETWORK_TAG); // entity identifiers
-                gameSession.addEntityIdentifiers(entityIdentifiers);
+                final Tag tag;
+                try {
+                    tag = wrapper.read(BedrockTypes.NETWORK_TAG);
+                    if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                        return;
+                    }
+                } catch (final InformativeException malformed) {
+                    return;
+                }
+                if (tag instanceof CompoundTag identifiers && identifiers.get("idlist") instanceof ListTag<?> entries
+                        && entries.getElementType() == CompoundTag.class) {
+                    wrapper.user().get(GameSessionStorage.class).addEntityIdentifiers(identifiers);
+                }
             }
         );
     }
