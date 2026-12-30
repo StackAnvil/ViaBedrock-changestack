@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -31,12 +32,14 @@ import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +63,7 @@ final class LegacyStorageClick {
         }
         // Logical windows, crafting results and dynamic bundle contents have no physical container address.
         return switch (menu.type()) {
+            case FURNACE, BLAST_FURNACE, SMOKER -> menu instanceof FurnaceContainer;
             case GRINDSTONE -> menu instanceof GrindstoneContainer;
             case INVENTORY -> menu instanceof InventoryContainer;
             case CONTAINER -> menu instanceof ChestContainer chest && !chest.logical();
@@ -118,8 +122,15 @@ final class LegacyStorageClick {
 
     boolean send(final UserConnection user, final boolean drop) {
         final List<InventoryActionData> actions = new ArrayList<>();
+        FurnaceContainer furnace = null;
         for (final var entry : this.before.entrySet()) {
             final Container container = entry.getKey();
+            if (container instanceof FurnaceContainer cooking) {
+                if (this.inventory.getCurrentContainer() != cooking) {
+                    return false;
+                }
+                furnace = cooking;
+            }
             final BedrockItem[] previous = entry.getValue().getItems();
             final BedrockItem[] current = container.getItems();
             for (int slot = 0; slot < previous.length; slot++) {
@@ -153,9 +164,23 @@ final class LegacyStorageClick {
         if (actions.size() < 2) {
             return false;
         }
-        // Keep the source before the destinations, including a cursor pickup from a chest.
-        actions.sort((a, b) -> Boolean.compare(a.fromItem().amount() < a.toItem().amount(),
-                b.fromItem().amount() < b.toItem().amount()));
+        if (furnace != null) {
+            // The player inventory precedes the furnace, and the cursor follows both.
+            actions.sort(Comparator.comparingInt(action -> action.source().containerId()));
+            final BedrockItem output = this.before.get(furnace).getItem(2);
+            final int taken = output.amount() - furnace.getItem(2).amount();
+            if (taken > 0 && furnace.isBlockBound()) {
+                final var actor = user.get(ChunkTracker.class).getBlockEntity(furnace.position());
+                final int earned = LegacyFurnaceExperience.forTake(user.get(ItemRewriter.class), output, taken);
+                final int stored = actor == null ? 0 : LegacyFurnaceExperience.collectStored(actor.tag());
+                // Even a zero roll precedes the physical transaction.
+                PacketFactory.sendBedrockExperienceOrb(user, earned + stored);
+            }
+        } else {
+            // Keep the source before the destinations, including a cursor pickup from a chest.
+            actions.sort((a, b) -> Boolean.compare(a.fromItem().amount() < a.toItem().amount(),
+                    b.fromItem().amount() < b.toItem().amount()));
+        }
         PacketFactory.sendBedrockInventoryTransaction(user, new BedrockInventoryTransaction(0, List.of(), actions,
                 ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData()));
         this.sent = true;

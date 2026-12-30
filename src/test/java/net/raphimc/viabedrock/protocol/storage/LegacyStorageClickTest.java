@@ -17,9 +17,14 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.container.ChestContainer;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
@@ -28,6 +33,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,6 +83,75 @@ final class LegacyStorageClickTest {
         } finally {
             this.packets.close();
         }
+    }
+
+    private FurnaceContainer openFurnace(final CompoundTag tag) {
+        final var position = new BlockPosition(0, 80, 3);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(this.user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(chunks.getChunkSection(position)).thenReturn(mock(BedrockChunkSection.class));
+        when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, tag));
+        when(blocks.tag(0)).thenReturn("furnace");
+        final var furnace = new FurnaceContainer(this.user, (byte) 2, null, position);
+        furnace.resolveBlockBinding();
+        this.inventory.setCurrentContainerClosed(false);
+        this.inventory.setCurrentContainer(furnace);
+        return furnace;
+    }
+
+    @Test
+    void takingOutputCollectsStoredExperienceOnceAndPrefersTheIntegerTag() {
+        final var tag = new CompoundTag();
+        tag.putInt("StoredXPInt", 300);
+        tag.putShort("StoredXP", (short) 700);
+        final var furnace = this.openFurnace(tag);
+        when(this.user.get(ItemRewriter.class).itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:gold_ingot");
+        furnace.setItem(2, stack(4));
+        assertTrue(this.click(furnace, 2, 1, ContainerInput.PICKUP));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(this.user, 5));
+        assertTrue(this.click(furnace, 3, 0, ContainerInput.PICKUP));
+        assertTrue(this.click(furnace, 2, 0, ContainerInput.PICKUP));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(this.user, 2));
+    }
+
+    @Test
+    void unboundFurnaceMenuTransfersItemsWithoutRequestingExperience() {
+        final var menu = new FurnaceContainer(this.user, (byte) 2, null, null);
+        this.inventory.setCurrentContainerClosed(false);
+        this.inventory.setCurrentContainer(menu);
+        menu.setItem(2, stack(3));
+        assertTrue(this.click(menu, 2, 0, ContainerInput.PICKUP));
+        assertEquals(3, this.inventory.getHudContainer().getItem(0).amount());
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(any(), anyInt()), never());
+    }
+
+    @Test
+    void takingSmeltedItemsUsesTheRemovedCountAndPhysicalSlots() {
+        final var furnace = this.openFurnace(new CompoundTag());
+        when(this.user.get(ItemRewriter.class).itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:iron_ingot");
+        furnace.setItem(2, stack(20));
+        assertTrue(this.click(furnace, 2, 1, ContainerInput.PICKUP));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(this.user, 7));
+        assertSlot(this.transactions.getFirst().actions().getFirst(), 2, 2, 20, 10);
+        assertSlot(this.transactions.getFirst().actions().getLast(), 124, 0, 0, 10);
+        assertTrue(this.click(furnace, 3, 0, ContainerInput.PICKUP));
+        assertSlot(this.transactions.getLast().actions().getFirst(), 0, 9, 0, 10);
+        assertSlot(this.transactions.getLast().actions().getLast(), 124, 0, 10, 0);
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(eq(this.user), anyInt()), times(1));
+    }
+
+    @Test
+    void shiftTakingFurnaceOutputCreditsTheHotbarBeforeClearingTheResult() {
+        final var furnace = this.openFurnace(new CompoundTag());
+        when(this.user.get(ItemRewriter.class).itemIdentifier(any(BedrockItem.class))).thenReturn("minecraft:netherite_scrap");
+        furnace.setItem(2, stack(20));
+        assertTrue(this.click(furnace, 2, 0, ContainerInput.QUICK_MOVE));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(this.user, 40));
+        assertSlot(this.transactions.getFirst().actions().getFirst(), 0, 0, 0, 20);
+        assertSlot(this.transactions.getFirst().actions().getLast(), 2, 2, 20, 0);
+        assertTrue(furnace.getItem(2).isEmpty());
     }
 
     @Test
