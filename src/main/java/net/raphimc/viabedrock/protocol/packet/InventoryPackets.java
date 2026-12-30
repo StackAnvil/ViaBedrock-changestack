@@ -69,6 +69,7 @@ import net.raphimc.viabedrock.protocol.model.FurnaceOptions;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.recipe.EnchantData;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
@@ -840,9 +841,23 @@ public final class InventoryPackets {
                 null,
                 wrapper -> {
                     wrapper.cancel();
-                    final InventoryRequestTracker tracker =
-                            wrapper.user().get(InventoryRequestTracker.class);
-                    for (var response : wrapper.read(InventoryTypes.ITEM_STACK_RESPONSES)) {
+                    final ItemStackResponseInfo[] responses;
+                    try {
+                        responses = wrapper.read(InventoryTypes.ITEM_STACK_RESPONSES);
+                        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        return;
+                    }
+                    // Do not settle earlier requests if a later result is unknown.
+                    for (final var response : responses) {
+                        if (response.result() == null) {
+                            return;
+                        }
+                    }
+                    final InventoryRequestTracker tracker = wrapper.user().get(InventoryRequestTracker.class);
+                    for (final var response : responses) {
                         tracker.handleResponse(response);
                     }
                 });
