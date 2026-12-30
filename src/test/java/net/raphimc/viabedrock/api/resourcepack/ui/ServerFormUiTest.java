@@ -34,6 +34,9 @@ import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
+import net.pistonmaster.stackanvil.jsonui.NativeUiFocus;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import net.pistonmaster.stackanvil.jsonui.UiScene;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServerFormUiTest {
@@ -522,6 +525,30 @@ class ServerFormUiTest {
         final var button = root.getAsJsonArray("children").get(0).getAsJsonObject().getAsJsonArray("children").get(0).getAsJsonObject();
         assertEquals(96, button.getAsJsonArray("size").get(0).getAsInt());
         assertEquals(0, button.get("action").getAsInt());
+    }
+
+    @Test
+    void initialFocusStaysOnTheDefaultRowWhenTheServerPopulatesAnotherList() {
+        final String ui = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.body"},
+                 "body":{"type":"panel","controls":[
+                   {"active@server_form.rows":{"offset":[-60,0],
+                     "bindings":[{"binding_name":"#form_button_length","binding_name_override":"#collection_length"}]}},
+                   {"missing@server_form.rows":{"offset":[60,0],
+                     "bindings":[{"binding_name":"#missing","binding_name_override":"#collection_length"}]}}
+                 ]},
+                 "rows":{"type":"stack_panel","size":[108,112],"collection_name":"form_buttons",
+                   "factory":{"name":"buttons","control_name":"server_form.choice"}},
+                 "choice":{"type":"button","size":[108,32],"focus_enabled":true,"$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(ui))).resolve(form("One", "Two", "Three"));
+        final var root = UiScene.parse(scene.toString(), Set.of()).root();
+        final var layout = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0)).layout(root, 640, 360, new HashMap<>());
+        final var first = NativeUiFocus.initial(layout, node -> node.action() >= 0, _ -> false, 640);
+        assertSame(root.children().get(1).children().getFirst(), first.box().node());
+        final var targets = NativeUiFocus.targets(layout, node -> node.action() >= 0);
+        final var left = NativeUiFocus.next(targets, first.box().node(), NativeUiFocus.Direction.LEFT, 640, 360, new NativeUiFocus.History());
+        assertSame(root.children().getFirst().children().getFirst(), left.box().node());
     }
 
     @Test

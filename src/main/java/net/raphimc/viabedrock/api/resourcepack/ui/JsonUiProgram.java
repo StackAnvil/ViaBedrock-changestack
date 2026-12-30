@@ -2097,7 +2097,7 @@ public final class JsonUiProgram {
         // A single-template form list creates rows on a length binding update. A literal
         // length or a property bag alone does not trigger creation. Missing controller
         // values keep the bag default or one row, whereas a missing view yields no rows.
-        private static int formButtonCount(final JsonObject owner, final Map<String, JsonElement> values) {
+        private static int formButtonCount(final JsonObject owner, final JsonObject node, final Map<String, JsonElement> values) {
             final JsonElement bindings = owner.get("bindings");
             if (bindings == null || !bindings.isJsonArray()) {
                 return 0;
@@ -2108,6 +2108,15 @@ public final class JsonUiProgram {
                 if ("none".equals(type) || NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(binding.get("ignored"), values, 0))
                         || !"#collection_length".equals(bindingTarget(binding, values))) {
                     continue;
+                }
+                // Default rows can take focus before the form controller supplies the button count.
+                if (!"view".equals(type)) {
+                    final String source = NativeUiExpressions.BINDINGS.bindingSource(binding, values);
+                    if ("#form_button_length".equals(source)) {
+                        node.addProperty("form_length_bound", true);
+                    } else if (source.startsWith("#") && !values.containsKey(source)) {
+                        node.addProperty("form_length_bound", false);
+                    }
                 }
                 final JsonElement length = values.get("#collection_length");
                 if (length == null || length.isJsonNull()) {
@@ -2127,7 +2136,7 @@ public final class JsonUiProgram {
             if (this.bindings instanceof FormBindings form && "form_buttons".equals(form.defaultCollection())
                     && "stack_panel".equals(string(node, "type")) && "form_buttons".equals(string(node, "collection_name"))
                     && (values.containsKey("$__form_layout") || factory.has("control_name"))) {
-                final int count = values.containsKey("$__form_layout") ? 0 : formButtonCount(owner, values);
+                final int count = values.containsKey("$__form_layout") ? 0 : formButtonCount(owner, node, values);
                 node.addProperty("collection_length", count);
                 if (count == 0) {
                     node.addProperty("empty_action_collection", true);
