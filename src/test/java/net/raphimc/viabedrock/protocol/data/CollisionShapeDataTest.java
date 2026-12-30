@@ -23,9 +23,14 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.ListTag;
+import com.viaversion.viaversion.libs.gson.JsonArray;
+import com.viaversion.viaversion.libs.gson.JsonParser;
+import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 
 import java.io.DataInputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 
@@ -55,13 +60,18 @@ class CollisionShapeDataTest {
     @Test
     void collisionShapeTableMatchesRepresentativeJavaStates() throws Exception {
         final CompoundTag root = load();
-        // The state ids are the Java 26.3 registry ids used by via_mappings.json.
-        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 1F, 1F}, boxes(root, 1), 0F);
-        assertArrayEquals(new float[]{0F, 0.5F, 0F, 1F, 1F, 1F}, boxes(root, 15178), 0F);
-        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 0.5F, 1F}, boxes(root, 15180), 0F);
-        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 0.125F, 1F}, boxes(root, 8590), 0F);
-        // A fence without connections has a post and one arm.
-        assertEquals(12, boxes(root, 8638).length);
+        final JsonArray states;
+        try (var input = CollisionShapeDataTest.class.getResourceAsStream("/assets/viabedrock/data/java/via_mappings.json")) {
+            assertNotNull(input);
+            states = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("blockstates");
+        }
+        assertEquals(states.size(), ((IntArrayTag) root.get("state_ids")).getValue().length);
+        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 1F, 1F}, boxes(root, states, "stone"), 0F);
+        assertArrayEquals(new float[]{0F, 0.5F, 0F, 1F, 1F, 1F}, boxes(root, states, "stone_slab[type=top,waterlogged=false]"), 0F);
+        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 0.5F, 1F}, boxes(root, states, "stone_slab[type=bottom,waterlogged=false]"), 0F);
+        assertArrayEquals(new float[]{0F, 0F, 0F, 1F, 0.125F, 1F}, boxes(root, states, "snow[layers=2]"), 0F);
+        assertArrayEquals(new float[]{0.375F, 0F, 0.375F, 0.625F, 1.5F, 0.625F},
+                boxes(root, states, "oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]"), 0F);
     }
 
     private static CompoundTag load() throws Exception {
@@ -73,7 +83,9 @@ class CollisionShapeDataTest {
         }
     }
 
-    private static float[] boxes(final CompoundTag root, final int stateId) {
+    private static float[] boxes(final CompoundTag root, final JsonArray states, final String state) {
+        final int stateId = states.asList().indexOf(new JsonPrimitive(state));
+        assertTrue(stateId >= 0, state);
         final int[] stateIds = ((IntArrayTag) root.get("state_ids")).getValue();
         final int[] boxStarts = ((IntArrayTag) root.get("box_starts")).getValue();
         final ListTag<?> boxes = (ListTag<?>) root.get("boxes");
