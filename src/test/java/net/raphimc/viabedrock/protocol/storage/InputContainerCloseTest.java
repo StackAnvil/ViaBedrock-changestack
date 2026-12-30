@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
 import net.raphimc.viabedrock.protocol.model.TradeOffer;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
@@ -405,6 +406,37 @@ class InputContainerCloseTest {
         }
     }
 
+    @Test
+    void closingLegacyGrindstoneReturnsLowerThenUpperInputWithoutStackIds() {
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        final UserConnection user = mock(UserConnection.class);
+        ConnectionFixtures.mockMissingStorage(user, storage);
+        try (MockedStatic<PacketFactory> packets = mockStatic(PacketFactory.class)) {
+            final InventoryTracker inventory = new InventoryTracker(user);
+            storage.put(InventoryTracker.class, inventory);
+            storage.put(InventoryRequestTracker.class, new InventoryRequestTracker(user));
+            storage.put(GameSessionStorage.class, mock(GameSessionStorage.class));
+            user.get(InventoryRequestTracker.class).setPredictingClick(true);
+            when(user.get(ItemRewriter.class).maxStackSize(any())).thenReturn(1);
+            final var screen = new GrindstoneContainer(user, (byte) 5, null, null);
+            inventory.setCurrentContainer(screen);
+            screen.setItem(16, new BedrockItem(5, (short) 0, (byte) 1));
+            screen.setItem(17, new BedrockItem(6, (short) 0, (byte) 1));
+            screen.beginClose();
+
+            final var sent = ArgumentCaptor.forClass(BedrockInventoryTransaction.class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryTransaction(eq(user), sent.capture()), times(2));
+            assertEquals(List.of(0, 17, 1, 16), sent.getAllValues().stream()
+                    .flatMap(transaction -> transaction.actions().stream()).map(action -> action.slot()).toList());
+            assertEquals(6, inventory.getInventoryContainer().getItem(0).identifier());
+            assertEquals(5, inventory.getInventoryContainer().getItem(1).identifier());
+            assertTrue(screen.getItem(16).isEmpty());
+            assertTrue(screen.getItem(17).isEmpty());
+            packets.verify(() -> PacketFactory.sendBedrockContainerClose(user, (byte) 5, ContainerType.NONE));
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(any(), any()), never());
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(Workstation.class)
     void closingWorkstationReturnsItsInputBeforeClosing(final Workstation workstation) {
@@ -418,6 +450,7 @@ class InputContainerCloseTest {
             storage.put(InventoryRequestTracker.class, requests);
             requests.setPredictingClick(true);
             when(((ItemRewriter) user.get(ItemRewriter.class)).maxStackSize(any())).thenReturn(64);
+            when(user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
             final Container screen = workstation.factory.apply(user);
             inventory.setCurrentContainer(screen);
             final BedrockItem sword = new BedrockItem(5, (short) 0, (byte) 1);

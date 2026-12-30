@@ -24,22 +24,32 @@ import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import net.raphimc.viabedrock.api.model.container.InputContainer;
 import net.raphimc.viabedrock.api.model.container.ResultDestination;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.TextProcessingEventOrigin;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
+import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryRequestTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class GrindstoneContainer extends InputContainer {
 
@@ -127,7 +137,9 @@ public class GrindstoneContainer extends InputContainer {
             return super.handleClick(revision, javaSlot, button, action);
         }
 
-        if (this.items[2].isEmpty() || !this.canConsume(16) || !this.canConsume(17)) {
+        final var game = this.user.get(GameSessionStorage.class);
+        final boolean legacy = game != null && !game.isInventoryServerAuthoritative();
+        if (this.items[2].isEmpty() || !this.canConsume(16, legacy) || !this.canConsume(17, legacy)) {
             return false;
         }
 
@@ -145,6 +157,15 @@ public class GrindstoneContainer extends InputContainer {
         }
 
         final var requests = this.user.get(InventoryRequestTracker.class);
+        if (legacy) {
+            if (inventory.getCurrentContainer() != this) {
+                return false;
+            }
+            this.takeLegacyResult(destination, result);
+            this.setItems(new BedrockItem[]{BedrockItem.empty(), BedrockItem.empty(), BedrockItem.empty()});
+            destination.predict(result, requests);
+            return true;
+        }
         final int id = requests.nextRequestId();
         final var actions = new ArrayList<ItemStackRequestAction>();
         final int inputId = first.isEmpty() ? second.netId() : first.netId();
@@ -166,9 +187,52 @@ public class GrindstoneContainer extends InputContainer {
         return true;
     }
 
-    private boolean canConsume(final int slot) {
+    private void takeLegacyResult(final ResultDestination destination, final BedrockItem result) {
+        final var actions = new ArrayList<InventoryActionData>();
+        final var ui = new InventorySource(InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), InventorySourceFlags.No_Flag);
+        for (int i = 0; i < 2; i++) {
+            if (!this.items[i].isEmpty()) {
+                actions.add(new InventoryActionData(ui, this.bedrockSlot(i), this.items[i], BedrockItem.empty()));
+            }
+        }
+        if (destination.action() == ContainerInput.THROW) {
+            final var world = new InventorySource(InventorySourceType.World_Interaction,
+                    ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag);
+            actions.add(new InventoryActionData(world, 0, BedrockItem.empty(), result));
+        } else {
+            final var target = new InventorySource(InventorySourceType.Container_Inventory,
+                    destination.target().containerId(), InventorySourceFlags.No_Flag);
+            final BedrockItem current = destination.target().getItem(destination.slot());
+            final BedrockItem placed = current.isEmpty() ? result.copy() : current.copy();
+            placed.setAmount(current.amount() + result.amount());
+            actions.add(new InventoryActionData(target, destination.slot(), current, placed));
+        }
+
+        // Native legacy transactions balance the physical changes against virtual slots in reverse order.
+        actions.add(new InventoryActionData(virtualSlot(-12), 0, result, BedrockItem.empty()));
+        for (int i = 1; i >= 0; i--) {
+            if (!this.items[i].isEmpty()) {
+                actions.add(new InventoryActionData(virtualSlot(-10 - i), 0, BedrockItem.empty(), this.items[i]));
+            }
+        }
+        final int cost = GrindstoneRules.enchantmentCost(this.items[0]) + GrindstoneRules.enchantmentCost(this.items[1]);
+        if (cost > 0) {
+            final int half = (cost + 1) / 2;
+            PacketFactory.sendBedrockExperienceOrb(this.user, half + ThreadLocalRandom.current().nextInt(half));
+        }
+        PacketFactory.sendBedrockInventoryTransaction(this.user, new BedrockInventoryTransaction(0, List.of(), actions,
+                ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData()));
+    }
+
+    private static InventorySource virtualSlot(final int id) {
+        return new InventorySource(InventorySourceType.Non_Implemented_Feature_TODO, id, InventorySourceFlags.No_Flag);
+    }
+
+    private boolean canConsume(final int slot, final boolean legacy) {
         final BedrockItem item = this.getItem(slot);
-        return item.isEmpty() || item.amount() == 1 && item.netId() != null && item.netId() != 0 && this.canDiscardItem(slot, 1);
+        return item.isEmpty() || item.amount() == 1 && (legacy || item.netId() != null && item.netId() != 0)
+                && this.canDiscardItem(slot, 1);
     }
 
 }

@@ -214,6 +214,13 @@ public final class PacketFactory {
         }
     }
 
+    public static void sendBedrockExperienceOrb(final UserConnection user, final int amount) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.SPAWN_EXPERIENCE_ORB, user);
+        packet.write(BedrockTypes.POSITION_3F, user.get(EntityTracker.class).getClientPlayer().position());
+        packet.write(BedrockTypes.VAR_INT, amount);
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
     public static void sendBedrockInventoryTransaction(
             final UserConnection user, final BedrockInventoryTransaction transaction) {
         final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);

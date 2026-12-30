@@ -49,6 +49,7 @@ public enum ServerboundBedrockPackets implements ServerboundPacketType {
     SET_DIFFICULTY(MinecraftPacketIds.SetDifficulty.getValue()),
     SET_PLAYER_GAME_TYPE(MinecraftPacketIds.SetPlayerGameType.getValue()),
     SIMPLE_EVENT(MinecraftPacketIds.SimpleEvent.getValue()),
+    SPAWN_EXPERIENCE_ORB(MinecraftPacketIds.SpawnExperienceOrb.getValue()),
     MAP_INFO_REQUEST(MinecraftPacketIds.MapInfoRequest.getValue()),
     REQUEST_CHUNK_RADIUS(MinecraftPacketIds.RequestChunkRadius.getValue()),
     BOSS_EVENT(MinecraftPacketIds.BossEvent.getValue()),

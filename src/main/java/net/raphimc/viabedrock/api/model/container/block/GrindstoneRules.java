@@ -30,6 +30,41 @@ final class GrindstoneRules {
     private GrindstoneRules() {
     }
 
+    // Bedrock 1.26.70.3 stores a base cost and an increment per additional level.
+    static int enchantmentCost(final BedrockItem item) {
+        int total = 0;
+        for (final var entry : AnvilRules.enchantments(item.tag()).entrySet()) {
+            final int level = entry.getValue();
+            if (level < 1 || level > Short.MAX_VALUE) {
+                continue;
+            }
+            final int extra = level - 1;
+            total += switch (Enchant_Type.getByValue(entry.getKey(), Enchant_Type.InvalidEnchantment)) {
+                case Protection, Sharpness -> 1 + 11 * extra;
+                case FireProtection -> 10 + 8 * extra;
+                case FeatherFalling -> 5 + 6 * extra;
+                case BlastProtection, Smite, BaneOfArthropods, Unbreaking, Density, Lunge -> 5 + 8 * extra;
+                case ProjectileProtection -> 3 + 6 * extra;
+                case Thorns, FireAspect -> 10 + 20 * extra;
+                case AquaAffinity -> 1;
+                case Respiration, DepthStrider, FrostWalker, SoulSpeed, SwiftSneak -> 10 + 10 * extra;
+                case Knockback -> 5 + 20 * extra;
+                case LuckOfTheSea, Fortune, Looting, Lure, WindBurst, Breach -> 15 + 9 * extra;
+                case Efficiency, Power, Piercing -> 1 + 10 * extra;
+                case SilkTouch -> 15;
+                case Punch, QuickCharge -> 12 + 20 * extra;
+                case Flame, Infinity, Multishot -> 20;
+                case Mending -> 25 + 25 * extra;
+                case Impaling -> 1 + 8 * extra;
+                case Riptide -> 17 + 7 * extra;
+                case Loyalty -> 12 + 7 * extra;
+                case Channeling -> 25;
+                case CurseOfBinding, CurseOfVanishing, NumEnchantments, InvalidEnchantment -> 0;
+            };
+        }
+        return total;
+    }
+
     static boolean accepts(final BedrockItem item, final ItemRewriter items) {
         return !AnvilRules.enchantments(item.tag()).isEmpty()
                 || AnvilRules.vanilla().maxDurability(items.itemIdentifier(item)) > 0;

@@ -28,6 +28,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNet
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.FullContainerName;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
@@ -36,6 +37,7 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.util.List;
@@ -73,6 +75,45 @@ final class GrindstoneRequestTest {
     }
 
     @Test
+    void legacyRepairBalancesBothInputsAndRequestsExperienceOnlyOnce() {
+        when(this.user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+        final var first = item(1, 4, 250, Enchant_Type.Protection, Enchant_Type.CurseOfVanishing);
+        final var second = item(1, 5, 252, Enchant_Type.Unbreaking, Enchant_Type.CurseOfBinding);
+        first.setNetId(null);
+        second.setNetId(null);
+        this.inventory.getHudContainer().setItem(0, first);
+        assertTrue(this.menu.handleClick(0, (short) 0, (byte) 0, ContainerInput.PICKUP));
+        final var transaction = ArgumentCaptor.forClass(BedrockInventoryTransaction.class);
+        this.packets.verify(() -> PacketFactory.sendBedrockInventoryTransaction(eq(this.user), transaction.capture()));
+        assertEquals(List.of(0, 16), transaction.getValue().actions().stream().map(a -> a.slot()).toList());
+        assertTrue(transaction.getValue().actions().stream().allMatch(a -> a.source().containerId() == 124));
+        this.packets.clearInvocations();
+        this.menu.setItem(17, second);
+        assertTrue(this.menu.handleClick(1, (short) 2, (byte) 0, ContainerInput.PICKUP));
+        assertFalse(this.menu.handleClick(2, (short) 2, (byte) 0, ContainerInput.PICKUP));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(eq(this.user), intThat(x -> x >= 3 && x <= 5)));
+        this.packets.verify(() -> PacketFactory.sendBedrockInventoryTransaction(eq(this.user), transaction.capture()));
+        final var actions = transaction.getValue().actions();
+        assertEquals(List.of(124, 124, 124, -12, -11, -10), actions.stream().map(a -> a.source().containerId()).toList());
+        assertEquals(List.of(16, 17, 0, 0, 0, 0), actions.stream().map(a -> a.slot()).toList());
+        assertEquals(actions.get(0).fromItem(), actions.get(5).toItem());
+        assertEquals(actions.get(1).fromItem(), actions.get(4).toItem());
+        assertEquals(actions.get(2).toItem(), actions.get(3).fromItem());
+        assertEquals(52, this.inventory.getHudContainer().getItem(0).tag().getInt("Damage"));
+        assertFalse(this.requests.hasPending());
+    }
+
+    @Test
+    void legacyRepairOfCursedItemsReturnsNoExperience() {
+        when(this.user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+        this.menu.setItem(16, item(1, 4, 250, Enchant_Type.CurseOfVanishing));
+        this.menu.setItem(17, item(1, 5, 252, Enchant_Type.CurseOfBinding));
+        assertTrue(this.menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.PICKUP));
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(any(), anyInt()), never());
+        assertEquals(1, this.inventory.getHudContainer().getItem(0).enchantmentLevel(Enchant_Type.CurseOfBinding));
+    }
+
+    @Test
     void repairPreservesTheFirstNameAndBothCursesAcrossServerConfirmation() {
         final var first = item(1, 4, 250, Enchant_Type.Protection, Enchant_Type.CurseOfVanishing);
         final var second = item(1, 5, 252, Enchant_Type.CurseOfBinding);
@@ -103,6 +144,7 @@ final class GrindstoneRequestTest {
                 ack(ContainerEnumName.GrindstoneInputContainer, 16, 0, 0),
                 ack(ContainerEnumName.GrindstoneAdditionalContainer, 17, 0, 0),
                 ack(ContainerEnumName.CursorContainer, 0, 1, 41))), pending);
+        this.packets.verify(() -> PacketFactory.sendBedrockExperienceOrb(any(), anyInt()), never());
         final var held = this.inventory.getHudContainer().getItem(0);
         assertEquals(41, held.netId());
         assertEquals(52, held.tag().getInt("Damage"));

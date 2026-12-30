@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import net.raphimc.viabedrock.api.model.container.block.GrindstoneContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
@@ -29,8 +30,11 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
 import net.raphimc.viabedrock.protocol.model.inventory.InventorySource;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+
+import net.pistonmaster.stackanvil.inventory.InventoryPlacement;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,11 +60,45 @@ final class LegacyStorageClick {
         }
         // Logical windows, crafting results and dynamic bundle contents have no physical container address.
         return switch (menu.type()) {
+            case GRINDSTONE -> menu instanceof GrindstoneContainer;
             case INVENTORY -> menu instanceof InventoryContainer;
             case CONTAINER -> menu instanceof ChestContainer chest && !chest.logical();
             case HOPPER, DISPENSER, DROPPER, MINECART_HOPPER, MINECART_CHEST, CHEST_BOAT -> true;
             default -> false;
         };
+    }
+
+    static void returnInputs(final UserConnection user, final Container menu, final int[] inputs) {
+        final var player = user.get(InventoryTracker.class).getInventoryContainer();
+        final var target = new InventorySource(InventorySourceType.Container_Inventory,
+                player.containerId(), InventorySourceFlags.No_Flag);
+        final var ui = new InventorySource(InventorySourceType.Container_Inventory,
+                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), InventorySourceFlags.No_Flag);
+        // Native closes the lower input first. Each return names the destination before the UI slot.
+        for (int i = inputs.length - 1; i >= 0; i--) {
+            final int slot = inputs[i];
+            final BedrockItem item = menu.getItem(slot);
+            if (item.isEmpty()) {
+                continue;
+            }
+            final var returned = InventoryPlacement.returnLegacyInput(item, player.getItems(), user.get(ItemRewriter.class)::maxStackSize);
+            final var actions = new ArrayList<InventoryActionData>();
+            for (final var transfer : returned.transfers()) {
+                final int destination = transfer.destination();
+                actions.add(new InventoryActionData(target, destination, player.getItem(destination), returned.inventory()[destination]));
+            }
+            if (returned.dropped() > 0) {
+                final BedrockItem dropped = item.copy();
+                dropped.setAmount(returned.dropped());
+                actions.add(new InventoryActionData(new InventorySource(InventorySourceType.World_Interaction,
+                        ContainerID.CONTAINER_ID_NONE.getValue(), InventorySourceFlags.No_Flag), 0, BedrockItem.empty(), dropped));
+            }
+            actions.add(new InventoryActionData(ui, slot, item, BedrockItem.empty()));
+            PacketFactory.sendBedrockInventoryTransaction(user, new BedrockInventoryTransaction(0, List.of(), actions,
+                    ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData()));
+            player.setItems(returned.inventory());
+            menu.setItem(slot, BedrockItem.empty());
+        }
     }
 
     void snapshot(final Container container) {
@@ -77,6 +115,15 @@ final class LegacyStorageClick {
             final BedrockItem[] current = container.getItems();
             for (int slot = 0; slot < previous.length; slot++) {
                 if (previous[slot].equals(current[slot])) {
+                    continue;
+                }
+                if (container instanceof GrindstoneContainer) {
+                    // The preview has no physical stack until the player takes it.
+                    if (slot != 2) {
+                        final var source = new InventorySource(InventorySourceType.Container_Inventory,
+                                ContainerID.CONTAINER_ID_PLAYER_ONLY_UI.getValue(), InventorySourceFlags.No_Flag);
+                        actions.add(new InventoryActionData(source, container.bedrockSlot(slot), previous[slot], current[slot]));
+                    }
                     continue;
                 }
                 if (container == this.inventory.getHudContainer() && slot != 0) {
