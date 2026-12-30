@@ -24,4 +24,12 @@ public record ItemStackResponseSlotInfo(
         int itemNetId,
         String customName,
         String filteredCustomName,
-        int durability) { }
+        int durability) {
+
+    public ItemStackResponseSlotInfo {
+        if (durability < Short.MIN_VALUE || durability > Short.MAX_VALUE) {
+            throw new IllegalArgumentException("Stack response durability outside signed short range: " + durability);
+        }
+    }
+
+}

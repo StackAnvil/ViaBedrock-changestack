@@ -44,6 +44,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ItemStackCodecTest {
 
@@ -124,6 +125,35 @@ class ItemStackCodecTest {
         assertArrayEquals(new byte[]{4, 5, 0, 0, 0, 0, 0}, bytes(buffer));
         assertEquals(0, type.read(buffer).itemNetId());
         assertEquals(0, buffer.readableBytes());
+    }
+
+    @Test
+    void responseSlotsRejectInconsistentNetworkIdsAndOutOfRangeDamage() {
+        final ItemStackSlotResponseType type = new ItemStackSlotResponseType();
+        for (final byte[] invalid : new byte[][]{
+                {4, 5, 1, 0, 0, 0, 0},
+                {4, 5, 0, 1, 6, 0, 0, 0},
+                {4, 5, 1, 1, 6, 0, 0, -128, -128, 4},
+                {4, 5, 1, 1, 6, 0, 0, -127, -128, 4}
+        }) {
+            final ByteBuf buffer = Unpooled.wrappedBuffer(invalid);
+            try {
+                assertThrows(IllegalArgumentException.class, () -> type.read(buffer));
+            } finally {
+                buffer.release();
+            }
+        }
+        for (final int damage : new int[]{Short.MIN_VALUE, Short.MAX_VALUE}) {
+            final var slot = new ItemStackResponseSlotInfo((byte) 4, (byte) 5, (byte) 255, 3, "", null, damage);
+            final ByteBuf buffer = Unpooled.buffer();
+            try {
+                type.write(buffer, slot);
+                assertEquals(slot, type.read(buffer));
+                assertEquals(0, buffer.readableBytes());
+            } finally {
+                buffer.release();
+            }
+        }
     }
 
     @Test

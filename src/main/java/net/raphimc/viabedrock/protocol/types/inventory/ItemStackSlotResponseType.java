@@ -36,7 +36,11 @@ public class ItemStackSlotResponseType extends Type<ItemStackResponseSlotInfo> {
         final byte requestedSlot = buffer.readByte();
         final byte slot = buffer.readByte();
         final byte amount = buffer.readByte();
-        final int itemNetId = buffer.readBoolean() ? BedrockTypes.VAR_INT.read(buffer) : 0;
+        final boolean hasItemNetId = buffer.readBoolean();
+        if (hasItemNetId != (amount != 0)) {
+            throw new IllegalArgumentException("Stack response network ID presence disagrees with amount");
+        }
+        final int itemNetId = hasItemNetId ? BedrockTypes.VAR_INT.read(buffer) : 0;
         final String customName = BedrockTypes.STRING.read(buffer);
         final String filteredCustomName = buffer.readBoolean() ? BedrockTypes.STRING.read(buffer) : null;
         final int durability = BedrockTypes.VAR_INT.read(buffer);
