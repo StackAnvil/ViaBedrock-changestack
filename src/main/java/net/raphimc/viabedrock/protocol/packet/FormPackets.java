@@ -102,7 +102,9 @@ final class FormPackets {
         final int id = request.id();
         final String data = request.data();
 
-        if (inventoryTracker.isFormBlocked()) {
+        final var entities = wrapper.user().get(EntityTracker.class);
+        final var player = entities != null ? entities.getClientPlayer() : null;
+        if (inventoryTracker.isFormBlocked() || player != null && (!player.isInitiallySpawned() || player.isLoadingDimension())) {
             final PacketWrapper modalFormResponse =
                     PacketWrapper.create(
                             ServerboundBedrockPackets.MODAL_FORM_RESPONSE,
