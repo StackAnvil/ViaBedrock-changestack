@@ -419,7 +419,17 @@ public final class HudPackets {
 
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.ON_SCREEN_TEXTURE_ANIMATION, ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper -> {
-            final long effectId = wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
+            final long effectId;
+            try {
+                effectId = wrapper.read(BedrockTypes.UNSIGNED_INT_LE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
             if (!wrapper.user().get(ChannelStorage.class).hasChannel(SCREEN_EFFECT_CHANNEL)) {
                 wrapper.cancel();
                 return;

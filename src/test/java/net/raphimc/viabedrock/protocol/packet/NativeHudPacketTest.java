@@ -93,6 +93,28 @@ final class NativeHudPacketTest {
     }
 
     @Test
+    void malformedScreenAnimationsDoNotReachTheClientQueue() throws Exception {
+        final var protocol = new TestProtocol();
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(HudPackets.SCREEN_EFFECT_CHANNEL));
+        doReturn(channels).when(user).get(ChannelStorage.class);
+
+        for (final int length : new int[]{5, 3, 0}) {
+            final var input = Unpooled.buffer().writeZero(length);
+            try {
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.ON_SCREEN_TEXTURE_ANIMATION, input, user);
+                final var mapping = protocol.mapping(packet);
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+                assertTrue(packet.isCancelled());
+            } finally {
+                input.release();
+            }
+        }
+    }
+
+    @Test
     void screenAnimationPreservesAllEffectBitsOnlyForListeningClients() throws Exception {
         final var protocol = new TestProtocol();
         final var user = mock(UserConnection.class);
