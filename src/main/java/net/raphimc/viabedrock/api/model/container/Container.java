@@ -998,6 +998,8 @@ public abstract class Container {
             }
         }
         final var batch = new ArrayList<InventoryRequestStorage>();
+        // An empty stack cannot carry the request ID that cleared its slot.
+        final Map<SlotRef, Integer> clearedSlots = new HashMap<>();
         requests.setPredictingClick(true);
         try {
             for (final var transfer : transfers) {
@@ -1015,13 +1017,15 @@ public abstract class Container {
                 final var from = drag.cursorSource
                         ? transfer.source.container().cursorSlotInfo(transfer.source.bedrockSlot(), source.netId())
                         : transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
-                final int targetId = target.isEmpty() ? 0 : target.netId();
+                final int targetId = target.isEmpty() ? clearedSlots.getOrDefault(transfer.destination, 0) : target.netId();
                 final var to = drag.cursorSource
                         ? transfer.destination.container().cursorSlotInfo(transfer.destination.bedrockSlot(), targetId)
                         : transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), targetId);
                 final var action = new ItemStackRequestAction.PlaceAction(transfer.count, from, to);
                 final var remaining = this.itemAfterRemovingAmount(source, transfer.count);
-                if (!remaining.isEmpty()) {
+                if (remaining.isEmpty()) {
+                    clearedSlots.put(transfer.source, id);
+                } else {
                     remaining.setNetId(id);
                 }
                 final var placed = target.isEmpty() ? source.copy() : target.copy();

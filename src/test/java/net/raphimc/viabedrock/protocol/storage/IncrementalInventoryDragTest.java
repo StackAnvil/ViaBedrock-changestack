@@ -376,12 +376,15 @@ class IncrementalInventoryDragTest {
             assertEquals(ContainerEnumName.CursorContainer, returned.destination().container().name());
             final var restored = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.get(1).actions().getFirst());
             assertEquals(f.batch.getFirst().requestId(), restored.source().stackNetworkId());
+            assertEquals(f.batch.getFirst().requestId(), restored.destination().stackNetworkId());
             assertEquals(9, restored.count());
             final var placed = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.get(2).actions().getFirst());
             assertEquals(f.batch.get(1).requestId(), placed.source().stackNetworkId());
             assertEquals(9, placed.source().slot());
             assertEquals(10, placed.destination().slot());
             assertEquals(4, placed.count());
+            final var remainder = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getLast().actions().getFirst());
+            assertEquals(f.batch.get(1).requestId(), remainder.destination().stackNetworkId());
             f.accept();
             assertTrue(f.click(11, 1));
             f.counts(3, 3, 3, 0);
