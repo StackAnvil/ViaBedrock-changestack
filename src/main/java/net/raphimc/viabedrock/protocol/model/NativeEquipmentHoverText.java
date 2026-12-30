@@ -29,6 +29,19 @@ public final class NativeEquipmentHoverText {
 
     private NativeEquipmentHoverText() { }
 
+    public static String selected(final String identifier, final String name, final boolean custom,
+                                  final CompoundTag data, final Function<String, String> translate) {
+        if (identifier == null || name == null || name.isEmpty()) {
+            return null;
+        }
+        try {
+            final String text = BuiltinItemDescriptions.selectedName(identifier, name, custom, data, translate);
+            return text.length() <= 32768 ? text : null;
+        } catch (final IllegalArgumentException malformed) {
+            return null;
+        }
+    }
+
     public static String describe(final boolean empty, final String identifier, final CompoundTag data,
                                   final Function<String, String> translate) {
         return describe(empty, identifier, data, translate, null);

@@ -31,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -54,7 +56,24 @@ final class BuiltinItemDescriptions {
         };
     }
 
+    static String selectedName(final String identifier, final String name, final boolean custom,
+                               final CompoundTag data, final Function<String, String> translate) {
+        final boolean enchanted = data != null && data.get("ench") instanceof ListTag<?>;
+        final int rarity = DATA.rarities().getOrDefault(identifier, 0);
+        final String color = switch (enchanted ? (rarity < 2 ? 2 : 3) : rarity) {
+            case 1 -> "§e";
+            case 2 -> "§b";
+            case 3 -> "§d";
+            default -> "§f";
+        };
+        return (custom ? "§o" : "") + color + name + enchantments(data, translate, true);
+    }
+
     static String enchantments(final CompoundTag data, final Function<String, String> translate) {
+        return enchantments(data, translate, false);
+    }
+
+    private static String enchantments(final CompoundTag data, final Function<String, String> translate, final boolean selected) {
         if (data == null || !(data.get("ench") instanceof ListTag<?> entries)) {
             return "";
         }
@@ -69,20 +88,28 @@ final class BuiltinItemDescriptions {
                 ordered.add(new Enchantment(id, level));
             }
         }
-        ordered.sort(Comparator.comparingInt(entry -> DATA.enchantments().get(entry.id()).category()));
+        // The selected-item popup follows the stack's order, even for curses.
+        if (!selected) {
+            ordered.sort(Comparator.comparingInt(entry -> DATA.enchantments().get(entry.id()).category()));
+        }
         final StringBuilder text = new StringBuilder();
         for (final var entry : ordered) {
-            if (!text.isEmpty()) {
-                text.append('\n');
+            if (selected) {
+                text.append("§r\n§7");
+            } else {
+                if (!text.isEmpty()) {
+                    text.append('\n');
+                }
+                text.append("§r").append(entry.id() == 27 || entry.id() == 28 ? "§c" : "§9");
             }
             final var definition = DATA.enchantments().get(entry.id());
-            text.append("§r").append(entry.id() == 27 || entry.id() == 28 ? "§c" : "§9").append(translate.apply(definition.key()));
+            text.append(translate.apply(definition.key()));
             if (definition.maximumLevel() >= 2) {
                 text.append(' ').append(entry.level() >= 1 && entry.level() <= 10
                         ? translate.apply("enchantment.level." + entry.level()) : Integer.toString(entry.level()));
             }
         }
-        return text.append("§r\n").toString();
+        return selected ? text.toString() : text.append("§r\n").toString();
     }
 
     private static String potion(final int auxiliary, final int mode, final float multiplier, final boolean arrow,
@@ -190,7 +217,9 @@ final class BuiltinItemDescriptions {
             final var potions = data.getAsJsonArray("potions").asList().stream()
                     .map(entry -> entry.getAsJsonArray().asList().stream().map(JsonElement::getAsJsonObject).map(BuiltinItemDescriptions::effect).toList()).toList();
             final var stews = data.getAsJsonArray("stews").asList().stream().map(JsonElement::getAsJsonObject).map(BuiltinItemDescriptions::effect).toList();
-            return new Data(enchantments, potions, stews);
+            final Map<String, Integer> rarities = new HashMap<>();
+            data.getAsJsonObject("rarities").entrySet().forEach(entry -> rarities.put(entry.getKey(), entry.getValue().getAsInt()));
+            return new Data(enchantments, potions, stews, Map.copyOf(rarities));
         } catch (final IOException error) {
             throw new IllegalStateException("Failed to load native item descriptions", error);
         }
@@ -209,6 +238,7 @@ final class BuiltinItemDescriptions {
 
     private record Effect(String key, int ticks, int amplifier, boolean displayAmplifier) { }
 
-    private record Data(List<EnchantmentDefinition> enchantments, List<List<Effect>> potions, List<Effect> stews) { }
+    private record Data(List<EnchantmentDefinition> enchantments, List<List<Effect>> potions, List<Effect> stews,
+                        Map<String, Integer> rarities) { }
 
 }

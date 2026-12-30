@@ -43,6 +43,22 @@ final class NativeEquipmentHoverTextTest {
             "item.dyed", "Dyed");
 
     @Test
+    void selectedLabelKeepsStackOrderAndOmitsAttributesAndLore() {
+        final var data = stack(17, 2);
+        data.getListTag("ench", CompoundTag.class).add(stack(9, 4).getListTag("ench", CompoundTag.class).get(0));
+        data.getListTag("ench", CompoundTag.class).add(stack(28, 1).getListTag("ench", CompoundTag.class).get(0));
+        assertEquals("§o§bTitle§r\n§7Unbreaking II§r\n§7Sharpness IV§r\n§7Curse of Vanishing",
+                NativeEquipmentHoverText.selected("minecraft:diamond_sword", "Title", true, data, key -> switch (key) {
+                    case "enchantment.durability" -> "Unbreaking";
+                    case "enchantment.curse.vanishing" -> "Curse of Vanishing";
+                    default -> TEXT.getOrDefault(key, key);
+                }));
+        assertEquals("§o§bSun", NativeEquipmentHoverText.selected("minecraft:nether_star", "Sun", true, null, Function.identity()));
+        assertEquals("§dElytra§r\n§7Protection II",
+                NativeEquipmentHoverText.selected("minecraft:elytra", "Elytra", false, stack(0, 2), TEXT::get));
+    }
+
+    @Test
     void ordinaryNamesKeepLoreAndEquipmentWithoutCustomItalics() {
         assertEquals("§fDiamant§r", NativeEquipmentHoverText.describe(false, "minecraft:diamond", null, Function.identity(), "Diamant"));
         final var data = stack(9, 2);

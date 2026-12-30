@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.chunk.blockstate.BuiltinBlockNames;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.raphimc.viabedrock.api.model.NativeItemNames;
+import net.raphimc.viabedrock.api.model.NativeHudInputs;
 import net.raphimc.viabedrock.api.model.NativeItemHoverText;
 import net.pistonmaster.stackanvil.text.LanguageIntegerFormat;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -505,7 +506,19 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         if (javaItemMapping == null && this.registry.hasBlockPlacer(bedrockItem)) {
             javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).putBoolean(ItemDataRewriter.BEDROCK_BLOCK_PLACER_TAG, true);
         }
-        javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA).remove(NativeItemHoverText.RETAINED_TEXT_TAG);
+        final var customData = javaItem.dataContainer().get(StructuredDataKey.CUSTOM_DATA);
+        customData.remove(NativeItemHoverText.SELECTED_TEXT_TAG);
+        final var hudChannels = this.user().get(ChannelStorage.class);
+        if (this.javaItemDepth == 1 && hudChannels != null
+                && (hudChannels.hasChannel(NativeHudInputs.CHANNEL) || hudChannels.hasChannel(NativeHudInputs.Kind.POPUP.channel()))) {
+            final String selected = NativeEquipmentHoverText.selected(identifier, this.itemPrimaryName(bedrockItem),
+                    this.registry.customName(identifier, bedrockTag) != null, bedrockTag,
+                    key -> this.user().get(ResourcePackStorage.class).getTexts().translate(key));
+            if (selected != null) {
+                customData.putString(NativeItemHoverText.SELECTED_TEXT_TAG, selected);
+            }
+        }
+        customData.remove(NativeItemHoverText.RETAINED_TEXT_TAG);
         final List<String> restrictions = this.itemRestrictions(bedrockItem);
         if (!restrictions.isEmpty()) {
             appendJavaRestrictions(javaItem.dataContainer(), restrictions);

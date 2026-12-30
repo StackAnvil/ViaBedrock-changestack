@@ -29,6 +29,7 @@ import java.util.function.Function;
 public final class NativeItemHoverText {
 
     public static final String RETAINED_TEXT_TAG = "viabedrock:hover_text";
+    public static final String SELECTED_TEXT_TAG = "viabedrock:selected_text";
     private static final int MAX_TEXT = 32768;
 
     private NativeItemHoverText() { }
