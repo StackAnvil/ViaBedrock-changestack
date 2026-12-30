@@ -32,15 +32,18 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Map;
+import java.util.UUID;
 import net.raphimc.viabedrock.ConnectionFixtures;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.EquipmentSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -57,6 +60,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -79,12 +83,61 @@ final class LocalEquipmentSelectionTest {
     }
 
     @Test
+    void incompleteOrTrailingEquipmentCannotSwitchTheActiveSlot() throws Exception {
+        final var fixture = new Fixture();
+        final ByteBuf frame = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(frame, 1);
+            fixture.user.get(ItemRewriter.class).newItemType().write(frame, BedrockItem.empty());
+            frame.writeByte(5).writeByte(5).writeByte(0);
+            final int size = frame.readableBytes();
+            frame.writeByte(0);
+            for (final int length : new int[]{size - 1, size + 1}) {
+                final var packet = fixture.decode(ClientboundBedrockPackets.MOB_EQUIPMENT, frame.slice(0, length));
+                assertTrue(packet.isCancelled());
+                assertEquals(1, fixture.inventory.getSelectedHotbarSlot());
+            }
+            assertFalse(fixture.decode(ClientboundBedrockPackets.MOB_EQUIPMENT, frame.slice(0, size)).isCancelled());
+            assertEquals(5, fixture.inventory.getSelectedHotbarSlot());
+        } finally {
+            frame.release();
+        }
+    }
+
+    @Test
     void offhandAndInvalidLocalSlotsLeaveSelectionAlone() throws Exception {
         final var fixture = new Fixture();
 
         assertTrue(fixture.receive(1, 0, 0, 119).isCancelled());
         assertTrue(fixture.receive(1, 9, 9, 0).isCancelled());
-        assertTrue(fixture.receive(1, 0, 1, 0).isCancelled());
+        assertTrue(fixture.receive(1, 0, 9, 0).isCancelled());
+        assertEquals(1, fixture.inventory.getSelectedHotbarSlot());
+    }
+
+    @Test
+    void localSelectionUsesTheSelectedSlotWithoutCopyingTheSuppliedStack() throws Exception {
+        final var fixture = new Fixture();
+        final var packet = fixture.receive(1, 0, 8, 0);
+        assertFalse(packet.isCancelled());
+        assertEquals(8, packet.get(Types.VAR_INT, 0));
+        assertEquals(8, fixture.inventory.getSelectedHotbarSlot());
+        assertTrue(fixture.inventory.getSelectedHotbarItem().isEmpty());
+    }
+
+    @Test
+    void remoteSelectionDisplaysThePreviouslyStoredStackFromAnotherSlot() throws Exception {
+        final var fixture = new Fixture();
+        final var remote = new PlayerEntity(fixture.user, 2, 20, UUID.randomUUID(), mock(PlayerAbilities.class));
+        when(fixture.user.get(EntityTracker.class).getEntityByRid(2)).thenReturn(remote);
+        final var items = fixture.user.get(ItemRewriter.class);
+        when(items.javaItem(any(BedrockItem.class))).thenAnswer(call -> new StructuredItem(call.<BedrockItem>getArgument(0).identifier(), 1));
+
+        fixture.receive(2, 0, 0, 0, 301);
+        fixture.receive(2, 1, 1, 0, 302);
+        assertEquals(301, fixture.receive(2, 2, 0, 0, 303).get(VersionedTypes.V26_4.item, 0).identifier());
+        fixture.receive(2, 0, 0, 119, 304);
+        assertEquals(303, fixture.receive(2, 0, 2, 0, 305).get(VersionedTypes.V26_4.item, 0).identifier());
+        assertEquals(302, fixture.receive(2, 2, 1, 0, 306).get(VersionedTypes.V26_4.item, 0).identifier());
         assertEquals(1, fixture.inventory.getSelectedHotbarSlot());
     }
 
@@ -146,16 +199,20 @@ final class LocalEquipmentSelectionTest {
             final Map<Class<?>, Object> storage = Map.of(
                     EntityTracker.class, entities, InventoryTracker.class, inventoryTracker, ItemRewriter.class, items);
             ConnectionFixtures.bindStorage(this.user, storage);
-            final var info = mock(ProtocolInfo.class);
+            final var info = mock(ProtocolInfo.class, RETURNS_DEEP_STUBS);
             when(info.getClientState()).thenReturn(State.PLAY);
             when(this.user.getProtocolInfo()).thenReturn(info);
         }
 
         private PacketWrapper receive(final long actor, final int slot, final int selected, final int container) throws Exception {
+            return this.receive(actor, slot, selected, container, 312);
+        }
+
+        private PacketWrapper receive(final long actor, final int slot, final int selected, final int container, final int itemId) throws Exception {
             final ByteBuf input = Unpooled.buffer();
             try {
                 BedrockTypes.UNSIGNED_VAR_LONG.writePrimitive(input, actor);
-                input.writeShortLE(312).writeShortLE(1);
+                input.writeShortLE(itemId).writeShortLE(1);
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);
                 input.writeBoolean(false);
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(input, 0);

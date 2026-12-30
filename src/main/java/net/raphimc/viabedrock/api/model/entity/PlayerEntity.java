@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
+import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 
 import java.util.ArrayList;
@@ -48,6 +49,9 @@ public class PlayerEntity extends LivingEntity {
 
     protected PlayerAbilities abilities;
 
+    private final BedrockItem[] remoteHotbar = BedrockItem.emptyArray(9);
+    private int remoteSelectedSlot;
+
     private boolean crawling;
     private BlockPosition sleepingPosition;
 
@@ -55,6 +59,16 @@ public class PlayerEntity extends LivingEntity {
         super(user, abilities.entityUniqueId(), runtimeId, "minecraft:player", javaId, javaUuid, EntityTypes26_4.PLAYER);
 
         this.abilities = abilities;
+    }
+
+    public BedrockItem updateRemoteHotbar(final int slot, final BedrockItem item, final int selectedSlot) {
+        if (slot >= 0 && slot < this.remoteHotbar.length) {
+            this.remoteHotbar[slot] = item;
+        }
+        if (selectedSlot >= 0 && selectedSlot < this.remoteHotbar.length) {
+            this.remoteSelectedSlot = selectedSlot;
+        }
+        return this.remoteHotbar[this.remoteSelectedSlot];
     }
 
     public final void createTeam() {

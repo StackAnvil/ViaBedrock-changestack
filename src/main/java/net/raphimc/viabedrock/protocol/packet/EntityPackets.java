@@ -1355,11 +1355,25 @@ public final class EntityPackets {
         });
         protocol.registerClientbound(ClientboundBedrockPackets.MOB_EQUIPMENT, ClientboundPackets26_4.SET_EQUIPMENT, wrapper -> {
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-            final long entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // entity runtime id
-            final BedrockItem item = wrapper.read(itemRewriter.newItemType()); // item
-            final byte slot = wrapper.read(Types.BYTE); // slot
-            final byte selectedSlot = wrapper.read(Types.BYTE); // selected slot
-            final byte containerId = wrapper.read(Types.BYTE); // container id
+            final long entityRuntimeId;
+            BedrockItem item;
+            final byte slot;
+            final byte selectedSlot;
+            final byte containerId;
+            try {
+                entityRuntimeId = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                item = wrapper.read(itemRewriter.newItemType());
+                slot = wrapper.read(Types.BYTE);
+                selectedSlot = wrapper.read(Types.BYTE);
+                containerId = wrapper.read(Types.BYTE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
 
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
             if (entity == null) {
@@ -1368,8 +1382,7 @@ public final class EntityPackets {
             }
             if (entity instanceof ClientPlayerEntity) {
                 final var inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
-                if (containerId == inventory.containerId() && slot == selectedSlot
-                        && inventory.setSelectedHotbarSlot(selectedSlot)) {
+                if (containerId == inventory.containerId() && inventory.setSelectedHotbarSlot(selectedSlot)) {
                     wrapper.setPacketType(ClientboundPackets26_4.SET_HELD_SLOT);
                     wrapper.write(Types.VAR_INT, (int) selectedSlot);
                 } else {
@@ -1379,7 +1392,12 @@ public final class EntityPackets {
             }
 
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
-            if (containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue() && slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0)) {
+            final boolean inventory = containerId == ContainerID.CONTAINER_ID_INVENTORY.getValue();
+            if (inventory && entity instanceof PlayerEntity player) {
+                // MobEquipment writes one stack and selects a hotbar slot independently.
+                item = player.updateRemoteHotbar(slot, item, selectedSlot);
+            }
+            if (inventory && (entity instanceof PlayerEntity || slot >= 0 && slot < 9 && (slot == selectedSlot || selectedSlot < 0))) {
                 final var stack = itemRewriter.javaItem(item);
                 final boolean cube = entity.javaType() == EntityTypes26_4.SULFUR_CUBE;
                 wrapper.write(Types.BYTE, (byte) (EquipmentSlot.MAINHAND.ordinal() | (cube ? Byte.MIN_VALUE : 0))); // slot

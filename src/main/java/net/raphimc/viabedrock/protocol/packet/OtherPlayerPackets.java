@@ -139,6 +139,7 @@ public final class OtherPlayerPackets {
             }
 
             final PlayerEntity entity = entityTracker.addEntity(new PlayerEntity(wrapper.user(), entityRuntimeId, entityTracker.getNextJavaEntityId(), uuid, abilities));
+            entity.updateRemoteHotbar(0, item, 0);
             // AddPlayer supplies feet rather than MovePlayer's eye origin.
             entity.setJavaPosition(position);
             entity.setRotation(rotation);
