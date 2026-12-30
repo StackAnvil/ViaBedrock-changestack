@@ -40,6 +40,7 @@ import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.dialog.Dialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 
@@ -439,32 +440,46 @@ public final class InventoryPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.CREATIVE_CONTENT, null, wrapper -> {
             wrapper.cancel();
             final ItemRewriter itemRewriter = wrapper.user().get(ItemRewriter.class);
-            final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-            final List<CreativeCatalog.Group> creativeGroups = new ArrayList<>(groups);
-            for (int i = 0; i < groups; i++) {
-                final int category = wrapper.read(Types.UNSIGNED_BYTE);
-                final String name = wrapper.read(BedrockTypes.STRING);
-                final BedrockItem icon = CreativeInventoryPackets.readCreativeItem(wrapper, itemRewriter);
-                creativeGroups.add(new CreativeCatalog.Group(category, name, icon, itemRewriter.javaItem(icon)));
-            }
-
-            final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-            final List<CreativeCatalog.Entry> creativeEntries = new ArrayList<>(entries);
-            for (int i = 0; i < entries; i++) {
-                final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                final BedrockItem item = CreativeInventoryPackets.readCreativeItem(wrapper, itemRewriter);
-                final int groupIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (!item.isEmpty()) {
-                    final Item javaItem = itemRewriter.javaItem(item);
-                    if (javaItem.isEmpty()) {
-                        continue;
-                    }
-                    final String bedrockName = itemRewriter.itemIdentifier(item);
-                    final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
-                    final boolean canonical = Objects.equals(bedrockName, javaName);
-                    creativeEntries.add(new CreativeCatalog.Entry(netId, groupIndex, item, javaItem,
-                            !canonical, canonical));
+            final List<CreativeCatalog.Group> creativeGroups = new ArrayList<>();
+            final List<CreativeCatalog.Entry> creativeEntries = new ArrayList<>();
+            try {
+                final int groups = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (groups < 0) {
+                    return;
                 }
+                for (int i = 0; i < groups; i++) {
+                    final int category = wrapper.read(Types.UNSIGNED_BYTE);
+                    final String name = wrapper.read(BedrockTypes.STRING);
+                    final BedrockItem icon = CreativeInventoryPackets.readCreativeItem(wrapper, itemRewriter);
+                    creativeGroups.add(new CreativeCatalog.Group(category, name, icon, itemRewriter.javaItem(icon)));
+                }
+
+                final int entries = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                if (entries < 0) {
+                    return;
+                }
+                for (int i = 0; i < entries; i++) {
+                    final int netId = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    final BedrockItem item = CreativeInventoryPackets.readCreativeItem(wrapper, itemRewriter);
+                    final int groupIndex = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                    if (!item.isEmpty()) {
+                        final Item javaItem = itemRewriter.javaItem(item);
+                        if (javaItem.isEmpty()) {
+                            continue;
+                        }
+                        final String bedrockName = itemRewriter.itemIdentifier(item);
+                        final String javaName = BedrockProtocol.MAPPINGS.getJavaItems().inverse().get(javaItem.identifier());
+                        final boolean canonical = Objects.equals(bedrockName, javaName);
+                        creativeEntries.add(new CreativeCatalog.Entry(netId, groupIndex, item, javaItem,
+                                !canonical, canonical));
+                    }
+                }
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException | IndexOutOfBoundsException | IllegalArgumentException malformed) {
+                // Keep the last complete catalog so open creative slots retain their network IDs.
+                return;
             }
             itemRewriter.setCreativeCatalog(creativeGroups, creativeEntries);
         });

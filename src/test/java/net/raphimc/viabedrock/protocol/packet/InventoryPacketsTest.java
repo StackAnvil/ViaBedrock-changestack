@@ -18,12 +18,14 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.exception.InformativeException;
@@ -40,6 +42,8 @@ import net.raphimc.viabedrock.api.model.container.player.OffhandContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.CreativeCatalog;
@@ -66,6 +70,7 @@ import net.raphimc.viabedrock.protocol.model.ItemDescriptionContext;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.lang.reflect.Proxy;
@@ -83,6 +88,38 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class InventoryPacketsTest {
+
+    @Test
+    void onlyCompleteRefreshesReplaceTheCreativeCatalog() throws Exception {
+        final var protocol = mock(BedrockProtocol.class);
+        InventoryPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.CREATIVE_CONTENT), isNull(), handler.capture());
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var items = mock(ItemRewriter.class);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        final ByteBuf data = Unpooled.buffer();
+        try {
+            data.writeBytes(new byte[]{0, 0, 1});
+            handler.getValue().handle(new PacketWrapperImpl(0, data, user));
+            data.clear().writeBytes(new byte[]{0, 1, 5});
+            handler.getValue().handle(new PacketWrapperImpl(0, data, user));
+            for (int groups : new int[]{0, -1}) {
+                data.clear();
+                BedrockTypes.UNSIGNED_VAR_INT.write(data, groups);
+                BedrockTypes.UNSIGNED_VAR_INT.write(data, -1);
+                handler.getValue().handle(new PacketWrapperImpl(0, data, user));
+            }
+            verify(items, never()).setCreativeCatalog(anyList(), anyList());
+
+            data.clear().writeBytes(new byte[]{0, 0});
+            handler.getValue().handle(new PacketWrapperImpl(0, data, user));
+            verify(items).setCreativeCatalog(List.of(), List.of());
+        } finally {
+            data.release();
+        }
+    }
 
     @BeforeAll
     static void initializeStructuredDataKeys() throws ClassNotFoundException {
