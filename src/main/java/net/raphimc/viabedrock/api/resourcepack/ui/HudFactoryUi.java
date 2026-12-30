@@ -104,7 +104,13 @@ public abstract class HudFactoryUi implements UiBindings {
                 if (branch != null) {
                     selected.addAll(before);
                     before.asList().clear();
-                    selected.add(branch);
+                    // A standalone HUD factory creates controls in its parent. A panel with a factory still lays them out.
+                    if (!factory && "factory".equals(JsonUiProgram.string(branch, "type"))
+                            && this.factoryName.equals(JsonUiProgram.string(branch, "factory_name"))) {
+                        selected.addAll(branch.getAsJsonArray("children"));
+                    } else {
+                        selected.add(branch);
+                    }
                 } else if (stack && !factory) {
                     before.add(child);
                 }

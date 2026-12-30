@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 
 import java.util.Map;
@@ -25,6 +26,7 @@ public final class HudPopupUi extends HudFactoryUi {
 
     public HudPopupUi(final String text, final boolean jukebox, final boolean survival) {
         super("item_text_factory", jukebox ? "jukebox_text" : "item_text", Map.of(
+                "#item_name_text_offset", itemNameOffset(),
                 "#hud_visible_centered", new JsonPrimitive(true),
                 jukebox ? "#jukebox_text" : "#item_text", new JsonPrimitive(text),
                 "$localize", new JsonPrimitive(jukebox),
@@ -37,6 +39,13 @@ public final class HudPopupUi extends HudFactoryUi {
 
     public HudPopupUi(final String tip) {
         super("hud_tip_text_factory", "", Map.of("#tip_text", new JsonPrimitive(tip)));
+    }
+
+    private static JsonArray itemNameOffset() {
+        final JsonArray offset = new JsonArray();
+        offset.add(0);
+        offset.add(-14);
+        return offset;
     }
 
 }
