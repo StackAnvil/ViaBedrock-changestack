@@ -125,6 +125,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean bedrockSneaking;
     private InteractionHand shieldBlockingHand;
     private InteractionHand itemUseHand = InteractionHand.MAIN_HAND;
+    private boolean firedChargedItem;
     private boolean sprinting;
     private boolean reportedSprinting;
     private boolean gliding;
@@ -926,7 +927,16 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void setItemUseHand(final InteractionHand hand) {
+        this.setItemUseHand(hand, false);
+    }
+
+    public void setItemUseHand(final InteractionHand hand, final boolean firedChargedItem) {
         this.itemUseHand = hand;
+        this.firedChargedItem = firedChargedItem;
+    }
+
+    public boolean firedChargedItem() {
+        return this.firedChargedItem;
     }
 
     public boolean canUseFromOffhand(final String identifier, final boolean food) {

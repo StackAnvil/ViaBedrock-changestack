@@ -76,6 +76,7 @@ public final class ItemDataRewriter {
     public static final String BEDROCK_BLOCK_PLACER_TAG = "viabedrock:block_placer";
     public static final String BEDROCK_AIR_USE_TAG = "viabedrock:item_air_use";
     public static final String BEDROCK_TIMED_USE_TAG = "viabedrock:item_timed_use_ticks";
+    public static final String BEDROCK_CHARGE_ON_DRAW_TAG = "viabedrock:charge_on_draw";
     public static final String BEDROCK_USE_RELEASE_TAG = "viabedrock:item_use_release";
 
     public static final int MAX_BOOK_PAGES = 100;
@@ -514,6 +515,11 @@ public final class ItemDataRewriter {
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
         data.putBoolean(BEDROCK_AIR_USE_TAG, airUse.retainsAirUse());
         data.putBoolean(BEDROCK_USE_RELEASE_TAG, airUse.releaseOnStop());
+        if (airUse.shooter() != null && airUse.shooter().chargeOnDraw()) {
+            data.putBoolean(BEDROCK_CHARGE_ON_DRAW_TAG, true);
+        } else {
+            data.remove(BEDROCK_CHARGE_ON_DRAW_TAG);
+        }
         if (airUse.timedUseTicks() != null) {
             data.putInt(BEDROCK_TIMED_USE_TAG, airUse.timedUseTicks());
         } else {

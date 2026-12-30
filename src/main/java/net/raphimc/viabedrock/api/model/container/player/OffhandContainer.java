@@ -91,6 +91,12 @@ public class OffhandContainer extends InventorySubContainer {
             final int slot, final BedrockItem oldItem, final BedrockItem newItem) {
         super.onSlotChanged(slot, oldItem, newItem);
         if (slot == 0 && !this.user.get(InventoryRequestTracker.class).isPredictingClick()) {
+            // The equipment packet omits stack IDs. Keep the new ID without echoing a confirmation.
+            final BedrockItem previous = oldItem.copy();
+            previous.setNetId(newItem.netId());
+            if (previous.equals(newItem)) {
+                return;
+            }
             final PacketWrapper mobEquipment =
                     PacketWrapper.create(ServerboundBedrockPackets.MOB_EQUIPMENT, this.user);
             mobEquipment.write(

@@ -111,10 +111,12 @@ public final class InteractionPackets {
                 clientPlayer.setShieldBlockingHand(null);
                 return true;
             }
-            final BedrockInventoryTransaction transaction = releaseItemUse(clientPlayer, wrapper.user().get(InventoryTracker.class));
+            final var tracker = wrapper.user().get(InventoryTracker.class);
+            final ShooterRelease prediction = releaseItemUse(clientPlayer, tracker);
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
-            transactionPacket.write(transactionRewriter.getInventoryTransactionType(), transaction);
+            transactionPacket.write(transactionRewriter.getInventoryTransactionType(), prediction.transaction());
             transactionPacket.sendToServer(BedrockProtocol.class);
+            prediction.commit(wrapper.user(), tracker);
             return true;
         }
 
@@ -147,14 +149,29 @@ public final class InteractionPackets {
         return true;
     }
 
-    static BedrockInventoryTransaction releaseItemUse(final ClientPlayerEntity player, final InventoryTracker inventory) {
+    private static boolean chargesOnDraw(final ClientPlayerEntity player, final BedrockItem held) {
+        final var shooter = player.user().get(ItemRewriter.class).getItemRegistry().airUseProperties(held).shooter();
+        return shooter != null && shooter.chargeOnDraw();
+    }
+
+    static ShooterRelease releaseItemUse(final ClientPlayerEntity player, final InventoryTracker inventory) {
         // Java releases the current use without sending the hand again.
         final InteractionHand hand = player.itemUseHand();
+        final boolean fired = player.firedChargedItem();
         player.setItemUseHand(InteractionHand.MAIN_HAND);
-        return new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemReleaseTransaction,
-                new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
-                        inventory.getInventoryContainer().getSelectedHotbarSlot(), itemInHand(inventory, hand), player.position(),
-                        hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand));
+        final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
+                inventory.getInventoryContainer().getSelectedHotbarSlot(), itemInHand(inventory, hand), player.position(),
+                hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand);
+        if (!fired && hand == InteractionHand.MAIN_HAND && player.javaGameMode() == GameMode.SURVIVAL) {
+            final ItemRewriter items = player.user().get(ItemRewriter.class);
+            if (items != null) {
+                final var predicted = ShooterRelease.predict(items.getItemRegistry(), inventory, release);
+                if (predicted != null) {
+                    return predicted;
+                }
+            }
+        }
+        return new ShooterRelease(new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemReleaseTransaction, release), null);
     }
 
     private static BedrockItem itemInHand(final InventoryTracker inventory, final InteractionHand hand) {
@@ -639,7 +656,6 @@ public final class InteractionPackets {
             return null;
         }
         player.setShieldBlockingHand(null);
-        player.setItemUseHand(startUsingItem ? hand : InteractionHand.MAIN_HAND);
         if (startUsingItem) {
             player.addAuthInputData(PlayerAuthInputData.StartUsingItem);
         }
@@ -650,8 +666,9 @@ public final class InteractionPackets {
         List<LegacySetItemSlotData> legacySlots = null;
         List<InventoryActionData> actions = null;
         final BedrockItem heldItem = item.copy();
-        final boolean firing = hand == InteractionHand.MAIN_HAND && "minecraft:crossbow".equals(identifier)
-                && ItemDataRewriter.chargedProjectile(heldItem.tag()) != null;
+        final boolean firing = hand == InteractionHand.MAIN_HAND && ItemDataRewriter.chargedProjectile(heldItem.tag()) != null
+                && ("minecraft:crossbow".equals(identifier) || chargesOnDraw(player, heldItem));
+        player.setItemUseHand(startUsingItem ? hand : InteractionHand.MAIN_HAND, firing);
         if (consumingAirUse || firing) {
             heldItem.setNetId(null);
         }

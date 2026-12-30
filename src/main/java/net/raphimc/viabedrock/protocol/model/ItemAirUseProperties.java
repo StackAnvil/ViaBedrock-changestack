@@ -24,7 +24,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
 import java.util.Set;
 
 /** Native item predicates that retain air-only input after an admitted use. */
-public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, boolean releaseOnStop, Integer timedUseTicks) {
+public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, boolean releaseOnStop, Integer timedUseTicks, ItemShooterProperties shooter) {
 
     public static final ItemAirUseProperties NONE = new ItemAirUseProperties(false, false);
     private static final Set<String> LEGACY_THROWABLES = Set.of(
@@ -32,7 +32,7 @@ public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, b
             "minecraft:trident", "minecraft:splash_potion", "minecraft:lingering_potion");
 
     public ItemAirUseProperties(final boolean throwableItem, final boolean useableItem) {
-        this(throwableItem, useableItem, false, null);
+        this(throwableItem, useableItem, false, null, null);
     }
 
     public static ItemAirUseProperties legacyConstructor(final String identifier) {
@@ -60,11 +60,13 @@ public record ItemAirUseProperties(boolean throwableItem, boolean useableItem, b
         }
         final boolean throwable = this.throwableItem || components.get("minecraft:throwable") instanceof CompoundTag;
         final boolean trigger = this.useableItem || components.get("minecraft:legacy_trigger_on_use") instanceof CompoundTag;
-        final boolean shooter = this.releaseOnStop || components.get("minecraft:shooter") instanceof CompoundTag;
+        final ItemShooterProperties shooter = components.get("minecraft:shooter") != null
+                ? ItemShooterProperties.read(components.getCompoundTag("minecraft:shooter")) : this.shooter;
+        final boolean release = this.releaseOnStop || components.get("minecraft:shooter") instanceof CompoundTag;
         // Food, weapons and explicit use handlers own their own admission and completion rules.
-        final boolean specialized = throwable || trigger || shooter || components.get("minecraft:food") instanceof CompoundTag
+        final boolean specialized = throwable || trigger || release || components.get("minecraft:food") instanceof CompoundTag
                 || components.get("minecraft:kinetic_weapon") instanceof CompoundTag;
-        return new ItemAirUseProperties(throwable, trigger, shooter, specialized ? null : this.timedUse(components));
+        return new ItemAirUseProperties(throwable, trigger, release, specialized ? null : this.timedUse(components), shooter);
     }
 
     private Integer timedUse(final CompoundTag components) {

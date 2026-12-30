@@ -194,14 +194,14 @@ class InteractionPacketsTest {
         assertTrue(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
         assertEquals(HandSlot.Offhand, ((InventoryTransactionData.UseItemTransactionData) start.transactionData()).handSlot());
         final var release = (InventoryTransactionData.ReleaseItemTransactionData)
-                InteractionPackets.releaseItemUse(player, inventory).transactionData();
+                InteractionPackets.releaseItemUse(player, inventory).transaction().transactionData();
         assertEquals(HandSlot.Offhand, release.handSlot());
         assertEquals(5, release.hotbarSlot());
         assertEquals(potion, release.itemInHand());
 
         InteractionPackets.beginItemUse(player, inventory, InteractionHand.MAIN_HAND, 5, main, "minecraft:potion", true);
         final var next = (InventoryTransactionData.ReleaseItemTransactionData)
-                InteractionPackets.releaseItemUse(player, inventory).transactionData();
+                InteractionPackets.releaseItemUse(player, inventory).transaction().transactionData();
         assertEquals(HandSlot.Mainhand, next.handSlot());
         assertEquals(main, next.itemInHand());
     }
