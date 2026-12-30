@@ -25,6 +25,7 @@ import com.viaversion.viaversion.util.Key;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
+import java.util.UUID;
 
 public record ItemCooldown(String category, float seconds) {
 
@@ -51,7 +52,13 @@ public record ItemCooldown(String category, float seconds) {
 
     public static String javaGroup(final String category) {
         // Bedrock category names need not be legal Java resource identifiers.
-        return "viabedrock:cooldown/" + HexFormat.of().formatHex(Key.namespaced(category).getBytes(StandardCharsets.UTF_8));
+        final String prefix = "viabedrock:cooldown/";
+        final byte[] bytes = Key.namespaced(category).getBytes(StandardCharsets.UTF_8);
+        // Java reads group identifiers with a 32767-character limit. Keep the compact names outside the hex namespace.
+        if (bytes.length > (Short.MAX_VALUE - prefix.length()) / 2) {
+            return prefix + "long/" + UUID.nameUUIDFromBytes(bytes);
+        }
+        return prefix + HexFormat.of().formatHex(bytes);
     }
 
     public UseCooldown javaComponent() {

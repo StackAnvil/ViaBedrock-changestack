@@ -17,8 +17,11 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -28,10 +31,12 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.ItemCooldown;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class ItemCooldownPacketTest {
 
@@ -57,6 +62,53 @@ class ItemCooldownPacketTest {
             input.release();
             output.release();
         }
+    }
+
+    @Test
+    void ignoresTruncatedCooldownsAndResetsWithTrailingData() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var info = mock(ProtocolInfo.class);
+        when(user.getProtocolInfo()).thenReturn(info);
+        when(info.protocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
+        when(info.serverProtocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            BedrockTypes.STRING.write(input, "minecraft:ender_pearl");
+            this.assertIgnored(user, input.duplicate());
+            BedrockTypes.VAR_INT.write(input, 0);
+            this.assertIgnored(user, input.writeByte(1).duplicate());
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void longCategoriesFitJavaIdentifiersAndStillMatchTheirItem() throws Exception {
+        final String category = "probe:" + "Ω".repeat(8192);
+        final var group = new ItemCooldown(category, 2F).javaComponent().cooldownGroup();
+        assertTrue(group.length() <= Short.MAX_VALUE);
+        assertNotEquals(group, ItemCooldown.javaGroup(category + "x"));
+        final ByteBuf input = Unpooled.buffer();
+        final ByteBuf output = Unpooled.buffer();
+        try {
+            BedrockTypes.STRING.write(input, category);
+            BedrockTypes.VAR_INT.write(input, 40);
+            final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN, input, null);
+            new TestProtocol().translate(packet);
+            packet.writeToBuffer(output);
+            assertEquals(ClientboundPackets26_4.COOLDOWN.getId(), Types.VAR_INT.read(output));
+            assertEquals(group, Types.STRING.read(output));
+            assertEquals(40, Types.VAR_INT.read(output));
+        } finally {
+            input.release();
+            output.release();
+        }
+    }
+
+    private void assertIgnored(final UserConnection user, final ByteBuf input) throws Exception {
+        final PacketWrapper packet = new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN, input, user);
+        new TestProtocol().translate(packet);
+        assertTrue(packet.isCancelled());
     }
 
     private static final class TestProtocol extends BedrockProtocol {

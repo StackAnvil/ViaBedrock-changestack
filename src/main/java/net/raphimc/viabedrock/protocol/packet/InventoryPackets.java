@@ -38,10 +38,10 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandlers;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.libs.mcstructs.converter.impl.v1_21_5.NbtConverter_v1_21_5;
 import com.viaversion.viaversion.libs.mcstructs.dialog.Dialog;
 import com.viaversion.viaversion.libs.mcstructs.dialog.serializer.DialogSerializer;
-import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 
@@ -435,8 +435,21 @@ public final class InventoryPackets {
                 InventoryPackets::handleStonecutterSelection);
         protocol.registerClientbound(ClientboundBedrockPackets.PLAYER_START_ITEM_COOLDOWN,
                 ClientboundPackets26_4.COOLDOWN, wrapper -> {
-                    wrapper.write(Types.STRING, ItemCooldown.javaGroup(wrapper.read(BedrockTypes.STRING)));
-                    wrapper.write(Types.VAR_INT, Math.max(0, wrapper.read(BedrockTypes.VAR_INT)));
+                    final String category;
+                    final int ticks;
+                    try {
+                        category = wrapper.read(BedrockTypes.STRING);
+                        ticks = wrapper.read(BedrockTypes.VAR_INT);
+                        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        wrapper.cancel();
+                        return;
+                    }
+                    wrapper.write(Types.STRING, ItemCooldown.javaGroup(category));
+                    wrapper.write(Types.VAR_INT, Math.max(0, ticks));
                 });
         protocol.registerClientbound(ClientboundBedrockPackets.CREATIVE_CONTENT, null, wrapper -> {
             wrapper.cancel();
