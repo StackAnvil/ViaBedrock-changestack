@@ -1017,7 +1017,7 @@ public final class HudPackets {
             final boolean isTeacher = wrapper.read(Types.BOOLEAN); // is teacher
             final boolean isHost = wrapper.read(Types.BOOLEAN); // is host
             final boolean isSubClient = wrapper.read(Types.BOOLEAN); // is sub client
-            wrapper.read(BedrockTypes.INT_LE); // color (argb)
+            final int playerColor = wrapper.read(BedrockTypes.INT_LE); // player color
 
             final GameProfile profile = new GameProfile(name, uuid, new GameProfile.Property[]{
                 new GameProfile.Property("xuid", xuid),
@@ -1026,7 +1026,8 @@ public final class HudPackets {
                 new GameProfile.Property("device_os", String.valueOf(deviceOs)),
                 new GameProfile.Property("is_teacher", String.valueOf(isTeacher)),
                 new GameProfile.Property("is_host", String.valueOf(isHost)),
-                new GameProfile.Property("is_subclient", String.valueOf(isSubClient))
+                new GameProfile.Property("is_subclient", String.valueOf(isSubClient)),
+                new GameProfile.Property("player_color", Integer.toString(playerColor))
             });
             changes.add(new PlayerListChange(uuid, entityUniqueId, profile, skin));
         }

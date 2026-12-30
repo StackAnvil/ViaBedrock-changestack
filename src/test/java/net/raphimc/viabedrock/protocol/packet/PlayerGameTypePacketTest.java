@@ -71,6 +71,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -140,7 +141,7 @@ final class PlayerGameTypePacketTest {
         } finally {
             input.release();
         }
-        assertEquals(Map.of(remote, GameMode.SPECTATOR), fixture.addedProfileModes());
+        assertEquals(Map.of(remote, new ListedProfile(GameMode.SPECTATOR, 0)), fixture.addedProfiles());
         assertFalse(fixture.updatePlayer(21, GameType.Survival).isCancelled());
         assertEquals(GameMode.SURVIVAL, fixture.players.getJavaGameMode(remote, GameType.Spectator));
     }
@@ -168,7 +169,7 @@ final class PlayerGameTypePacketTest {
         } finally {
             input.release();
         }
-        assertEquals(Map.of(remote, GameMode.SPECTATOR), fixture.addedProfileModes());
+        assertEquals(Map.of(remote, new ListedProfile(GameMode.SPECTATOR, 0)), fixture.addedProfiles());
         assertFalse(fixture.updatePlayer(20, GameType.Creative).isCancelled());
         assertEquals(GameMode.CREATIVE, fixture.players.getJavaGameMode(remote, GameType.Survival));
     }
@@ -188,8 +189,9 @@ final class PlayerGameTypePacketTest {
             writeProfile(input, returning, 30, "after");
             writeRemoval(input, leaving);
             writeProfile(input, returning, 30, "renamed");
+            input.setIntLE(input.writerIndex() - Integer.BYTES, 0xFF0000FF);
             fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input);
-            assertEquals(Map.of(returning, GameMode.SURVIVAL), fixture.addedProfileModes());
+            assertEquals(Map.of(returning, new ListedProfile(GameMode.SURVIVAL, 0xFF0000FF)), fixture.addedProfiles());
             assertEquals("renamed", fixture.players.getPlayer(returning).value());
             assertFalse(fixture.players.containsPlayer(leaving));
             assertEquals(List.of("before"), fixture.completions(1));
@@ -446,6 +448,9 @@ final class PlayerGameTypePacketTest {
         return skinStart;
     }
 
+    private record ListedProfile(GameMode mode, int color) {
+    }
+
     private static final class Fixture {
         private final Map<Class<?>, Object> storage = new HashMap<>();
         private final List<byte[]> sent = new ArrayList<>();
@@ -573,8 +578,8 @@ final class PlayerGameTypePacketTest {
             return names;
         }
 
-        private Map<UUID, GameMode> addedProfileModes() throws Exception {
-            final Map<UUID, GameMode> result = new HashMap<>();
+        private Map<UUID, ListedProfile> addedProfiles() throws Exception {
+            final Map<UUID, ListedProfile> result = new HashMap<>();
             for (final byte[] bytes : this.sent) {
                 final var input = Unpooled.wrappedBuffer(bytes);
                 try {
@@ -588,8 +593,10 @@ final class PlayerGameTypePacketTest {
                     for (int i = 0; i < size; i++) {
                         final UUID uuid = Types.UUID.read(input);
                         Types.STRING.read(input);
-                        Types.PROFILE_PROPERTY_ARRAY.read(input);
-                        assertNull(result.put(uuid, GameMode.values()[Types.VAR_INT.read(input)]));
+                        final int color = Arrays.stream(Types.PROFILE_PROPERTY_ARRAY.read(input))
+                                .filter(property -> property.name().equals("player_color"))
+                                .mapToInt(property -> Integer.parseInt(property.value())).findFirst().orElseThrow();
+                        assertNull(result.put(uuid, new ListedProfile(GameMode.values()[Types.VAR_INT.read(input)], color)));
                         Types.BOOLEAN.read(input);
                         Types.OPTIONAL_TAG.read(input);
                     }
