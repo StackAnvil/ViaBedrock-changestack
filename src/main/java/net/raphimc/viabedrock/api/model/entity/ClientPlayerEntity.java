@@ -75,6 +75,8 @@ import net.raphimc.viabedrock.protocol.storage.VehiclePredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.*;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
@@ -91,6 +93,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
     private DimensionChangeInfo loadingDimension;
+    private boolean respawnDimensionAck;
+    private ScheduledFuture<?> pendingRespawn;
     private volatile String currentStructureFeature = "";
     private Integer lastHurtByActorType;
     private boolean showingCredits;
@@ -779,11 +783,62 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.currentStructureFeature = identifier;
     }
 
+    public void requestAutomaticRespawn() {
+        if (this.pendingRespawn != null || this.isLoadingDimension() || this.isAwaitingRespawn()) {
+            return;
+        }
+        // BDS can still be processing the death when Java immediately asks to respawn.
+        this.pendingRespawn = this.user.getChannel().eventLoop().schedule(() -> {
+            this.pendingRespawn = null;
+            final EntityTracker tracker = this.user.get(EntityTracker.class);
+            if (!this.user.getChannel().isActive() || tracker == null || tracker.getClientPlayer() != this
+                    || !this.isDead() || this.isLoadingDimension() || this.isAwaitingRespawn()) {
+                return;
+            }
+            final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.RESPAWN, this.user);
+            this.writeRespawnRequest(request);
+            request.sendToServer(BedrockProtocol.class);
+        }, 50, TimeUnit.MILLISECONDS);
+    }
+
+    public void writeRespawnRequest(final PacketWrapper request) {
+        request.write(BedrockTypes.POSITION_3F, Position3f.ZERO);
+        request.write(Types.BYTE, (byte) PlayerRespawnState.ClientReadyToSpawn.getValue());
+        request.write(BedrockTypes.UNSIGNED_VAR_LONG, this.runtimeId);
+    }
+
+    private void cancelPendingRespawn() {
+        if (this.pendingRespawn != null) {
+            this.pendingRespawn.cancel(false);
+            this.pendingRespawn = null;
+        }
+    }
+
+    public void acknowledgeDimensionChange() {
+        // During a cross-dimension respawn BDS sends the dimension action before the ready position.
+        if (this.loadingDimension != null && this.loadingDimension.loadingScreenId() == null && this.isDead()) {
+            this.respawnDimensionAck = true;
+        } else {
+            this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+        }
+    }
+
+    public void acknowledgeRespawn() {
+        this.cancelPendingRespawn();
+        this.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
+        if (this.respawnDimensionAck) {
+            this.respawnDimensionAck = false;
+            this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+        }
+    }
+
     public void beginDimensionChange(final Long loadingScreenId) {
         // A second destination replaces the id on the open screen. Respawns without an id never report a screen.
         if (loadingScreenId != null && (this.loadingDimension == null || this.loadingDimension.loadingScreenId() == null)) {
             PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, loadingScreenId);
         }
+        this.cancelPendingRespawn();
+        this.respawnDimensionAck = false;
         this.loadingDimension = new DimensionChangeInfo(loadingScreenId);
         this.setDimensionChangeInfo(this.loadingDimension);
     }

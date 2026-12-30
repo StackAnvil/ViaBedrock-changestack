@@ -552,7 +552,7 @@ public final class ClientPlayerPackets {
                         clientPlayer.clearEffects();
 
                         clientPlayer.setHealth(clientPlayer.attributes().get("minecraft:health").maxValue());
-                        clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
+                        clientPlayer.acknowledgeRespawn();
                         WorldPackets.writeRespawn(wrapper, chunkTracker.getDimension(), clientPlayer, gameSession.isFlatGenerator());
                         wrapper.send(BedrockProtocol.class);
                         clientPlayer.sendStepHeight();
@@ -607,7 +607,7 @@ public final class ClientPlayerPackets {
             if (action == PlayerActionType.ChangeDimensionAck) {
                 final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                 if (clientPlayer.dimensionChangeInfo() != null) {
-                    clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+                    clientPlayer.acknowledgeDimensionChange();
                     clientPlayer.sendPlayerPositionPacketToClient(Relative.NONE);
                     PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);
                     clientPlayer.setDimensionChangeInfo(null);
@@ -839,9 +839,14 @@ public final class ClientPlayerPackets {
                         wrapper.write(BedrockTypes.VAR_INT, CREDITS_END); // credits state
                         return;
                     }
-                    wrapper.write(BedrockTypes.POSITION_3F, Position3f.ZERO); // position
-                    wrapper.write(Types.BYTE, (byte) PlayerRespawnState.ClientReadyToSpawn.getValue()); // state
-                    wrapper.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
+                    if (clientPlayer.isInitiallySpawned() && Boolean.TRUE.equals(wrapper.user().get(GameRulesStorage.class).getGameRule("doImmediateRespawn"))) {
+                        wrapper.cancel();
+                        if (clientPlayer.isDead()) {
+                            clientPlayer.requestAutomaticRespawn();
+                        }
+                        return;
+                    }
+                    clientPlayer.writeRespawnRequest(wrapper);
                 }
                 case REQUEST_STATS -> wrapper.cancel();
                 case REQUEST_GAMERULE_VALUES -> {
