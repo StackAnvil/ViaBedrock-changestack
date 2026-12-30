@@ -17,18 +17,22 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
+import java.util.UUID;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ShowStoreOfferRedirectType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationType;
 import net.raphimc.viabedrock.protocol.model.GameRule;
+import net.raphimc.viabedrock.protocol.provider.StoreOfferProvider;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.GameRulesStorage;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -52,6 +56,30 @@ public final class PlayPackets {
             wrapper.cancel();
             final SimulationType type = SimulationType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
             wrapper.user().get(GameSessionStorage.class).setSimulationType(type);
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.SHOW_STORE_OFFER, null, wrapper -> {
+            wrapper.cancel();
+            final UUID offer = wrapper.read(BedrockTypes.UUID);
+            final ShowStoreOfferRedirectType redirect = ShowStoreOfferRedirectType.getByValue(
+                    wrapper.read(Types.UNSIGNED_BYTE), ShowStoreOfferRedirectType.MarketplaceOffer);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                return;
+            }
+            final StoreOfferProvider provider = Via.getManager().getProviders().get(StoreOfferProvider.class);
+            if (provider == null) {
+                return;
+            }
+            final UserConnection user = wrapper.user();
+            switch (redirect) {
+                case MarketplaceOffer -> provider.showMarketplaceOffer(user, offer);
+                case DressingRoomOffer -> provider.showDressingRoomOffer(user, offer);
+                case ThirdPartyServerPage -> {
+                    final GameSessionStorage.StoreEntry store = user.get(GameSessionStorage.class).getStoreEntry();
+                    if (store != null && !store.id().isEmpty()) {
+                        provider.showServerPage(user, store);
+                    }
+                }
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.REFRESH_ENTITLEMENTS, null, wrapper -> {
             wrapper.cancel();
