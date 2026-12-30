@@ -383,7 +383,9 @@ public final class ServerFormUi {
             if (input.get("index").getAsInt() != index || maxLength < 0 || maxLength > FormBindings.MAX_ACTION_TEXT_LENGTH) {
                 throw new IllegalArgumentException("Invalid action form text inputs");
             }
-            limits.add(maxLength);
+            if (!input.has("local") || !input.get("local").getAsBoolean()) {
+                limits.add(maxLength);
+            }
         }
         return List.copyOf(limits);
     }

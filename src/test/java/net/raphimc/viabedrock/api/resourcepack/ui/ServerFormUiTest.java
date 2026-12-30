@@ -986,6 +986,20 @@ class ServerFormUiTest {
     }
 
     @Test
+    void localEditorTextCannotFillTheFormResponse() {
+        final String definition = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                  {"search":{"type":"edit_box","max_length":40,"text_box_name":"query_0",
+                    "text_edit_box_grid_collection_name":"custom_form"}},
+                  {"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form"}}]}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(definition))).resolve(form("Fallback"));
+        assertNotNull(scene);
+        assertEquals(List.of(0), ServerFormUi.actionTextLimits(scene));
+    }
+
+    @Test
     void indexedSearchEditorsShareOneSubmittedValue() {
         final String definition = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},

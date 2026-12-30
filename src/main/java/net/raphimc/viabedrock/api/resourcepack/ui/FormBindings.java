@@ -57,6 +57,7 @@ final class FormBindings implements UiBindings {
     private final Predicate<String> loadedImages;
     private final Map<String, JsonElement> initial = new HashMap<>();
     final Set<Integer> actions = new HashSet<>();
+    private final List<Integer> localTextLimits = new ArrayList<>();
     private Integer actionTextLimit;
     private boolean sharedActionText;
     private boolean ambiguousActionTextInputs;
@@ -253,22 +254,30 @@ final class FormBindings implements UiBindings {
     private void decorateActionTextInput(final JsonObject node, final Map<String, JsonElement> values) {
         final String widget = JsonUiProgram.string(node, "type");
         if ("edit_box".equals(widget) && "custom_form".equals(JsonUiProgram.string(node, "text_edit_box_grid_collection_name"))) {
-            final boolean shared = "custom_input".equals(JsonUiProgram.string(node, "text_box_name"));
-            if (!shared && node.has("collection_index")) {
-                this.ambiguousActionTextInputs = true;
-                return;
-            }
             final JsonElement limit = node.get("max_length");
             final int maxLength = limit != null && limit.isJsonPrimitive() && limit.getAsJsonPrimitive().isNumber()
                 ? Math.clamp(limit.getAsInt(), 0, MAX_ACTION_TEXT_LENGTH) : MAX_ACTION_TEXT_LENGTH;
-            if (this.actionTextLimit != null && (!shared || !this.sharedActionText || this.actionTextLimit != maxLength)) {
-                this.ambiguousActionTextInputs = true;
-                return;
-            }
-            this.actionTextLimit = maxLength;
-            this.sharedActionText = shared;
+            final String name = JsonUiProgram.string(node, "text_box_name");
             final JsonObject input = new JsonObject();
-            input.addProperty("index", 0);
+            if (!name.isEmpty() && !name.equals("custom_input")) {
+                // Local editors have no contentItems binding. Index zero belongs to the submitted value.
+                if (this.localTextLimits.size() >= 15) {
+                    this.ambiguousActionTextInputs = true;
+                    return;
+                }
+                this.localTextLimits.add(maxLength);
+                input.addProperty("index", this.localTextLimits.size());
+            } else {
+                final boolean shared = !name.isEmpty();
+                if (!shared && node.has("collection_index")
+                        || this.actionTextLimit != null && (!shared || !this.sharedActionText || this.actionTextLimit != maxLength)) {
+                    this.ambiguousActionTextInputs = true;
+                    return;
+                }
+                this.actionTextLimit = maxLength;
+                this.sharedActionText = shared;
+                input.addProperty("index", 0);
+            }
             input.addProperty("type", "input");
             node.add("input", input);
         } else if (("button".equals(widget) || "toggle".equals(widget)) && !node.has("action")
@@ -277,13 +286,21 @@ final class FormBindings implements UiBindings {
         }
     }
 
-    /** The action form's submitted text inputs, or an empty array when the form has none or they are ambiguous. */
+    /** The native response slot comes first. Without a bound editor it stays unset and submits null. */
     JsonArray actionTextInputs() {
         final JsonArray inputs = new JsonArray();
-        if (this.actionTextLimit != null && !this.ambiguousActionTextInputs) {
+        if (this.ambiguousActionTextInputs || this.actionTextLimit == null && this.localTextLimits.isEmpty()) {
+            return inputs;
+        }
+        for (int index = 0; index <= this.localTextLimits.size(); index++) {
             final JsonObject input = new JsonObject();
-            input.addProperty("index", 0);
-            input.addProperty("max_length", this.actionTextLimit);
+            input.addProperty("index", index);
+            if (index == 0) {
+                input.addProperty("max_length", this.actionTextLimit == null ? 0 : this.actionTextLimit);
+            } else {
+                input.addProperty("max_length", this.localTextLimits.get(index - 1));
+                input.addProperty("local", true);
+            }
             inputs.add(input);
         }
         return inputs;
