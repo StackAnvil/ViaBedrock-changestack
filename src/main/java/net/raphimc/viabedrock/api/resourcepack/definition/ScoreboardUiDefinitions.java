@@ -41,7 +41,7 @@ public final class ScoreboardUiDefinitions {
     private static final Pattern EQUALITY = Pattern.compile("\\(\\s*#objective_sidebar_name\\s*=\\s*'([^'\\r\\n]{1,256})'\\s*\\)");
     private static final Pattern INVERSE = Pattern.compile("\\(\\s*not\\(\\s*#objective_sidebar_name\\s*=\\s*'([^'\\r\\n]{1,256})'\\s*\\)\\s*\\)");
     private final Map<String, SidebarImage> images;
-    private final Map<Character, Integer> formattingColors;
+    private final ResourcePackStorage storage;
 
     private final boolean authoredSidebar;
 
@@ -58,7 +58,7 @@ public final class ScoreboardUiDefinitions {
             }
         }
         this.images = Collections.unmodifiableMap(found);
-        this.formattingColors = storage.getTextFormatting().colors();
+        this.storage = storage;
         this.authoredSidebar = file != null;
     }
 
@@ -81,7 +81,7 @@ public final class ScoreboardUiDefinitions {
     public Tag titleComponent(final String rawTitle, final String fallbackText) {
         final SidebarImage image = this.image(rawTitle);
         if (image == null) {
-            return TextUtil.stringToNbt(fallbackText, this.formattingColors);
+            return this.storage.getJsonUiProgram().textComponentTag(fallbackText);
         }
         final var component = TextUtil.stringToTextComponent(IMAGE_CHARACTER);
         component.getStyle().setFont(Identifier.of(image.font())).setColor(0xFFFFFF);

@@ -22,17 +22,26 @@ import com.viaversion.viaversion.libs.gson.JsonObject;
 import com.viaversion.viaversion.libs.gson.JsonPrimitive;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.rewriter.resourcepack.ScoreboardUiResourceRewriter;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScoreboardUiDefinitionsTest {
+
+    @Test
+    void plainSidebarTitlesUseTheBundledUiPalette() {
+        final var storage = new ResourcePackStorage(List.of());
+        assertEquals(TextUtil.stringToNbt("§aGreen", Map.of('a', 0x54FF54)),
+                storage.getScoreboardUi().titleComponent("§aGreen", "§aGreen"));
+    }
 
     @Test
     void explicitLiteralBindingProducesAnIsolatedFontAndAuthoredImageDimensions() {

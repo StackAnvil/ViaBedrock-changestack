@@ -21,6 +21,7 @@ import net.pistonmaster.stackanvil.jsonui.HudBindings;
 
 import net.pistonmaster.stackanvil.jsonui.UiProgram;
 
+import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonNull;
@@ -253,6 +254,10 @@ public final class JsonUiProgram {
     /** Format text supplied by a host control with the same pack colors as a resolved UI label. */
     public JsonElement textComponent(final String text) {
         return TextUtil.textComponentToGson(TextUtil.stringToTextComponent(text, this.formattingColors));
+    }
+
+    public Tag textComponentTag(final String text) {
+        return TextUtil.stringToNbt(text, this.formattingColors);
     }
 
     String translate(final String key) {
