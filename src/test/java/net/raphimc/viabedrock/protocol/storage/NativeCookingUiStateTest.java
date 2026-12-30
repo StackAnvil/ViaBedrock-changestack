@@ -537,7 +537,6 @@ class NativeCookingUiStateTest {
             default -> "Iron Ingot";
         });
         when(f.items.itemSecondaryDescription(any())).thenReturn("");
-        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 4, false, 2));
         f.station.markServerUpdate();
         final var first = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
         assertEquals(3, first.view().book().visibleRecipes().size());
@@ -618,6 +617,8 @@ class NativeCookingUiStateTest {
     void furnaceAndSmokerQueriesRemainIndependentAcrossReplacementOpenings() {
         final var f = fixture(CookingUi.Family.FURNACE);
         prepareActions(f);
+        when(f.items.itemPrimaryName(any())).thenReturn("Smooth Stone");
+        when(f.items.itemSecondaryDescription(any())).thenReturn("");
         f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL,
                 NativeCookingActionResult.CHANNEL, NativeCookingQueryResult.CHANNEL));
         f.station.markServerUpdate();
@@ -753,6 +754,7 @@ class NativeCookingUiStateTest {
     void negotiatedRecipePacketsExecuteOnceAndReleaseOnlyTheOriginalGesture() throws Exception {
         final var f = fixture(CookingUi.Family.FURNACE);
         prepareActions(f);
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 1, false, 2));
         f.station.markServerUpdate();
         final var message = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
         final int recipe = message.view().book().visibleRecipes().iterator().next();
@@ -801,6 +803,7 @@ class NativeCookingUiStateTest {
     void recipeActionsRequireTheDisplayedCellAndCurrentItemsAndCannotReleaseAnotherMenu() {
         final var f = fixture(CookingUi.Family.FURNACE);
         prepareActions(f);
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 1, false, 2));
         f.station.markServerUpdate();
         final var message = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
         final int visible = message.view().book().visibleRecipes().iterator().next();
@@ -952,7 +955,7 @@ class NativeCookingUiStateTest {
             assertEquals(1, view.book().blockCount());
             assertEquals(5, message.recipeItems().size());
             assertEquals(3, view.book().recipes().size());
-            assertEquals(family == CookingUi.Family.FURNACE ? 1 : 3, view.book().visibleRecipes().size());
+            assertEquals(3, view.book().visibleRecipes().size());
             final var scene = message.ui(f.user.get(ResourcePackStorage.class).getJsonUiProgram()).resolve(view);
             CookingUi.actionScope(scene, view.book());
             final var buffer = Unpooled.buffer();

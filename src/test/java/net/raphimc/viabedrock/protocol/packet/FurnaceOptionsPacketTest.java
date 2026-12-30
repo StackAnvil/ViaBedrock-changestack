@@ -100,7 +100,7 @@ class FurnaceOptionsPacketTest {
     }
 
     @Test
-    void unknownEnumsStayNativeAndDoNotResetUnrelatedJavaPreferences() {
+    void unknownFamiliesAreIgnoredWhileKnownFamiliesRetainRawTabsAndLayouts() {
         final var fixture = new Fixture();
         fixture.preferences.changeJavaInventoryBook(false, true, false);
         fixture.preferences.changeJavaFurnaceBook(1, true, false);
@@ -110,7 +110,7 @@ class FurnaceOptionsPacketTest {
         final var unknown = fixture.nativePacket(new FurnaceOptions(255, -4, true, -8));
         InventoryPackets.handleFurnaceOptions(unknown);
         assertTrue(unknown.isCancelled());
-        assertEquals(new FurnaceOptions(255, -4, true, -8), fixture.preferences.options(255));
+        assertNull(fixture.preferences.options(255));
         final var rawLayout = fixture.nativePacket(new FurnaceOptions(1, -4, true, -8));
         InventoryPackets.handleFurnaceOptions(rawLayout);
         assertFalse(rawLayout.isCancelled());
@@ -127,7 +127,7 @@ class FurnaceOptionsPacketTest {
         assertSame(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS, crafting.getPacketType());
         assertEquals(new InventoryOptions(5, 2, true, 2, 0),
                 crafting.get(BedrockTypes.INVENTORY_OPTIONS, 0));
-        assertEquals(new FurnaceOptions(0, 0, true, 0), fixture.preferences.options(0));
+        assertNull(fixture.preferences.options(0));
     }
 
     @Test

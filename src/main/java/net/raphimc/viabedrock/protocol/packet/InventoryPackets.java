@@ -207,11 +207,11 @@ public final class InventoryPackets {
     static void handleFurnaceOptions(final PacketWrapper wrapper) {
         final var options = wrapper.read(BedrockTypes.FURNACE_OPTIONS);
         final var preferences = wrapper.user().get(InventoryOptionsStorage.class);
-        if (preferences.apply(options)) {
-            preferences.writeJavaSettings(wrapper);
-        } else {
+        if (!preferences.apply(options)) {
             wrapper.cancel();
+            return;
         }
+        preferences.writeJavaSettings(wrapper);
         InventoryOptionsStorage.sendNativeUpdate(wrapper.user(), options);
         NativeCookingUiState.after(wrapper);
     }
@@ -249,13 +249,14 @@ public final class InventoryPackets {
     }
 
     static void handleNativeFurnaceOptions(final UserConnection user, final FurnaceOptions options) {
+        final var preferences = user.get(InventoryOptionsStorage.class);
+        if (!preferences.apply(options)) {
+            return;
+        }
         final var packet = PacketWrapper.create(ServerboundBedrockPackets.SET_PLAYER_FURNACE_OPTIONS, user);
         packet.write(BedrockTypes.FURNACE_OPTIONS, options);
         packet.sendToServer(BedrockProtocol.class);
-        final var preferences = user.get(InventoryOptionsStorage.class);
-        if (preferences.apply(options)) {
-            preferences.sendJavaSettings(user);
-        }
+        preferences.sendJavaSettings(user);
         InventoryOptionsStorage.sendNativeUpdate(user, options);
         NativeCookingUiState.sendUpdate(user);
     }

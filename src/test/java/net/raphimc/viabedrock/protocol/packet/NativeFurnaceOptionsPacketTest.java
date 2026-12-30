@@ -94,14 +94,13 @@ class NativeFurnaceOptionsPacketTest {
             fixture.sent.clear();
             final var unknown = new FurnaceOptions(255, Integer.MIN_VALUE, true, Integer.MAX_VALUE);
             fixture.nativeInput(unknown);
-            assertEquals(unknown, fixture.preferences.options(255));
-            assertEquals(List.of(unknown), fixture.nativeUpdates());
-            assertEquals(2, fixture.sent.size());
+            assertNull(fixture.preferences.options(255));
+            assertTrue(fixture.sent.isEmpty());
         }
     }
 
     @Test
-    void nativeStateTracksServerAndJavaChangesWithoutLosingOpaqueValuesOrTabChoices() {
+    void nativeStateTracksServerAndJavaTabChangesAndIgnoresUnknownFamilies() {
         try (var fixture = new Fixture()) {
             fixture.channels.addChannels(List.of(NativeFurnaceOptions.CHANNEL));
             final var initial = new FurnaceOptions(1, 4, true, 2);
@@ -125,7 +124,7 @@ class NativeFurnaceOptionsPacketTest {
             unknown.resetReader();
             InventoryPackets.handleFurnaceOptions(unknown);
             assertTrue(unknown.isCancelled());
-            assertEquals(List.of(initial, changed, opaque), fixture.nativeUpdates());
+            assertEquals(List.of(initial, changed), fixture.nativeUpdates());
         }
     }
 

@@ -143,11 +143,11 @@ public final class InventoryOptionsStorage implements StorableObject {
     }
 
     public boolean apply(final FurnaceOptions value) {
-        this.options.put(value.furnaceType(), value);
         final int bookType = javaBook(value.furnaceType());
         if (bookType < 0) {
             return false;
         }
+        this.options.put(value.furnaceType(), value);
         final boolean open = switch (FurnaceLayout.getByValue(value.layout(), FurnaceLayout.None)) {
             case Default -> true;
             case InventoryOnly -> false;

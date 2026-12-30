@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingControl;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import net.raphimc.viabedrock.api.model.container.Container;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.FurnaceLeftTabIndex;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleAction;
 import net.raphimc.viabedrock.api.model.NativeCookingBundleResult;
@@ -741,7 +742,7 @@ public final class NativeCookingUiState extends StoredObject {
         final int ordinary = count(ordered, categories, ItemCookingProperties.Category.ITEMS);
         final int blocks = count(ordered, categories, ItemCookingProperties.Category.BLOCKS);
         final CookingUi.Family family = this.container.cookingFamily();
-        int tab = options == null ? 0 : options.leftTab();
+        int tab = options == null ? FurnaceLeftTabIndex.RecipeSearch.getValue() : options.leftTab();
         if (tab == 0) {
             tab = family == CookingUi.Family.FURNACE ? CookingNavigation.tabs(false, food, ordinary, blocks).getFirst() : 4;
         }
