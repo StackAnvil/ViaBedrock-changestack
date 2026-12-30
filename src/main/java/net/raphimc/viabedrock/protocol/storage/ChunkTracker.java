@@ -286,6 +286,12 @@ public class ChunkTracker extends StoredObject {
         return this.getChunkSection(blockPosition.x() >> 4, blockPosition.y() >> 4, blockPosition.z() >> 4);
     }
 
+    public boolean hasWater(final BlockPosition position) {
+        final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
+        return CustomBlockTags.WATER.equals(blocks.tag(this.getBlockState(0, position)))
+                || CustomBlockTags.WATER.equals(blocks.tag(this.getBlockState(1, position)));
+    }
+
     public int getBlockState(final BlockPosition blockPosition) {
         return this.getBlockState(0, blockPosition);
     }

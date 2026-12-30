@@ -810,7 +810,7 @@ public final class EntityPackets {
                         PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
                     }
                     if (entity != entityTracker.getClientPlayer()) {
-                        entity.playSound("death");
+                        entity.playSound(mobSound(entity, "death"));
                         if (!(entity instanceof LivingEntity)) {
                             PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
                         }
@@ -1795,6 +1795,30 @@ public final class EntityPackets {
         };
     }
 
+    private static String mobSound(final Entity entity, final String event) {
+        if (entity.type() == null) {
+            return event;
+        }
+        return switch (entity.type()) {
+            case "minecraft:goat" -> {
+                final EntityData variant = entity.entityData().get(ActorDataIds.VARIANT);
+                yield variant != null && variant.value() instanceof Number value && value.intValue() == 1 ? event + ".screamer" : event;
+            }
+            case "minecraft:turtle" -> entity.entityFlags().contains(ActorFlags.BABY) ? event + ".baby" : event;
+            // Only these actors have distinct in-water entries in the protocol 2259 sound tables.
+            case "minecraft:guardian", "minecraft:elder_guardian", "minecraft:drowned", "minecraft:nautilus", "minecraft:zombie_nautilus" -> {
+                final ChunkTracker chunks = entity.user().get(ChunkTracker.class);
+                final Position3f feet = entity.javaPosition();
+                if (chunks == null || feet == null) {
+                    yield event;
+                }
+                final BlockPosition block = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
+                yield chunks.hasWater(block) ? event + ".in.water" : event;
+            }
+            default -> event;
+        };
+    }
+
     private static String hurtSound(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause, final GameSessionStorage session) {
         if (entity instanceof LivingEntity living && living.isWearingWolfArmor() && wolfArmorAbsorbs(cause)) {
             return "hurt.reduced";
@@ -1802,16 +1826,10 @@ public final class EntityPackets {
         if (entity instanceof ArmadilloEntity armadillo && armadillo.isRolledUp()) {
             return "hurt.reduced";
         }
-        if ("minecraft:goat".equals(entity.type())) {
-            final EntityData variant = entity.entityData().get(ActorDataIds.VARIANT);
-            if (variant != null && variant.value() instanceof Number value && value.intValue() == 1) {
-                return "hurt.screamer";
-            }
+        if (!(entity instanceof PlayerEntity)) {
+            return mobSound(entity, "hurt");
         }
-        if ("minecraft:turtle".equals(entity.type()) && entity.entityFlags().contains(ActorFlags.BABY)) {
-            return "hurt.baby";
-        }
-        if (!(entity instanceof PlayerEntity) || session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
+        if (session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
             return "hurt";
         }
         return switch (cause) {

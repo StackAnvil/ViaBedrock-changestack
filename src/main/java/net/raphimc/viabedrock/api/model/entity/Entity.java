@@ -48,7 +48,6 @@ import net.raphimc.viabedrock.protocol.storage.NativeHudBossBars;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
-import net.raphimc.viabedrock.protocol.data.generated.bedrock.CustomBlockTags;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -288,8 +287,7 @@ public class Entity {
         }
         final Position3f feet = this.javaPosition();
         final BlockPosition feetBlock = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
-        final boolean inWater = CustomBlockTags.WATER.equals(blockStateRewriter.tag(chunkTracker.getBlockState(0, feetBlock)))
-                || CustomBlockTags.WATER.equals(blockStateRewriter.tag(chunkTracker.getBlockState(1, feetBlock)));
+        final boolean inWater = chunkTracker.hasWater(feetBlock);
         final EntityData offsetData = this.entityData.get(ActorDataIds.MOVEMENT_SOUND_DISTANCE_OFFSET);
         final float offset = offsetData != null && offsetData.value() instanceof Number number ? number.floatValue() : ActorStepSounds.DEFAULT_DISTANCE_OFFSET;
         final ActorStepSounds.BlockLookup identifiers = position -> {

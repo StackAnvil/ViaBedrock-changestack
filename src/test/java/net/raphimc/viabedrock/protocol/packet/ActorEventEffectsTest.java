@@ -21,6 +21,7 @@ import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
@@ -614,6 +615,8 @@ class ActorEventEffectsTest {
         when(turtle.entityFlags()).thenReturn(Set.of(ActorFlags.BABY));
         assertTrue(actorEvent(user, 7, 81, 2).isCancelled());
         verify(turtle).playSound("hurt.baby");
+        actorEvent(user, 7, 3, 0);
+        verify(turtle).playSound("death.baby");
         when(turtle.entityFlags()).thenReturn(Set.of());
         actorEvent(user, 7, 81, 2);
         verify(turtle).playSound("hurt");
@@ -627,6 +630,8 @@ class ActorEventEffectsTest {
         when(goat.entityData()).thenReturn(Map.of(ActorDataIds.VARIANT, variant));
         actorEvent(user, 8, 81, 2);
         verify(goat).playSound("hurt.screamer");
+        actorEvent(user, 8, 3, 0);
+        verify(goat).playSound("death.screamer");
 
         final var armadillo = mock(ArmadilloEntity.class);
         when(entities.getEntityByRid(9L)).thenReturn(armadillo);
@@ -641,6 +646,31 @@ class ActorEventEffectsTest {
         actorEvent(user, 9, 81, 2);
         verify(armadillo, times(2)).playSound("hurt.reduced");
         verify(armadillo, times(2)).playSound("hurt");
+    }
+
+    @Test
+    void guardianDamageAndDeathFollowTheWaterAtItsCurrentFeet() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var chunks = mock(ChunkTracker.class);
+        final var guardian = mock(LivingEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+        when(entities.getEntityByRid(7L)).thenReturn(guardian);
+        when(guardian.user()).thenReturn(user);
+        when(guardian.type()).thenReturn("minecraft:guardian");
+        when(guardian.javaPosition()).thenReturn(new Position3f(-0.2F, 63.5F, 1.5F));
+        when(chunks.hasWater(new BlockPosition(-1, 63, 1))).thenReturn(true);
+
+        actorEvent(user, 7, 81, 2);
+        verify(guardian).playSound("hurt.in.water");
+        when(guardian.javaPosition()).thenReturn(new Position3f(0.2F, 63.5F, 1.5F));
+        actorEvent(user, 7, 81, 2);
+        verify(guardian).playSound("hurt");
+        when(guardian.javaPosition()).thenReturn(new Position3f(-0.2F, 63.5F, 1.5F));
+        actorEvent(user, 7, 3, 0);
+        verify(guardian).playSound("death.in.water");
     }
 
     @Test
