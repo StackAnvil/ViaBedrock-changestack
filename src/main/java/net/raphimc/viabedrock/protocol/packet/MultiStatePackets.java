@@ -105,9 +105,6 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.DisconnectFailReason;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.MinecraftPacketIds;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationSeverity;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketViolationType;
 import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.SkinChangeStorage;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -148,23 +145,6 @@ public final class MultiStatePackets {
         } else {
             PacketFactory.writeJavaDisconnect(wrapper, "");
         }
-    };
-
-    private static final PacketHandler PACKET_VIOLATION_WARNING_HANDLER = wrapper -> {
-        final PacketViolationType type = PacketViolationType.getByValue(wrapper.read(BedrockTypes.VAR_INT), PacketViolationType.Unknown); // type
-        final PacketViolationSeverity severity = PacketViolationSeverity.getByValue(wrapper.read(BedrockTypes.VAR_INT), PacketViolationSeverity.Unknown); // severity
-        final int packetIdCause = wrapper.read(BedrockTypes.VAR_INT); // cause packet id
-        final String context = wrapper.read(BedrockTypes.STRING); // context
-
-        final MinecraftPacketIds packet = MinecraftPacketIds.getByValue(packetIdCause);
-
-        final String reason = "§4Packet violation warning: §c"
-            + type.name()
-            + " (" + severity.name() + ")\n"
-            + "Violating Packet: " + (packet != null ? packet.name() : packetIdCause) + "\n"
-            + (context.isEmpty() ? "No context provided" : (" Context: '" + context + "'"))
-            + "\n\nPlease report this issue on the ViaBedrock GitHub page!";
-        PacketFactory.writeJavaDisconnect(wrapper, reason);
     };
 
     private static final PacketHandler NETWORK_STACK_LATENCY_HANDLER = wrapper -> {
@@ -760,11 +740,8 @@ public final class MultiStatePackets {
             ClientboundLoginPackets.LOGIN_DISCONNECT, DISCONNECT_HANDLER,
             ClientboundConfigurationPackets26_4.DISCONNECT, DISCONNECT_HANDLER
         );
-        protocol.registerClientboundTransition(ClientboundBedrockPackets.PACKET_VIOLATION_WARNING,
-            ClientboundPackets26_4.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER,
-            ClientboundLoginPackets.LOGIN_DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER,
-            ClientboundConfigurationPackets26_4.DISCONNECT, PACKET_VIOLATION_WARNING_HANDLER
-        );
+        // A violation notice is diagnostic. Only a disconnect packet or transport close ends the session.
+        protocol.cancelClientbound(ClientboundBedrockPackets.PACKET_VIOLATION_WARNING);
         protocol.registerClientboundTransition(ClientboundBedrockPackets.NETWORK_STACK_LATENCY,
             ClientboundPackets26_4.PING, NETWORK_STACK_LATENCY_HANDLER,
             State.LOGIN, (PacketHandler) wrapper -> {

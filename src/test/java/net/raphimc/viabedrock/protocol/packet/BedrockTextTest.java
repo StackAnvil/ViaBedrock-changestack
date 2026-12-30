@@ -154,6 +154,29 @@ final class BedrockTextTest {
     }
 
     @Test
+    void aViolationNoticeAloneNeverDisconnectsTheJavaClient() throws Exception {
+        final var info = mock(ProtocolInfo.class);
+        when(this.user.getProtocolInfo()).thenReturn(info);
+        for (final State state : List.of(State.LOGIN, State.CONFIGURATION, State.PLAY)) {
+            when(info.getServerState()).thenReturn(state);
+            for (final int severity : new int[]{0, 1, 2}) {
+                final var input = Unpooled.buffer();
+                try {
+                    BedrockTypes.VAR_INT.write(input, 0);
+                    BedrockTypes.VAR_INT.write(input, severity);
+                    BedrockTypes.VAR_INT.write(input, 349);
+                    BedrockTypes.STRING.write(input, "Local notice");
+                    final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.PACKET_VIOLATION_WARNING, input, this.user);
+                    this.protocol.mapping(packet).handler().handle(packet);
+                    assertTrue(packet.isCancelled());
+                } finally {
+                    input.release();
+                }
+            }
+        }
+    }
+
+    @Test
     void disconnectWithoutMessagesWritesEmptyComponentsInEveryState() throws Exception {
         final var info = mock(ProtocolInfo.class);
         when(this.user.getProtocolInfo()).thenReturn(info);
