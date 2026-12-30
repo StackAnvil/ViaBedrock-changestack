@@ -51,7 +51,7 @@ import static org.mockito.Mockito.*;
 class ScoreboardPresentationTest {
 
     @Test
-    void aMalformedSlotClearKeepsTheSidebarBound() throws Exception {
+    void unknownCriteriaAndMalformedClearsKeepTheSidebarBound() throws Exception {
         final var protocol = mock(BedrockProtocol.class);
         HudPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
@@ -67,6 +67,18 @@ class ScoreboardPresentationTest {
         tracker.setSidebar("points", "First");
         final var input = Unpooled.buffer();
         try {
+            BedrockTypes.STRING.write(input, "sidebar");
+            BedrockTypes.STRING.write(input, "second");
+            BedrockTypes.STRING.write(input, "Second");
+            BedrockTypes.STRING.write(input, "other");
+            BedrockTypes.VAR_INT.write(input, 0);
+            final var unknown = new PacketWrapperImpl(packet, input, user);
+            handler.getValue().handle(unknown);
+            assertTrue(unknown.isCancelled());
+            assertFalse(tracker.hasObjective("second"));
+            assertSame(points, tracker.sidebar());
+
+            input.clear();
             BedrockTypes.STRING.write(input, "sidebar");
             input.writeZero(4);
             final int size = input.writerIndex();

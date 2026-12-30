@@ -631,18 +631,25 @@ public final class HudPackets {
             final String displaySlot;
             final String objectiveName;
             final String displayName;
+            final String criteria;
             final ObjectiveSortOrder sortOrder;
             try {
                 displaySlot = wrapper.read(BedrockTypes.STRING);
                 objectiveName = wrapper.read(BedrockTypes.STRING);
                 displayName = wrapper.read(BedrockTypes.STRING);
-                wrapper.read(BedrockTypes.STRING); // criteria
+                criteria = wrapper.read(BedrockTypes.STRING);
                 sortOrder = ObjectiveSortOrder.getByValue(wrapper.read(BedrockTypes.VAR_INT), ObjectiveSortOrder.Descending);
                 if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
                     wrapper.cancel();
                     return;
                 }
             } catch (final InformativeException malformed) {
+                wrapper.cancel();
+                return;
+            }
+
+            // Bedrock looks up criteria only when it needs to create an objective.
+            if (!objectiveName.isEmpty() && !scoreboardTracker.hasObjective(objectiveName) && !criteria.equals("dummy")) {
                 wrapper.cancel();
                 return;
             }
