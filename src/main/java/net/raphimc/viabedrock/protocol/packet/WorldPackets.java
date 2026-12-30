@@ -482,12 +482,19 @@ public final class WorldPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_BLOCK_SYNCED, ClientboundPackets26_4.BLOCK_UPDATE, wrapper -> updateBlock(wrapper, true));
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS, null, wrapper -> {
             wrapper.cancel(); // Need multiple packets because offsets can go over chunk boundaries
-            final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
-            wrapper.read(BedrockTypes.BLOCK_POSITION); // position | Seems to be unused by the Bedrock client
             final BlockChangeEntry[][] blockUpdatesArray = new BlockChangeEntry[2][];
-            blockUpdatesArray[0] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // standard blocks
-            blockUpdatesArray[1] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // extra blocks
+            try {
+                wrapper.read(BedrockTypes.BLOCK_POSITION); // Entries carry absolute block positions.
+                blockUpdatesArray[0] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // standard blocks
+                blockUpdatesArray[1] = wrapper.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY); // extra blocks
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                return;
+            }
 
+            final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
             // Bedrock applies extras before standard blocks. Java needs one final state per position.
             final Map<BlockPosition, IntObjectPair<BlockEntity>> updates = new LinkedHashMap<>();
             for (int layer = blockUpdatesArray.length - 1; layer >= 0; layer--) {

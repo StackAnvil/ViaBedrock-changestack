@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -26,7 +27,9 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.IntObjectImmutablePair;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -40,26 +43,62 @@ import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SubChunkBlockUpdatesTest {
 
-    @Test
-    void publishesOneFinalSectionChangeAfterTemporaryBlockEntity() throws Exception {
+    private static PacketHandler handler() {
         final var protocol = mock(BedrockProtocol.class);
         WorldPackets.register(protocol);
         final var handler = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS), isNull(), handler.capture());
+        return handler.getValue();
+    }
 
+    @Test
+    void rejectsTruncatedExtraLayerOrTrailingDataBeforeApplyingEitherLayer() throws Exception {
+        final var handler = handler();
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+        final var tracker = mock(ChunkTracker.class);
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        final var pos = new BlockPosition(-3, 64, 12);
+        final var input = Unpooled.buffer();
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaBlockStates", HashBiMap.create());
+            BedrockTypes.BLOCK_POSITION.write(input, pos);
+            BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY.write(input, new BlockChangeEntry[]{new BlockChangeEntry(pos, 5, 3, 42, 1)});
+            BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY.write(input, new BlockChangeEntry[]{new BlockChangeEntry(pos, 7, 3, 42, 2)});
+            final int size = input.readableBytes();
+            input.writeByte(1);
+            for (int length : new int[]{size + 1, size - 1}) {
+                handler.handle(new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS, input.slice(0, length), user));
+                verifyNoInteractions(tracker);
+            }
+
+            handler.handle(new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_SUB_CHUNK_BLOCKS, input.slice(0, size), user));
+            final var order = inOrder(tracker);
+            order.verify(tracker).handleBlockChange(pos, 1, 7);
+            order.verify(tracker).handleBlockChange(pos, 0, 5);
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void publishesOneFinalSectionChangeAfterTemporaryBlockEntity() throws Exception {
         final var user = mock(UserConnection.class);
         final var tracker = mock(ChunkTracker.class);
         final var input = mock(PacketWrapper.class);
         final var output = mock(PacketWrapper.class);
         when(input.user()).thenReturn(user);
+        when(input.read(Types.REMAINING_BYTES)).thenReturn(new byte[0]);
         when(user.get(ChunkTracker.class)).thenReturn(tracker);
         when(input.create(ClientboundPackets26_4.SECTION_BLOCKS_UPDATE)).thenReturn(output);
         final BlockPosition pos = new BlockPosition(-17, -31, 32);
@@ -73,7 +112,7 @@ class SubChunkBlockUpdatesTest {
         try (var mappings = new MappingOverrides();
              var packets = mockStatic(PacketFactory.class)) {
             mappings.set("javaBlockStates", HashBiMap.create());
-            handler.getValue().handle(input);
+            handler().handle(input);
             packets.verifyNoInteractions();
         }
         final var order = inOrder(tracker);
