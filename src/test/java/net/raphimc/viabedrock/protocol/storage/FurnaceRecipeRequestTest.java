@@ -340,7 +340,7 @@ class FurnaceRecipeRequestTest {
     }
 
     @Test
-    void nativeSelectionRequiresServerAuthorityConfirmedIdentitiesAndAnEmptyCursor() {
+    void serverManagedSelectionRequiresConfirmedIdentitiesAndAnEmptyCursor() {
         final var f = fixture();
         final var station = new FurnaceContainer(f.user, (byte) 5, null, null);
         f.inventory.setCurrentContainer(station);
@@ -356,9 +356,6 @@ class FurnaceRecipeRequestTest {
             f.inventory.getHudContainer().setItem(0, item(3, 1, 42));
             assertFalse(station.handleNativeRecipeSelection(catalog, recipe, false));
             f.inventory.getHudContainer().setItem(0, BedrockItem.empty());
-            when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(false);
-            assertFalse(station.handleNativeRecipeSelection(catalog, recipe, false));
-            when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
             f.user.get(CraftingDataTracker.class).updateCraftingDataList(List.of(), true);
             assertFalse(station.handleNativeRecipeSelection(catalog, recipe, false));
             assertTrue(station.getItem(0).isEmpty());

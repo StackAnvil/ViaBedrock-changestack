@@ -40,6 +40,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingSourceAction;
 import net.raphimc.viabedrock.api.model.NativeCookingSourceResult;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
+import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
@@ -698,7 +699,7 @@ class NativeCookingUiStateTest {
             assertFalse(outbound.getLast().get(NativeCookingActionResult.TYPE, 0).accepted());
             packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()), times(1));
             assertEquals(10, f.station.getItem(0).amount());
-            when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(false);
+            f.user.get(ChannelStorage.class).removeChannels(List.of(NativeCookingProgress.CHANNEL));
             NativeCookingUiState.sendUpdate(f.user);
             assertEquals("minecraft:unregister", outbound.getLast().get(Types.STRING, 0));
             assertNull(f.state.update());
@@ -706,7 +707,7 @@ class NativeCookingUiStateTest {
     }
 
     @Test
-    void capabilityRequiresEveryReceiverAndPlayAuthority() throws Exception {
+    void capabilityRequiresEveryReceiverAndPlayState() throws Exception {
         final var required = List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL, NativeCookingActionResult.CHANNEL);
         for (final String missing : required) {
             final var f = fixture(CookingUi.Family.FURNACE);
@@ -722,11 +723,6 @@ class NativeCookingUiStateTest {
                 assertFalse(NativeCookingUiState.actionsEnabled(f.user));
                 factory.verifyNoInteractions();
                 when(f.user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
-                when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(false);
-                f.state.refreshActionCapability();
-                assertFalse(NativeCookingUiState.actionsEnabled(f.user));
-                factory.verifyNoInteractions();
-                when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(true);
                 final var packet = mock(PacketWrapper.class);
                 factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, f.user)).thenReturn(packet);
                 f.state.refreshActionCapability();
@@ -796,6 +792,45 @@ class NativeCookingUiStateTest {
             assertEquals(1, sent.size());
             assertEquals(10, f.station.getItem(0).amount());
             assertTrue(f.user.get(InventoryRequestTracker.class).hasPending());
+        }
+    }
+
+    @Test
+    void clientManagedSelectionCombinesBothInventoryStacksUsingPhysicalTransactions() {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        when(f.user.get(GameSessionStorage.class).isInventoryServerAuthoritative()).thenReturn(false);
+        final var player = f.inventory.getInventoryContainer();
+        player.getItem(0).setNetId(null);
+        player.getItem(9).setNetId(null);
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 1, false, 2));
+        f.station.markServerUpdate();
+        f.user.get(ChannelStorage.class).addChannels(List.of(NativeCookingMessage.CHANNEL, NativeCookingProgress.CHANNEL, NativeCookingActionResult.CHANNEL));
+        assertTrue(NativeCookingUiState.actionsEnabled(f.user));
+        final var message = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final int visible = message.view().book().visibleRecipes().iterator().next();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(f.state.handleAction(action(message, visible, 0, 1)));
+            final var sent = ArgumentCaptor.forClass(BedrockInventoryTransaction.class);
+            packets.verify(() -> PacketFactory.sendBedrockInventoryTransaction(eq(f.user), sent.capture()), times(2));
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()), never());
+            final var transactions = sent.getAllValues();
+            int total = 0;
+            for (final var transaction : transactions) {
+                final var actions = transaction.actions();
+                assertEquals(2, actions.size());
+                assertEquals(player.containerId(), actions.getFirst().source().containerId());
+                assertTrue(actions.getFirst().toItem().isEmpty());
+                assertEquals(f.station.containerId(), actions.getLast().source().containerId());
+                assertEquals(0, actions.getLast().slot());
+                assertEquals(total, actions.getLast().fromItem().amount());
+                total += actions.getFirst().fromItem().amount();
+                assertEquals(total, actions.getLast().toItem().amount());
+            }
+            assertEquals(10, total);
+            assertEquals(10, f.station.getItem(0).amount());
+            assertTrue(player.getItem(0).isEmpty() && player.getItem(9).isEmpty());
+            assertFalse(f.user.get(InventoryRequestTracker.class).hasPending());
         }
     }
 

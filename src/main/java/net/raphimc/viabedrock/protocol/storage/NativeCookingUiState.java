@@ -118,7 +118,7 @@ public final class NativeCookingUiState extends StoredObject {
         return channels != null && channels.hasChannel(NativeCookingMessage.CHANNEL) && channels.hasChannel(NativeCookingProgress.CHANNEL)
                 && ResourcePackStorage.nativeUiContext(user, NativeCookingMessage.CHANNEL) != 0
                 && user.getProtocolInfo().getClientState() == State.PLAY
-                && user.get(GameSessionStorage.class).isInventoryServerAuthoritative();
+                && user.get(GameSessionStorage.class) != null;
     }
 
     /** The client receives results; the core receives actions on a separate channel. */
@@ -598,7 +598,7 @@ public final class NativeCookingUiState extends StoredObject {
     }
 
     private boolean applyAction(final NativeCookingAction action) {
-        if (this.heldQuantity != null || !this.user().get(GameSessionStorage.class).isInventoryServerAuthoritative()
+        if (this.heldQuantity != null
                 || !this.ownsMenu() || action.requestSequence() <= this.lastRequestSequence) {
             return false;
         }

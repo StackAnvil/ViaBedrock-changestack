@@ -18,11 +18,13 @@
 package net.raphimc.viabedrock.api.model.container;
 
 import com.viaversion.nbt.tag.ByteTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemRecipeKey;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -128,6 +130,31 @@ public final class NativeCookingRecipeSelection {
     public record Plan(List<Transfer> transfers, Selection selection) {
         public Plan {
             transfers = List.copyOf(transfers);
+        }
+
+        public boolean sendLegacy(final UserConnection user, final InventoryTracker inventory) {
+            // Each transfer is final once sent. Only roll back the unsent pair on failure.
+            for (final var transfer : this.transfers) {
+                final var source = transfer.source();
+                final var destination = transfer.destination();
+                final var from = source.owner().getItem(source.index());
+                final var to = destination.owner().getItem(destination.index());
+                final var click = new LegacyStorageClick(inventory, inventory.getHudContainer().copy());
+                click.snapshot(source.owner());
+                click.snapshot(destination.owner());
+                try {
+                    final var moved = to.isEmpty() ? from.copy() : to.copy();
+                    moved.setAmount(to.amount() + transfer.count());
+                    source.owner().setItem(source.index(), remainder(from, transfer.count()));
+                    destination.owner().setItem(destination.index(), moved);
+                    if (!click.send(user, false)) {
+                        return false;
+                    }
+                } finally {
+                    click.rollbackUnlessSent();
+                }
+            }
+            return true;
         }
     }
 

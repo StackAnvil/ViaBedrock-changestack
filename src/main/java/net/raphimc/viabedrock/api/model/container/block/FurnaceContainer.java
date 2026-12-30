@@ -142,7 +142,7 @@ public class FurnaceContainer extends Container {
         final var inventory = this.user.get(InventoryTracker.class);
         final var requests = this.user.get(InventoryRequestTracker.class);
         final var session = this.user.get(GameSessionStorage.class);
-        if (session == null || !session.isInventoryServerAuthoritative()
+        if (session == null
                 || inventory.getCurrentContainer() != this || inventory.getPendingCloseContainer() != null
                 || !requests.canStartRecipePlacement() || requests.isPredictingClick()
                 || !focused && !inventory.getHudContainer().getItem(0).isEmpty() || !this.acceptsRecipe(data)) {
@@ -165,6 +165,22 @@ public class FurnaceContainer extends Container {
                 || !Arrays.equals(stationBefore, this.getItems()) || !Arrays.equals(playerBefore, player.getItems())
                 || cursor.serverRevision() != cursorRevision || !Arrays.equals(cursorBefore, cursor.getItems())) {
             return false;
+        }
+        if (!session.isInventoryServerAuthoritative()) {
+            requests.setPredictingClick(true);
+            try {
+                if (!plan.sendLegacy(this.user, inventory)) {
+                    return false;
+                }
+                this.nativeSelection = plan.selection();
+                return true;
+            } finally {
+                requests.setPredictingClick(false);
+                if (!plan.transfers().isEmpty()) {
+                    PacketFactory.sendJavaContainerSetContent(this.user, this);
+                    PacketFactory.sendJavaContainerSetContent(this.user, player);
+                }
+            }
         }
         for (final var transfer : plan.transfers()) {
             for (final var slot : List.of(transfer.source(), transfer.destination())) {
