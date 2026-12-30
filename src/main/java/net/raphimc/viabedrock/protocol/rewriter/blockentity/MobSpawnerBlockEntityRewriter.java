@@ -62,6 +62,10 @@ public class MobSpawnerBlockEntityRewriter implements BlockEntityRewriter.Rewrit
                 final CompoundTag spawnData = new CompoundTag();
                 final CompoundTag entityTag = new CompoundTag();
                 entityTag.putString("id", javaEntityType.identifier());
+                final float scale = bedrockTag.getFloat("DisplayEntityScale", 1F);
+                if (Float.isFinite(scale) && scale > 0 && scale != 1F) {
+                    entityTag.putFloat("viabedrock:display_scale", scale);
+                }
                 spawnData.put("entity", entityTag);
                 javaTag.put("SpawnData", spawnData);
             } else if (!Key.stripNamespace(bedrockEntityIdentifier).isEmpty()) {

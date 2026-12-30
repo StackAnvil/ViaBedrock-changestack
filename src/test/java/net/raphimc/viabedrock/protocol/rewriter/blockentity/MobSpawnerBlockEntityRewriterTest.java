@@ -32,6 +32,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class MobSpawnerBlockEntityRewriterTest {
 
     @Test
+    void spawnerScaleFollowsTheDisplayEntityAcrossUpdates() throws Exception {
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("bedrockToJavaEntities", Map.of("minecraft:creeper", EntityTypes26_4.CREEPER));
+            final var tag = new CompoundTag();
+            tag.putString("EntityIdentifier", "minecraft:creeper");
+            final var source = new BedrockBlockEntity(new BlockPosition(0, 64, 0), tag);
+            final var rewriter = new MobSpawnerBlockEntityRewriter();
+            for (float scale : new float[]{0.4F, 1.4F, Float.NaN, Float.POSITIVE_INFINITY, -1F}) {
+                tag.putFloat("DisplayEntityScale", scale);
+                final var entity = rewriter.toJava(null, source).tag().getCompoundTag("SpawnData").getCompoundTag("entity");
+                assertEquals(Float.isFinite(scale) && scale > 0 ? scale : 1F, entity.getFloat("viabedrock:display_scale", 1F));
+            }
+        }
+    }
+
+    @Test
     void legacyTypeFlagsDoNotChangeTheDisplayedMobOrRewriteTheSource() throws Exception {
         try (var mappings = new MappingOverrides()) {
             mappings.set("bedrockEntities", HashBiMap.create(Map.of("minecraft:creeper", 33, "minecraft:pig", 12)));
