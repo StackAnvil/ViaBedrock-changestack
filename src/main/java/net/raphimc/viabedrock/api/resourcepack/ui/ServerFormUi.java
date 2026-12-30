@@ -41,14 +41,13 @@ public final class ServerFormUi {
     public static final int MAX_BUTTONS = ServerForms.MAX_BUTTONS;
     private static final int MAX_EXPANDED_BYTES = 16 << 20;
     private final JsonUiProgram program;
-    private final boolean customized;
 
     public ServerFormUi(final ResourcePackStorage storage) {
         this(storage.getJsonUiProgram());
     }
 
     public ServerFormUi(final JsonUiProgram program) {
-        this(program, program.customizes("ui/server_form.json"));
+        this.program = program;
     }
 
     public ServerFormUi(final List<Map<String, byte[]>> layers) {
@@ -57,11 +56,6 @@ public final class ServerFormUi {
 
     public ServerFormUi(final List<Map<String, byte[]>> layers, final UnaryOperator<String> translator) {
         this(new JsonUiProgram(layers, translator));
-    }
-
-    private ServerFormUi(final JsonUiProgram program, final boolean customized) {
-        this.program = program;
-        this.customized = customized;
     }
 
     public JsonObject resolve(final JsonObject form, final JsonArray values, final Set<Integer> expanded) {
@@ -100,7 +94,7 @@ public final class ServerFormUi {
                                     final Predicate<String> loaded) {
         final boolean custom = "custom_form".equals(string(form, "type"));
         final String collection = custom ? "content" : "elements";
-        if (!this.customized || (!custom && !"form".equals(string(form, "type"))) || !form.has(collection)
+        if ((!custom && !"form".equals(string(form, "type"))) || !form.has(collection)
                 || !form.get(collection).isJsonArray() || form.getAsJsonArray(collection).size() > MAX_BUTTONS) {
             return null;
         }

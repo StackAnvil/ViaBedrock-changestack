@@ -203,6 +203,7 @@ final class FormPackets {
         final String formInputs = formData.toString();
         // The backend scene selects native or vanilla presentation; a confirmed frontend resolves the same form itself.
         final var scene = (form instanceof ActionForm || nativeCustom) && resourcePackStorage.isLoadedOnJavaClient()
+                && (context != 0 || resourcePackStorage.getJsonUiProgram().customizes("ui/server_form.json"))
                 ? resourcePackStorage.getServerFormUi().resolve(formData) : null;
         if (scene != null && context != 0 && formInputs.getBytes(StandardCharsets.UTF_8).length <= NativeFormMessage.MAX_PAYLOAD_BYTES) {
             wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);

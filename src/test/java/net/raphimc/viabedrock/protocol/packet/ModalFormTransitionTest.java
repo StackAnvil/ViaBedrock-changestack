@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.NpcDialogueStorage;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +64,30 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ModalFormTransitionTest {
+
+    @Test
+    void confirmedClientCanOpenTheBundledFormWithoutServerOverrides() throws Exception {
+        Assumptions.assumeTrue(ModalFormTransitionTest.class.getResource("/assets/viabedrock/builtin_ui.zip") != null);
+        final var user = mock(UserConnection.class);
+        final var inventory = new InventoryTracker(user);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeFormMessage.CHANNEL));
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        final var packs = spy(new ResourcePackStorage(List.of()));
+        packs.setLoadedOnJavaClient();
+        doReturn(5).when(packs).getUiContextGeneration();
+        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
+        final var open = new PacketWrapperImpl(100, Unpooled.EMPTY_BUFFER, user);
+        open.write(BedrockTypes.UNSIGNED_VAR_INT, 12);
+        open.write(BedrockTypes.STRING, """
+                {"type":"form","title":"Colors","content":"Choose a color","buttons":[{"text":"Red"}]}
+                """);
+        open.resetReader();
+        FormPackets.handleModalFormRequest(open);
+        assertEquals(NativeFormMessage.CHANNEL, open.get(Types.STRING, 0));
+        assertEquals(12, open.get(NativeFormMessage.TYPE, 0).formId());
+    }
 
     @ParameterizedTest
     @CsvSource({"false,false", "false,true", "true,false", "true,true"})
