@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
@@ -58,9 +57,9 @@ final class FormBindings implements UiBindings {
     private final Predicate<String> loadedImages;
     private final Map<String, JsonElement> initial = new HashMap<>();
     final Set<Integer> actions = new HashSet<>();
-    /** Action-form text values keyed by their {@code custom_form} collection index, with each value's length limit. */
-    final Map<Integer, Integer> actionTextInputs = new TreeMap<>();
-    boolean ambiguousActionTextInputs;
+    private Integer actionTextLimit;
+    private boolean sharedActionText;
+    private boolean ambiguousActionTextInputs;
 
     FormBindings(final JsonObject form, final JsonArray state, final Set<Integer> expanded, final UnaryOperator<String> translator) {
         this(form, state, expanded, translator, url -> true);
@@ -250,25 +249,24 @@ final class FormBindings implements UiBindings {
         }
     }
 
-    /**
-     * Native action forms keep an edit box bound to the {@code custom_form} collection as a submitted value.
-     * Its {@code button.submit_custom_form} control sends the values as a JSON string array instead of a button
-     * ordinal. A control without an explicit collection index uses index 0, which matches the native response.
-     */
+    /** Named custom_input editors share the same response value even at different collection indices. */
     private void decorateActionTextInput(final JsonObject node, final Map<String, JsonElement> values) {
         final String widget = JsonUiProgram.string(node, "type");
         if ("edit_box".equals(widget) && "custom_form".equals(JsonUiProgram.string(node, "text_edit_box_grid_collection_name"))) {
-            if (node.has("collection_index")) {
+            final boolean shared = "custom_input".equals(JsonUiProgram.string(node, "text_box_name"));
+            if (!shared && node.has("collection_index")) {
                 this.ambiguousActionTextInputs = true;
                 return;
             }
             final JsonElement limit = node.get("max_length");
             final int maxLength = limit != null && limit.isJsonPrimitive() && limit.getAsJsonPrimitive().isNumber()
                 ? Math.clamp(limit.getAsInt(), 0, MAX_ACTION_TEXT_LENGTH) : MAX_ACTION_TEXT_LENGTH;
-            if (this.actionTextInputs.putIfAbsent(0, maxLength) != null) {
+            if (this.actionTextLimit != null && (!shared || !this.sharedActionText || this.actionTextLimit != maxLength)) {
                 this.ambiguousActionTextInputs = true;
                 return;
             }
+            this.actionTextLimit = maxLength;
+            this.sharedActionText = shared;
             final JsonObject input = new JsonObject();
             input.addProperty("index", 0);
             input.addProperty("type", "input");
@@ -282,15 +280,12 @@ final class FormBindings implements UiBindings {
     /** The action form's submitted text inputs, or an empty array when the form has none or they are ambiguous. */
     JsonArray actionTextInputs() {
         final JsonArray inputs = new JsonArray();
-        if (this.custom || this.ambiguousActionTextInputs) {
-            return inputs;
-        }
-        this.actionTextInputs.forEach((index, maxLength) -> {
+        if (this.actionTextLimit != null && !this.ambiguousActionTextInputs) {
             final JsonObject input = new JsonObject();
-            input.addProperty("index", index);
-            input.addProperty("max_length", maxLength);
+            input.addProperty("index", 0);
+            input.addProperty("max_length", this.actionTextLimit);
             inputs.add(input);
-        });
+        }
         return inputs;
     }
 

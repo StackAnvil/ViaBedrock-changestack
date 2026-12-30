@@ -986,6 +986,25 @@ class ServerFormUiTest {
     }
 
     @Test
+    void indexedSearchEditorsShareOneSubmittedValue() {
+        final String definition = """
+                {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
+                 "main_screen_content":{"type":"panel","controls":[
+                  {"first":{"type":"edit_box","max_length":40,"text_box_name":"custom_input",
+                    "collection_index":0,"text_edit_box_grid_collection_name":"custom_form"}},
+                  {"second":{"type":"edit_box","max_length":40,"text_box_name":"custom_input",
+                    "collection_index":1,"text_edit_box_grid_collection_name":"custom_form"}},
+                  {"submit":{"type":"button","$pressed_button_name":"button.submit_custom_form"}}]}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(definition))).resolve(form("Fallback"));
+        assertNotNull(scene);
+        assertEquals(List.of(40), ServerFormUi.actionTextLimits(scene));
+        final JsonObject root = scene.getAsJsonObject("root");
+        assertEquals(0, named(root, "first").getAsJsonObject("input").get("index").getAsInt());
+        assertEquals(0, named(root, "second").getAsJsonObject("input").get("index").getAsInt());
+    }
+
+    @Test
     void searchOnlyActionFormSubmitsTextWithoutDisplayingFallbackButtons() {
         final String definition = """
                 {"namespace":"server_form","third_party_server_screen":{"$screen_content":"server_form.main_screen_content"},
