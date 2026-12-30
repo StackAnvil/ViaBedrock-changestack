@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfB
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -248,6 +249,41 @@ final class PassengerOfBlockPacketsTest {
     }
 
     @Test
+    void immediateRemoteUnlinkPlacesTheRiderAtTheVehicleFeetEvenBeforeTheFirstRideTick() throws Exception {
+        final var context = new Context();
+        final var tracker = new EntityTracker(context.user);
+        when(context.user.get(EntityTracker.class)).thenReturn(tracker);
+        final var vehicle = tracker.addEntity(11, 101, "minecraft:pig", EntityTypes26_4.PIG);
+        vehicle.setJavaPosition(new Position3f(1.75F, 110F, 6.5F));
+        final var player = tracker.addEntity(new PlayerEntity(context.user, 102, tracker.getNextJavaEntityId(), UUID.randomUUID(),
+                new PlayerAbilities(UNIQUE_ID, (byte) 0, (byte) 0)), false);
+        player.setJavaPosition(new Position3f(0.5F, 110F, 4.5F));
+        player.setRotation(new Position3f(0F, 90F, 90F));
+        try (var packets = mockStatic(PacketFactory.class);
+             var actions = mockStatic(PlayerActionPacketFactory.class)) {
+            assertNull(context.link(11, ActorLinkType.Riding));
+            assertNull(context.link(12, ActorLinkType.None));
+            assertEquals(101, player.mountEntityRuntimeId());
+            final ByteBuf output = context.link(11, ActorLinkType.None);
+            assertNotNull(output);
+            try {
+                assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
+                assertEquals(player.javaId(), Types.VAR_INT.read(output));
+                Types.VAR_INT.read(output);
+                Types.VAR_INT.read(output);
+                assertEquals(1.75, output.readDouble());
+                assertEquals(110, output.readDouble());
+                assertEquals(6.5, output.readDouble());
+            } finally {
+                output.release();
+            }
+            assertEquals(vehicle.javaPosition(), player.javaPosition());
+            assertEquals(-1, player.mountEntityRuntimeId());
+            assertNull(context.link(11, ActorLinkType.None));
+        }
+    }
+
+    @Test
     void incompleteOrExtendedSeatDoesNotDetachTheRider() throws Exception {
         final var context = new Context();
         final var input = Unpooled.buffer();
@@ -310,14 +346,24 @@ final class PassengerOfBlockPacketsTest {
             when(this.user.get(EntityTracker.class)).thenReturn(this.tracker);
         }
 
-        /** Returns the Java packet bytes, or null when the packet is cancelled. */
+        private ByteBuf link(final long vehicle, final ActorLinkType type) throws Exception {
+            final ByteBuf input = Unpooled.buffer();
+            BedrockTypes.ENTITY_LINK.write(input, new EntityLink(vehicle, UNIQUE_ID, type, true, false, 0F));
+            return this.translate(ClientboundBedrockPackets.SET_ENTITY_LINK, input);
+        }
+
         private ByteBuf translate(final PassengerOfBlocks seat) throws Exception {
             final ByteBuf input = Unpooled.buffer();
+            BedrockTypes.VAR_LONG.write(input, UNIQUE_ID);
+            BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.write(input, seat);
+            return this.translate(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, input);
+        }
+
+        /** Returns the Java packet bytes, or null when the packet is cancelled. */
+        private ByteBuf translate(final ClientboundBedrockPackets type, final ByteBuf input) throws Exception {
             final ByteBuf output = Unpooled.buffer();
             try {
-                BedrockTypes.VAR_LONG.write(input, UNIQUE_ID);
-                BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.write(input, seat);
-                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, input, this.user);
+                final var packet = new PacketWrapperImpl(type, input, this.user);
                 this.protocol.translate(packet);
                 assertEquals(0, input.readableBytes());
                 if (packet.isCancelled()) {
@@ -335,6 +381,7 @@ final class PassengerOfBlockPacketsTest {
     private static final class TestProtocol extends BedrockProtocol {
         private TestProtocol() {
             PassengerOfBlockPackets.register(this);
+            InteractionPackets.register(this);
         }
 
         private void translate(final PacketWrapper packet) throws Exception {

@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryActionData;
@@ -63,6 +64,8 @@ import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
@@ -334,6 +337,21 @@ public final class InteractionPackets {
                 && (hand == HandSlot.Mainhand || hand == HandSlot.Offhand && user.get(GameSessionStorage.class).isOffhandParity());
     }
 
+    private static PlayerEntity immediateRemoteExit(final EntityTracker tracker, final EntityLink link) {
+        if (link.type() != ActorLinkType.None || !link.immediate() || link.riderInitiated()) {
+            return null;
+        }
+        final Entity vehicle = tracker.getEntityByUid(link.fromEntityUniqueId());
+        if (vehicle == null || vehicle.position() == null || !vehicle.position().isFinite()
+                || !(tracker.getEntityByUid(link.toEntityUniqueId()) instanceof PlayerEntity player)
+                || player == tracker.getClientPlayer() || player.mountEntityRuntimeId() != vehicle.runtimeId()
+                || !vehicle.passengers().contains(player.uniqueId())) {
+            return null;
+        }
+        player.setJavaPosition(vehicle.javaPosition());
+        return player;
+    }
+
     public static void register(final BedrockProtocol protocol) {
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM, ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
@@ -547,11 +565,21 @@ public final class InteractionPackets {
             wrapper.write(Types.INT, player.javaId());
             wrapper.write(Types.BYTE, EntityEvent.USE_ITEM_COMPLETE.getValue());
         });
-        protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, null, wrapper -> {
-            wrapper.cancel();
+        protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            entityTracker.applyEntityLink(wrapper.read(BedrockTypes.ENTITY_LINK));
+            final EntityLink link = wrapper.read(BedrockTypes.ENTITY_LINK);
+            final PlayerEntity rider = immediateRemoteExit(entityTracker, link);
+            entityTracker.applyEntityLink(link);
             sendPassengerUpdates(wrapper, entityTracker);
+            if (rider == null) {
+                wrapper.cancel();
+                return;
+            }
+
+            // The Java client can process both links before its first riding tick.
+            // Send the destination after the passenger list so the player is free to move.
+            PassengerOfBlockPackets.sendPlayerPose(rider, null);
+            PassengerOfBlockPackets.writePassengerSnap(wrapper, rider);
         });
 
     }

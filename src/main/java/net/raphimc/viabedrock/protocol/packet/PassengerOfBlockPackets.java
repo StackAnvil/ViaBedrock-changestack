@@ -93,33 +93,37 @@ public final class PassengerOfBlockPackets {
                 return;
             }
 
-            entity.clearSpatialInterpolation();
-            final Position3f position = entity.javaPosition();
-            wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
-            wrapper.write(Types.VAR_INT, 1); // Stepped
-            wrapper.write(Types.VAR_INT, 1); // 1 step
-            wrapper.write(Types.DOUBLE, (double) position.x()); // x
-            wrapper.write(Types.DOUBLE, (double) position.y()); // y
-            wrapper.write(Types.DOUBLE, (double) position.z()); // z
-            wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-            wrapper.write(Types.BOOLEAN, false); // start immediately
-            wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
-            wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
-            wrapper.write(Types.FLOAT, entity.javaRotation().z()); // head yaw
-            wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
-            PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
-            PacketFactory.sendJavaEntityMotion(wrapper.user(), entity, Position3f.ZERO);
-
-            // Java interpolates even a single position step. Let the add-on finish this exact move before the next tick.
-            final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
-            if (channels != null && channels.hasChannel(BLOCK_SEAT)) {
-                wrapper.send(BedrockProtocol.class);
-                wrapper.clearPacket();
-                wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
-                wrapper.write(Types.STRING, BLOCK_SEAT);
-                wrapper.write(Types.UUID, entity.javaUuid());
-            }
+            writePassengerSnap(wrapper, entity);
         });
+    }
+
+    static void writePassengerSnap(final PacketWrapper wrapper, final Entity entity) {
+        entity.clearSpatialInterpolation();
+        final Position3f position = entity.javaPosition();
+        wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
+        wrapper.write(Types.VAR_INT, 1); // Stepped
+        wrapper.write(Types.VAR_INT, 1); // 1 step
+        wrapper.write(Types.DOUBLE, (double) position.x()); // x
+        wrapper.write(Types.DOUBLE, (double) position.y()); // y
+        wrapper.write(Types.DOUBLE, (double) position.z()); // z
+        wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
+        wrapper.write(Types.BOOLEAN, false); // start immediately
+        wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
+        wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
+        wrapper.write(Types.FLOAT, entity.javaRotation().z()); // head yaw
+        wrapper.write(Types.BOOLEAN, entity.isOnGround()); // on ground
+        PacketFactory.sendJavaRotateHead(wrapper.user(), entity);
+        PacketFactory.sendJavaEntityMotion(wrapper.user(), entity, Position3f.ZERO);
+
+        // Java interpolates even a single position step. Let the add-on finish this exact move before the next tick.
+        final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+        if (channels != null && channels.hasChannel(BLOCK_SEAT)) {
+            wrapper.send(BedrockProtocol.class);
+            wrapper.clearPacket();
+            wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+            wrapper.write(Types.STRING, BLOCK_SEAT);
+            wrapper.write(Types.UUID, entity.javaUuid());
+        }
     }
 
     static void sendPlayerPose(final Entity entity, final PassengerOfBlocks seat) {
