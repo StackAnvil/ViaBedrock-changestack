@@ -25,6 +25,8 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypes;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import com.viaversion.viaversion.util.Key;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.util.StringUtil;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -38,6 +40,9 @@ import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +51,10 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class PlayerEntity extends LivingEntity {
+
+    // The native player collision box, used when the server sends no collision metadata.
+    private static final float PLAYER_WIDTH = 0.6F;
+    private static final float PLAYER_HEIGHT = 1.8F;
 
     protected PlayerAbilities abilities;
 
@@ -131,6 +140,59 @@ public class PlayerEntity extends LivingEntity {
     public float eyeOffset() {
         // Sleeping corrections use the Bedrock anchor (29/32) above the Java bed surface (9/16).
         return this.sleepingPosition != null ? 0.34375F : 1.62001F;
+    }
+
+    /**
+     * The seat that the exit search starts from: the one this rider holds, as both a requested dismount and a server unlink
+     * search while the rider is still listed. A player that joined a mob rider sits first in the native order, so on a boat
+     * with a villager in front native 1.26.60.5 exits one block from the 0.2 seat. A rider not listed counts as the last one.
+     */
+    protected Position3f dismountSeat(final Entity vehicle) {
+        final List<Long> riders = vehicle.passengers();
+        final int index = riders.indexOf(this.uniqueId());
+        return VehicleDismount.seat(Key.namespaced(vehicle.type()), vehicle.position(), vehicle.rotation().y(),
+                index < 0 ? riders.size() : index, index < 0 ? riders.size() + 1 : riders.size());
+    }
+
+    /** Find the exit before removing the rider from the vehicle (see {@link VehicleDismount}). */
+    public Position3f dismountExit(final Entity vehicle, final Position3f motion) {
+        final ChunkTracker chunkTracker = this.user.get(ChunkTracker.class);
+        final BlockStateRewriter blockStateRewriter = this.user.get(BlockStateRewriter.class);
+        if (chunkTracker == null || blockStateRewriter == null) {
+            return null;
+        }
+        final BoundingBoxDimensions dimensions = this.boundingBoxDimensions();
+        final Position3f seat = this.dismountSeat(vehicle);
+        // A remote rider tests the destination column, even when the seat overlaps the next column.
+        final Position3f origin = this instanceof ClientPlayerEntity ? seat
+                : new Position3f((float) Math.floor(seat.x()) + 0.5F, seat.y(), (float) Math.floor(seat.z()) + 0.5F);
+        final Position3f exit = VehicleDismount.exit(origin, motion, dimensions.width().orElse(PLAYER_WIDTH), dimensions.height().orElse(PLAYER_HEIGHT), (x, y, z) -> {
+            final int bedrockState = chunkTracker.getBlockState(new BlockPosition(x, y, z));
+            final NativeBlockGeometry geometry = blockStateRewriter.blockGeometry(bedrockState);
+            if (geometry == null) {
+                return BedrockProtocol.MAPPINGS.getJavaCollisionBoxes(blockStateRewriter.javaId(bedrockState));
+            }
+            if (geometry.collisionBoxes().isEmpty()) {
+                return null;
+            }
+            final var offset = geometry.randomOffset().at(x, y, z);
+            final float[] boxes = new float[geometry.collisionBoxes().size() * 6];
+            for (int i = 0; i < geometry.collisionBoxes().size(); i++) {
+                final var box = geometry.collisionBoxes().get(i);
+                boxes[i * 6] = (float) (box.minX() + Math.floor(offset.x()));
+                boxes[i * 6 + 1] = (float) (box.minY() + Math.floor(offset.y()));
+                boxes[i * 6 + 2] = (float) (box.minZ() + Math.floor(offset.z()));
+                boxes[i * 6 + 3] = (float) (box.maxX() + Math.floor(offset.x()));
+                boxes[i * 6 + 4] = (float) (box.maxY() + Math.floor(offset.y()));
+                boxes[i * 6 + 5] = (float) (box.maxZ() + Math.floor(offset.z()));
+            }
+            return boxes;
+        });
+        if (exit == null) {
+            return VehicleDismount.fallback(Key.namespaced(vehicle.type()), seat);
+        }
+        // Keep the seat's fractional coordinates when applying the chosen offset.
+        return origin == seat ? exit : new Position3f(seat.x() + (exit.x() - origin.x()), exit.y(), seat.z() + (exit.z() - origin.z()));
     }
 
     public PlayerAbilities abilities() {

@@ -337,8 +337,8 @@ public final class InteractionPackets {
                 && (hand == HandSlot.Mainhand || hand == HandSlot.Offhand && user.get(GameSessionStorage.class).isOffhandParity());
     }
 
-    private static PlayerEntity immediateRemoteExit(final EntityTracker tracker, final EntityLink link) {
-        if (link.type() != ActorLinkType.None || !link.immediate() || link.riderInitiated()) {
+    private static PlayerEntity remoteExit(final EntityTracker tracker, final EntityLink link) {
+        if (link.type() != ActorLinkType.None || (!link.immediate() && !link.riderInitiated())) {
             return null;
         }
         final Entity vehicle = tracker.getEntityByUid(link.fromEntityUniqueId());
@@ -348,7 +348,11 @@ public final class InteractionPackets {
                 || !vehicle.passengers().contains(player.uniqueId())) {
             return null;
         }
-        player.setJavaPosition(vehicle.javaPosition());
+        final Position3f exit = link.riderInitiated() ? player.dismountExit(vehicle, Position3f.ZERO) : vehicle.javaPosition();
+        if (exit == null || !exit.isFinite()) {
+            return null;
+        }
+        player.setJavaPosition(exit);
         return player;
     }
 
@@ -568,7 +572,7 @@ public final class InteractionPackets {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_ENTITY_LINK, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final EntityLink link = wrapper.read(BedrockTypes.ENTITY_LINK);
-            final PlayerEntity rider = immediateRemoteExit(entityTracker, link);
+            final PlayerEntity rider = remoteExit(entityTracker, link);
             entityTracker.applyEntityLink(link);
             sendPassengerUpdates(wrapper, entityTracker);
             if (rider == null) {

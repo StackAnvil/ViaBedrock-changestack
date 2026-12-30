@@ -30,6 +30,9 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
+import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
+import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -45,7 +48,9 @@ import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.PlayerPredictionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -53,6 +58,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -280,6 +286,51 @@ final class PassengerOfBlockPacketsTest {
             assertEquals(vehicle.javaPosition(), player.javaPosition());
             assertEquals(-1, player.mountEntityRuntimeId());
             assertNull(context.link(11, ActorLinkType.None));
+        }
+    }
+
+    @Test
+    void riderInitiatedExitUsesTheOppositeSideWhenTheFirstExitIsBlocked() throws Exception {
+        assertRiderExit(pos -> pos.z() == 5, false, new Position3f(1.75F, 110F, 7.5F));
+    }
+
+    @Test
+    void riderCanExitDiagonallyPastTheEndOfTwoWalls() throws Exception {
+        assertRiderExit(pos -> (pos.z() == 5 || pos.z() == 7) && (pos.x() == 1 || pos.x() == 2),
+                true, new Position3f(0.75F, 110F, 5.5F));
+    }
+
+    private static void assertRiderExit(final Predicate<BlockPosition> wall, final boolean immediate, final Position3f expected) throws Exception {
+        final var context = new Context();
+        final var tracker = new EntityTracker(context.user);
+        when(context.user.get(EntityTracker.class)).thenReturn(tracker);
+        final var vehicle = tracker.addEntity(11, 101, "minecraft:pig", EntityTypes26_4.PIG);
+        vehicle.setJavaPosition(new Position3f(1.75F, 110F, 6.5F));
+        final var player = tracker.addEntity(new PlayerEntity(context.user, 102, tracker.getNextJavaEntityId(), UUID.randomUUID(),
+                new PlayerAbilities(UNIQUE_ID, (byte) 0, (byte) 0)), false);
+        player.setJavaPosition(new Position3f(0.5F, 110F, 4.5F));
+        player.setRotation(new Position3f(0F, 90F, 90F));
+        vehicle.setRotation(Position3f.ZERO);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(context.user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(context.user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(chunks.getBlockState(any(BlockPosition.class))).thenAnswer(invocation -> {
+            final BlockPosition pos = invocation.getArgument(0);
+            return pos.y() < 110 || wall.test(pos) ? 1 : 0;
+        });
+        when(blocks.blockGeometry(0)).thenReturn(new NativeBlockGeometry(List.of(), CustomBlockOffset.NONE));
+        when(blocks.blockGeometry(1)).thenReturn(new NativeBlockGeometry(List.of(new CustomBlockVisual.Box(0, 0, 0, 1, 1, 1)), CustomBlockOffset.NONE));
+        try (var packets = mockStatic(PacketFactory.class);
+             var actions = mockStatic(PlayerActionPacketFactory.class)) {
+            assertNull(context.link(11, ActorLinkType.Riding));
+            final ByteBuf input = Unpooled.buffer();
+            BedrockTypes.ENTITY_LINK.write(input, new EntityLink(11, UNIQUE_ID, ActorLinkType.None, immediate, true, 0F));
+            final ByteBuf output = context.translate(ClientboundBedrockPackets.SET_ENTITY_LINK, input);
+            assertNotNull(output);
+            output.release();
+            assertEquals(expected, player.javaPosition());
+            assertEquals(-1, player.mountEntityRuntimeId());
         }
     }
 
