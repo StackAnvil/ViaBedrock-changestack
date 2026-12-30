@@ -355,6 +355,31 @@ class ClientPlayerPacketsTest {
     }
 
     @Test
+    void hoverRefreshesCoalesceUntilTheNextTickAndDoNotFollowTheCrosshair() {
+        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> null);
+        final ClientPlayerEntity player = new ClientPlayerEntity(user, 1, UUID.randomUUID(),
+                new PlayerAbilities(1, (byte) 0, (byte) 0));
+        final Entity stand = new Entity(user, 10, 11, "minecraft:armor_stand", 12, UUID.randomUUID(), EntityTypes26_4.ARMOR_STAND);
+        final Position3f hit = new Position3f(2F, 5F, 6F);
+        player.hoverActor(11L, hit);
+        player.requestHoverRefresh(stand);
+        player.requestHoverRefresh(stand);
+        final Position3f moved = new Position3f(2F, 5.2F, 6F);
+        assertFalse(player.hoverActor(11L, moved));
+        assertEquals(stand, player.takeHoverRefresh());
+        final PacketWrapper update = new PacketWrapperImpl(ServerboundBedrockPackets.INTERACT, Unpooled.buffer(), user);
+        ClientPlayerPackets.writeInteractUpdate(update, player);
+        assertEquals(moved, update.get(BedrockTypes.OPTIONAL_POSITION_3F, 0));
+        assertNull(player.takeHoverRefresh());
+
+        player.requestHoverRefresh(stand);
+        player.hoverActor(25L, hit);
+        player.requestHoverRefresh(stand);
+        assertNull(player.takeHoverRefresh());
+    }
+
+    @Test
     void interactUpdatesNameTheHoveredActorAndItsHitPointLikeTheNativeClient() {
         // Native 1.26.60.5 capture: InteractUpdate for cow 174 at its hit point, sent once per hovered actor.
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),

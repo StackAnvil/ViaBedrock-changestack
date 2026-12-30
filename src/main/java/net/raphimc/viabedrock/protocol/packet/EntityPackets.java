@@ -1227,6 +1227,9 @@ public final class EntityPackets {
             }
             sendHistoricalMetadata(wrapper.user(), entityTracker, entity, entityData, tick);
             entity.translateEntityProperties(entityProperties, javaEntityData);
+            if (!local && entityTracker.getClientPlayer() != null) {
+                entityTracker.getClientPlayer().requestHoverRefresh(entity);
+            }
             wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
             wrapper.write(VersionedTypes.V26_4.entityDataList, javaEntityData); // entity data
         });

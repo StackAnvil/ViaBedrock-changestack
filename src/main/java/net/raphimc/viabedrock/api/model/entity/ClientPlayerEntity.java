@@ -161,6 +161,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean closingCompletedBlockBreak;
     private long hoveredActorRuntimeId;
     private Position3f hoveredActorPosition;
+    private Entity pendingHoverRefresh;
 
     public ClientPlayerEntity(final UserConnection user, final long runtimeId, final UUID javaUuid, final PlayerAbilities abilities) {
         super(user, runtimeId, 1, javaUuid, abilities);
@@ -1068,9 +1069,24 @@ public class ClientPlayerEntity extends PlayerEntity {
      */
     public boolean hoverActor(final long runtimeId, final Position3f position) {
         final boolean changed = this.hoveredActorRuntimeId != runtimeId;
+        if (changed) {
+            this.pendingHoverRefresh = null;
+        }
         this.hoveredActorRuntimeId = runtimeId;
         this.hoveredActorPosition = runtimeId == 0 ? null : position;
         return changed;
+    }
+
+    public void requestHoverRefresh(final Entity actor) {
+        if (this.hoveredActorRuntimeId != 0 && this.hoveredActorRuntimeId == actor.runtimeId()) {
+            this.pendingHoverRefresh = actor;
+        }
+    }
+
+    public Entity takeHoverRefresh() {
+        final Entity actor = this.pendingHoverRefresh;
+        this.pendingHoverRefresh = null;
+        return actor;
     }
 
     public long hoveredActorRuntimeId() {

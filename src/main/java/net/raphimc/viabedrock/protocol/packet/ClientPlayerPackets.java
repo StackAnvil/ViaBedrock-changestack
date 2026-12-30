@@ -275,15 +275,19 @@ public final class ClientPlayerPackets {
         final Position3f position = runtimeId == 0L ? null : entityTracker.interactionClickPosition(hovered.javaEntityId(),
                 new Vector3d(hovered.x(), hovered.y(), hovered.z()));
         if (clientPlayer.hoverActor(runtimeId, position)) {
-            final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, user);
-            writeInteractUpdate(interact, clientPlayer);
-            interact.sendToServer(BedrockProtocol.class);
+            sendInteractUpdate(user, clientPlayer);
         }
+    }
+
+    private static void sendInteractUpdate(final UserConnection user, final ClientPlayerEntity clientPlayer) {
+        final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, user);
+        writeInteractUpdate(interact, clientPlayer);
+        interact.sendToServer(BedrockProtocol.class);
     }
 
     /**
      * Reports the hovered actor. The server answers with the player's interact text for that actor and the held item, so
-     * a native client sends this when the hovered actor changes and when the held item changes.
+     * a native client sends this when the target, its metadata or the held item changes.
      */
     public static void writeInteractUpdate(final PacketWrapper wrapper, final ClientPlayerEntity clientPlayer) {
         wrapper.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
@@ -1109,6 +1113,10 @@ public final class ClientPlayerPackets {
         protocol.registerServerbound(ServerboundPackets26_3.CLIENT_TICK_END, ServerboundBedrockPackets.PLAYER_AUTH_INPUT, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
             final ClientPlayerEntity clientPlayer = entityTracker.getClientPlayer();
+            final Entity refresh = clientPlayer.takeHoverRefresh();
+            if (refresh != null && entityTracker.getEntityByRid(refresh.runtimeId()) == refresh) {
+                sendInteractUpdate(wrapper.user(), clientPlayer);
+            }
             clientPlayer.tickDimensionScreen();
             final PlayerPredictionStorage predictionStorage = wrapper.user().get(PlayerPredictionStorage.class);
             final Position3f prevPosition = clientPlayer.prevPosition();
