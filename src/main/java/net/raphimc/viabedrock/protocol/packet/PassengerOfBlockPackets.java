@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -48,8 +49,20 @@ public final class PassengerOfBlockPackets {
     public static void register(final BedrockProtocol protocol) {
         protocol.registerClientbound(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, ClientboundPackets26_4.ENTITY_POSITION_SYNC, wrapper -> {
             final EntityTracker entityTracker = wrapper.user().get(EntityTracker.class);
-            final long passengerUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // passenger
-            final PassengerOfBlocks seat = readSeat(wrapper); // passenger of block data
+            final long passengerUniqueId;
+            final PassengerOfBlocks seat;
+            try {
+                passengerUniqueId = wrapper.read(BedrockTypes.VAR_LONG);
+                seat = readSeat(wrapper);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException malformed) {
+                wrapper.clearInputBuffer();
+                wrapper.cancel();
+                return;
+            }
 
             final Entity entity = entityTracker.getEntityByUid(passengerUniqueId);
             if (seat == null || entity == null) {
@@ -99,15 +112,7 @@ public final class PassengerOfBlockPackets {
     }
 
     static PassengerOfBlocks readSeat(final PacketWrapper wrapper) {
-        final PassengerOfBlocks seat = wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS);
-        if (seat == null) {
-            return null;
-        }
-        final Position3f offset = seat.offset();
-        if (!Float.isFinite(offset.x()) || !Float.isFinite(offset.y()) || !Float.isFinite(offset.z()) || !Float.isFinite(seat.rotation())) {
-            return null;
-        }
-        return seat;
+        return wrapper.read(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS);
     }
 
     /** Applies the actor state that the native client sets when the actor starts riding the block. */

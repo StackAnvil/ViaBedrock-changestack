@@ -20,5 +20,12 @@ package net.raphimc.viabedrock.protocol.model;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
 
-public record PassengerOfBlocks(BlockPosition position, Position3f offset, float rotation, float rotationLimit, PassengerOfBlockArguments_EmoteType emote) {
+import java.util.UUID;
+
+public record PassengerOfBlocks(BlockPosition position, Position3f offset, float rotation, float rotationLimit, PassengerOfBlockArguments_EmoteType emote, long blockType, UUID packUuid) {
+
+    public PassengerOfBlocks(final BlockPosition position, final Position3f offset, final float rotation, final float rotationLimit, final PassengerOfBlockArguments_EmoteType emote) {
+        this(position, offset, rotation, rotationLimit, emote, 0L, new UUID(0, 0));
+    }
+
 }

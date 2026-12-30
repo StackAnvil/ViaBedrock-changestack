@@ -17,11 +17,13 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
@@ -207,6 +209,26 @@ final class PassengerOfBlockPacketsTest {
     }
 
     @Test
+    void incompleteOrExtendedSeatDoesNotDetachTheRider() throws Exception {
+        final var context = new Context();
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, UNIQUE_ID);
+            BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.write(input, SEAT);
+            final int size = input.readableBytes();
+            input.writeByte(0);
+            for (final int length : new int[]{size - 24, size - 1, size + 1}) {
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, input.slice(0, length), context.user);
+                context.protocol.translate(packet);
+                assertTrue(packet.isCancelled());
+            }
+            verifyNoInteractions(context.tracker);
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void negotiatedSeatSnapFollowsThePositionOfTheSameActor() throws Exception {
         final var context = new Context();
         final var actor = new Entity(context.user, UNIQUE_ID, 3, "minecraft:pig", 41, UUID.randomUUID(), EntityTypes26_4.PIG);
@@ -219,6 +241,7 @@ final class PassengerOfBlockPacketsTest {
         final var packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.SET_PASSENGER_OF_BLOCK, null, context.user));
         packet.write(BedrockTypes.VAR_LONG, UNIQUE_ID);
         packet.write(BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS, SEAT);
+        packet.write(Types.REMAINING_BYTES, new byte[0]);
         packet.resetReader();
         doAnswer(call -> {
             assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC, packet.getPacketType());
@@ -241,6 +264,10 @@ final class PassengerOfBlockPacketsTest {
         private final TestProtocol protocol = new TestProtocol();
 
         private Context() {
+            final var info = mock(ProtocolInfo.class);
+            when(info.protocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
+            when(info.serverProtocolVersion()).thenReturn(ProtocolVersion.v26_4_1);
+            when(this.user.getProtocolInfo()).thenReturn(info);
             when(this.user.get(EntityTracker.class)).thenReturn(this.tracker);
         }
 

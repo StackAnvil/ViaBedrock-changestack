@@ -25,6 +25,8 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 final class PassengerOfBlocksTypeTest {
@@ -47,15 +49,18 @@ final class PassengerOfBlocksTypeTest {
         final var buffer = Unpooled.buffer();
         final var encoded = Unpooled.buffer();
         try {
-            // Protocol 2225: presence, three signed varints, five little-endian floats, emote byte.
+            // Protocol 2259 includes the block type and pack UUID before the following spawn field.
             buffer.writeBytes(new byte[]{1, 3, 127, (byte) 0x80, 2});
             buffer.writeFloatLE(-1.25F).writeFloatLE(0.5F).writeFloatLE(2.75F);
             buffer.writeFloatLE(270F).writeFloatLE(45F).writeByte(2);
+            buffer.writeLongLE(0xFEDCBA9876543210L);
+            buffer.writeLongLE(0x123456789ABCDEFL).writeLongLE(0x1122334455667788L);
             final int end = buffer.writerIndex();
             buffer.writeIntLE(0x13579BDF);
 
             final PassengerOfBlocks actual = BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.read(buffer);
-            assertEquals(new PassengerOfBlocks(new BlockPosition(-2, -64, 128), new Position3f(-1.25F, 0.5F, 2.75F), 270F, 45F, PassengerOfBlockArguments_EmoteType.Laying), actual);
+            assertEquals(new PassengerOfBlocks(new BlockPosition(-2, -64, 128), new Position3f(-1.25F, 0.5F, 2.75F), 270F, 45F, PassengerOfBlockArguments_EmoteType.Laying,
+                    0xFEDCBA9876543210L, new UUID(0x123456789ABCDEFL, 0x1122334455667788L)), actual);
             assertEquals(end, buffer.readerIndex());
             assertEquals(0x13579BDF, buffer.readIntLE());
             BedrockTypes.OPTIONAL_PASSENGER_OF_BLOCKS.write(encoded, actual);

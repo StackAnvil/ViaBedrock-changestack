@@ -25,6 +25,8 @@ import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
+import java.util.UUID;
+
 public class PassengerOfBlocksType extends Type<PassengerOfBlocks> {
 
     public PassengerOfBlocksType() {
@@ -40,7 +42,13 @@ public class PassengerOfBlocksType extends Type<PassengerOfBlocks> {
         final float rotationLimit = BedrockTypes.FLOAT_LE.read(buffer);
         final PassengerOfBlockArguments_EmoteType emote = PassengerOfBlockArguments_EmoteType.getByValue(buffer.readByte());
 
-        return new PassengerOfBlocks(position, offset, rotation, rotationLimit, emote);
+        final long blockType = buffer.readLongLE();
+        final UUID packUuid = BedrockTypes.UUID.read(buffer);
+        if (emote == null || !(Math.abs(offset.x()) <= 5 && Math.abs(offset.y()) <= 5 && Math.abs(offset.z()) <= 5
+                && rotation >= 0 && rotation <= 360 && rotationLimit >= 0 && rotationLimit <= 360)) {
+            throw new IllegalArgumentException("Invalid block passenger arguments");
+        }
+        return new PassengerOfBlocks(position, offset, rotation, rotationLimit, emote, blockType, packUuid);
     }
 
     @Override
@@ -50,6 +58,8 @@ public class PassengerOfBlocksType extends Type<PassengerOfBlocks> {
         BedrockTypes.FLOAT_LE.write(buffer, value.rotation());
         BedrockTypes.FLOAT_LE.write(buffer, value.rotationLimit());
         buffer.writeByte(value.emote().getValue());
+        buffer.writeLongLE(value.blockType());
+        BedrockTypes.UUID.write(buffer, value.packUuid());
     }
 
 }
