@@ -98,6 +98,7 @@ public final class NativeCookingUiState extends StoredObject {
     private long lastRequestSequence;
     private CookingUi.Selection selection = new CookingUi.Selection("", -1);
     private CookingUi.Selection publishedSelection;
+    private NativeCookingMessage.MissingRecipe missingRecipe;
     private boolean actionsAdvertised;
     private boolean queriesAdvertised;
     private boolean searchDirty;
@@ -240,6 +241,7 @@ public final class NativeCookingUiState extends StoredObject {
     private void clearActions() {
         this.clearSourceDrawing();
         this.cancelHeldQuantity();
+        this.missingRecipe = null;
         this.gesture = null;
         this.focus = null;
         this.gestureCommands = Set.of();
@@ -654,6 +656,9 @@ public final class NativeCookingUiState extends StoredObject {
                 || this.sequence != expectedSequence) {
             return false;
         }
+        final var missing = this.container.missingCookingIngredient();
+        this.missingRecipe = missing.isEmpty() ? null : new NativeCookingMessage.MissingRecipe(
+                action.recipeId(), this.user().get(ItemRewriter.class).javaItem(missing));
         final List<CookingUi.Recipe> visible = view.book().recipes().stream()
                 .filter(recipe -> view.book().visibleRecipes().contains(recipe.id())).toList();
         for (int index = 0; index < visible.size(); index++) {
@@ -696,6 +701,7 @@ public final class NativeCookingUiState extends StoredObject {
                 && Arrays.equals(this.cursorItems, inventory.getHudContainer().getItems())
                 && Objects.equals(this.message.view().book().searchText(), this.queries.getOrDefault(this.container.cookingFamily(), ""))
                 && Objects.equals(this.publishedSelection, this.selection)
+                && Objects.equals(this.message.missingRecipe(), this.missingRecipe)
                 && Objects.equals(this.options, this.preferences())
                 && this.ui == this.user().get(ResourcePackStorage.class).getCookingUi();
     }
@@ -777,8 +783,12 @@ public final class NativeCookingUiState extends StoredObject {
         }
         final var view = new CookingUi.MenuView(Byte.toUnsignedInt(this.container.javaContainerId()), family, this.title, slots,
                 count(cursorItems[0], true), CookingUi.Progress.fromProperties(this.container.getData()), book);
+        if (this.missingRecipe != null && (!this.container.getItem(0).isEmpty()
+                || this.catalog == null || !this.catalog.current(this.user().get(CraftingDataTracker.class)))) {
+            this.missingRecipe = null;
+        }
         final var next = NativeCookingMessage.create(this.user().get(ResourcePackStorage.class).getUiContextGeneration(), ui, view, expectedSequence,
-                this.message == null ? 1 : this.message.updateSequence() + 1, menuRevision, inventoryRevision, cursorRevision, previews);
+                this.message == null ? 1 : this.message.updateSequence() + 1, menuRevision, inventoryRevision, cursorRevision, previews, this.missingRecipe);
         if (this.container != expectedContainer || this.generation != expectedGeneration || this.sequence != expectedSequence
                 || !this.ownsMenu() || !catalog.current(this.user().get(CraftingDataTracker.class))
                 || menuRevision != this.container.serverRevision() || inventoryRevision != inventory.getInventoryContainer().serverRevision()

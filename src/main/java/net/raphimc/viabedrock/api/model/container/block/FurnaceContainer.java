@@ -137,6 +137,10 @@ public class FurnaceContainer extends Container {
         return new CookingRecipeCatalog(this.user, this);
     }
 
+    public BedrockItem missingCookingIngredient() {
+        return this.nativeSelection.missingIngredient();
+    }
+
     /** Execute the authored primary selection independently of Java's recipe-book quantity mode. */
     public boolean handleNativeRecipeSelection(final CookingRecipeCatalog catalog, final CraftingDataStorage data, final boolean focused) {
         final var inventory = this.user.get(InventoryTracker.class);

@@ -88,6 +88,9 @@ public final class NativeCookingRecipeSelection {
         }
         // Both return calls replace history. Output return captures the post-placement inventory.
         planner.returnSlot(2);
+        if (best.amount() == 0 && planner.stationItems[0].isEmpty()) {
+            return new Plan(planner.transfers, new Selection(output, planner.history, selected));
+        }
         return planner.finish(output);
     }
 
@@ -110,17 +113,22 @@ public final class NativeCookingRecipeSelection {
 
     public static final class Selection {
         private final BedrockItem output;
+        private final BedrockItem missingIngredient;
         private final BedrockItem[] history;
 
         public Selection() {
-            this(BedrockItem.empty(), null);
+            this(BedrockItem.empty(), null, BedrockItem.empty());
         }
 
-        private Selection(final BedrockItem output, final BedrockItem[] history) {
+        private Selection(final BedrockItem output, final BedrockItem[] history, final BedrockItem missingIngredient) {
+            this.missingIngredient = missingIngredient.copy();
             this.output = output.copy();
             this.history = history == null ? null : copies(history);
         }
 
+        public BedrockItem missingIngredient() {
+            return this.missingIngredient.copy();
+        }
     }
 
     public record Slot(Container owner, int index, ContainerEnumName collection) { }
@@ -189,7 +197,7 @@ public final class NativeCookingRecipeSelection {
         }
 
         private Plan finish(final BedrockItem output) {
-            return new Plan(this.transfers, new Selection(output, this.history));
+            return new Plan(this.transfers, new Selection(output, this.history, BedrockItem.empty()));
         }
 
         private void returnSlot(final int slot) {

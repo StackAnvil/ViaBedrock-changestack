@@ -835,6 +835,36 @@ class NativeCookingUiStateTest {
     }
 
     @Test
+    void selectingAnUnavailableRecipeTwiceShowsThenClearsThePreviewWithoutMovingItems() {
+        final var f = fixture(CookingUi.Family.FURNACE);
+        prepareActions(f);
+        final var player = f.inventory.getInventoryContainer();
+        f.user.get(InventoryRequestTracker.class).setPredictingClick(true);
+        player.setItem(0, BedrockItem.empty());
+        player.setItem(9, BedrockItem.empty());
+        f.user.get(InventoryRequestTracker.class).setPredictingClick(false);
+        f.user.get(InventoryOptionsStorage.class).apply(new FurnaceOptions(1, 1, false, 2));
+        f.station.markServerUpdate();
+        final var initial = f.state.begin(new ContainerUi.Title("container.furnace", true)).message();
+        final int recipe = initial.view().book().visibleRecipes().iterator().next();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(f.state.handleAction(action(initial, recipe, 0, 1)));
+            final var shown = f.state.update().message();
+            assertEquals(recipe, shown.missingRecipe().recipeId());
+            assertEquals(2, shown.missingRecipe().ingredient().identifier());
+            assertTrue(f.state.handleAction(action(initial, recipe, 2, 2)));
+            final var released = f.state.update().message();
+            assertNotNull(released.missingRecipe());
+            assertTrue(f.state.handleAction(action(released, recipe, 0, 3)));
+            assertNull(f.state.update().message().missingRecipe());
+            assertTrue(f.station.getItem(0).isEmpty());
+            assertTrue(f.station.getItem(2).isEmpty());
+            packets.verify(() -> PacketFactory.sendBedrockInventoryRequest(eq(f.user), any()), never());
+            packets.verify(() -> PacketFactory.sendBedrockInventoryTransaction(eq(f.user), any()), never());
+        }
+    }
+
+    @Test
     void recipeActionsRequireTheDisplayedCellAndCurrentItemsAndCannotReleaseAnotherMenu() {
         final var f = fixture(CookingUi.Family.FURNACE);
         prepareActions(f);

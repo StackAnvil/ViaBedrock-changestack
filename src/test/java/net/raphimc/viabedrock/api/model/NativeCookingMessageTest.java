@@ -146,7 +146,7 @@ class NativeCookingMessageTest {
             assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.TYPE.read(source));
             source.writerIndex(source.writerIndex() - 1);
             source.readerIndex(0);
-            source.setByte(0, 2);
+            source.setByte(0, 3);
             assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.TYPE.read(source));
             source.readerIndex(0);
             source.setByte(0, 1);
@@ -279,6 +279,31 @@ class NativeCookingMessageTest {
         } finally {
             wire.release();
         }
+    }
+
+    @Test
+    void missingIngredientStaysSeparateFromPhysicalSlotsAndReferencesTheSameCatalog() {
+        final var ui = new CookingUi(new ResourcePackStorage(List.of()).getJsonUiProgram());
+        final var view = view(CookingUi.Family.FURNACE);
+        final var ingredient = items().get(23);
+        final var missing = new NativeCookingMessage.MissingRecipe(7, ingredient);
+        final var message = NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0, items(), missing);
+        ingredient.setAmount(99);
+        final var buffer = Unpooled.buffer();
+        try {
+            NativeCookingMessage.TYPE.write(buffer, message);
+            final var decoded = NativeCookingMessage.TYPE.read(buffer);
+            assertEquals(7, decoded.missingRecipe().recipeId());
+            decoded.missingRecipe().ingredient().setAmount(50);
+            assertEquals(items().get(23).identifier(), decoded.missingRecipe().ingredient().identifier());
+            assertEquals(items().get(23).amount(), decoded.missingRecipe().ingredient().amount());
+            assertEquals(view.slots(), decoded.view().slots());
+            assertFalse(buffer.isReadable());
+        } finally {
+            buffer.release();
+        }
+        assertThrows(IllegalArgumentException.class, () -> NativeCookingMessage.create(1, ui, view, 1, 1, 0, 0, 0,
+                items(), new NativeCookingMessage.MissingRecipe(999, ingredient)));
     }
 
     @Test

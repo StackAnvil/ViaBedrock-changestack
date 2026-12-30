@@ -42,9 +42,10 @@ import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 
 /** A cooking presentation retains Bedrock state independently of Java menu properties. */
 public record NativeCookingMessage(int context, int menuId, long sequence, long updateSequence, long menuRevision,
-                                   long inventoryRevision, long cursorRevision, String snapshot, Map<Integer, Item> recipeItems) {
+                                   long inventoryRevision, long cursorRevision, String snapshot, Map<Integer, Item> recipeItems,
+                                   MissingRecipe missingRecipe) {
 
-    public static final String CHANNEL = "viabedrock:native_cooking_inputs_v1";
+    public static final String CHANNEL = "viabedrock:native_cooking_inputs_v2";
     public static final int MAX_PAYLOAD_BYTES = 1 << 20;
     private static final int HEADER_RESERVE = 64;
     public static final int MAX_RECIPE_ITEMS = 4096;
@@ -55,7 +56,9 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
 
             @Override
             public NativeCookingMessage read(final ByteBuf buffer) {
-                if (buffer.readableBytes() > MAX_PAYLOAD_BYTES || Types.VAR_INT.readPrimitive(buffer) != 1
+                final int size = buffer.readableBytes();
+                final int version = Types.VAR_INT.readPrimitive(buffer);
+                if (size > MAX_PAYLOAD_BYTES || (version != 1 && version != 2)
                         || Types.VAR_INT.readPrimitive(buffer) != ProtocolConstants.BEDROCK_PROTOCOL_VERSION) {
                     throw new IllegalArgumentException("Unsupported native cooking message");
                 }
@@ -85,11 +88,13 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
                     }
                     items.put(id, item);
                 }
+                final MissingRecipe missing = version == 2 ? new MissingRecipe(
+                        Types.VAR_INT.readPrimitive(buffer), itemType.get().read(buffer)) : null;
                 if (buffer.isReadable()) {
                     throw new IllegalArgumentException("Trailing native cooking data");
                 }
                 return new NativeCookingMessage(context, menuId, sequence, updateSequence, menuRevision,
-                        inventoryRevision, cursorRevision, snapshot, items);
+                        inventoryRevision, cursorRevision, snapshot, items, missing);
             }
 
             @Override
@@ -107,6 +112,16 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
                 }
             }
         };
+    }
+
+    private static boolean validPreview(final Item item) {
+        return item != null && item.identifier() >= 0 && !item.isEmpty() && item.amount() > 0 && item.amount() <= 255;
+    }
+
+    public NativeCookingMessage(final int context, final int menuId, final long sequence, final long updateSequence,
+                                final long menuRevision, final long inventoryRevision, final long cursorRevision,
+                                final String snapshot, final Map<Integer, Item> recipeItems) {
+        this(context, menuId, sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision, snapshot, recipeItems, null);
     }
 
     public NativeCookingMessage {
@@ -128,10 +143,13 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
         final Map<Integer, Item> ownedItems = new HashMap<>();
         for (final var entry : recipeItems.entrySet()) {
             final Item item = entry.getValue();
-            if (item == null || item.identifier() < 0 || item.isEmpty() || item.amount() <= 0 || item.amount() > 255) {
+            if (!validPreview(item)) {
                 throw new IllegalArgumentException("Invalid native cooking recipe preview");
             }
             ownedItems.put(entry.getKey(), item.copy());
+        }
+        if (missingRecipe != null && !recipeIds.contains(missingRecipe.recipeId())) {
+            throw new IllegalArgumentException("Missing cooking recipe is absent from the catalog");
         }
         recipeItems = Map.copyOf(ownedItems);
         if (view.menuId() != menuId) {
@@ -142,11 +160,18 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
     public static NativeCookingMessage create(final int context, final CookingUi ui, final CookingUi.MenuView view, final long sequence,
                                               final long updateSequence, final long menuRevision,
                                               final long inventoryRevision, final long cursorRevision, final Map<Integer, Item> recipeItems) {
+        return create(context, ui, view, sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision, recipeItems, null);
+    }
+
+    public static NativeCookingMessage create(final int context, final CookingUi ui, final CookingUi.MenuView view, final long sequence,
+                                              final long updateSequence, final long menuRevision,
+                                              final long inventoryRevision, final long cursorRevision, final Map<Integer, Item> recipeItems,
+                                              final MissingRecipe missingRecipe) {
         if (!ui.presents(view.family())) {
             throw new IllegalArgumentException("Missing native cooking host");
         }
         return new NativeCookingMessage(context, view.menuId(), sequence, updateSequence, menuRevision, inventoryRevision, cursorRevision,
-                GsonUtil.getGson().toJson(view), recipeItems);
+                GsonUtil.getGson().toJson(view), recipeItems, missingRecipe);
     }
 
     /** The cooking view that a confirmed program resolves for this message's family and title. */
@@ -169,7 +194,7 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
     }
 
     private static void writeMessage(final ByteBuf buffer, final NativeCookingMessage value, final Supplier<Type<Item>> itemType) {
-        Types.VAR_INT.writePrimitive(buffer, 1);
+        Types.VAR_INT.writePrimitive(buffer, value.missingRecipe == null ? 1 : 2);
         Types.VAR_INT.writePrimitive(buffer, ProtocolConstants.BEDROCK_PROTOCOL_VERSION);
         Types.VAR_INT.writePrimitive(buffer, value.context);
         Types.VAR_INT.writePrimitive(buffer, value.menuId);
@@ -190,6 +215,10 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
             } finally {
                 itemBytes.release();
             }
+        }
+        if (value.missingRecipe != null) {
+            Types.VAR_INT.writePrimitive(buffer, value.missingRecipe.recipeId());
+            itemType.get().write(buffer, value.missingRecipe.ingredient());
         }
     }
 
@@ -315,6 +344,21 @@ public record NativeCookingMessage(int context, int menuId, long sequence, long 
         final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
         Types.VAR_INT.writePrimitive(buffer, bytes.length);
         buffer.writeBytes(bytes);
+    }
+
+    /** An unavailable recipe shows its ingredient and catalog result without changing either physical slot. */
+    public record MissingRecipe(int recipeId, Item ingredient) {
+        public MissingRecipe {
+            if (recipeId < 0 || !validPreview(ingredient)) {
+                throw new IllegalArgumentException("Invalid missing cooking ingredient");
+            }
+            ingredient = ingredient.copy();
+        }
+
+        @Override
+        public Item ingredient() {
+            return this.ingredient.copy();
+        }
     }
 
 }
