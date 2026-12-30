@@ -963,19 +963,26 @@ public abstract class Container {
             }
             changes.put(slot, count);
         }
-        final List<DragTransfer> transfers;
-        if (drag.cursorSource) {
-            returns.addAll(placements);
-            transfers = returns;
-        } else {
-            // Native source distribution redistributes prior contributions directly. Only the
-            // unallocated part of the selected budget can come from the retained source.
-            transfers = sourceDragTransfers(drag, returns, placements);
-            for (final var transfer : transfers) {
-                if (!transfer.source.container().canTakeItem(transfer.source.bedrockSlot(), transfer.count)
-                        || !transfer.destination.container().canPlaceItem(transfer.destination.bedrockSlot(), drag.item, transfer.count)) {
+        // Redistribute existing contributions before drawing on the unallocated source.
+        final var transfers = sourceDragTransfers(drag, returns, placements);
+        for (final var transfer : transfers) {
+            if (!transfer.source.container().canTakeItem(transfer.source.bedrockSlot(), transfer.count)
+                    || !transfer.destination.container().canPlaceItem(transfer.destination.bedrockSlot(), drag.item, transfer.count)) {
+                return false;
+            }
+        }
+        // On the first split Bedrock returns the initial placement to the cursor and
+        // reapplies it before moving the new share. Never lift a pre-existing stack.
+        if (drag.cursorSource && drag.destinations.size() == 1 && !returns.isEmpty() && !placements.isEmpty()) {
+            final var first = returns.getFirst().source;
+            final var allocation = drag.destinations.get(first);
+            if (allocation.base == 0 && allocation.placed == drag.item.amount()) {
+                if (!first.container().canTakeItem(first.bedrockSlot(), allocation.placed)
+                        || !first.container().canPlaceItem(first.bedrockSlot(), drag.item, allocation.placed)) {
                     return false;
                 }
+                transfers.addFirst(new DragTransfer(cursorSlot, first, allocation.placed));
+                transfers.addFirst(new DragTransfer(first, cursorSlot, allocation.placed));
             }
         }
         if (transfers.isEmpty()) {
@@ -1005,18 +1012,14 @@ public abstract class Container {
                 final var source = transfer.source.container().getItem(transfer.source.bedrockSlot());
                 final var target = transfer.destination.container().getItem(transfer.destination.bedrockSlot());
                 final int id = requests.nextRequestId();
-                final boolean take = transfer.destination.equals(cursorSlot);
-                final var from = take
-                        ? transfer.source.container().takeSlotInfo(transfer.source.bedrockSlot(), source.netId())
+                final var from = drag.cursorSource
+                        ? transfer.source.container().cursorSlotInfo(transfer.source.bedrockSlot(), source.netId())
                         : transfer.source.container().requestSlotInfo(transfer.source.bedrockSlot(), source.netId());
-                // A one-item cursor gesture is a direct placement, even when the screen starts quick craft.
                 final int targetId = target.isEmpty() ? 0 : target.netId();
-                final var to = drag.cursorSource && drag.item.amount() == 1 && !take
+                final var to = drag.cursorSource
                         ? transfer.destination.container().cursorSlotInfo(transfer.destination.bedrockSlot(), targetId)
                         : transfer.destination.container().requestSlotInfo(transfer.destination.bedrockSlot(), targetId);
-                final ItemStackRequestAction action = take
-                        ? new ItemStackRequestAction.TakeAction(transfer.count, from, to)
-                        : new ItemStackRequestAction.PlaceAction(transfer.count, from, to);
+                final var action = new ItemStackRequestAction.PlaceAction(transfer.count, from, to);
                 final var remaining = this.itemAfterRemovingAmount(source, transfer.count);
                 if (!remaining.isEmpty()) {
                     remaining.setNetId(id);

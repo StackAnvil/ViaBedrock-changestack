@@ -64,10 +64,11 @@ import static org.mockito.Mockito.*;
 
 class IncrementalInventoryDragTest {
 
-    @Test
-    void placingTheOnlyCarriedItemNamesTheVisibleInventorySection() {
+    @ParameterizedTest
+    @ValueSource(ints = {1, 11})
+    void cursorPlacementsNameTheVisibleInventorySection(final int amount) {
         try (var f = new Fixture()) {
-            f.inventory.getHudContainer().setItem(0, item(1, 11));
+            f.inventory.getHudContainer().setItem(0, item(amount, 11));
             assertTrue(f.click(-999, 0));
             assertTrue(f.click(f.menu.javaSize() + 2, 1));
             final var place = assertInstanceOf(ItemStackRequestAction.PlaceAction.class,
@@ -75,7 +76,7 @@ class IncrementalInventoryDragTest {
             assertEquals(ContainerEnumName.InventoryContainer, place.destination().container().name());
             assertEquals(11, place.destination().slot());
             f.accept();
-            assertEquals(1, f.inventory.getInventoryContainer().getItem(11).amount());
+            assertEquals(amount, f.inventory.getInventoryContainer().getItem(11).amount());
             assertTrue(f.inventory.getHudContainer().getItem(0).isEmpty());
         }
     }
@@ -341,6 +342,24 @@ class IncrementalInventoryDragTest {
     }
 
     @Test
+    void splittingIntoAnOccupiedSlotMovesOnlyTheCursorContribution() {
+        try (var f = new Fixture()) {
+            f.menu.setItem(9, item(12, 301));
+            assertTrue(f.click(-999, 0));
+            assertTrue(f.click(9, 1));
+            f.accept();
+            assertTrue(f.click(10, 1));
+            assertEquals(2, f.batch.size());
+            final var placed = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getFirst().actions().getFirst());
+            assertEquals(9, placed.source().slot());
+            assertEquals(10, placed.destination().slot());
+            assertEquals(4, placed.count());
+            f.accept();
+            f.counts(16, 4, 0, 1);
+        }
+    }
+
+    @Test
     void eachDestinationRedistributesBeforeReleaseAndUsesRenewedStackIds() {
         try (var f = new Fixture()) {
             assertTrue(f.click(-999, 0));
@@ -350,10 +369,19 @@ class IncrementalInventoryDragTest {
             final int renewed = f.menu.getItem(9).netId();
             assertTrue(f.click(10, 1));
             f.counts(4, 4, 0, 1);
-            final var returned = assertInstanceOf(ItemStackRequestAction.TakeAction.class, f.batch.getFirst().actions().getFirst());
+            assertEquals(4, f.batch.size());
+            final var returned = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getFirst().actions().getFirst());
             assertEquals(renewed, returned.source().stackNetworkId());
-            final var placed = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.getLast().actions().getFirst());
-            assertEquals(f.batch.getFirst().requestId(), placed.source().stackNetworkId());
+            assertEquals(9, returned.count());
+            assertEquals(ContainerEnumName.CursorContainer, returned.destination().container().name());
+            final var restored = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.get(1).actions().getFirst());
+            assertEquals(f.batch.getFirst().requestId(), restored.source().stackNetworkId());
+            assertEquals(9, restored.count());
+            final var placed = assertInstanceOf(ItemStackRequestAction.PlaceAction.class, f.batch.get(2).actions().getFirst());
+            assertEquals(f.batch.get(1).requestId(), placed.source().stackNetworkId());
+            assertEquals(9, placed.source().slot());
+            assertEquals(10, placed.destination().slot());
+            assertEquals(4, placed.count());
             f.accept();
             assertTrue(f.click(11, 1));
             f.counts(3, 3, 3, 0);
