@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -90,6 +91,25 @@ class HotbarSelectionPacketTest {
     }
 
     @Test
+    void malformedSelectionsLeaveTheHeldItemUntouchedUntilValidUpdate() throws Exception {
+        final Fixture fixture = new Fixture();
+        assertTrue(fixture.inventory.setSelectedHotbarSlot(4));
+        for (byte[] bytes : new byte[][]{{8, 0, 1, 0}, {8, 0}, {(byte) 0x80}, {8, 1, 1}}) {
+            final var input = Unpooled.wrappedBuffer(bytes);
+            try {
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.PLAYER_HOTBAR, input, fixture.user);
+                fixture.protocol.clientbound(packet);
+                assertTrue(packet.isCancelled());
+                assertEquals(4, fixture.inventory.getSelectedHotbarSlot());
+            } finally {
+                input.release();
+            }
+        }
+        fixture.serverSelection(8, true, true);
+        assertEquals(8, fixture.inventory.getSelectedHotbarSlot());
+    }
+
+    @Test
     void serverNotificationWithoutSelectionDoesNotChangeHeldState() throws Exception {
         final Fixture fixture = new Fixture();
         assertTrue(fixture.inventory.setSelectedHotbarSlot(4));
@@ -121,6 +141,9 @@ class HotbarSelectionPacketTest {
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> {
                     if (method.getName().equals("get")) {
                         return this.stores.get(args[0]);
+                    }
+                    if (method.getName().equals("getProtocolInfo")) {
+                        return mock(ProtocolInfo.class, RETURNS_DEEP_STUBS);
                     }
                     throw new AssertionError(method);
                 });

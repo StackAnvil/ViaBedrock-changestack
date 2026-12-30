@@ -664,29 +664,27 @@ public final class InventoryPackets {
                 ClientboundBedrockPackets.PLAYER_HOTBAR,
                 ClientboundPackets26_4.SET_HELD_SLOT,
                 wrapper -> {
-                    final InventoryContainer inventoryContainer =
-                            wrapper.user().get(InventoryTracker.class).getInventoryContainer();
-                    final int slot = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // selected slot
-                    final byte containerId = wrapper.read(Types.BYTE); // container id
-                    final boolean shouldSelectSlot =
-                            wrapper.read(Types.BOOLEAN); // should select slot
-                    if (containerId == inventoryContainer.containerId()
-                            && shouldSelectSlot
-                            && inventoryContainer.applyServerHotbarSelection(slot)) {
-                        wrapper.write(Types.VAR_INT, slot); // slot
+                    final int slot;
+                    final byte containerId;
+                    final boolean select;
+                    try {
+                        slot = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+                        containerId = wrapper.read(Types.BYTE);
+                        select = wrapper.read(Types.BOOLEAN);
+                        if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                            wrapper.cancel();
+                            return;
+                        }
+                    } catch (final InformativeException malformed) {
+                        wrapper.cancel();
+                        return;
+                    }
+
+                    final InventoryContainer inventory = wrapper.user().get(InventoryTracker.class).getInventoryContainer();
+                    if (select && containerId == inventory.containerId() && inventory.applyServerHotbarSelection(slot)) {
+                        wrapper.write(Types.VAR_INT, slot);
                     } else {
                         wrapper.cancel();
-                        if (containerId
-                                != inventoryContainer
-                                        .containerId()) { // Bedrock client doesn't render hotbar
-                            // selection and held item anymore
-                            ViaBedrock.getPlatform()
-                                    .getLogger()
-                                    .log(
-                                            Level.WARNING,
-                                            "Tried to set hotbar slot with wrong container id: "
-                                                    + containerId);
-                        }
                     }
                 });
         protocol.registerClientbound(
