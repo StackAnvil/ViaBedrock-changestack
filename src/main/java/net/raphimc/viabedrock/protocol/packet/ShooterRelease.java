@@ -30,6 +30,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnu
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerID;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.InventorySourceType;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.ItemShooterProperties;
@@ -70,10 +71,14 @@ record ShooterRelease(BedrockInventoryTransaction transaction, BedrockItem offha
     }
 
     static ShooterRelease predict(final ItemRegistry registry, final InventoryTracker inventory,
-                                               final InventoryTransactionData.ReleaseItemTransactionData release) {
+                                  final InventoryTransactionData.ReleaseItemTransactionData release, final GameMode mode) {
+        final boolean creative = mode == GameMode.CREATIVE;
+        if (!creative && mode != GameMode.SURVIVAL && mode != GameMode.ADVENTURE) {
+            return null;
+        }
         final BedrockItem weapon = release.itemInHand();
         final ItemShooterProperties shooter = registry.airUseProperties(weapon).shooter();
-        if (shooter == null || weapon.tag() != null && weapon.tag().get("chargedItem") != null) {
+        if (shooter == null || creative && !shooter.chargeOnDraw() || weapon.tag() != null && weapon.tag().get("chargedItem") != null) {
             return null;
         }
         final int held = inventory.getInventoryContainer().getSelectedHotbarSlot();
@@ -81,7 +86,7 @@ record ShooterRelease(BedrockInventoryTransaction transaction, BedrockItem offha
             if (ammo.offhand()) {
                 final BedrockItem stack = inventory.getOffhandContainer().getItem(0);
                 if (!stack.isEmpty() && ammo.identifier().equals(registry.identifier(stack))) {
-                    return consume(inventory, release, shooter.chargeOnDraw(), held, stack, ammo.identifier(), 0, true);
+                    return predictStack(inventory, release, shooter.chargeOnDraw(), creative, held, stack, ammo.identifier(), 0, true);
                 }
             }
             if (ammo.inventory()) {
@@ -92,17 +97,37 @@ record ShooterRelease(BedrockInventoryTransaction transaction, BedrockItem offha
                     }
                     final BedrockItem stack = container.getItem(slot);
                     if (!stack.isEmpty() && ammo.identifier().equals(registry.identifier(stack))) {
-                        return consume(inventory, release, shooter.chargeOnDraw(), held, stack, ammo.identifier(), slot, false);
+                        return predictStack(inventory, release, shooter.chargeOnDraw(), creative, held, stack, ammo.identifier(), slot, false);
                     }
                 }
             }
         }
+        if (creative) {
+            // With no eligible ammunition the client still stores an empty projectile.
+            for (final var ammo : shooter.ammunition()) {
+                if (ammo.creative() && registry.definition(ammo.identifier()) != null) {
+                    return creativeCharge(inventory, release, held, BedrockItem.empty(), ammo.identifier());
+                }
+            }
+            return creativeCharge(inventory, release, held, BedrockItem.empty(), "");
+        }
         return null;
     }
 
-    private static ShooterRelease consume(final InventoryTracker inventory, final InventoryTransactionData.ReleaseItemTransactionData release,
-                                                       final boolean charge, final int held, final BedrockItem stack, final String identifier,
-                                                       final int slot, final boolean offhand) {
+    private static ShooterRelease creativeCharge(final InventoryTracker inventory, final InventoryTransactionData.ReleaseItemTransactionData release,
+                                                  final int held, final BedrockItem stack, final String identifier) {
+        final var slot = new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, new byte[]{(byte) held});
+        final var action = load(release, held, stack, identifier);
+        return new ShooterRelease(new BedrockInventoryTransaction(inventory.nextLegacyRequestId(), List.of(slot), List.of(action),
+                ComplexInventoryTransaction_Type.ItemReleaseTransaction, release), null);
+    }
+
+    private static ShooterRelease predictStack(final InventoryTracker inventory, final InventoryTransactionData.ReleaseItemTransactionData release,
+                                                final boolean charge, final boolean creative, final int held, final BedrockItem stack,
+                                                final String identifier, final int slot, final boolean offhand) {
+        if (creative) {
+            return creativeCharge(inventory, release, held, stack, identifier);
+        }
         final List<InventoryActionData> actions = new ArrayList<>();
         final List<LegacySetItemSlotData> slots = new ArrayList<>();
         // Only nonempty destinations contribute request slots. The offhand has no inventory action.
@@ -124,22 +149,7 @@ record ShooterRelease(BedrockInventoryTransaction transaction, BedrockItem offha
             slots.add(new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, indices));
         }
         if (charge) {
-            final CompoundTag projectile = new CompoundTag();
-            projectile.putByte("Count", (byte) 1);
-            projectile.putShort("Damage", stack.data());
-            projectile.putString("Name", identifier);
-            projectile.putBoolean("WasPickedUp", stack.wasPickedUp());
-            if (stack.tag() != null && !stack.tag().isEmpty()) {
-                projectile.put("tag", stack.tag().copy());
-            }
-            final BedrockItem weapon = release.itemInHand().copy();
-            weapon.setNetId(null);
-            final BedrockItem loaded = weapon.copy();
-            if (loaded.tag() == null) {
-                loaded.setTag(new CompoundTag());
-            }
-            loaded.tag().put("chargedItem", projectile);
-            actions.add(new InventoryActionData(source(), held, weapon, loaded));
+            actions.add(load(release, held, stack, identifier));
         }
         final BedrockItem offhandRemaining = offhand ? stack.copy() : null;
         if (offhandRemaining != null) {
@@ -147,6 +157,26 @@ record ShooterRelease(BedrockInventoryTransaction transaction, BedrockItem offha
         }
         return new ShooterRelease(new BedrockInventoryTransaction(slots.isEmpty() ? 0 : inventory.nextLegacyRequestId(), slots, actions,
                 ComplexInventoryTransaction_Type.ItemReleaseTransaction, release), offhandRemaining);
+    }
+
+    private static InventoryActionData load(final InventoryTransactionData.ReleaseItemTransactionData release, final int held,
+                                            final BedrockItem stack, final String identifier) {
+        final CompoundTag projectile = new CompoundTag();
+        projectile.putByte("Count", (byte) (identifier.isEmpty() ? 0 : 1));
+        projectile.putShort("Damage", stack.data());
+        projectile.putString("Name", identifier);
+        projectile.putBoolean("WasPickedUp", stack.wasPickedUp());
+        if (stack.tag() != null && !stack.tag().isEmpty()) {
+            projectile.put("tag", stack.tag().copy());
+        }
+        final BedrockItem weapon = release.itemInHand().copy();
+        weapon.setNetId(null);
+        final BedrockItem loaded = weapon.copy();
+        if (loaded.tag() == null) {
+            loaded.setTag(new CompoundTag());
+        }
+        loaded.tag().put("chargedItem", projectile);
+        return new InventoryActionData(source(), held, weapon, loaded);
     }
 
     private static InventorySource source() {

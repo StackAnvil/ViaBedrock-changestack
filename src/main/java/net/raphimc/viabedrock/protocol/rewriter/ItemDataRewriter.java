@@ -515,7 +515,7 @@ public final class ItemDataRewriter {
         data.putString(BEDROCK_IDENTIFIER_TAG, identifier);
         data.putBoolean(BEDROCK_AIR_USE_TAG, airUse.retainsAirUse());
         data.putBoolean(BEDROCK_USE_RELEASE_TAG, airUse.releaseOnStop());
-        if (airUse.shooter() != null && airUse.shooter().chargeOnDraw()) {
+        if (airUse.shooter() != null && airUse.shooter().chargeOnDraw() && chargedProjectile(nativeStack.userData()) != null) {
             data.putBoolean(BEDROCK_CHARGE_ON_DRAW_TAG, true);
         } else {
             data.remove(BEDROCK_CHARGE_ON_DRAW_TAG);

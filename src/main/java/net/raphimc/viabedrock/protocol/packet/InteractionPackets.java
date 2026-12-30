@@ -162,10 +162,10 @@ public final class InteractionPackets {
         final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
                 inventory.getInventoryContainer().getSelectedHotbarSlot(), itemInHand(inventory, hand), player.position(),
                 hand == InteractionHand.OFF_HAND ? HandSlot.Offhand : HandSlot.Mainhand);
-        if (!fired && hand == InteractionHand.MAIN_HAND && player.javaGameMode() == GameMode.SURVIVAL) {
+        if (!fired && hand == InteractionHand.MAIN_HAND) {
             final ItemRewriter items = player.user().get(ItemRewriter.class);
             if (items != null) {
-                final var predicted = ShooterRelease.predict(items.getItemRegistry(), inventory, release);
+                final var predicted = ShooterRelease.predict(items.getItemRegistry(), inventory, release, player.javaGameMode());
                 if (predicted != null) {
                     return predicted;
                 }

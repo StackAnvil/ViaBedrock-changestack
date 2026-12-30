@@ -40,13 +40,13 @@ public record ItemShooterProperties(boolean chargeOnDraw, List<Ammunition> ammun
             }
             final String name = item.getString("name", "");
             if (!name.isEmpty()) {
-                ammunition.add(new Ammunition(name, entry.getBoolean("use_offhand"), entry.getBoolean("search_inventory")));
+                ammunition.add(new Ammunition(name, entry.getBoolean("use_offhand"), entry.getBoolean("search_inventory"), entry.getBoolean("use_in_creative")));
             }
         }
         return ammunition.isEmpty() ? null : new ItemShooterProperties(shooter.getBoolean("charge_on_draw"), List.copyOf(ammunition));
     }
 
-    public record Ammunition(String identifier, boolean offhand, boolean inventory) {
+    public record Ammunition(String identifier, boolean offhand, boolean inventory, boolean creative) {
     }
 
 }

@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemReleaseActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
+import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemEntry;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
@@ -68,7 +69,7 @@ final class ShooterReleaseTest {
         final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
                 0, weapon, Position3f.ZERO, HandSlot.Mainhand);
 
-        final var prediction = ShooterRelease.predict(registry(true), inventory, release).transaction();
+        final var prediction = ShooterRelease.predict(registry(true), inventory, release, GameMode.SURVIVAL).transaction();
         assertEquals(-10, prediction.legacyRequestId());
         assertArrayEquals(new byte[]{8, 0}, prediction.legacySlots().getFirst().slots());
         assertEquals(2, prediction.actions().size());
@@ -85,7 +86,7 @@ final class ShooterReleaseTest {
         assertNull(weapon.tag());
 
         when(offhand.getItem(0)).thenReturn(arrows);
-        final var offhandRelease = ShooterRelease.predict(registry(true), inventory, release);
+        final var offhandRelease = ShooterRelease.predict(registry(true), inventory, release, GameMode.SURVIVAL);
         assertEquals(3, offhandRelease.offhandRemaining().amount());
         assertEquals(57, offhandRelease.offhandRemaining().netId());
         final var chargedOffhand = offhandRelease.transaction();
@@ -94,18 +95,48 @@ final class ShooterReleaseTest {
         assertArrayEquals(new byte[]{0}, chargedOffhand.legacySlots().getLast().slots());
         assertEquals(1, chargedOffhand.actions().size());
         assertEquals(0, chargedOffhand.actions().getFirst().slot());
-        assertTrue(ShooterRelease.predict(registry(false), inventory, release).transaction().actions().isEmpty());
+        assertTrue(ShooterRelease.predict(registry(false), inventory, release, GameMode.SURVIVAL).transaction().actions().isEmpty());
 
         when(offhand.getItem(0)).thenReturn(BedrockItem.empty());
         arrows.setAmount(1);
-        final var immediate = ShooterRelease.predict(registry(false), inventory, release).transaction();
+        final var immediate = ShooterRelease.predict(registry(false), inventory, release, GameMode.SURVIVAL).transaction();
         assertTrue(immediate.legacySlots().isEmpty());
         assertEquals(0, immediate.legacyRequestId());
-        assertArrayEquals(new byte[]{0}, ShooterRelease.predict(registry(true), inventory, release).transaction().legacySlots().getFirst().slots());
+        assertArrayEquals(new byte[]{0}, ShooterRelease.predict(registry(true), inventory, release, GameMode.SURVIVAL).transaction().legacySlots().getFirst().slots());
         assertTrue(immediate.actions().getFirst().toItem().isEmpty());
         assertEquals(1, immediate.actions().size());
         when(main.getItem(8)).thenReturn(BedrockItem.empty());
-        assertNull(ShooterRelease.predict(registry(false), inventory, release));
+        assertNull(ShooterRelease.predict(registry(false), inventory, release, GameMode.SURVIVAL));
+    }
+
+    @Test
+    void creativeChargeUsesAvailableOrPermittedAmmunitionWithoutDebitingIt() {
+        final var inventory = mock(InventoryTracker.class);
+        final var main = mock(InventoryContainer.class);
+        final var offhand = mock(OffhandContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(main);
+        when(inventory.getOffhandContainer()).thenReturn(offhand);
+        when(offhand.getItem(0)).thenReturn(BedrockItem.empty());
+        when(inventory.nextLegacyRequestId()).thenReturn(-10);
+        final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
+                0, new BedrockItem(302), Position3f.ZERO, HandSlot.Mainhand);
+
+        final var free = ShooterRelease.predict(registry(true, true), inventory, release, GameMode.CREATIVE);
+        final var projectile = free.transaction().actions().getFirst().toItem().tag().getCompoundTag("chargedItem");
+        assertEquals("minecraft:arrow", projectile.getString("Name"));
+        assertEquals(1, projectile.getByte("Count"));
+        final var restricted = registry(true, false);
+        final var empty = ShooterRelease.predict(restricted, inventory, release, GameMode.CREATIVE);
+        final var placeholder = empty.transaction().actions().getFirst().toItem().tag().getCompoundTag("chargedItem");
+        assertEquals("", placeholder.getString("Name"));
+        assertEquals(0, placeholder.getByte("Count"));
+
+        when(offhand.getItem(0)).thenReturn(new BedrockItem(301, (short) 0, (byte) 4));
+        final var supplied = ShooterRelease.predict(restricted, inventory, release, GameMode.CREATIVE);
+        assertEquals(1, supplied.transaction().actions().size());
+        assertEquals(projectile, supplied.transaction().actions().getFirst().toItem().tag().getCompoundTag("chargedItem"));
+        assertNull(supplied.offhandRemaining());
+        assertNull(ShooterRelease.predict(registry(false), inventory, release, GameMode.CREATIVE));
     }
 
     @Test
@@ -148,12 +179,17 @@ final class ShooterReleaseTest {
     }
 
     private static ItemRegistry registry(final boolean charge) {
+        return registry(charge, false);
+    }
+
+    private static ItemRegistry registry(final boolean charge, final boolean creative) {
         final var item = new CompoundTag();
         item.putString("name", "minecraft:arrow");
         final var ammo = new CompoundTag();
         ammo.put("item", item);
         ammo.putBoolean("search_inventory", true);
         ammo.putBoolean("use_offhand", true);
+        ammo.putBoolean("use_in_creative", creative);
         final var shooter = new CompoundTag();
         shooter.put("ammunition", new ListTag<>(List.of(ammo)));
         shooter.putBoolean("charge_on_draw", charge);

@@ -21,6 +21,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import org.junit.jupiter.api.Test;
 import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemAnimationData;
+import net.raphimc.viabedrock.protocol.model.ItemShooterProperties;
 import net.raphimc.viabedrock.api.model.NativeItemStackData;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import java.util.List;
@@ -71,6 +72,25 @@ class ItemIdentityTest {
         final var ordinary = ItemDataRewriter.withBedrockItemData(timed, "probe:ordinary", ItemAnimationData.EMPTY, STACK);
         assertFalse(ordinary.contains(ItemDataRewriter.BEDROCK_TIMED_USE_TAG));
         assertFalse(ordinary.getBoolean(ItemDataRewriter.BEDROCK_AIR_USE_TAG));
+    }
+
+    @Test
+    void emptyCreativeProjectileDoesNotConsumeTheNextPress() {
+        final var shooter = new ItemShooterProperties(true, List.of(new ItemShooterProperties.Ammunition("minecraft:arrow", true, true, false)));
+        final var use = new ItemAirUseProperties(false, false, true, null, shooter);
+        final var tag = new CompoundTag();
+        final var projectile = new CompoundTag();
+        projectile.putString("Name", "minecraft:arrow");
+        projectile.putByte("Count", (byte) 1);
+        tag.put("chargedItem", projectile);
+        final var item = new BedrockItem(1, (short) 0, (byte) 1, tag);
+        final var loaded = ItemDataRewriter.withBedrockItemData(null, "test:shooter", ItemAnimationData.EMPTY, NativeItemStackData.fromItem(item), use);
+        projectile.putString("Name", "");
+        projectile.putByte("Count", (byte) 0);
+        final var empty = ItemDataRewriter.withBedrockItemData(loaded, "test:shooter", ItemAnimationData.EMPTY, NativeItemStackData.fromItem(item), use);
+        assertTrue(loaded.getBoolean(ItemDataRewriter.BEDROCK_CHARGE_ON_DRAW_TAG));
+        assertFalse(empty.getBoolean(ItemDataRewriter.BEDROCK_CHARGE_ON_DRAW_TAG));
+        assertTrue(empty.getBoolean(ItemDataRewriter.BEDROCK_USE_RELEASE_TAG));
     }
 
     @Test
