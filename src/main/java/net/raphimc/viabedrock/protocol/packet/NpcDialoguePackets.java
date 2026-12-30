@@ -154,8 +154,14 @@ public final class NpcDialoguePackets {
                     final var texts = wrapper.user().get(ResourcePackStorage.class).getTexts();
                     if (nativeDialogue(wrapper.user())) {
                         final JsonObject appearance = appearance(entity);
-                        final int variant = number(entity, ActorDataIds.VARIANT);
-                        final int markVariant = number(entity, ActorDataIds.MARK_VARIANT);
+                        final var listedSkins = appearance.getAsJsonArray("skin_list");
+                        final int index = entity.npcSkin();
+                        final JsonObject skin = listedSkins != null && index >= 0 && index < listedSkins.size()
+                                ? listedSkins.get(index).getAsJsonObject() : null;
+                        final int variant = skin != null && skin.has("variant")
+                                ? skin.get("variant").getAsInt() : number(entity, ActorDataIds.VARIANT);
+                        final int markVariant = skin != null && skin.has("mark_variant")
+                                ? skin.get("mark_variant").getAsInt() : number(entity, ActorDataIds.MARK_VARIANT);
                         final var resolver =
                                 new NpcDialogueUi(
                                         wrapper.user()
@@ -183,7 +189,8 @@ public final class NpcDialoguePackets {
                                 appearance.add("skin_list", choices);
                             }
                             final var skins = appearance.getAsJsonArray("skin_list");
-                            final int selected = Math.max(0, NpcDialogueUi.skinIndex(skins, variant, markVariant));
+                            final int selected = skin != null ? index
+                                    : Math.max(0, NpcDialogueUi.skinIndex(skins, variant, markVariant));
                             source.addProperty("skin_index", selected);
                             source.addProperty(
                                     "commands_enabled",

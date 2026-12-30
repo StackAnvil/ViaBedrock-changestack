@@ -364,6 +364,10 @@ public final class EntityMetadataRewriter {
             }
             case CHARGE_AMOUNT -> updateCrossbowPose(entity, javaEntityData);
             case VARIANT, MARK_VARIANT, TRADE_TIER -> {
+                // NPCs use these selectors for the native actor and dialogue skin, not Java mannequin metadata.
+                if (id != ActorDataIds.TRADE_TIER && entity.type().equals("minecraft:npc")) {
+                    break;
+                }
                 // Legacy Bedrock villagers use different profession IDs.
                 if (entity.type().equals("minecraft:villager_v2") || entity.type().equals("minecraft:zombie_villager_v2")) {
                     rewriteVillagerData(entity, javaEntityData);

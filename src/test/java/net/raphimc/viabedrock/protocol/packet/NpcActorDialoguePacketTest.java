@@ -47,6 +47,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.ViaManagerOverride;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -106,6 +107,35 @@ class NpcActorDialoguePacketTest {
             final var updated = fixture.open("", "", "", "");
             assertEquals("Updated", ((PlainMessageBody) updated.getBody().getFirst()).getContents().asUnformattedString());
             assertTrue(fixture.storage.current().buttons().isEmpty());
+        }
+    }
+
+    @Test
+    void variantChangesKeepTheSelectedSkinUntilTheAppearanceListChanges() throws Exception {
+        final ProtocolManager protocols = Fixture.stub(ProtocolManager.class, (proxy, method, args) ->
+                new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
+        final ViaManager manager = Fixture.stub(ViaManager.class, (proxy, method, args) -> protocols);
+        try (var mappings = new MappingOverrides();
+             var override = new ViaManagerOverride(manager);
+             Fixture fixture = new Fixture()) {
+            mappings.set("bedrockEntityDataTypes", Map.of());
+            final var actor = fixture.actor;
+            actor.entityData().put(ActorDataIds.HAS_NPC, new EntityData(39, EntityDataTypesBedrock.BYTE, (byte) 1));
+            actor.entityData().put(ActorDataIds.NPC_DATA, new EntityData(40, EntityDataTypesBedrock.STRING,
+                    """
+                    {"skin_list":[{"variant":0},{"variant":3}]}
+                    """));
+            NpcDialoguePackets.synchronizeSkin(actor);
+            actor.updateEntityData(new EntityData[]{new EntityData(2, EntityDataTypesBedrock.INT, 3)}, new ArrayList<>());
+            actor.tick();
+            assertEquals(1, fixture.sent.size());
+            actor.updateEntityData(new EntityData[]{new EntityData(40, EntityDataTypesBedrock.STRING,
+                    """
+                    {"skin_list":[{"variant":1},{"variant":3}]}
+                    """)}, new ArrayList<>());
+            actor.tick();
+            assertEquals(2, fixture.sent.size());
+            assertArrayEquals(new byte[]{98, (byte) 0xAB, 8, 4, 0, 1, 0}, fixture.sent.get(1));
         }
     }
 

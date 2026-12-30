@@ -518,9 +518,9 @@ public class Entity {
                 continue;
             }
             final EntityData previous = this.entityData.put(dataId, data);
-            // Spawn and metadata updates can carry different parts of the same selection in one tick.
-            if (dataId == ActorDataIds.HAS_NPC || dataId == ActorDataIds.NPC_DATA
-                    || dataId == ActorDataIds.VARIANT || dataId == ActorDataIds.MARK_VARIANT) {
+            // Variant changes affect the world model. Only the NPC component selects a dialogue skin.
+            if (dataId == ActorDataIds.NPC_DATA || dataId == ActorDataIds.HAS_NPC
+                    && (previous == null || !previous.value().equals(data.value()))) {
                 this.npcSkinDirty = true;
             }
             // Java counts down from MAX_FUSE. Keep the Bedrock ticks without rearming the cube on every update.
@@ -809,6 +809,10 @@ public class Entity {
 
     public void setName(final String name) {
         this.name = name;
+    }
+
+    public final int npcSkin() {
+        return this.npcSkin;
     }
 
     /** The editor and synchronized actor data refer to the same server skin list. */
