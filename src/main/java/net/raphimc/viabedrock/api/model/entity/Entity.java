@@ -118,6 +118,8 @@ public class Entity {
     private short lastReceivedMovementFlags = 0xFF;
     private long lastReceivedInterpolationTicks;
     private Position3f admittedPosition;
+    private Position3f passengerExitMotion = Position3f.ZERO;
+    private int passengerMotionAge;
     private ActorSpatialCommand.Action spatialAction = ActorSpatialCommand.Action.MOVE;
     private short admittedMovementFlags = 0xFF;
     private long admittedInterpolationTicks;
@@ -675,6 +677,10 @@ public class Entity {
     public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
         this.trackFall(position, (flags & 3) != 0);
         this.spatialAction = ActorSpatialCommand.Action.MOVE;
+        if (!this.passengers.isEmpty()) {
+            this.passengerExitMotion = (flags & 2) == 0 && this.position != null ? position.subtract(this.position) : Position3f.ZERO;
+            this.passengerMotionAge = this.age;
+        }
         this.admittedPosition = position;
         this.admittedMovementFlags = flags;
         this.admittedInterpolationTicks = interpolationTicks;
@@ -688,6 +694,7 @@ public class Entity {
 
     /** Retire interpolation independently of the absolute/delta receive cache and admitted history. */
     public final void clearSpatialInterpolation() {
+        this.passengerExitMotion = Position3f.ZERO;
         this.spatialAction = ActorSpatialCommand.Action.CLEAR_INTERPOLATION;
         if (this.synchedEvents != null) {
             this.synchedEvents.clearInterpolation();
@@ -849,7 +856,15 @@ public class Entity {
 
     public void removePassenger(final long passengerRuntimeId) {
         this.passengers.remove(passengerRuntimeId);
+        if (this.passengers.isEmpty()) {
+            this.passengerExitMotion = Position3f.ZERO;
+        }
         this.refreshVehiclePrediction();
+    }
+
+    /** The unlink can arrive in the next network tick. A stopped mount may never send another move. */
+    public Position3f passengerExitMotion() {
+        return this.age - this.passengerMotionAge <= 1 ? this.passengerExitMotion : Position3f.ZERO;
     }
 
     public List<Long> passengers() {

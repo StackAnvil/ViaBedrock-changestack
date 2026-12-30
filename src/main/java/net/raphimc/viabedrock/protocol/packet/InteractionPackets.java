@@ -348,7 +348,7 @@ public final class InteractionPackets {
                 || !vehicle.passengers().contains(player.uniqueId())) {
             return null;
         }
-        final Position3f exit = link.riderInitiated() ? player.dismountExit(vehicle, Position3f.ZERO) : vehicle.javaPosition();
+        final Position3f exit = link.riderInitiated() ? player.dismountExit(vehicle, vehicle.passengerExitMotion()) : vehicle.javaPosition();
         if (exit == null || !exit.isFinite()) {
             return null;
         }
