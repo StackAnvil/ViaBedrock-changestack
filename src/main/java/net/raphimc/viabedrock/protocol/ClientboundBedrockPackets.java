@@ -209,11 +209,11 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     DATA_DRIVEN_UI_CLOSE_SCREEN(MinecraftPacketIds.ClientboundDataDrivenUICloseScreenPacket.getValue()),
     DATA_DRIVEN_UI_RELOAD(MinecraftPacketIds.ClientboundDataDrivenUIReloadPacket.getValue()),
     SEND_PARTY_DESTINATION_COOKIE(MinecraftPacketIds.SendPartyDestinationCookie.getValue()),
+    SERVER_STORE_INFO(MinecraftPacketIds.ServerStoreInfoPacket.getValue()),
+    SERVER_PRESENCE_INFO(MinecraftPacketIds.ServerPresenceInfoPacket.getValue()),
     MATCHMAKING_STATE(MinecraftPacketIds.ClientboundMatchmakingState.getValue());
     // PRIMITIVE_SHAPES(MinecraftPacketIds.PrimitiveShapesPacket.getValue()),
     // CAMERA_SPLINE(MinecraftPacketIds.CameraSpline.getValue()),
-    // SERVER_STORE_INFO(MinecraftPacketIds.ServerStoreInfo.getValue()),
-    // SERVER_PRESENCE_INFO(MinecraftPacketIds.ServerPresenceInfo.getValue());
 
     private static final ClientboundBedrockPackets[] REGISTRY = new ClientboundBedrockPackets[512];
 

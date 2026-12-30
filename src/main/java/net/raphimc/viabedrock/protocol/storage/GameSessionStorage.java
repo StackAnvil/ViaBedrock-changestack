@@ -65,6 +65,8 @@ public class GameSessionStorage extends StoredObject {
     private ChatRestrictionLevel chatRestrictionLevel;
     private boolean selfSigned;
     private boolean managedChat;
+    private volatile StoreEntry storeEntry;
+    private volatile String richPresenceId;
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
     private boolean offhandParity;
@@ -87,6 +89,22 @@ public class GameSessionStorage extends StoredObject {
 
     public void setSelfSigned(final boolean selfSigned) {
         this.selfSigned = selfSigned;
+    }
+
+    public StoreEntry getStoreEntry() {
+        return this.storeEntry;
+    }
+
+    public void setStoreEntry(final StoreEntry storeEntry) {
+        this.storeEntry = storeEntry;
+    }
+
+    public String getRichPresenceId() {
+        return this.richPresenceId;
+    }
+
+    public void setRichPresenceId(final String richPresenceId) {
+        this.richPresenceId = richPresenceId;
     }
 
     public void setManagedChat(final boolean managedChat) {
@@ -379,6 +397,9 @@ public class GameSessionStorage extends StoredObject {
     }
 
     public record ServerStats(float serverTime, float networkTime) {
+    }
+
+    public record StoreEntry(String id, String name) {
     }
 
 }

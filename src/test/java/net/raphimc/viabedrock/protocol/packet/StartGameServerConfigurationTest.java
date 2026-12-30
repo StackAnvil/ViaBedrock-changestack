@@ -21,10 +21,12 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class StartGameServerConfigurationTest {
 
@@ -41,7 +43,9 @@ class StartGameServerConfigurationTest {
             buffer.writeBoolean(enabled);
 
             final var wrapper = new PacketWrapperImpl(ClientboundBedrockPackets.START_GAME, buffer, null);
-            assertEquals(enabled, JoinPackets.readServerConfiguration(wrapper));
+            final var session = mock(GameSessionStorage.class);
+            JoinPackets.readServerConfiguration(wrapper, session);
+            verify(session).setManagedChat(enabled);
         } finally {
             buffer.release();
         }

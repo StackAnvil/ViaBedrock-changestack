@@ -110,6 +110,7 @@ public class BedrockProtocol
         LoginPackets.register(this);
         ConfigurationPackets.register(this);
         PlayPackets.register(this);
+        ServerConfigurationPackets.register(this);
         MultiStatePackets.register(this);
         ResourcePackPackets.register(this);
         PrimitiveShapePackets.register(this);

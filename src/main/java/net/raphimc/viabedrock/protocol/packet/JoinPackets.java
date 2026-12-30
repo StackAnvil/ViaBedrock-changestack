@@ -327,7 +327,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // client side generation
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
                 final boolean soundServerAuthoritative = wrapper.read(Types.BOOLEAN); // server authoritative sounds
-                gameSession.setManagedChat(readServerConfiguration(wrapper));
+                readServerConfiguration(wrapper, gameSession);
                 wrapper.read(BedrockTypes.STRING); // server id
                 wrapper.read(BedrockTypes.STRING); // scenario id
                 wrapper.read(BedrockTypes.STRING); // world id
@@ -732,7 +732,10 @@ public final class JoinPackets {
         return dayCycleStopTime >= 0 ? dayCycleStopTime : levelTime;
     }
 
-    static boolean readServerConfiguration(final PacketWrapper wrapper) {
+    static void readServerConfiguration(final PacketWrapper wrapper, final GameSessionStorage session) {
+        GameSessionStorage.StoreEntry store = null;
+        String presence = null;
+        boolean managedChat = false;
         if (wrapper.read(Types.BOOLEAN)) { // has server join information
             if (wrapper.read(Types.BOOLEAN)) { // has gathering join information
                 wrapper.read(BedrockTypes.UUID); // experience id
@@ -754,18 +757,15 @@ public final class JoinPackets {
                     wrapper.read(BedrockTypes.STRING); // server id
                 }
             }
-            if (wrapper.read(Types.BOOLEAN)) { // has store entry point info
-                wrapper.read(BedrockTypes.STRING); // store id
-                wrapper.read(BedrockTypes.STRING); // store name
-            }
-            if (wrapper.read(Types.BOOLEAN) && wrapper.read(Types.BOOLEAN)) { // presence config and optional override
-                wrapper.read(BedrockTypes.STRING); // rich presence id
-            }
+            store = ServerConfigurationPackets.readStore(wrapper);
+            presence = ServerConfigurationPackets.readPresence(wrapper);
             if (wrapper.read(Types.BOOLEAN)) { // has managed chat
-                return wrapper.read(Types.BOOLEAN); // managed chat enabled
+                managedChat = wrapper.read(Types.BOOLEAN);
             }
         }
-        return false;
+        session.setStoreEntry(store);
+        session.setRichPresenceId(presence);
+        session.setManagedChat(managedChat);
     }
 
     static DimensionDefinition readOverworldDefinition(final PacketWrapper wrapper) {
