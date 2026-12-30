@@ -90,6 +90,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private volatile boolean waitingForTickingAreas;
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
+    private DimensionChangeInfo loadingDimension;
     private volatile String currentStructureFeature = "";
     private Integer lastHurtByActorType;
     private boolean showingCredits;
@@ -776,6 +777,31 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setCurrentStructureFeature(final String identifier) {
         this.currentStructureFeature = identifier;
+    }
+
+    public void beginDimensionChange(final Long loadingScreenId) {
+        // A second destination replaces the id on the open screen. Respawns without an id never report a screen.
+        if (loadingScreenId != null && (this.loadingDimension == null || this.loadingDimension.loadingScreenId() == null)) {
+            PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, loadingScreenId);
+        }
+        this.loadingDimension = new DimensionChangeInfo(loadingScreenId);
+        this.setDimensionChangeInfo(this.loadingDimension);
+    }
+
+    public boolean isLoadingDimension() {
+        return this.loadingDimension != null;
+    }
+
+    public void finishDimensionLoad() {
+        // Ignore an earlier world's ready signal while the latest change still awaits its server acknowledgment.
+        if (this.dimensionChangeInfo != null || this.loadingDimension == null) {
+            return;
+        }
+        final Long id = this.loadingDimension.loadingScreenId();
+        this.loadingDimension = null;
+        if (id != null) {
+            PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.EndLoadingScreen, id);
+        }
     }
 
     public DimensionChangeInfo dimensionChangeInfo() {

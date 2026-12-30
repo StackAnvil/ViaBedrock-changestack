@@ -88,7 +88,6 @@ public class InventoryTracker extends StoredObject {
     private Container pendingCloseContainer = null;
     private long lastContainerGeneration;
     private long latestVirtualSession;
-    private boolean loadingDimension;
     private long currentContainerGeneration;
     private long pendingCloseContainerGeneration;
     private ContainerOpenContext currentContainerOpenContext;
@@ -264,15 +263,10 @@ public class InventoryTracker extends StoredObject {
     public boolean isVirtualContainerBusy() {
         final EntityTracker entities = this.user().get(EntityTracker.class);
         final var player = entities != null ? entities.getClientPlayer() : null;
-        return player == null || !player.isInitiallySpawned() || this.loadingDimension || this.isAnyScreenOpen();
-    }
-
-    public void finishDimensionLoad() {
-        this.loadingDimension = false;
+        return player == null || !player.isInitiallySpawned() || player.isLoadingDimension() || this.isAnyScreenOpen();
     }
 
     public void closeForDimensionChange() {
-        this.loadingDimension = true;
         // Virtual sessions belong to the connection. Only Confirmed releases the window after inventory work drains.
         final Container menu = this.currentContainer != null ? this.currentContainer : this.pendingCloseContainer;
         if (menu == null) {

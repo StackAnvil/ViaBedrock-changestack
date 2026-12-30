@@ -64,7 +64,6 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SpawnPositionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SubChunkPacketPayload_HeightMapDataType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SubChunkPacketPayload_SubChunkRequestResult;
@@ -209,13 +208,8 @@ public final class WorldPackets {
             newEntityTracker.addEntity(clientPlayer);
             wrapper.user().put(newEntityTracker);
 
-            if (loadingScreenId != null) {
-                // The native client reports loading screens only for changes that carry an id. A respawn into another
-                // dimension has none, and BDS disconnects a client that reports one with UnexpectedPacket.
-                PacketFactory.sendBedrockLoadingScreen(wrapper.user(), ServerboundLoadingScreenPacketType.StartLoadingScreen, loadingScreenId);
-            }
             clientPlayer.setPosition(new Position3f(position.x(), position.y() + clientPlayer.eyeOffset(), position.z()));
-            clientPlayer.setDimensionChangeInfo(new ClientPlayerEntity.DimensionChangeInfo(loadingScreenId));
+            clientPlayer.beginDimensionChange(loadingScreenId);
             inventoryTracker.closeForDimensionChange();
             if (inventoryTracker.getCurrentForm() != null) {
                 inventoryTracker.closeCurrentForm();

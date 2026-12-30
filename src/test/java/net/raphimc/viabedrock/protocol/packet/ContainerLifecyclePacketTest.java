@@ -410,7 +410,9 @@ class ContainerLifecyclePacketTest {
         try (var f = new Fixture()) {
             f.virtualOpen(11, 9);
             f.virtualClose(11, 0, 2);
+            f.player.beginDimensionChange(null);
             f.inventory.closeForDimensionChange();
+            f.player.setDimensionChangeInfo(null);
             f.protocol.playerLoaded(f.user);
             f.virtualOpen(12, 9);
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 11, VirtualContainerCloseCause.ServerRequested));
@@ -418,7 +420,9 @@ class ContainerLifecyclePacketTest {
             f.virtualClose(11, 2, 0);
 
             f.virtualOpen(13, 9);
+            f.player.beginDimensionChange(null);
             f.inventory.closeForDimensionChange();
+            f.player.beginDimensionChange(null);
             f.inventory.closeForDimensionChange();
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 13, VirtualContainerCloseCause.UserClosed));
             f.virtualOpen(14, 9);
@@ -426,6 +430,7 @@ class ContainerLifecyclePacketTest {
             f.virtualClose(13, 2, 0);
             f.virtualOpen(15, 9);
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 15, VirtualContainerCloseCause.UserBusy));
+            f.player.setDimensionChangeInfo(null);
             f.protocol.playerLoaded(f.user);
             f.virtualOpen(15, 9);
             f.packets.verify(() -> PacketFactory.sendBedrockVirtualContainerClose(f.user, 15, VirtualContainerCloseCause.UiCancelled));
@@ -860,6 +865,7 @@ class ContainerLifecyclePacketTest {
     private static final class TestProtocol extends BedrockProtocol {
 
         private TestProtocol() {
+            ClientPlayerPackets.register(this);
             InventoryPackets.register(this);
         }
 
