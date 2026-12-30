@@ -694,7 +694,24 @@ public final class JsonUiProgram {
         final String selected = NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_content"), values, 0));
         final String content = selected.isEmpty() ? fallback : selected;
         final String reference = content.contains("@") ? content : content + "@" + content;
-        final JsonObject root = session.expand(reference, new JsonObject(), values, null, null, 0);
+        final JsonElement animations = NativeUiExpressions.BINDINGS.resolveValue(new JsonPrimitive("$screen_animations"), values, 0);
+        final JsonObject root;
+        if (animations != null && animations.isJsonArray() && !animations.getAsJsonArray().isEmpty()) {
+            // The common screen animates a full-size parent independently of the content's own offset and alpha.
+            final JsonObject panel = new JsonObject();
+            panel.addProperty("type", "panel");
+            panel.addProperty("propagate_alpha", true);
+            panel.addProperty("disable_anim_fast_forward", true);
+            panel.add("anims", animations);
+            final JsonObject child = new JsonObject();
+            child.add(reference, new JsonObject());
+            final JsonArray controls = new JsonArray();
+            controls.add(child);
+            panel.add("controls", controls);
+            root = session.expand("screen_content", panel, values, null, null, 0);
+        } else {
+            root = session.expand(reference, new JsonObject(), values, null, null, 0);
+        }
         final boolean forceRenderBelow = screen != null && NativeUiExpressions.truth(NativeUiExpressions.BINDINGS.resolveValue(screen.get("force_render_below"), values, 0));
         return new Resolution(root, Set.copyOf(session.requiredDefinitions), Set.copyOf(session.missingTemplates), forceRenderBelow);
     }

@@ -91,6 +91,27 @@ class ServerFormUiTest {
     }
 
     @Test
+    void screenExitWrapsContentWithoutReplacingItsOwnAnimations() {
+        final String ui = """
+                {"namespace":"server_form",
+                 "third_party_server_screen":{"$screen_content":"server_form.body","$screen_animations":["@server_form.fade"]},
+                 "fade":{"anim_type":"alpha","from":1,"to":0,"duration":0.4,
+                   "play_event":"screen.exit_pop","end_event":"screen.exit_end"},
+                 "enter":{"anim_type":"alpha","from":0,"to":1,"duration":0.2},
+                 "body":{"type":"button","size":[80,20],"collection_index":0,"anims":["@server_form.enter"],
+                   "$pressed_button_name":"button.form_button_click"}}
+                """;
+        final var scene = new ServerFormUi(List.of(definitions(ui))).resolve(form("Close"));
+        final var root = scene.getAsJsonObject("root");
+        final var exit = root.getAsJsonObject("animation_program").getAsJsonArray("tracks").get(0).getAsJsonObject();
+        assertEquals("screen.exit_pop", exit.get("play_event").getAsString());
+        assertEquals("screen.exit_end", exit.get("end_event").getAsString());
+        final var button = root.getAsJsonArray("children").get(0).getAsJsonObject();
+        assertTrue(button.has("animation_program"));
+        assertEquals(0, button.get("action").getAsInt());
+    }
+
+    @Test
     void displayOnlyPanoramaKeepsItsGesturePanelWithoutAcceptingUnrelatedInputs() {
         final String layout = """
                 {"namespace":"server_form","main_screen_content":{"type":"panel","controls":[
@@ -899,7 +920,7 @@ class ServerFormUiTest {
                 """.formatted(editBox ? box.formatted("search") : "", secondEditBox ? box.formatted("other") : "");
     }
 
-    private static JsonObject named(final JsonObject node, final String name) {
+    static JsonObject named(final JsonObject node, final String name) {
         if (name.equals(JsonUiProgram.string(node, "name"))) {
             return node;
         }

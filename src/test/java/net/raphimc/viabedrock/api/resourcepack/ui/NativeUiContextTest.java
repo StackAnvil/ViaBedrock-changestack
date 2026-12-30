@@ -53,8 +53,9 @@ class NativeUiContextTest {
         assertNotNull(backendScene);
         assertEquals(backendScene, new ServerFormUi(frontend).resolve(form));
         // The authored label comes from the selected subpack and the pack's own English table.
-        assertEquals("Greeting from the selected subpack", backendScene.getAsJsonObject("root").getAsJsonArray("children")
-                .get(0).getAsJsonObject().get("text").getAsString());
+        final JsonObject greeting = ServerFormUiTest.named(backendScene.getAsJsonObject("root"), "greeting");
+        assertNotNull(greeting);
+        assertEquals("Greeting from the selected subpack", greeting.get("text").getAsString());
         // Both sides derive the same token from the same pack.mcmeta index; other sources produce another token.
         final String token = NativeUiContext.token(BedrockResourcePackPayloads.sourcesKey(index));
         assertEquals(token, NativeUiContext.token(accepted.cacheKey()));
