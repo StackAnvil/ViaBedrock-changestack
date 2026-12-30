@@ -215,6 +215,14 @@ public final class MultiStatePackets {
     public static final PacketHandler CUSTOM_PAYLOAD_HANDLER = wrapper -> {
         wrapper.cancel();
         final String channel = Key.namespaced(wrapper.read(Types.STRING)); // channel
+        if (channel.equals(Container.CURSOR_PRESS_CHANNEL)) {
+            final byte[] data = wrapper.read(Types.REMAINING_BYTES);
+            if (data.length == 2 && (data[1] == 0 || data[1] == 1)
+                    && InventoryPackets.supportsDragChannel(wrapper.user(), channel)) {
+                wrapper.user().get(InventoryTracker.class).cursorPress(data[0], data[1] == 1);
+            }
+            return;
+        }
         if (channel.equals(NativeUiContext.CHANNEL)) {
             final ResourcePackStorage resources = wrapper.user().get(ResourcePackStorage.class);
             if (resources != null) {
@@ -514,6 +522,9 @@ public final class MultiStatePackets {
         if (channel.equals("minecraft:unregister")) {
             final List<String> channels = Arrays.asList(new String(wrapper.read(Types.SERVERBOUND_CUSTOM_PAYLOAD_DATA), StandardCharsets.UTF_8).split("\0"));
             wrapper.user().get(ChannelStorage.class).removeChannels(channels);
+            if (channels.contains(Container.CURSOR_PRESS_CHANNEL)) {
+                wrapper.user().get(InventoryTracker.class).releaseCursorPress();
+            }
             if (channels.contains(PlayerMiningInput.CHANNEL) || channels.contains(PlayerInputPermissions.CHANNEL)) {
                 final EntityTracker entities = wrapper.user().get(EntityTracker.class);
                 if (entities != null && entities.getClientPlayer() != null) {

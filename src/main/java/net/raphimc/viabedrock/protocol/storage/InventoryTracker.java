@@ -73,6 +73,7 @@ import java.util.logging.Level;
 public class InventoryTracker extends StoredObject {
 
     private boolean cursorItemDrag;
+    private boolean cursorPressed;
     private final InventoryContainer inventoryContainer = new InventoryContainer(this.user());
     private final OffhandContainer offhandContainer = new OffhandContainer(this.user());
     private final ArmorContainer armorContainer = new ArmorContainer(this.user());
@@ -327,7 +328,31 @@ public class InventoryTracker extends StoredObject {
         this.updateInventoryOptions();
     }
 
+    // Java may deliver every click phase on mouse-up. Keep the physical press
+    // active across the shorter synthetic drag used by those clicks.
+    public void cursorPress(final byte menu, final boolean pressed) {
+        if (this.getContainerServerbound(menu) == null || this.cursorPressed == pressed) {
+            return;
+        }
+        if (!pressed) {
+            this.releaseCursorPress();
+        } else if (!this.getHudContainer().getItem(0).isEmpty()) {
+            this.setCursorItemDrag(true);
+            this.cursorPressed = true;
+        }
+    }
+
+    public void releaseCursorPress() {
+        if (this.cursorPressed) {
+            this.cursorPressed = false;
+            this.setCursorItemDrag(false);
+        }
+    }
+
     public void setCursorItemDrag(final boolean dragging) {
+        if (!dragging && this.cursorPressed) {
+            return;
+        }
         if (this.cursorItemDrag == dragging) {
             return;
         }
@@ -343,6 +368,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     private void clearQueuedScreenInteractions() {
+        this.releaseCursorPress();
         this.cancelQuickCraft();
         final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
         if (requestTracker != null) {
@@ -352,6 +378,7 @@ public class InventoryTracker extends StoredObject {
     }
 
     private void clearQueuedInteractions() {
+        this.releaseCursorPress();
         final InventoryRequestTracker requestTracker = this.user().get(InventoryRequestTracker.class);
         if (requestTracker != null) {
             requestTracker.clearQueuedInteractions();

@@ -110,17 +110,27 @@ public final class InventoryPackets {
         }
     }
 
-    static void sendIncrementalDragCapability(final UserConnection user) {
+    static boolean supportsDragChannel(final UserConnection user, final String channel) {
         final var game = user.get(GameSessionStorage.class);
         final var channels = user.get(ChannelStorage.class);
-        if (user.getProtocolInfo().getClientState() != State.PLAY
-                || game == null || !game.isInventoryServerAuthoritative()
-                || channels == null || !channels.hasChannel(Container.INCREMENTAL_DRAG_CHANNEL)) {
-            return;
+        return user.getProtocolInfo().getClientState() == State.PLAY
+                && game != null && game.isInventoryServerAuthoritative()
+                && channels != null && channels.hasChannel(channel);
+    }
+
+    static void sendIncrementalDragCapability(final UserConnection user) {
+        if (supportsDragChannel(user, Container.INCREMENTAL_DRAG_CHANNEL)) {
+            registerDragChannel(user, Container.INCREMENTAL_DRAG_CHANNEL);
         }
+        if (supportsDragChannel(user, Container.CURSOR_PRESS_CHANNEL)) {
+            registerDragChannel(user, Container.CURSOR_PRESS_CHANNEL);
+        }
+    }
+
+    private static void registerDragChannel(final UserConnection user, final String channel) {
         final var packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, user);
         packet.write(Types.STRING, "minecraft:register");
-        packet.write(Types.REMAINING_BYTES, Container.INCREMENTAL_DRAG_CHANNEL.getBytes(StandardCharsets.UTF_8));
+        packet.write(Types.REMAINING_BYTES, channel.getBytes(StandardCharsets.UTF_8));
         packet.send(BedrockProtocol.class);
     }
 

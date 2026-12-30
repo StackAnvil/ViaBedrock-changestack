@@ -63,6 +63,7 @@ import java.util.logging.Level;
 public abstract class Container {
 
     /** Negotiates incremental ordinary-stack input using the existing quick-craft phases. */
+    public static final String CURSOR_PRESS_CHANNEL = "viabedrock:cursor_press_v1";
     public static final String INCREMENTAL_DRAG_CHANNEL = "viabedrock:incremental_drag_v1";
 
     protected final UserConnection user;

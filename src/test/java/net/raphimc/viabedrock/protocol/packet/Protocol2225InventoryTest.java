@@ -109,6 +109,38 @@ class Protocol2225InventoryTest {
     }
 
     @Test
+    void aCursorPressSpansTheSwapUntilTheMatchingMouseRelease() {
+        try (var fixture = new Fixture()) {
+            final var inventory = fixture.inventory.getInventoryContainer();
+            fixture.inventory.setCurrentContainer(inventory);
+            final var other = Fixture.item(2, 4);
+            other.setNetId(20);
+            inventory.setItem(9, other);
+            fixture.inventory.cursorPress(inventory.javaContainerId(), true);
+            assertEquals(List.of("drag:0"), fixture.events);
+            assertTrue(inventory.handleClick(1, (short) 9, (byte) 0, ContainerInput.PICKUP));
+            fixture.inventory.cursorPress((byte) 47, false);
+            assertEquals(List.of("drag:0", "request"), fixture.events);
+            fixture.inventory.cursorPress(inventory.javaContainerId(), false);
+            assertEquals(List.of("drag:0", "request", "drag:1"), fixture.events);
+        }
+    }
+
+    @Test
+    void closingAfterRejectedPlacementEndsThePressEvenWithoutMouseUp() {
+        try (var fixture = new Fixture()) {
+            final var furnace = new FurnaceContainer(fixture.user, (byte) 2, null, null);
+            fixture.inventory.setCurrentContainer(furnace);
+            fixture.inventory.cursorPress(furnace.javaContainerId(), true);
+            assertFalse(furnace.handleClick(1, (short) 2, (byte) 0, ContainerInput.PICKUP));
+            assertEquals(List.of("drag:0"), fixture.events);
+            fixture.inventory.setCurrentContainerClosed(false);
+            fixture.inventory.cursorPress(furnace.javaContainerId(), false);
+            assertEquals(List.of("drag:0", "drag:1"), fixture.events);
+        }
+    }
+
+    @Test
     void cursorSwapBracketsTheRequestWithoutChangingItsAction() {
         try (var fixture = new Fixture()) {
             final var inventory = fixture.inventory.getInventoryContainer();
