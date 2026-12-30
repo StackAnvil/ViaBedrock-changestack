@@ -188,11 +188,15 @@ class Protocol2225InventoryTest {
             } finally {
                 sent.release();
             }
+            assertTrue(stonecutter.handleButtonClick(1));
+            assertEquals(2, fixture.sent.size());
+            assertArrayEquals(fixture.sent.getFirst(), fixture.sent.getLast());
+            assertFalse(stonecutter.handleButtonClick(-1));
             fixture.select(17, 201, 0);
             assertEquals(11, stonecutter.getItem(50).identifier());
             fixture.select(17, 201, -1);
             assertTrue(stonecutter.getItem(50).isEmpty());
-            assertEquals(1, fixture.sent.size());
+            assertEquals(2, fixture.sent.size());
         }
     }
 
@@ -348,7 +352,7 @@ class Protocol2225InventoryTest {
             assertTrue(stonecutter.handleClick(1, (short) 0, (byte) 0, ContainerInput.PICKUP));
             assertEquals(List.of("drag:0", "select:0", "select:0", "request", "drag:1"), fixture.events);
             assertTrue(stonecutter.handleButtonClick(0));
-            assertEquals(List.of("drag:0", "select:0", "select:0", "request", "drag:1"), fixture.events);
+            assertEquals(List.of("drag:0", "select:0", "select:0", "request", "drag:1", "select:0"), fixture.events);
         }
     }
 

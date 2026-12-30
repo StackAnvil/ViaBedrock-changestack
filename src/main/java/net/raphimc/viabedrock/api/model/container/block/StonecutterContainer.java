@@ -149,12 +149,10 @@ public final class StonecutterContainer extends InputContainer {
         if (button < 0 || button >= this.availableRecipes.size()) {
             return false;
         }
-        final boolean changed = button != this.selectedRecipe;
         this.selectedRecipe = button;
         this.refreshOutput();
-        if (changed) {
-            PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), button);
-        }
+        // A second click on the selected cell is a new intent. Server selections never enter this path.
+        PacketFactory.sendBedrockStonecutterSelection(this.user, this.containerId(), button);
         return true;
     }
 
