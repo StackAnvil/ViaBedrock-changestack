@@ -92,7 +92,8 @@ class EntityNameFormattingTest {
         this.viaManager = new ViaManagerOverride(proxy(ViaManager.class, (instance, method, args) ->
                 method.getName().equals("getProtocolManager") ? protocols : null));
         this.mappings.set("bedrockEntityDataTypes", Map.of());
-        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS, EntityTypes26_4.INTERACTION, FIELDS));
+        this.mappings.set("javaEntityDataFields", Map.of(EntityTypes26_4.PLAYER, FIELDS, EntityTypes26_4.INTERACTION, FIELDS,
+                EntityTypes26_4.MANNEQUIN, List.of(EntityDataFields.CUSTOM_NAME, EntityDataFields.CUSTOM_NAME_VISIBLE, EntityDataFields.DESCRIPTION)));
     }
 
     @AfterEach
@@ -101,6 +102,29 @@ class EntityNameFormattingTest {
             this.viaManager.close();
         }
         this.mappings.close();
+    }
+
+    @Test
+    void npcDisplayNameReplacesTheMannequinDescriptionAndIgnoresWorldRenames() {
+        final Entity npc = new Entity(actor(false, null).user(), 1, 2, "minecraft:npc", 3, UUID.randomUUID(), EntityTypes26_4.MANNEQUIN);
+        final List<EntityData> data = new ArrayList<>();
+        npc.updateEntityData(new EntityData[]{
+            new EntityData(112, EntityDataTypesBedrock.STRING, "Guide"),
+            new EntityData(4, EntityDataTypesBedrock.STRING, "Keeper")
+        }, data);
+        final TextComponent label = component(data.stream().filter(field -> field.id() == 0).findFirst().orElseThrow().value());
+        assertEquals("Guide", label.asUnformattedString());
+        assertEquals(0xFFFF55, parts(label).get(0).getStyle().getColor().getRgbValue());
+        assertNull(data.stream().filter(field -> field.id() == 2).findFirst().orElseThrow().value());
+        data.clear();
+        npc.updateEntityData(new EntityData[]{new EntityData(4, EntityDataTypesBedrock.STRING, "Other")}, data);
+        assertTrue(data.stream().noneMatch(field -> field.id() == 0));
+        npc.updateEntityData(new EntityData[]{new EntityData(112, EntityDataTypesBedrock.STRING, "§bHarbor")}, data);
+        final TextComponent colored = component(data.stream().filter(field -> field.id() == 0).findFirst().orElseThrow().value());
+        assertEquals(0x55FFFF, parts(colored).get(0).getStyle().getColor().getRgbValue());
+        data.clear();
+        npc.updateEntityData(new EntityData[]{new EntityData(112, EntityDataTypesBedrock.STRING, "")}, data);
+        assertNull(data.stream().filter(field -> field.id() == 0).findFirst().orElseThrow().value());
     }
 
     @Test

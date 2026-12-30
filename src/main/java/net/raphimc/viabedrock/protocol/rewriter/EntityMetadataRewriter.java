@@ -79,12 +79,18 @@ public final class EntityMetadataRewriter {
         final EntityTracker entityTracker = user.get(EntityTracker.class);
 
         switch (id) {
-            case NAME -> {
-                if (!shouldTranslateName(entity)) {
+            case NAME, NAME_RAW_TEXT -> {
+                final boolean npc = entity.type().equals("minecraft:npc");
+                if (!shouldTranslateName(entity) || npc != (id == ActorDataIds.NAME_RAW_TEXT)) {
                     break;
                 }
+                if (npc) {
+                    // The mannequin's default description would add another NPC label below the name.
+                    javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.DESCRIPTION),
+                            VersionedTypes.V26_4.entityDataTypes().optionalComponentType, null));
+                }
                 final String name = entityData.value();
-                final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(name, user);
+                final Tag javaName = name.isEmpty() ? null : TextUtil.stringToNbt(npc ? "§e" + name : name, user);
                 javaEntityData.add(new EntityData(entity.getJavaEntityDataIndex(EntityDataFields.CUSTOM_NAME), VersionedTypes.V26_4.entityDataTypes().optionalComponentType, javaName));
                 updateNameVisibility(entity, javaEntityData);
             }
@@ -1280,7 +1286,8 @@ public final class EntityMetadataRewriter {
     }
 
     private static void updateNameVisibility(final Entity entity, final List<EntityData> javaEntityData) {
-        final EntityData name = entity.entityData().get(ActorDataIds.NAME);
+        final EntityData name = entity.entityData().get(entity.type().equals("minecraft:npc")
+                ? ActorDataIds.NAME_RAW_TEXT : ActorDataIds.NAME);
         final EntityData alwaysShow = entity.entityData().get(ActorDataIds.NAMETAG_ALWAYS_SHOW);
         // Players have a profile/team name even without custom NAME metadata.
         // Other Java actors fall back to their translated type label when NAME is empty.
