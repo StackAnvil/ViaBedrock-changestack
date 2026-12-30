@@ -185,6 +185,10 @@ public final class OtherPlayerPackets {
             wrapper.write(Types.BYTE, MathUtil.float2Byte(entity.rotation().z())); // head yaw
             wrapper.write(Types.VAR_INT, 0); // data
             PacketFactory.sendJavaSpawn(wrapper, () -> {
+                if (seat != null) {
+                    PassengerOfBlockPackets.sendPlayerPose(entity, seat);
+                    EntityPackets.sendSpawnBodyYaw(entity, seat.rotation(), seat);
+                }
                 entityTracker.entitySpawned(entity);
 
                 final PacketWrapper setEquipment = PacketWrapper.create(ClientboundPackets26_4.SET_EQUIPMENT, wrapper.user());

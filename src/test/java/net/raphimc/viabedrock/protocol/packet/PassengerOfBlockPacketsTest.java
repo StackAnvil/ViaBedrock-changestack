@@ -157,6 +157,7 @@ final class PassengerOfBlockPacketsTest {
     void seatedLocalPlayerIsTeleportedWithAbsoluteRotationAndNoVelocity() throws Exception {
         final var context = new Context();
         final var player = mock(ClientPlayerEntity.class, CALLS_REAL_METHODS);
+        doReturn(context.user).when(player).user();
         doReturn(new Position3f(15F, 25F, 35F)).when(player).rotation();
         doNothing().when(player).setPosition(any());
         doNothing().when(player).setRotation(any());

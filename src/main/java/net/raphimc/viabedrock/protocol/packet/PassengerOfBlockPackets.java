@@ -22,9 +22,11 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PassengerOfBlockArguments_EmoteType;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -40,6 +42,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
  */
 public final class PassengerOfBlockPackets {
 
+    private static final String BLOCK_SEAT_POSE = "viabedrock:block_seat_pose";
     private static final String BLOCK_SEAT = "viabedrock:block_seat";
     private static final int INTERPOLATION_STEP_TICKS = 3;
 
@@ -65,6 +68,7 @@ public final class PassengerOfBlockPackets {
             }
 
             final Entity entity = entityTracker.getEntityByUid(passengerUniqueId);
+            sendPlayerPose(entity, seat);
             if (seat == null || entity == null) {
                 wrapper.cancel();
                 return;
@@ -109,6 +113,21 @@ public final class PassengerOfBlockPackets {
                 wrapper.write(Types.UUID, entity.javaUuid());
             }
         });
+    }
+
+    static void sendPlayerPose(final Entity entity, final PassengerOfBlocks seat) {
+        if (!(entity instanceof PlayerEntity)) {
+            return;
+        }
+        final ChannelStorage channels = entity.user().get(ChannelStorage.class);
+        if (channels == null || !channels.hasChannel(BLOCK_SEAT_POSE)) {
+            return;
+        }
+        final PacketWrapper payload = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, entity.user());
+        payload.write(Types.STRING, BLOCK_SEAT_POSE);
+        payload.write(Types.UUID, entity.javaUuid());
+        payload.write(Types.BOOLEAN, seat != null && seat.emote() == PassengerOfBlockArguments_EmoteType.Riding);
+        payload.send(BedrockProtocol.class);
     }
 
     static PassengerOfBlocks readSeat(final PacketWrapper wrapper) {
