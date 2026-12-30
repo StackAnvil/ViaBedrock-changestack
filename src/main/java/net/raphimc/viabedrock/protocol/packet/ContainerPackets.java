@@ -67,8 +67,36 @@ final class ContainerPackets {
 
     static void handleVirtualOpen(final PacketWrapper wrapper) throws InformativeException {
         final var user = wrapper.user();
-        final byte id = wrapper.read(Types.BYTE);
-        final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+        final var items = user.get(ItemRewriter.class);
+        final var resources = user.get(ResourcePackStorage.class);
+        final byte id;
+        final long session;
+        final byte[] titleBytes;
+        final int count;
+        final BedrockItem[] contents;
+        try {
+            id = wrapper.read(Types.BYTE);
+            session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            titleBytes = wrapper.read(BedrockTypes.BYTE_ARRAY);
+            count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            // Decode a supported window before consuming its connection-scoped session.
+            if (count >= 1 && count <= 54 && items != null && resources != null) {
+                contents = new BedrockItem[count];
+                final var codec = items.newItemType();
+                for (int slot = 0; slot < count; slot++) {
+                    contents[slot] = wrapper.read(codec);
+                }
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } else {
+                contents = null;
+            }
+        } catch (final InformativeException malformed) {
+            wrapper.cancel();
+            return;
+        }
         final var inventory = user.get(InventoryTracker.class);
         if (!inventory.advanceVirtualSession(session)) {
             wrapper.cancel();
@@ -82,17 +110,13 @@ final class ContainerPackets {
             }
             return;
         }
-        final var items = user.get(ItemRewriter.class);
-        final var resources = user.get(ResourcePackStorage.class);
         if (items == null || resources == null) {
             wrapper.cancel();
             PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.ClientNotReady);
             return;
         }
 
-        final byte[] titleBytes = wrapper.read(BedrockTypes.BYTE_ARRAY);
-        final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-        if (count < 1 || count > 54 || titleBytes.length > 256
+        if (contents == null || titleBytes.length > 256
                 || id < ContainerID.CONTAINER_ID_FIRST.getValue() || id >= ContainerID.CONTAINER_ID_LAST.getValue()) {
             wrapper.cancel();
             PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
@@ -104,16 +128,12 @@ final class ContainerPackets {
             return;
         }
         final String title = new String(titleBytes, StandardCharsets.UTF_8);
-        final BedrockItem[] contents = new BedrockItem[count];
-        final var codec = items.newItemType();
-        for (int slot = 0; slot < count; slot++) {
-            final BedrockItem stack = wrapper.read(codec);
+        for (final BedrockItem stack : contents) {
             if (!stack.isEmpty() && (stack.netId() == null || stack.netId() <= 0)) {
                 wrapper.cancel();
                 PacketFactory.sendBedrockVirtualContainerClose(user, session, VirtualContainerCloseCause.InvalidContents);
                 return;
             }
-            contents[slot] = stack;
         }
 
         final var caption = TextUtil.stringToTextComponent(resources.getTexts().translate(title));
@@ -152,13 +172,20 @@ final class ContainerPackets {
 
     static void handleVirtualClose(final PacketWrapper wrapper) {
         wrapper.cancel();
-        final long session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
-        final var kind = VirtualContainerCloseKind.getByValue(wrapper.read(Types.BYTE));
-        final var cause = VirtualContainerCloseCause.getByValue(wrapper.read(Types.BYTE));
-        final var inventory = wrapper.user().get(InventoryTracker.class);
-        if (session == 0) {
+        final long session;
+        final VirtualContainerCloseKind kind;
+        final VirtualContainerCloseCause cause;
+        try {
+            session = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+            kind = VirtualContainerCloseKind.getByValue(wrapper.read(Types.BYTE));
+            cause = VirtualContainerCloseCause.getByValue(wrapper.read(Types.BYTE));
+            if (session == 0 || wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                return;
+            }
+        } catch (final InformativeException malformed) {
             return;
         }
+        final var inventory = wrapper.user().get(InventoryTracker.class);
         if (kind == VirtualContainerCloseKind.Request && cause == VirtualContainerCloseCause.ServerRequested) {
             // A request can arrive before Open. Retire that session without disturbing a different window.
             inventory.advanceVirtualSession(session);

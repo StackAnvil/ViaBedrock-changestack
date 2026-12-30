@@ -580,6 +580,48 @@ class ContainerLifecyclePacketTest {
     }
 
     @Test
+    void malformedVirtualCloseCannotRetireAnOpeningOrConfirmAnotherSession() throws Exception {
+        try (var f = new Fixture()) {
+            when(f.user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+            assertTrue(f.translate(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, input -> input.writeBytes(new byte[]{8, 0, 2, 1})));
+            f.packets.verifyNoInteractions();
+            f.virtualOpen(8, 1);
+            final Container active = f.inventory.getCurrentContainer();
+            assertNotNull(active);
+            assertTrue(f.translate(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, input -> input.writeBytes(new byte[]{8, 0})));
+            assertSame(active, f.inventory.getCurrentContainer());
+            f.virtualClose(8, 0, 2);
+            assertTrue(f.translate(ClientboundBedrockPackets.VIRTUAL_CONTAINER_CLOSE, input -> input.writeBytes(new byte[]{8, 2, 0, 1})));
+            assertSame(active, f.inventory.getPendingCloseContainer());
+            f.virtualClose(8, 2, 0);
+            assertNull(f.inventory.getPendingCloseContainer());
+        }
+    }
+
+    @Test
+    void incompleteVirtualSlotsAndSurplusDataLeaveTheOpeningAvailable() throws Exception {
+        try (var f = new Fixture()) {
+            when(f.user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
+            final var codec = new NetworkItemStackDescriptorType(0, true, NetworkItemStackFixtures.CONTEXT);
+            when(f.user.get(ItemRewriter.class).newItemType()).thenReturn(codec);
+            f.storage.put(ResourcePackStorage.class, new ResourcePackStorage(List.of()));
+            for (boolean truncated : new boolean[]{true, false}) {
+                assertTrue(f.translate(ClientboundBedrockPackets.VIRTUAL_CONTAINER_OPEN, input -> {
+                    input.writeBytes(new byte[]{5, 9, 0, 1});
+                    if (!truncated) {
+                        codec.write(input, BedrockItem.empty());
+                        input.writeByte(1);
+                    }
+                }));
+                assertFalse(f.inventory.isContainerOpen());
+            }
+            f.packets.verifyNoInteractions();
+            f.virtualOpen(9, 1);
+            assertNotNull(f.inventory.getCurrentContainer());
+        }
+    }
+
+    @Test
     void invalidVirtualCapacityDoesNotBlockTheNextOpening() throws Exception {
         try (var f = new Fixture()) {
             f.virtualOpen(7, 55);
