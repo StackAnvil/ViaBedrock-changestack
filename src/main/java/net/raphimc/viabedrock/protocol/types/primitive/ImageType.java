@@ -25,6 +25,8 @@ import java.awt.image.BufferedImage;
 
 public class ImageType extends Type<BufferedImage> {
 
+    private static final int MAX_DIMENSION = 4096;
+
     public ImageType() {
         super(BufferedImage.class);
     }
@@ -33,17 +35,19 @@ public class ImageType extends Type<BufferedImage> {
     public BufferedImage read(final ByteBuf buffer) {
         final int width = buffer.readIntLE();
         final int height = buffer.readIntLE();
-        final byte[] data = BedrockTypes.BYTE_ARRAY.read(buffer);
-
-        if (width <= 0 || height <= 0 || data.length == 0 || data.length != (long) width * height * 4) {
+        final int length = BedrockTypes.UNSIGNED_VAR_INT.readPrimitive(buffer);
+        if (width == 0 && height == 0 && length == 0) {
             return null;
+        }
+        validateDimensions(width, height);
+        if (length != width * height * 4 || !buffer.isReadable(length)) {
+            throw new IllegalArgumentException("Invalid skin image byte count");
         }
 
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                final int index = (y * width + x) * 4;
-                final int argb = ((data[index + 3] & 0xFF) << 24) | ((data[index] & 0xFF) << 16) | ((data[index + 1] & 0xFF) << 8) | data[index + 2] & 0xFF;
+                final int argb = Integer.rotateRight(buffer.readInt(), 8);
                 image.setRGB(x, y, argb);
             }
         }
@@ -59,9 +63,16 @@ public class ImageType extends Type<BufferedImage> {
             return;
         }
 
+        validateDimensions(value.getWidth(), value.getHeight());
         buffer.writeIntLE(value.getWidth());
         buffer.writeIntLE(value.getHeight());
         BedrockTypes.BYTE_ARRAY.write(buffer, getImageData(value));
+    }
+
+    private static void validateDimensions(final int width, final int height) {
+        if (width <= 0 || width > MAX_DIMENSION || height <= 0 || height > MAX_DIMENSION) {
+            throw new IllegalArgumentException("Invalid skin image dimensions");
+        }
     }
 
     public static byte[] getImageData(final BufferedImage image) {

@@ -283,6 +283,33 @@ final class PlayerGameTypePacketTest {
         }
     }
 
+    @Test
+    void malformedRosterTailDoesNotRemoveAnExistingPlayer() throws Exception {
+        final Fixture fixture = new Fixture();
+        final UUID current = UUID.randomUUID();
+        fixture.players.addPlayer(current, 30, "before");
+        final var input = Unpooled.buffer();
+        try {
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, 2);
+            writeRemoval(input, current);
+            final int skinStart = writeProfile(input, UUID.randomUUID(), 31, "after");
+            final int size = input.readableBytes();
+            input.writeByte(0);
+            for (final int length : new int[]{size + 1, size - 1}) {
+                fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input.slice(0, length));
+                assertEquals("before", fixture.players.getPlayer(current).value());
+                assertTrue(fixture.sent.isEmpty());
+            }
+            // The empty skin ID and resource patch each occupy one byte.
+            input.setIntLE(skinStart + 2, 64).setIntLE(skinStart + 6, 64);
+            fixture.translate(ClientboundBedrockPackets.PLAYER_LIST, input.slice(0, size));
+            assertEquals("before", fixture.players.getPlayer(current).value());
+            assertTrue(fixture.sent.isEmpty());
+        } finally {
+            input.release();
+        }
+    }
+
     private static void writeRemoval(final ByteBuf input, final UUID uuid) {
         input.writeByte(0).writeByte(1);
         BedrockTypes.UUID.write(input, uuid);
@@ -402,7 +429,7 @@ final class PlayerGameTypePacketTest {
         return new PlayerPrediction(frame, new Position3f(0, 0, 0), new Position3f(0, 0, 0), PlayerPosture.STANDING, false, false, false, false, 1F, false, false);
     }
 
-    private static void writeProfile(final ByteBuf input, final UUID uuid, final long actor, final String name) {
+    private static int writeProfile(final ByteBuf input, final UUID uuid, final long actor, final String name) {
         BedrockTypes.UNSIGNED_VAR_INT.write(input, 1); // Add variant
         input.writeByte(0); // ordinal
         BedrockTypes.UUID.write(input, uuid);
@@ -412,9 +439,11 @@ final class PlayerGameTypePacketTest {
             BedrockTypes.STRING.write(input, "");
         }
         input.writeIntLE(0);
+        final int skinStart = input.writerIndex();
         BedrockTypes.SKIN.write(input, new SkinData("", "", null, List.of(), null, "", "", "",
                 false, false, false, false, "", "", "wide", "#FF000000", List.of(), List.of(), false, "", ""));
         input.writeBoolean(false).writeBoolean(false).writeBoolean(false).writeIntLE(0);
+        return skinStart;
     }
 
     private static final class Fixture {

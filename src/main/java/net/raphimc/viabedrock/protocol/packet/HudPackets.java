@@ -451,49 +451,15 @@ public final class HudPackets {
 
             wrapper.cancel();
 
-            final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-            if (size < 0 || size > 1000) {
+            final List<PlayerListChange> changes;
+            try {
+                changes = readPlayerList(wrapper);
+            } catch (final InformativeException malformed) {
                 wrapper.clearInputBuffer();
                 return;
             }
-
-            // Validate the entire batch before changing the roster or forwarding any skins.
-            final List<PlayerListChange> changes = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                final int variant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                final PlayerListPacketType action = PlayerListPacketType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
-                // Cereal orders Remove before Add, the opposite of the Action enum.
-                if (action == null || variant != (action == PlayerListPacketType.Add ? 1 : 0)) {
-                    wrapper.clearInputBuffer();
-                    return;
-                }
-                final UUID uuid = wrapper.read(BedrockTypes.UUID);
-                if (action == PlayerListPacketType.Remove) {
-                    changes.add(new PlayerListChange(uuid, 0, null, null));
-                    continue;
-                }
-                final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // actorUniqueId
-                final String name = wrapper.read(BedrockTypes.STRING); // name
-                final String xuid = wrapper.read(BedrockTypes.STRING); // xuid
-                final String playFabId = wrapper.read(BedrockTypes.STRING); // skin PlayFab id
-                final String platformOnlineId = wrapper.read(BedrockTypes.STRING); // platform online id
-                final int deviceOs = wrapper.read(BedrockTypes.INT_LE); // device os
-                final SkinData skin = wrapper.read(BedrockTypes.SKIN); // skin
-                final boolean isTeacher = wrapper.read(Types.BOOLEAN); // is teacher
-                final boolean isHost = wrapper.read(Types.BOOLEAN); // is host
-                final boolean isSubClient = wrapper.read(Types.BOOLEAN); // is sub client
-                wrapper.read(BedrockTypes.INT_LE); // color (argb)
-
-                final GameProfile profile = new GameProfile(name, uuid, new GameProfile.Property[]{
-                    new GameProfile.Property("xuid", xuid),
-                    new GameProfile.Property("playfab_id", playFabId),
-                    new GameProfile.Property("platform_online_id", platformOnlineId),
-                    new GameProfile.Property("device_os", String.valueOf(deviceOs)),
-                    new GameProfile.Property("is_teacher", String.valueOf(isTeacher)),
-                    new GameProfile.Property("is_host", String.valueOf(isHost)),
-                    new GameProfile.Property("is_subclient", String.valueOf(isSubClient))
-                });
-                changes.add(new PlayerListChange(uuid, entityUniqueId, profile, skin));
+            if (changes == null) {
+                return;
             }
 
             // Bedrock applies changes in wire order. Java replaces profiles in two separate packets.
@@ -1017,6 +983,55 @@ public final class HudPackets {
     }
 
     private HudPackets() {
+    }
+
+    private static List<PlayerListChange> readPlayerList(final PacketWrapper wrapper) throws InformativeException {
+        final int size = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+        if (size < 0 || size > 1000) {
+            wrapper.clearInputBuffer();
+            return null;
+        }
+
+        // Validate the entire batch before changing the roster or forwarding any skins.
+        final List<PlayerListChange> changes = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            final int variant = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
+            final PlayerListPacketType action = PlayerListPacketType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+            // Cereal orders Remove before Add, the opposite of the Action enum.
+            if (action == null || variant != (action == PlayerListPacketType.Add ? 1 : 0)) {
+                wrapper.clearInputBuffer();
+                return null;
+            }
+            final UUID uuid = wrapper.read(BedrockTypes.UUID);
+            if (action == PlayerListPacketType.Remove) {
+                changes.add(new PlayerListChange(uuid, 0, null, null));
+                continue;
+            }
+            final long entityUniqueId = wrapper.read(BedrockTypes.VAR_LONG); // actorUniqueId
+            final String name = wrapper.read(BedrockTypes.STRING); // name
+            final String xuid = wrapper.read(BedrockTypes.STRING); // xuid
+            final String playFabId = wrapper.read(BedrockTypes.STRING); // skin PlayFab id
+            final String platformOnlineId = wrapper.read(BedrockTypes.STRING); // platform online id
+            final int deviceOs = wrapper.read(BedrockTypes.INT_LE); // device os
+            final SkinData skin = wrapper.read(BedrockTypes.SKIN); // skin
+            final boolean isTeacher = wrapper.read(Types.BOOLEAN); // is teacher
+            final boolean isHost = wrapper.read(Types.BOOLEAN); // is host
+            final boolean isSubClient = wrapper.read(Types.BOOLEAN); // is sub client
+            wrapper.read(BedrockTypes.INT_LE); // color (argb)
+
+            final GameProfile profile = new GameProfile(name, uuid, new GameProfile.Property[]{
+                new GameProfile.Property("xuid", xuid),
+                new GameProfile.Property("playfab_id", playFabId),
+                new GameProfile.Property("platform_online_id", platformOnlineId),
+                new GameProfile.Property("device_os", String.valueOf(deviceOs)),
+                new GameProfile.Property("is_teacher", String.valueOf(isTeacher)),
+                new GameProfile.Property("is_host", String.valueOf(isHost)),
+                new GameProfile.Property("is_subclient", String.valueOf(isSubClient))
+            });
+            changes.add(new PlayerListChange(uuid, entityUniqueId, profile, skin));
+        }
+
+        return wrapper.read(Types.REMAINING_BYTES).length == 0 ? changes : null;
     }
 
     private record ScoreChange(long id, String objective, ScoreboardEntry entry) {
