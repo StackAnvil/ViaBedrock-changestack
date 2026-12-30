@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.chunks.DeferredContainerOpens;
+
 import net.pistonmaster.stackanvil.chunks.SubChunkRequests;
 
 import net.pistonmaster.stackanvil.blocks.SecondaryPlant;

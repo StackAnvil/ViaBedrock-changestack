@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.packs.ResourcePackPreparation;
+
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackDownloadTracker;
 

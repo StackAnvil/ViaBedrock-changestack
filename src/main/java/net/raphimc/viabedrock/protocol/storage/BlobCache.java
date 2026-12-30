@@ -17,14 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.blobcache.BlobRequests;
+
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
-import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectMap;
-import com.viaversion.viaversion.libs.fastutil.longs.Long2ObjectOpenHashMap;
-import com.viaversion.viaversion.libs.fastutil.longs.LongArrayList;
-import com.viaversion.viaversion.libs.fastutil.longs.LongList;
 import net.jpountz.xxhash.XXHash64;
 import net.jpountz.xxhash.XXHashFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -32,9 +30,6 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.provider.BlobCacheProvider;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
-import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -42,35 +37,26 @@ public class BlobCache extends StoredObject {
 
     private static final XXHash64 XXHASH64 = XXHashFactory.fastestInstance().hash64();
 
-    private final Long2ObjectMap<CompletableFuture<byte[]>> pending = new Long2ObjectOpenHashMap<>();
-    private final LongList missing = new LongArrayList();
-    private final LongList acked = new LongArrayList();
+    private final BlobRequests requests = new BlobRequests(this::hasBlob,
+            hash -> Via.getManager().getProviders().get(BlobCacheProvider.class).getBlob(hash));
 
     public BlobCache(final UserConnection user) {
         super(user);
     }
 
     public void tick() {
-        if (this.missing.isEmpty() && this.acked.isEmpty()) {
-            return;
-        }
-
-        final LongList missingSubSet = this.missing.subList(0, Math.min(1024, this.missing.size()));
-        final LongList ackedSubSet = this.acked.subList(0, Math.min(1024, this.acked.size()));
-
-        final PacketWrapper clientCacheBlobStatus = PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CACHE_BLOB_STATUS, this.user());
-        clientCacheBlobStatus.write(BedrockTypes.UNSIGNED_VAR_INT, missingSubSet.size()); // missing blob count
-        for (long hash : missingSubSet) {
-            clientCacheBlobStatus.write(BedrockTypes.LONG_LE, hash); // missing blob hash
-        }
-        clientCacheBlobStatus.write(BedrockTypes.UNSIGNED_VAR_INT, ackedSubSet.size()); // acked blob count
-        for (long hash : ackedSubSet) {
-            clientCacheBlobStatus.write(BedrockTypes.LONG_LE, hash); // acked blob hash
-        }
-        clientCacheBlobStatus.sendToServer(BedrockProtocol.class);
-
-        missingSubSet.clear();
-        ackedSubSet.clear();
+        this.requests.flush((missingSubSet, ackedSubSet) -> {
+            final PacketWrapper clientCacheBlobStatus = PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CACHE_BLOB_STATUS, this.user());
+            clientCacheBlobStatus.write(BedrockTypes.UNSIGNED_VAR_INT, missingSubSet.size()); // missing blob count
+            for (long hash : missingSubSet) {
+                clientCacheBlobStatus.write(BedrockTypes.LONG_LE, hash); // missing blob hash
+            }
+            clientCacheBlobStatus.write(BedrockTypes.UNSIGNED_VAR_INT, ackedSubSet.size()); // acked blob count
+            for (long hash : ackedSubSet) {
+                clientCacheBlobStatus.write(BedrockTypes.LONG_LE, hash); // acked blob hash
+            }
+            clientCacheBlobStatus.sendToServer(BedrockProtocol.class);
+        });
     }
 
     public void addBlob(final long hash, final byte[] blob) {
@@ -78,22 +64,8 @@ public class BlobCache extends StoredObject {
     }
 
     public void addBlobs(final Map<Long, byte[]> blobs) {
-        // Validate the entire packet before waking any chunk readers.
-        blobs.forEach((hash, blob) -> {
-            if (!this.pending.containsKey(hash.longValue())) {
-                throw new IllegalStateException("Received unexpected blob: " + hash);
-            }
-            final long expectedHash = XXHASH64.hash(blob, 0, blob.length, 0);
-            if (hash != expectedHash) {
-                throw new IllegalStateException("Received blob with unexpected hash: " + hash + " != " + expectedHash);
-            }
-        });
         final BlobCacheProvider provider = Via.getManager().getProviders().get(BlobCacheProvider.class);
-        blobs.forEach((hash, blob) -> {
-            provider.addBlob(hash, blob);
-            this.acked.add(hash.longValue());
-            this.pending.remove(hash.longValue()).complete(blob);
-        });
+        this.requests.accept(blobs, blob -> XXHASH64.hash(blob, 0, blob.length, 0), provider::addBlob);
     }
 
     public boolean hasBlob(final long... hashes) {
@@ -119,39 +91,7 @@ public class BlobCache extends StoredObject {
     }
 
     public CompletableFuture<byte[]> getBlob(final boolean acknowledge, final long... hashes) {
-        final List<CompletableFuture<byte[]>> waiting = new ArrayList<>();
-        for (long hash : hashes) {
-            if (this.hasBlob(hash)) {
-                if (acknowledge) {
-                    this.acked.add(hash);
-                }
-                continue;
-            }
-
-            // Each section can have many readers. Share the request, not a chain of callbacks.
-            CompletableFuture<byte[]> request = this.pending.get(hash);
-            if (request == null) {
-                request = new CompletableFuture<>();
-                this.pending.put(hash, request);
-                if (acknowledge) {
-                    this.missing.add(hash);
-                }
-            }
-            waiting.add(request);
-        }
-        if (waiting.isEmpty()) {
-            return CompletableFuture.completedFuture(this.combine(hashes));
-        }
-        return CompletableFuture.allOf(waiting.toArray(CompletableFuture[]::new)).thenApply(ignored -> this.combine(hashes));
-    }
-
-    private byte[] combine(final long[] hashes) {
-        final BlobCacheProvider provider = Via.getManager().getProviders().get(BlobCacheProvider.class);
-        final ByteArrayOutputStream output = new ByteArrayOutputStream();
-        for (long hash : hashes) {
-            output.writeBytes(provider.getBlob(hash));
-        }
-        return output.toByteArray();
+        return this.requests.getBlob(acknowledge, hashes);
     }
 
 }

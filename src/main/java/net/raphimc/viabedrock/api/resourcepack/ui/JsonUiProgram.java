@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.jsonui.HudBindings;
+
 import net.pistonmaster.stackanvil.jsonui.UiProgram;
 
 import com.viaversion.viaversion.libs.gson.JsonArray;
@@ -29,7 +31,7 @@ import net.pistonmaster.cubeconverter.ui.UiDefinitions;
 import net.pistonmaster.cubeconverter.ui.UiTextureMetadata;
 import net.pistonmaster.cubeconverter.ui.UiDefinitions.Definition;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.definition.TextFormattingDefinitions;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -452,51 +454,15 @@ public final class JsonUiProgram {
      */
     private static boolean supportedHudBindings(final JsonObject control, final Map<String, JsonElement> values, final UiBindings controller) {
         final JsonArray bindings = control.getAsJsonArray("bindings");
-        if (bindings == null) {
-            return true;
-        }
-        final Set<String> bound = new HashSet<>();
-        for (final JsonElement entry : bindings) {
+        return bindings == null || HudBindings.supported(bindings, entry -> {
             final JsonObject binding = entry.getAsJsonObject();
             final String name = string(binding, "binding_name");
-            final String collection = string(binding, "binding_collection_name");
-            if ("view".equals(string(binding, "binding_type"))) {
-                final String source = string(binding, "source_property_name");
-                if (source.isEmpty() || string(binding, "source_control_name").isEmpty() && !viewSourceKnown(source, values, bound)) {
-                    return false;
-                }
-            } else if (!collection.isEmpty() ? !controller.ownsCollection(collection) : name.isEmpty() || !values.containsKey(name) && !knownExpression(name, values)) {
-                return false;
-            }
             final String target = binding.has("target_property_name") ? string(binding, "target_property_name")
                     : binding.has("binding_name_override") ? string(binding, "binding_name_override") : name;
-            bound.add(target);
-        }
-        return true;
-    }
-
-    private static boolean viewSourceKnown(final String expression, final Map<String, JsonElement> values, final Set<String> bound) {
-        final var references = BINDING_REFERENCE.matcher(expression);
-        while (references.find()) {
-            final String reference = references.group();
-            if (!values.containsKey(reference) && !bound.contains(reference)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Binding names can be expressions, such as native {@code (not #on_new_death_screen)}, over known controller values. */
-    private static boolean knownExpression(final String expression, final Map<String, JsonElement> values) {
-        final var references = BINDING_REFERENCE.matcher(expression);
-        boolean referenced = false;
-        while (references.find()) {
-            if (!values.containsKey(references.group())) {
-                return false;
-            }
-            referenced = true;
-        }
-        return referenced && expression.startsWith("(");
+            return new HudBindings.Binding(name, string(binding, "binding_collection_name"),
+                    "view".equals(string(binding, "binding_type")), string(binding, "source_property_name"),
+                    string(binding, "source_control_name"), target);
+        }, values, controller::ownsCollection);
     }
 
     /**

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.http;
 
+import net.pistonmaster.stackanvil.packconversion.PackFingerprint;
+
 import net.pistonmaster.stackanvil.assets.ConvertedPacks;
 
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -25,7 +27,7 @@ import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.model.CustomBlockProperties;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.Content;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import net.raphimc.viabedrock.api.util.FileSystemUtil;
@@ -37,21 +39,17 @@ import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 
 import java.io.BufferedOutputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -310,30 +308,12 @@ public class ConvertedResourcePackCache {
     }
 
     private static String fingerprint(final Collection<ResourcePack> packs, final String conversionVersion) {
-        final MessageDigest digest = digest("SHA-256");
-        try (var output = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
-            writeString(output, ViaBedrock.IMPL_VERSION);
-            output.writeInt(ZIP_FORMAT_VERSION);
-            output.writeInt(RESOURCE_FORMAT_VERSION);
-            writeString(output, conversionVersion);
-            for (ResourcePack pack : packs) {
-                writeString(output, pack.key().toString());
-                final Content source = pack.content().source();
-                writeString(output, pack.content().selectedSubpack());
-                final List<String> paths = new ArrayList<>(source.files());
-                paths.sort(String::compareTo);
-                output.writeInt(paths.size());
-                for (String path : paths) {
-                    writeString(output, path);
-                    final byte[] bytes = source.get(path);
-                    output.writeInt(bytes.length);
-                    output.write(bytes);
-                }
-            }
-        } catch (final IOException e) {
-            throw new CompletionException(e);
-        }
-        return HexFormat.of().formatHex(digest.digest());
+        return PackFingerprint.fingerprint(ViaBedrock.IMPL_VERSION, ZIP_FORMAT_VERSION, RESOURCE_FORMAT_VERSION,
+                conversionVersion, packs.stream().map(pack -> {
+                    final Content source = pack.content().source();
+                    return new PackFingerprint.Source(pack.key().toString(), pack.content().selectedSubpack(),
+                            source.files(), source::get);
+                }).toList());
     }
 
     static String fingerprint(final ResourcePackStorage storage) {
@@ -371,12 +351,6 @@ public class ConvertedResourcePackCache {
         bindings.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> identity.addProperty(entry.getKey(), entry.getValue()));
         return identity.toString();
-    }
-
-    private static void writeString(final DataOutputStream output, final String value) throws IOException {
-        final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
     }
 
     private static MessageDigest digest(final String algorithm) {

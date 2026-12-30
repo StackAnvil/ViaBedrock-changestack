@@ -61,7 +61,7 @@ import net.raphimc.viabedrock.api.model.container.block.BlastFurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.block.SmokerContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
-import net.raphimc.viabedrock.api.resourcepack.ui.CookingNavigation;
+import net.pistonmaster.stackanvil.cooking.CookingNavigation;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemVersion;
@@ -989,7 +989,7 @@ class NativeCookingUiStateTest {
                     assertEquals(opening.menuRevision(), message.menuRevision());
                     assertEquals(opening.inventoryRevision(), message.inventoryRevision());
                     assertEquals(opening.cursorRevision(), message.cursorRevision());
-                    assertEquals(CookingNavigation.tabLabel(tab, family, filtering), message.view().book().tabLabel());
+                    assertEquals(CookingNavigation.tabLabel(tab, family == CookingUi.Family.SMOKER, filtering), message.view().book().tabLabel());
                     final var decoded = message.ui(f.user.get(ResourcePackStorage.class).getJsonUiProgram());
                     assertEquals(f.user.get(ResourcePackStorage.class).getCookingUi().resolve(message.view()), decoded.resolve(message.view()));
                 }

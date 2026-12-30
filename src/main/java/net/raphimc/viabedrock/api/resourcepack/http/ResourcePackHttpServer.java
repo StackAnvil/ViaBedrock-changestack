@@ -29,7 +29,7 @@ import io.netty.handler.stream.ChunkedWriteHandler;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.NativeResourcePayloadPack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import net.raphimc.viabedrock.protocol.storage.ResourcePackStorage;
 
 import java.io.ByteArrayInputStream;

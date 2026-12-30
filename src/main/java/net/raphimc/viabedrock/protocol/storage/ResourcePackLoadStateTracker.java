@@ -27,7 +27,7 @@ import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;

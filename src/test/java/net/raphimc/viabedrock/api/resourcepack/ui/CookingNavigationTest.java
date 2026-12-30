@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.cooking.CookingNavigation;
+
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import java.nio.file.Files;
@@ -45,7 +47,7 @@ final class CookingNavigationTest {
             };
             assertEquals(ingredient.getValue(), row.get("nativeIngredientContainer").getAsInt());
             assertEquals(row.get("label").getAsString(), CookingNavigation.tabLabel(row.get("tab").getAsInt(),
-                    family, row.get("filtering").getAsBoolean()));
+                    family == CookingUi.Family.SMOKER, row.get("filtering").getAsBoolean()));
         }
     }
 

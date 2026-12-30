@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack.ui;
 
+import net.pistonmaster.stackanvil.cooking.CookingSearchText;
+
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;

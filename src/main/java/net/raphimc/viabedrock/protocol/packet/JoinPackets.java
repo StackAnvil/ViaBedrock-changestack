@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.packs.ResourcePackPreparation;
+
 import com.vdurmont.semver4j.Semver;
 import com.viaversion.nbt.limiter.TagLimiter;
 import com.viaversion.nbt.tag.CompoundTag;

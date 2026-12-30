@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.api.resourcepack;
 
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CancellationException;

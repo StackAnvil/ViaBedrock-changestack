@@ -45,7 +45,7 @@ import net.raphimc.viabedrock.api.model.NativeCookingProgress;
 import net.raphimc.viabedrock.api.model.container.CookingRecipeCatalog;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.resourcepack.ui.ContainerUi;
-import net.raphimc.viabedrock.api.resourcepack.ui.CookingNavigation;
+import net.pistonmaster.stackanvil.cooking.CookingNavigation;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingRecipeOrder;
 import net.raphimc.viabedrock.api.resourcepack.ui.CookingUi;
 import net.pistonmaster.stackanvil.crafting.NativeRecipeSearch;
@@ -766,7 +766,7 @@ public final class NativeCookingUiState extends StoredObject {
             }
         }
         final var book = new CookingUi.Book(options == null ? 2 : options.layout(), false, tab, filtering,
-                food, ordinary, blocks, CookingNavigation.tabLabel(tab, family, filtering), query, selection, recipes, visible);
+                food, ordinary, blocks, CookingNavigation.tabLabel(tab, family == CookingUi.Family.SMOKER, filtering), query, selection, recipes, visible);
         final List<ContainerUi.Slot> slots = new ArrayList<>(39);
         for (int slot = 0; slot < 3; slot++) {
             slots.add(new ContainerUi.Slot(slot, count(stationItems[slot], false)));

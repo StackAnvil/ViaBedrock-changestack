@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
+import net.pistonmaster.stackanvil.creative.CreativeIndex;
+
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -37,14 +39,10 @@ import net.raphimc.viabedrock.protocol.rewriter.ItemDataRewriter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
 
@@ -67,19 +65,10 @@ public final class CreativeCatalog {
 
     public CreativeCatalog(final List<Group> groups, final List<Entry> entries, final ItemRegistry registry) {
         this.registry = Objects.requireNonNull(registry);
-        final List<Group> registeredGroups = new ArrayList<>(groups.size());
-        final Map<Integer, Set<String>> names = new HashMap<>();
-        for (final Group group : groups) {
-            if (group.category() < 1 || group.category() > 5) {
-                continue;
-            }
-            if (group.name().isEmpty() || names.computeIfAbsent(group.category(), ignored -> new HashSet<>()).add(group.name())) {
-                registeredGroups.add(new Group(group.category(), group.name(),
+        this.groups = CreativeIndex.register(groups, Group::category, Group::name).stream()
+                .map(group -> new Group(group.category(), group.name(),
                         group.name().isEmpty() ? BedrockItem.empty() : group.bedrockIcon().copy(),
-                        group.name().isEmpty() ? StructuredItem.empty() : group.icon().copy()));
-            }
-        }
-        this.groups = List.copyOf(registeredGroups);
+                        group.name().isEmpty() ? StructuredItem.empty() : group.icon().copy())).toList();
         final List<List<Entry>> members = new ArrayList<>(this.groups.size());
         for (int index = 0; index < this.groups.size(); index++) {
             members.add(new ArrayList<>());
@@ -110,18 +99,11 @@ public final class CreativeCatalog {
         }
         this.entries = List.copyOf(marked);
         this.groupEntries = members.stream().map(List::copyOf).toList();
-        final Map<CreativeItemCategory, List<Entry>> categories = new EnumMap<>(CreativeItemCategory.class);
-        for (int index = 0; index < this.groups.size(); index++) {
-            categories.computeIfAbsent(CreativeItemCategory.getByValue(this.groups.get(index).category()), ignored -> new ArrayList<>())
-                    .addAll(this.groupEntries.get(index));
-        }
-        categories.replaceAll((category, values) -> List.copyOf(values));
-        this.categoryEntries = Map.copyOf(categories);
-        // Every membership update runs before search reads the final shared definition categories.
-        this.searchEntries = this.entries.stream().filter(entry -> {
-            final int category = registry.creativeCategory(entry.bedrockItem().identifier());
-            return category >= 1 && category <= 4;
-        }).toList();
+        final var index = CreativeIndex.build(this.groupEntries,
+                i -> CreativeItemCategory.getByValue(this.groups.get(i).category()), this.entries,
+                entry -> registry.creativeCategory(entry.bedrockItem().identifier()));
+        this.categoryEntries = index.categories();
+        this.searchEntries = index.search();
     }
 
     public static CreativeCatalog empty() {

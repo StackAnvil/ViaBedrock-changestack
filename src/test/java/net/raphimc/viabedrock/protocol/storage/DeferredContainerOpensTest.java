@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
+import net.pistonmaster.stackanvil.chunks.DeferredContainerOpens;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

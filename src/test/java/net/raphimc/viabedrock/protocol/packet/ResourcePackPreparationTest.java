@@ -17,8 +17,10 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.pistonmaster.stackanvil.packs.ResourcePackPreparation;
+
 import io.netty.channel.DefaultEventLoop;
-import net.raphimc.viabedrock.api.resourcepack.ResourcePackExecutor;
+import net.pistonmaster.stackanvil.packconversion.ResourcePackExecutor;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;

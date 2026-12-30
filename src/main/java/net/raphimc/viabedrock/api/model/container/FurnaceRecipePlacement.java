@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model.container;
 
+import net.pistonmaster.stackanvil.cooking.FurnacePlacement;
 import net.raphimc.viabedrock.api.model.container.block.FurnaceContainer;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
@@ -118,9 +119,8 @@ public final class FurnaceRecipePlacement {
                     total += item.amount();
                 }
             }
-            final int amount = Math.min(limit / ingredient.amount(), maxItems
-                    ? total / ingredient.amount() : input.amount() / ingredient.amount() + 1) * ingredient.amount();
-            if (amount < ingredient.amount() || total < amount || amount < input.amount()) {
+            final int amount = FurnacePlacement.target(ingredient.amount(), input.amount(), total, limit, maxItems);
+            if (amount == 0) {
                 continue;
             }
             if (selected == null || amount > target) {
