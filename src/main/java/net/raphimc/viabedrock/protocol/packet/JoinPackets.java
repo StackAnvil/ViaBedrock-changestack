@@ -288,7 +288,7 @@ public final class JoinPackets {
                 wrapper.read(Types.BOOLEAN); // from locked world template
                 wrapper.read(Types.BOOLEAN); // using msa gamer tags only
                 wrapper.read(Types.BOOLEAN); // from world template
-                wrapper.read(Types.BOOLEAN); // world template option locked
+                final boolean worldTemplateOptionLocked = wrapper.read(Types.BOOLEAN); // world template option locked
                 wrapper.read(Types.BOOLEAN); // only spawn v1 villagers
                 final boolean personasDisabled = wrapper.read(Types.BOOLEAN);
                 final boolean customSkinsDisabled = wrapper.read(Types.BOOLEAN);
@@ -374,6 +374,7 @@ public final class JoinPackets {
                 gameSession.setChatRestrictionLevel(chatRestrictionLevel);
                 gameSession.setEmoteChatMuted(emoteChatMuted);
                 gameSession.setCommandsEnabled(commandsEnabled);
+                gameSession.setWorldTemplateOptionLocked(worldTemplateOptionLocked);
                 gameSession.setInventoryServerAuthoritative(inventoryServerAuthoritative);
                 gameSession.setBlockBreakingServerAuthoritative(blockBreakingServerAuthoritative);
                 gameSession.setSoundServerAuthoritative(soundServerAuthoritative);

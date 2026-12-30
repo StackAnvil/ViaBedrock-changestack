@@ -69,6 +69,7 @@ public class GameSessionStorage extends StoredObject {
     private volatile String richPresenceId;
     private boolean emoteChatMuted;
     private boolean commandsEnabled;
+    private boolean worldTemplateOptionLocked;
     private boolean offhandParity;
     private boolean inventoryServerAuthoritative;
     private boolean itemRegistryReceived;
@@ -299,6 +300,14 @@ public class GameSessionStorage extends StoredObject {
 
     public void setChatRestrictionLevel(final ChatRestrictionLevel chatRestrictionLevel) {
         this.chatRestrictionLevel = chatRestrictionLevel;
+    }
+
+    public boolean isWorldTemplateOptionLocked() {
+        return this.worldTemplateOptionLocked;
+    }
+
+    public void setWorldTemplateOptionLocked(final boolean locked) {
+        this.worldTemplateOptionLocked = locked;
     }
 
     public boolean areCommandsEnabled() {

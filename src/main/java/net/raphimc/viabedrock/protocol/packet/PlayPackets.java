@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ShowStoreOfferRedirectType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SimulationType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Subtype;
 import net.raphimc.viabedrock.protocol.model.GameRule;
 import net.raphimc.viabedrock.protocol.provider.StoreOfferProvider;
 import net.raphimc.viabedrock.protocol.storage.BlobCache;
@@ -51,6 +52,18 @@ public final class PlayPackets {
             final String id = wrapper.read(BedrockTypes.STRING);
             final String value = wrapper.read(BedrockTypes.STRING);
             wrapper.user().get(ScriptMessageStorage.class).receive(id, value);
+        });
+        protocol.registerClientbound(ClientboundBedrockPackets.SIMPLE_EVENT, null, wrapper -> {
+            wrapper.cancel();
+            // The command toggles are requests. Only SetCommandsEnabled changes client command state.
+            final byte[] payload = wrapper.read(Types.REMAINING_BYTES);
+            if (payload.length != Short.BYTES) {
+                return;
+            }
+            final int type = Byte.toUnsignedInt(payload[0]) | Byte.toUnsignedInt(payload[1]) << 8;
+            if (Subtype.getByValue(type) == Subtype.UnlockWorldTemplateSettings) {
+                wrapper.user().get(GameSessionStorage.class).setWorldTemplateOptionLocked(false);
+            }
         });
         protocol.registerClientbound(ClientboundBedrockPackets.SIMULATION_TYPE, null, wrapper -> {
             wrapper.cancel();
