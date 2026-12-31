@@ -19,8 +19,6 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import net.pistonmaster.stackanvil.packs.DownloadBudget;
 
-import net.pistonmaster.stackanvil.packs.PackDownload;
-
 import com.viaversion.viaversion.api.connection.StorableObject;
 import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
 import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;

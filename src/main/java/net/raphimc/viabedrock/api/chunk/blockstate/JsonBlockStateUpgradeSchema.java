@@ -17,8 +17,6 @@
  */
 package net.raphimc.viabedrock.api.chunk.blockstate;
 
-import net.pistonmaster.stackanvil.blocks.StateUpgrades;
-
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.libs.gson.JsonElement;
@@ -294,7 +292,12 @@ public class JsonBlockStateUpgradeSchema extends BlockStateUpgradeSchema {
                     }
 
                     if (tag.get("states") instanceof CompoundTag states) {
-                        StateUpgrades.rename(mappings, states::remove, states::put);
+                        for (Map.Entry<String, String> mapping : mappings.entrySet()) {
+                            final Tag property = states.remove(mapping.getKey());
+                            if (property != null) {
+                                states.put(mapping.getValue(), property);
+                            }
+                        }
                     }
                 });
             }

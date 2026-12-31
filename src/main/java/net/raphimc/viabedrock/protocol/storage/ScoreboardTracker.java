@@ -17,8 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import net.pistonmaster.stackanvil.hud.Sidebar;
-
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.util.Pair;
 import net.raphimc.viabedrock.api.model.scoreboard.ScoreboardEntry;

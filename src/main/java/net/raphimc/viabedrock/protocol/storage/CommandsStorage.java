@@ -406,7 +406,22 @@ public class CommandsStorage extends StoredObject {
     }
 
     private Map<CommandNode<UserConnection>, Integer> getNodeIndices(final RootCommandNode<UserConnection> root) {
-        return CommandTree.indices(root, CommandNode::getChildren, CommandNode::getRedirect);
+        final Map<CommandNode<UserConnection>, Integer> nodes = new IdentityHashMap<>();
+        final Queue<CommandNode<UserConnection>> queue = new ArrayDeque<>();
+        queue.add(root);
+
+        CommandNode<UserConnection> node;
+        while ((node = queue.poll()) != null) {
+            if (!nodes.containsKey(node)) {
+                nodes.put(node, nodes.size());
+                queue.addAll(node.getChildren());
+                if (node.getRedirect() != null) {
+                    queue.add(node.getRedirect());
+                }
+            }
+        }
+
+        return nodes;
     }
 
     private static LiteralArgumentBuilder<UserConnection> literal(final String literal) {

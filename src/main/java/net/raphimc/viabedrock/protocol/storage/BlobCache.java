@@ -17,8 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.storage;
 
-import net.pistonmaster.stackanvil.blobcache.BlobRequests;
-
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;

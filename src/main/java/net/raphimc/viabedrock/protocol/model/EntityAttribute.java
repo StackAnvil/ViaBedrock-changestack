@@ -17,10 +17,12 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import net.pistonmaster.stackanvil.attributes.Attribute;
-
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeModifierOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeOperands;
+
+import java.util.HashSet;
+import java.util.Set;
 
 public record EntityAttribute(String name, float currentValue, float minValue, float maxValue, float defaultValue, float defaultMinValue, float defaultMaxValue, Modifier[] modifiers) {
 
@@ -36,31 +38,60 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
         return new EntityAttribute(this.name, this.currentValue, this.minValue, this.maxValue, this.defaultValue, this.defaultMinValue, this.defaultMaxValue, modifiers);
     }
 
-    private Attribute attribute() {
-        final Attribute.Modifier[] values = new Attribute.Modifier[this.modifiers.length];
-        for (int i = 0; i < values.length; i++) {
-            final Modifier modifier = this.modifiers[i];
-            values[i] = new Attribute.Modifier(modifier.id, modifier.name, modifier.amount,
-                    modifier.operation == null ? null : Attribute.Operation.valueOf(modifier.operation.name()),
-                    modifier.operand == null ? null : Attribute.Operand.valueOf(modifier.operand.name()), modifier.isSerializable);
-        }
-        return new Attribute(this.name, this.currentValue, this.minValue, this.maxValue, this.defaultValue, this.defaultMinValue, this.defaultMaxValue, values);
-    }
-
     public float computeClampedValue() {
-        return this.attribute().computeClampedValue();
+        final float minValue = this.computeMinValue();
+        final float maxValue = this.computeMaxValue();
+        return MathUtil.clamp(this.currentValue, minValue, maxValue);
     }
 
     public float computeCurrentValue() {
-        return this.attribute().computeCurrentValue();
+        return this.applyModifiers(this.defaultValue, AttributeOperands.OPERAND_CURRENT);
     }
 
     public float computeMinValue() {
-        return this.attribute().computeMinValue();
+        return Math.max(this.applyModifiers(this.minValue, AttributeOperands.OPERAND_MIN), this.minValue);
     }
 
     public float computeMaxValue() {
-        return this.attribute().computeMaxValue();
+        return Math.min(this.applyModifiers(this.maxValue, AttributeOperands.OPERAND_MAX), this.maxValue);
+    }
+
+    private float applyModifiers(final float value, final AttributeOperands operand) {
+        if (this.modifiers.length == 0) {
+            return value;
+        }
+
+        float result = value;
+        final Set<String> applied = new HashSet<>();
+        for (Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_ADDITION && modifier.operand == operand && !applied.contains(modifier.name)) {
+                result += modifier.amount;
+                applied.add(modifier.name);
+            }
+        }
+        applied.clear();
+        final float base = result;
+        for (Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_BASE && modifier.operand == operand && !applied.contains(modifier.name)) {
+                result += base * modifier.amount;
+                applied.add(modifier.name);
+            }
+        }
+        applied.clear();
+        for (Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL && modifier.operand == operand && !applied.contains(modifier.name)) {
+                result *= 1F + modifier.amount;
+                applied.add(modifier.name);
+            }
+        }
+        applied.clear();
+        for (Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_CAP && modifier.operand == operand && !applied.contains(modifier.name)) {
+                result = Math.min(result, modifier.amount);
+                applied.add(modifier.name);
+            }
+        }
+        return result;
     }
 
     public record Modifier(String id, String name, float amount, AttributeModifierOperation operation, AttributeOperands operand, boolean isSerializable) {
