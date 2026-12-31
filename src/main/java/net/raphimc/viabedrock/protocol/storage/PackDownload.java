@@ -76,6 +76,11 @@ public class PackDownload<T> {
             throw new IndexOutOfBoundsException("Expected " + expected + " bytes for chunk " + chunk + ", got " + data.length);
         }
         System.arraycopy(data, 0, this.data, offset, data.length);
+        return this.recordReceipt(index);
+    }
+
+    /** Release the request slot for a previously unseen index, independently of archive validation. */
+    protected final boolean recordReceipt(final int index) {
         this.receivedChunks[index] = true;
         if (index < this.nextRequest) {
             this.pendingRequests--;

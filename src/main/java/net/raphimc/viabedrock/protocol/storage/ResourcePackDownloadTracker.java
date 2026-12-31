@@ -119,7 +119,7 @@ public class ResourcePackDownloadTracker implements StorableObject {
         private ResourcePackDownloadTracker tracker;
         private long receivedBytes;
         private boolean repeatedChunk;
-        private int shortTail = -1;
+        private boolean truncated;
 
         public Download(final byte[] hash, final boolean premium, final PackType type, final long chunkSize, final boolean[] receivedChunks, final byte[] data) {
             super(hash, premium, type, chunkSize, receivedChunks, data);
@@ -131,31 +131,37 @@ public class ResourcePackDownloadTracker implements StorableObject {
                 throw new IndexOutOfBoundsException("Invalid resource pack chunk index");
             }
             final int index = (int) chunk;
-            final boolean last = index == this.receivedChunks().length - 1;
-            if (this.repeatedChunk || this.receivedChunks()[index] || (last && this.shortTail >= 0)) {
+            if (this.repeatedChunk || this.receivedChunks()[index]) {
                 this.repeatedChunk = true;
                 this.recordProgress(data.length, false);
                 return false;
             }
 
-            // Bedrock drains consecutive ranges before reporting a truncated final chunk.
-            final long tailOffset = (this.receivedChunks().length - 1L) * this.chunkSize();
-            if (last && data.length < this.data().length - tailOffset) {
-                this.shortTail = data.length;
-                this.recordProgress(data.length, false);
-            } else if (this.acceptDataChunk(chunk, data)) {
-                return true;
+            // Bedrock reports truncation after draining the queue. Do not copy or decode a short range.
+            final long expected = Math.min(this.chunkSize(), this.data().length - chunk * this.chunkSize());
+            if (data.length < expected) {
+                this.truncated = true;
+                return this.finishReceipt(data.length, this.recordReceipt(index));
             }
-            if (this.shortTail >= 0 && this.receivedBytes - this.shortTail == tailOffset) {
-                throw new IndexOutOfBoundsException("Incomplete final resource pack chunk");
-            }
-            return false;
+            return this.acceptDataChunk(chunk, data);
+        }
+
+        @Override
+        public boolean isComplete() {
+            return !this.truncated && !this.repeatedChunk && super.isComplete();
         }
 
         @Override
         public boolean acceptDataChunk(final long chunk, final byte[] data) {
-            final boolean complete = super.acceptDataChunk(chunk, data);
-            this.recordProgress(data.length, complete);
+            return this.finishReceipt(data.length, super.acceptDataChunk(chunk, data));
+        }
+
+        private boolean finishReceipt(final int bytes, final boolean last) {
+            if (last && this.truncated) {
+                throw new IndexOutOfBoundsException("Incomplete resource pack chunk");
+            }
+            final boolean complete = last && !this.repeatedChunk;
+            this.recordProgress(bytes, complete);
             return complete;
         }
 

@@ -218,6 +218,25 @@ class ResourcePackDownloadTrackerTest {
     }
 
     @Test
+    void shortMiddleChunkReleasesItsRequestSlotButNeverPublishesTheArchive() {
+        final var tracker = new ResourcePackDownloadTracker(202);
+        final var download = tracker.add("pack", 202, 2, new byte[32], false, PackType.Resources);
+        for (int i = 0; i < 100; i++) {
+            assertEquals(i, download.nextChunkRequest());
+        }
+        assertEquals(-1, download.nextChunkRequest());
+        assertFalse(download.acceptNetworkChunk(1, new byte[]{3}));
+        assertEquals(100, download.nextChunkRequest());
+        for (int i = 2; i <= 100; i++) {
+            assertFalse(download.acceptNetworkChunk(i, new byte[]{4, 5}));
+        }
+        assertThrows(IndexOutOfBoundsException.class, () -> download.acceptNetworkChunk(0, new byte[]{1, 2}));
+        assertFalse(download.isComplete());
+        assertEquals(0, tracker.progress().completed());
+        assertThrows(IllegalStateException.class, download::verifyAndParse);
+    }
+
+    @Test
     void shortFinalChunkFailsWhenEarlierRangesArrive() {
         final var tracker = new ResourcePackDownloadTracker(4);
         final var download = tracker.add("pack", 4, 2, new byte[32], false, PackType.Resources);
