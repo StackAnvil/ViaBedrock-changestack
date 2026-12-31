@@ -104,6 +104,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockPosition sleepingUseResult;
     private boolean reportedSleeping;
     private boolean wakeRequested;
+    private Position3f sleepingInputPosition;
     private boolean sleepStartPending;
     private boolean wasInsideUnloadedChunk;
     private int respawnTeleportId;
@@ -313,6 +314,24 @@ public class ClientPlayerEntity extends PlayerEntity {
             return this.position;
         }
         return new Position3f(x, y + this.movementEyeOffset(), z);
+    }
+
+    public Position3f playerInputDelta(final Position3f previous) {
+        if (this.inBed()) {
+            this.sleepingInputPosition = this.position;
+        }
+        if (this.sleepingInputPosition != null) {
+            // A final bed frame can arrive after WakeUp. Moving to the exit is not a stride.
+            if (!this.position.equals(this.sleepingInputPosition)) {
+                this.sleepingInputPosition = null;
+            }
+            return Position3f.ZERO;
+        }
+        return this.position.subtract(previous);
+    }
+
+    public boolean hasSleepingInput() {
+        return this.sleepingInputPosition != null;
     }
 
     public boolean inBed() {
@@ -726,6 +745,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setPosition(final Position3f position) {
         this.trackFall(null, true);
         super.setPosition(position);
+        this.sleepingInputPosition = null;
         this.prevPosition = position;
         final PlayerPredictionStorage predictions = this.user.get(PlayerPredictionStorage.class);
         if (predictions != null) {

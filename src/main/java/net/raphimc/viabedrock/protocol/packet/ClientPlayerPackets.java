@@ -1297,7 +1297,11 @@ public final class ClientPlayerPackets {
             } else {
                 clientPlayer.resetPredictedVehicle();
                 inputPosition = clientPlayer.position();
-                positionDelta = inputPosition.subtract(prevPosition);
+                // Only entry retains the floor contact. Sleeping does not collide again each tick.
+                if (clientPlayer.hasSleepingInput() && inputPosition.equals(prevPosition)) {
+                    clientPlayer.authInputData().remove(PlayerAuthInputData.VerticalCollision);
+                }
+                positionDelta = clientPlayer.playerInputDelta(prevPosition);
             }
             if (completedPrediction) {
                 clientPlayer.authInputData().addAll(predictionStorage.postureTransitions(prediction));
@@ -1306,6 +1310,8 @@ public final class ClientPlayerPackets {
             if (vehiclePrediction != null) {
                 velocity = vehicle != null && vehicle.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)
                         ? groundedBoatMotion(vehiclePrediction) : vehiclePrediction.motion();
+            } else if (vehicle == null && clientPlayer.hasSleepingInput()) {
+                velocity = Position3f.ZERO;
             } else if (completedPrediction) {
                 velocity = prediction.motion();
             } else if (vehicle != null || seatEye != null || clientPlayer.isGliding() || !clientPlayer.isInitiallySpawned() || clientPlayer.dimensionChangeInfo() != null || clientPlayer.abilities().getBooleanValue(AbilitiesIndex.Flying)) {

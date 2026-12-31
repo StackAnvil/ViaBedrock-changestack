@@ -30,6 +30,8 @@ import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -134,6 +136,8 @@ class PlayerCrawlingPoseTest {
     @Test
     void wakeTeleportUsesStandingHeightBeforeSleepMetadataClears() {
         final UserConnection user = mock(UserConnection.class);
+        when(user.get(ChannelStorage.class)).thenReturn(mock(ChannelStorage.class));
+        when(user.get(ChunkTracker.class)).thenReturn(mock(ChunkTracker.class));
         final var player = spy(new ClientPlayerEntity(user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0)));
         doNothing().when(player).sendPlayerActionPacketToServer(any());
         player.setInitiallySpawned();
@@ -145,10 +149,20 @@ class PlayerCrawlingPoseTest {
         player.writePlayerPositionPacketToClient(asleep, Relative.NONE, false);
         assertEquals(118.5625D, asleep.get(Types.DOUBLE, 1));
 
+        final Position3f bed = player.position();
+        assertEquals(Position3f.ZERO, player.playerInputDelta(new Position3f(0.5F, 119.62F, 0.5F)));
         player.reportSleeping(false);
         player.confirmTeleport(asleep.get(Types.VAR_INT, 0));
         assertTrue(player.updatePredictionPosition(new Position3f(0.5F, 118.5625F, 3.5F)));
         assertEquals(118.90625F, player.position().y());
+        assertEquals(Position3f.ZERO, player.playerInputDelta(bed));
+        assertTrue(player.hasSleepingInput());
+        assertTrue(player.updatePredictionPosition(new Position3f(-0.5F, 118.1F, 3.5F)));
+        assertEquals(Position3f.ZERO, player.playerInputDelta(bed));
+        assertFalse(player.hasSleepingInput());
+        final Position3f exit = player.position();
+        assertTrue(player.updatePredictionPosition(new Position3f(-0.75F, 118.1F, 3.5F)));
+        assertEquals(new Position3f(-0.25F, 0, 0), player.playerInputDelta(exit));
 
         player.setPosition(new Position3f(0.5F, 119.62F, 0.5F));
         final var awake = new PacketWrapperImpl(null, null, user);
