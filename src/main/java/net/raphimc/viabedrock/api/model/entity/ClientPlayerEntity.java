@@ -159,6 +159,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo blockBreakingAfterClose;
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
+    private int miningProgress = -1;
     private BlockPosition continuingMiningTarget;
     private boolean nextInstantBreak;
     private boolean holdingFrame;
@@ -681,7 +682,21 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
+    public void applyMiningProgress(final PlayerMiningInput.Progress progress) {
+        this.miningProgress = this.hasNativeMiningInput() && this.blockBreakingInfo != null
+                && this.blockBreakingInfo.position().equals(progress.position()) ? progress.percent() : -1;
+    }
+
+    public void abortBlockBreaking(final BlockPosition position, final int fallback) {
+        // PlayerBlockActionData overloads Facing with the whole percentage on AbortDestroyBlock.
+        final int value = this.miningProgress >= 0 && this.hasNativeMiningInput() && this.blockBreakingInfo != null
+                && this.blockBreakingInfo.position().equals(position) ? this.miningProgress : fallback;
+        this.setBlockBreakingInfo(null);
+        this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, value));
+    }
+
     public void disableNativeMiningInput() {
+        this.miningProgress = -1;
         this.nativeMiningInput = false;
         this.continuingMiningTarget = null;
         this.holdingFrame = false;
@@ -696,7 +711,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         final BlockBreakingInfo completed = this.completedBlockBreaking;
         this.completedBlockBreaking = null;
         this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.AbortDestroyBlock,
-                completed.position(), completed.direction().ordinal()));
+                completed.position(), 0));
         // A fresh Start arriving in this input must follow the completed gesture's Abort.
         this.closingCompletedBlockBreak = true;
     }
@@ -724,6 +739,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void completeAuthInputFrame() {
         this.continuingMiningTarget = null;
         this.authInputData.clear();
+        this.miningProgress = -1;
         this.authInputBlockActions.clear();
         this.setAuthInputItemInteraction(null);
         this.setAuthInputItemStackRequest(null);
@@ -1450,6 +1466,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public void setBlockBreakingInfo(final BlockBreakingInfo blockBreakingInfo) {
         this.blockBreakingAfterClose = null;
+        this.miningProgress = -1;
         this.blockBreakingInfo = blockBreakingInfo;
     }
 

@@ -966,8 +966,7 @@ public final class ClientPlayerPackets {
                 case ABORT_DESTROY_BLOCK -> {
                     clientPlayer.discardCompletedBlockBreaking();
                     wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);
-                    clientPlayer.setBlockBreakingInfo(null);
-                    clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(PlayerActionType.AbortDestroyBlock, position, direction.ordinal()));
+                    clientPlayer.abortBlockBreaking(position, direction.ordinal());
                 }
                 case STOP_DESTROY_BLOCK -> {
                     wrapper.user().get(BlockInteractionSoundTracker.class).stopMining(position);

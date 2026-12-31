@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
@@ -52,6 +53,29 @@ public record PlayerMiningInput(boolean continuing, boolean instantBreak, boolea
 
     public PlayerMiningInput(final boolean continuing) {
         this(continuing, false);
+    }
+
+    /** Progress belongs to the matching Java cancellation in this input frame. */
+    public record Progress(BlockPosition position, int percent) {
+        public static final String CHANNEL = "viabedrock:mining_progress";
+        public static final Type<Progress> TYPE = new Type<>(Progress.class) {
+            @Override
+            public Progress read(final ByteBuf buffer) {
+                return new Progress(Types.BLOCK_POSITION1_14.read(buffer), buffer.readUnsignedByte());
+            }
+
+            @Override
+            public void write(final ByteBuf buffer, final Progress value) {
+                Types.BLOCK_POSITION1_14.write(buffer, value.position);
+                buffer.writeByte(value.percent);
+            }
+        };
+
+        public Progress {
+            if (percent < 0 || percent > 100) {
+                throw new IllegalArgumentException("Invalid mining percentage");
+            }
+        }
     }
 
 }

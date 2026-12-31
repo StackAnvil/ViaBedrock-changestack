@@ -505,7 +505,8 @@ public final class MultiStatePackets {
             if (channels.contains(Container.CURSOR_PRESS_CHANNEL)) {
                 wrapper.user().get(InventoryTracker.class).releaseCursorPress();
             }
-            if (channels.contains(PlayerMiningInput.CHANNEL) || channels.contains(PlayerInputPermissions.CHANNEL)) {
+            if (channels.contains(PlayerMiningInput.CHANNEL) || channels.contains(PlayerMiningInput.Progress.CHANNEL)
+                    || channels.contains(PlayerInputPermissions.CHANNEL)) {
                 final EntityTracker entities = wrapper.user().get(EntityTracker.class);
                 if (entities != null && entities.getClientPlayer() != null) {
                     entities.getClientPlayer().disableNativeMiningInput();
@@ -575,6 +576,17 @@ public final class MultiStatePackets {
                     throw new IllegalArgumentException("Unexpected vehicle prediction fields");
                 }
                 vehicles.record(prediction);
+            }
+            return;
+        }
+        if (channel.equals(PlayerMiningInput.Progress.CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY
+                    && wrapper.user().get(ChannelStorage.class).hasChannel(PlayerInputPermissions.CHANNEL)) {
+                final var progress = wrapper.read(PlayerMiningInput.Progress.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    throw new IllegalArgumentException("Unexpected mining progress fields");
+                }
+                wrapper.user().get(EntityTracker.class).getClientPlayer().applyMiningProgress(progress);
             }
             return;
         }

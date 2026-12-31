@@ -166,7 +166,7 @@ public final class PlayerInputStorage extends StoredObject {
                 ? "\0" + VehiclePrediction.CHANNEL : "";
         final GameSessionStorage session = this.user().get(GameSessionStorage.class);
         final String miningChannel = session != null && session.isBlockBreakingServerAuthoritative()
-                ? "\0" + PlayerMiningInput.CHANNEL : "";
+                ? "\0" + PlayerMiningInput.CHANNEL + "\0" + PlayerMiningInput.Progress.CHANNEL : "";
         register.write(Types.REMAINING_BYTES, (PlayerInput.CHANNEL + "\0" + PlayerPrediction.CHANNEL + "\0" + PlayerBlockUse.CHANNEL + "\0" + HoveredActor.CHANNEL + "\0" + BlockUsePrediction.CHANNEL + "\0" + BlockUsePrediction.AIR_CHANNEL + "\0" + ItemUsePrediction.CHANNEL + vehicleChannel + miningChannel).getBytes(StandardCharsets.UTF_8));
         register.send(BedrockProtocol.class);
         final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());

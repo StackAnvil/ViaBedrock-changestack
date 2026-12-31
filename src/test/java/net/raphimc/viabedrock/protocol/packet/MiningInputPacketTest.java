@@ -206,10 +206,44 @@ class MiningInputPacketTest {
         accept(user, new PlayerMiningInput(false));
         ClientPlayerPackets.queueStartDestroyAction(player, next, Direction.EAST, false);
         assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
-                PlayerActionType.AbortDestroyBlock, next, Direction.NORTH.ordinal())), player.authInputBlockActions());
+                PlayerActionType.AbortDestroyBlock, next, 0)), player.authInputBlockActions());
         player.completeAuthInputFrame();
         assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
                 PlayerActionType.StartDestroyBlock, next, Direction.EAST.ordinal())), player.authInputBlockActions());
+    }
+
+    @Test
+    void cancellationUsesOnlyTheMatchingBlocksProgressInTheSameInputFrame() throws Exception {
+        final var user = survivalConnection();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final BlockPosition pos = new BlockPosition(0, 111, 3);
+        final BlockPosition other = new BlockPosition(0, 111, 2);
+        accept(user, new PlayerMiningInput(false));
+        ClientPlayerPackets.queueStartDestroyAction(player, pos, Direction.NORTH, false);
+        player.completeAuthInputFrame();
+        final var input = Unpooled.buffer();
+        try {
+            Types.STRING.write(input, PlayerMiningInput.Progress.CHANNEL);
+            PlayerMiningInput.Progress.TYPE.write(input, new PlayerMiningInput.Progress(pos, 73));
+            MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, input, user));
+        } finally {
+            input.release();
+        }
+        player.abortBlockBreaking(pos, 0);
+        assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.AbortDestroyBlock, pos, 73)), player.authInputBlockActions());
+
+        player.completeAuthInputFrame();
+        ClientPlayerPackets.queueStartDestroyAction(player, pos, Direction.NORTH, false);
+        player.applyMiningProgress(new PlayerMiningInput.Progress(pos, 46));
+        player.completeAuthInputFrame();
+        player.abortBlockBreaking(pos, 0);
+        assertEquals(0, player.authInputBlockActions().getLast().direction());
+
+        ClientPlayerPackets.queueStartDestroyAction(player, pos, Direction.NORTH, false);
+        player.applyMiningProgress(new PlayerMiningInput.Progress(other, 26));
+        player.abortBlockBreaking(pos, 0);
+        assertEquals(0, player.authInputBlockActions().getLast().direction());
     }
 
     private static void accept(final UserConnection user, final PlayerMiningInput value) throws Exception {
