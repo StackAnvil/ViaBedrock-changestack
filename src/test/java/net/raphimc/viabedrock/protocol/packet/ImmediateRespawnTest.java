@@ -26,6 +26,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -75,18 +76,28 @@ final class ImmediateRespawnTest {
 
     @Test
     void deathInAnotherDimensionAcknowledgesTheRespawnBeforeTheTransfer() {
-        final var player = spy(new ClientPlayerEntity(mock(UserConnection.class), 1, UUID.randomUUID(),
+        final UserConnection user = mock(UserConnection.class);
+        final CameraEffectsStorage camera = mock(CameraEffectsStorage.class);
+        when(user.get(CameraEffectsStorage.class)).thenReturn(camera);
+        final var player = spy(new ClientPlayerEntity(user, 1, UUID.randomUUID(),
                 new PlayerAbilities(1, (byte) 0, (byte) 0)));
         doNothing().when(player).sendPlayerActionPacketToServer(any(), anyInt());
         player.setHealth(0);
         player.beginDimensionChange(null);
         player.acknowledgeDimensionChange();
         verify(player, never()).sendPlayerActionPacketToServer(any(), anyInt());
+        player.setDimensionChangeInfo(null);
+        player.finishDimensionLoad();
+        verifyNoInteractions(camera);
         player.setHealth(20);
         player.acknowledgeRespawn();
-        final var order = inOrder(player);
+        final var order = inOrder(player, camera);
         order.verify(player).sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
+        order.verify(camera).refreshAimAssist();
         order.verify(player).sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck, 0);
+        order.verify(camera).refreshAimAssist();
+        player.finishDimensionLoad();
+        verify(camera, times(2)).refreshAimAssist();
     }
 
 }

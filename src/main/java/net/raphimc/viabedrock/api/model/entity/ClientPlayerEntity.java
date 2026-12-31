@@ -98,6 +98,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean dimensionScreenStarted;
     private DimensionChangeInfo loadingDimension;
     private boolean respawnDimensionAck;
+    private boolean terrainReadyDuringRespawn;
     private ScheduledFuture<?> pendingRespawn;
     private volatile String currentStructureFeature = "";
     private Integer lastHurtByActorType;
@@ -361,10 +362,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     private void sendWakeAction() {
         this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
-        final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
-        if (camera != null) {
-            camera.refreshAimAssist();
-        }
+        this.refreshCameraAimAssist();
     }
 
     public void reportSleeping(final boolean sleeping) {
@@ -991,12 +989,24 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
+    private void refreshCameraAimAssist() {
+        final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
+        if (camera != null) {
+            camera.refreshAimAssist();
+        }
+    }
+
     public void acknowledgeRespawn() {
         this.cancelPendingRespawn();
         this.sendPlayerActionPacketToServer(PlayerActionType.Respawn, -1);
+        this.refreshCameraAimAssist();
         if (this.respawnDimensionAck) {
             this.respawnDimensionAck = false;
             this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+            if (this.terrainReadyDuringRespawn) {
+                this.terrainReadyDuringRespawn = false;
+                this.finishDimensionLoad();
+            }
         }
     }
 
@@ -1007,6 +1017,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         this.cancelPendingRespawn();
         this.respawnDimensionAck = false;
+        this.terrainReadyDuringRespawn = false;
         this.loadingDimension = new DimensionChangeInfo(loadingScreenId);
         this.setDimensionChangeInfo(this.loadingDimension);
     }
@@ -1038,14 +1049,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (this.dimensionChangeInfo != null || this.loadingDimension == null) {
             return;
         }
+        // Java can report cached terrain before BDS supplies the respawn position.
+        if (this.respawnDimensionAck) {
+            this.terrainReadyDuringRespawn = true;
+            return;
+        }
         this.startDimensionScreen();
         this.dimensionScreenStarted = false;
         final Long id = this.loadingDimension.loadingScreenId();
         this.loadingDimension = null;
-        final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
-        if (camera != null) {
-            camera.refreshAimAssist();
-        }
+        this.refreshCameraAimAssist();
         if (id != null) {
             PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.EndLoadingScreen, id);
         }
