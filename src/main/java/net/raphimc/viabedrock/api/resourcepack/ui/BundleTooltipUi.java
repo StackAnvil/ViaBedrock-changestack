@@ -49,7 +49,7 @@ public final class BundleTooltipUi {
         values.put("#using_touch", new JsonPrimitive(view.inputMode == 2));
         values.put("#is_using_touch", new JsonPrimitive(view.inputMode == 2));
         values.put("#is_using_gamepad", new JsonPrimitive(view.inputMode == 3));
-        values.put("#show_persistent_bundle_hover_text", new JsonPrimitive(view.persistentHoverText));
+        values.put("#show_persistent_bundle_hover_text", new JsonPrimitive(view.inputMode == 1 || view.persistentHoverText));
         values.put("#show_bundle_tooltip_hover", new JsonPrimitive(view.mode == 2 && view.inputMode != 2));
         values.put("#show_bundle_tooltip_pocket", new JsonPrimitive(view.mode == 1 && view.inputMode == 2 && !view.hidden));
         values.put("#bundle_name", new JsonPrimitive(active ? view.contents.primaryName() + (view.inputMode == 2 ? "  " : "") : "Bundle"));

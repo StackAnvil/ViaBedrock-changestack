@@ -202,7 +202,7 @@ class BundleTooltipUiTest {
     }
 
     @Test
-    void sceneUsesInputModeAndPersistentHoverIndependentlyOfClassicLayoutAndBundleContents() {
+    void desktopSlotHighlightRemainsVisibleWhenTouchHoverExpires() {
         final String ui = """
                 {"namespace":"chest","small_chest_screen":{"type":"screen","controls":[
                   {"persistent":{"type":"label","text":"Selected bundle item","bindings":[
@@ -222,7 +222,7 @@ class BundleTooltipUiTest {
             assertEquals(mode == 3, node(shown, "gamepad").get("visible").getAsBoolean());
             assertTrue(node(shown, "classic").get("visible").getAsBoolean());
             final var expired = imported.resolve(menu, frame.withDetails(List.of()).withPersistentHoverText(false));
-            assertFalse(node(expired, "persistent").get("visible").getAsBoolean());
+            assertEquals(mode == 1, node(expired, "persistent").get("visible").getAsBoolean());
         }
     }
 
