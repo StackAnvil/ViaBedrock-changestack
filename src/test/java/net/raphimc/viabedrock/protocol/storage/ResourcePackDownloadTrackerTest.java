@@ -44,6 +44,29 @@ import static org.mockito.Mockito.*;
 class ResourcePackDownloadTrackerTest {
 
     @Test
+    void progressCountsAcceptedBytesAndForgetsReplacedTransfers() {
+        final var tracker = new ResourcePackDownloadTracker();
+        final var stale = tracker.add("a", 5, 3, new byte[32], false, PackType.Resources);
+        tracker.add("b", 7, 4, new byte[32], false, PackType.Resources);
+        assertFalse(tracker.get("a").acceptDataChunk(1, new byte[2]));
+        final var partial = tracker.progress();
+        assertThrows(IllegalStateException.class, () -> tracker.get("a").acceptDataChunk(1, new byte[2]));
+        assertEquals(new ResourcePackDownloadTracker.Progress(0, 2, 2, 12), tracker.progress());
+
+        tracker.add("a", 3, 3, new byte[32], false, PackType.Resources);
+        assertTrue(stale.acceptDataChunk(0, new byte[3]));
+        assertTrue(tracker.get("a").acceptDataChunk(0, new byte[3]));
+        tracker.remove("a");
+        assertEquals(new ResourcePackDownloadTracker.Progress(1, 2, 3, 10), tracker.progress());
+        assertEquals(2, partial.receivedBytes());
+        assertFalse(tracker.get("b").acceptDataChunk(0, new byte[4]));
+        assertTrue(tracker.get("b").acceptDataChunk(1, new byte[3]));
+        assertEquals(new ResourcePackDownloadTracker.Progress(2, 2, 10, 10), tracker.progress());
+        tracker.remove("b");
+        assertNull(tracker.progress());
+    }
+
+    @Test
     void trailingPackDataCannotReplaceTheDownloadOrConsumeAnOutstandingChunk() throws Exception {
         final var protocol = new PackProtocol();
         final var user = mock(UserConnection.class);

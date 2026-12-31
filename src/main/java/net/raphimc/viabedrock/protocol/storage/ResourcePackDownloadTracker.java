@@ -34,6 +34,7 @@ public class ResourcePackDownloadTracker implements StorableObject {
 
     private final Map<String, Download> downloads = new HashMap<>();
     private final DownloadBudget budget;
+    private volatile Progress progress;
 
     public ResourcePackDownloadTracker() {
         this(MAX_DOWNLOADED_BYTES);
@@ -62,6 +63,17 @@ public class ResourcePackDownloadTracker implements StorableObject {
             this.release(-delta);
         }
         this.downloads.put(key, download);
+        download.tracker = this;
+        final Progress previous = this.progress;
+        if (previous == null) {
+            this.progress = new Progress(0, 1, 0, size);
+        } else if (replaced == null) {
+            this.progress = new Progress(previous.completed, previous.total + 1, previous.receivedBytes, previous.totalBytes + size);
+        } else {
+            replaced.tracker = null;
+            this.progress = new Progress(previous.completed - (replaced.isComplete() ? 1 : 0), previous.total,
+                    previous.receivedBytes - replaced.receivedBytes, previous.totalBytes + delta);
+        }
         return download;
     }
 
@@ -78,15 +90,49 @@ public class ResourcePackDownloadTracker implements StorableObject {
         return this.downloads.get(key);
     }
 
+    /** The event loop publishes only immutable counts to the connecting screen. */
+    public Progress progress() {
+        return this.progress;
+    }
+
     public void remove(final String key) {
-        this.downloads.remove(key);
+        final Download removed = this.downloads.remove(key);
+        if (removed == null) {
+            return;
+        }
+        removed.tracker = null;
+        if (this.downloads.isEmpty()) {
+            this.progress = null;
+        } else if (!removed.isComplete()) {
+            final Progress previous = this.progress;
+            this.progress = new Progress(previous.completed, previous.total - 1, previous.receivedBytes - removed.receivedBytes,
+                    previous.totalBytes - removed.data().length);
+        }
+    }
+
+    public record Progress(int completed, int total, long receivedBytes, long totalBytes) {
     }
 
     /** Chunk assembly is owned by the event loop; a completed buffer is read only by its decoder. */
     public static final class Download extends PackDownload<PackType> {
 
+        private ResourcePackDownloadTracker tracker;
+        private long receivedBytes;
+
         public Download(final byte[] hash, final boolean premium, final PackType type, final long chunkSize, final boolean[] receivedChunks, final byte[] data) {
             super(hash, premium, type, chunkSize, receivedChunks, data);
+        }
+
+        @Override
+        public boolean acceptDataChunk(final long chunk, final byte[] data) {
+            final boolean complete = super.acceptDataChunk(chunk, data);
+            if (this.tracker != null) {
+                this.receivedBytes += data.length;
+                final Progress previous = this.tracker.progress;
+                this.tracker.progress = new Progress(previous.completed + (complete ? 1 : 0), previous.total,
+                        previous.receivedBytes + data.length, previous.totalBytes);
+            }
+            return complete;
         }
 
         /** Retained for integrations using synchronous decoding; packet handlers use acceptDataChunk. */
