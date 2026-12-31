@@ -132,6 +132,35 @@ class ServerCustomFormUiTest {
     }
 
     @Test
+    void multiselectHeaderExpandsIndependentCheckboxes() {
+        final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
+                {"namespace":"server_form",
+                 "main_screen_content":{"type":"stack_panel","collection_name":"custom_form",
+                   "factory":{"control_ids":{"multiselect":"@server_form.group"}},
+                   "bindings":[{"binding_name":"#custom_form_length","binding_name_override":"#collection_length"}]},
+                 "group":{"type":"panel","controls":[{"header":{"type":"toggle"}},
+                   {"options":{"type":"stack_panel","visible":"#custom_multiselect","collection_name":"custom_multiselect",
+                   "factory":{"control_name":"@server_form.option"}}}]},
+                 "option":{"type":"toggle","bindings":[{"binding_name":"#custom_multiselect_toggled","binding_name_override":"#toggle_state"}],
+                   "controls":[{"label":{"type":"label","text":"#custom_multiselect_text","bindings":[{"binding_name":"#custom_multiselect_text","binding_name_override":"#text"}]}}]}}
+                """.getBytes(StandardCharsets.UTF_8))), key -> key);
+        final var form = JsonParser.parseString("""
+                {"type":"custom_form","title":"Choices","content":[
+                  {"type":"multiselect","text":"Colors","options":["Red","Blue","Gold"],"default":[2,0]}]}
+                """).getAsJsonObject();
+        final JsonObject closed = ui.resolve(form);
+        assertNotNull(closed);
+        assertTrue(nodes(closed.getAsJsonObject("root")).stream().anyMatch(node ->
+                node.has("command") && node.get("command").getAsString().equals("expand")));
+        final JsonObject open = ui.resolve(form, null, Set.of(0));
+        assertNotNull(open);
+        final List<JsonObject> options = nodes(open.getAsJsonObject("root")).stream()
+                .filter(node -> node.has("input") && node.getAsJsonObject("input").has("option")).toList();
+        assertEquals(List.of(true, false, true), options.stream().map(node -> node.get("toggle_state").getAsBoolean()).toList());
+        assertEquals(List.of(0, 1, 2), options.stream().map(node -> node.getAsJsonObject("input").get("option").getAsInt()).toList());
+    }
+
+    @Test
     void dropdownControlExpandsLikeToggle() {
         final var ui = new ServerFormUi(List.of(Map.of("ui/server_form.json", """
                 {"namespace":"server_form",

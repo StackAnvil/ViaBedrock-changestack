@@ -120,7 +120,7 @@ public final class ServerFormUi {
             }
         }
         if (custom && expanded.stream().anyMatch(index -> index < 0 || index >= form.getAsJsonArray(collection).size()
-                || !"dropdown".equals(string(form.getAsJsonArray(collection).get(index).getAsJsonObject(), "type")))) {
+                || !Set.of("dropdown", "multiselect").contains(string(form.getAsJsonArray(collection).get(index).getAsJsonObject(), "type")))) {
             throw new IllegalArgumentException("Invalid expanded custom form input");
         }
         final FormBindings bindings = new FormBindings(form, custom ? responseValues(form, values) : null, expanded, this.program::translate, loaded);

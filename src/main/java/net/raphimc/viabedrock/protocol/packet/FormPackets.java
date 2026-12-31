@@ -64,7 +64,6 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 
 import net.lenni0451.mcstructs_bedrock.forms.Form;
 import net.lenni0451.mcstructs_bedrock.forms.elements.*;
-import net.lenni0451.mcstructs_bedrock.forms.serializer.FormSerializer;
 import net.lenni0451.mcstructs_bedrock.forms.types.ActionForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 import net.lenni0451.mcstructs_bedrock.forms.types.ModalForm;
@@ -208,7 +207,7 @@ final class FormPackets {
         }
         final int context = ResourcePackStorage.nativeUiContext(wrapper.user(), NativeFormMessage.CHANNEL);
         final boolean nativeOnly = context != 0 && (form instanceof CustomForm || form instanceof ModalForm);
-        final JsonObject formData = JsonParser.parseString(FormSerializer.serialize(form)).getAsJsonObject();
+        final JsonObject formData = JsonParser.parseString(MultiselectForm.nativeInputs(form)).getAsJsonObject();
         final String formInputs = formData.toString();
         // The backend scene selects native or vanilla presentation; a confirmed frontend resolves the same form itself.
         final var scene = (form instanceof ActionForm || nativeOnly) && resourcePackStorage.isLoadedOnJavaClient()
@@ -599,7 +598,7 @@ final class FormPackets {
             wrapper.cancel();
             return;
         }
-        final String formInputs = FormSerializer.serialize(form);
+        final String formInputs = MultiselectForm.nativeInputs(form);
         if (formInputs.getBytes(StandardCharsets.UTF_8).length > NativeFormMessage.MAX_PAYLOAD_BYTES
                 || !settings.receive(id, customForm)) {
             wrapper.cancel();

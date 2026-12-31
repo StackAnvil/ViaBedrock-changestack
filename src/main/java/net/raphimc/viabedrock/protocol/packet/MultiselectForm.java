@@ -30,10 +30,16 @@ import net.lenni0451.mcstructs_bedrock.forms.types.CustomForm;
 final class MultiselectForm extends CustomForm {
 
     private final List<Group> groups;
+    private final String nativeInputs;
 
-    private MultiselectForm(final CustomForm projected, final List<Group> groups) {
+    private MultiselectForm(final CustomForm projected, final List<Group> groups, final String nativeInputs) {
         super(projected.getTitle(), projected.getElements());
         this.groups = groups;
+        this.nativeInputs = nativeInputs;
+    }
+
+    static String nativeInputs(final Form form) {
+        return form instanceof MultiselectForm multi ? multi.nativeInputs : FormSerializer.serialize(form);
     }
 
     static Form parse(final JsonObject document) {
@@ -83,8 +89,10 @@ final class MultiselectForm extends CustomForm {
         if (groups.isEmpty()) {
             return FormSerializer.deserialize(document.toString());
         }
+        // The add-on resolves the original control with its own checkbox collection.
+        final String nativeInputs = document.toString();
         document.add("content", content);
-        return new MultiselectForm((CustomForm) FormSerializer.deserialize(document.toString()), groups);
+        return new MultiselectForm((CustomForm) FormSerializer.deserialize(document.toString()), groups, nativeInputs);
     }
 
     JsonArray combine(final JsonArray values) {

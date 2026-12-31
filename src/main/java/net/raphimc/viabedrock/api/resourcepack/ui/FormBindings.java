@@ -122,7 +122,7 @@ final class FormBindings implements UiBindings {
             }
             final List<Map<String, JsonElement>> rows = new ArrayList<>();
             for (final JsonElement option : options(this.elements.get(index).getAsJsonObject())) {
-                rows.add(Map.of("#custom_radio_text", option));
+                rows.add(Map.of("custom_multiselect".equals(name) ? "#custom_multiselect_text" : "#custom_radio_text", option));
             }
             return new Collection(rows, Map.of());
         }
@@ -152,7 +152,7 @@ final class FormBindings implements UiBindings {
         final Map<String, JsonElement> values = new HashMap<>();
         this.engine(scope).forEach((key, value) -> {
             if (Set.of("#form_button_text", "#form_button_index", "#form_button_texture", "#form_button_texture_file_system").contains(key)
-                || this.custom && (key.startsWith("#custom_") || key.equals("#dropdown_option_text"))) {
+                || this.custom && (key.startsWith("#custom_") || key.equals("#dropdown_option_text") || key.equals("#multiselect_option_text"))) {
                 values.put(key, value);
             }
         });
@@ -226,7 +226,7 @@ final class FormBindings implements UiBindings {
                 }
                 node.add("input", input);
             }
-            if ("dropdown".equals(elementType) && "toggle".equals(widget) && !values.containsKey("$__option_index")) {
+            if (Set.of("dropdown", "multiselect").contains(elementType) && "toggle".equals(widget) && !values.containsKey("$__option_index")) {
                 node.addProperty("command", "expand");
             }
         }
@@ -352,6 +352,19 @@ final class FormBindings implements UiBindings {
                 result.put("#dropdown_option_text", caption);
                 result.put("#custom_dropdown_length", new JsonPrimitive(options(element).size()));
                 result.put("#custom_dropdown", new JsonPrimitive(this.expanded.contains(index)));
+                if ("multiselect".equals(string(element, "type"))) {
+                    final JsonArray choices = options(element);
+                    final StringBuilder selected = new StringBuilder();
+                    for (final JsonElement option : value.getAsJsonArray()) {
+                        if (!selected.isEmpty()) {
+                            selected.append(", ");
+                        }
+                        selected.append(choices.get(option.getAsInt()).getAsString());
+                    }
+                    result.put("#multiselect_option_text", new JsonPrimitive(selected.toString()));
+                    result.put("#custom_multiselect_length", new JsonPrimitive(choices.size()));
+                    result.put("#custom_multiselect", new JsonPrimitive(this.expanded.contains(index)));
+                }
             }
             result.put("#form_button_text", element.has("text") ? element.get("text") : new JsonPrimitive(""));
             result.put("#form_button_index", new JsonPrimitive(this.scene.buttonIndex(index)));
@@ -366,8 +379,14 @@ final class FormBindings implements UiBindings {
         }
         if (this.custom && index >= 0 && scope != null && scope.parent() != null
             && Set.of("custom_dropdown", "custom_multiselect").contains(scope.collection())) {
-            result.put("#custom_radio_text", options(this.elements.get(index).getAsJsonObject()).get(scope.index()));
-            result.put("#custom_radio_toggled", new JsonPrimitive(this.state.get(index).getAsInt() == scope.index()));
+            final JsonElement text = options(this.elements.get(index).getAsJsonObject()).get(scope.index());
+            if ("custom_multiselect".equals(scope.collection())) {
+                result.put("#custom_multiselect_text", text);
+                result.put("#custom_multiselect_toggled", new JsonPrimitive(this.state.get(index).getAsJsonArray().contains(new JsonPrimitive(scope.index()))));
+            } else {
+                result.put("#custom_radio_text", text);
+                result.put("#custom_radio_toggled", new JsonPrimitive(this.state.get(index).getAsInt() == scope.index()));
+            }
         }
         return result;
     }
