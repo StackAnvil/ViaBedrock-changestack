@@ -942,6 +942,21 @@ public final class ClientPlayerPackets {
                 return;
             }
 
+            // Bucket aim can select a fluid source. Swing once without starting a break or reporting a miss.
+            if (isMining && clientPlayer.blockBreakingInfo() == null) {
+                final BlockState target = wrapper.user().get(BlockStateRewriter.class).blockState(chunkTracker.getBlockState(position));
+                if (InteractionPackets.isBucketSource(target)) {
+                    if (action == PlayerActionAction.START_DESTROY_BLOCK) {
+                        sendMiningSwing(clientPlayer);
+                        clientPlayer.cancelNextSwingPacket();
+                    }
+                    clientPlayer.takeInstantBreak();
+                    PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
+                    PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+                    return;
+                }
+            }
+
             switch (action) {
                 case START_DESTROY_BLOCK -> {
                     sendMiningSwing(clientPlayer);

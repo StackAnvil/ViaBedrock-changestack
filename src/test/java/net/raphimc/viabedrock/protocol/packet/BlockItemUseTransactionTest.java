@@ -30,12 +30,38 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseTrigg
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
+import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 final class BlockItemUseTransactionTest {
+
+    @Test
+    void sourcePickupReplacesOnlyTheSelectedBucketAndLeavesFlowingWaterAlone() {
+        final var inventory = new InventoryTracker(mock(UserConnection.class));
+        final var items = mock(ItemRewriter.class);
+        when(items.getItems()).thenReturn(Map.of("minecraft:water_bucket", 365));
+        final var bucket = new BedrockItem(363, (short) 0, (byte) 1);
+        for (final String block : new String[]{"water[liquid_depth=2]", "lava[liquid_depth=0]", "stone"}) {
+            final var ignored = InteractionPackets.bucketPickup(inventory, items, BlockState.fromString(block), 3, bucket);
+            assertTrue(ignored.actions().isEmpty());
+            assertEquals(0, ignored.requestId());
+        }
+        final var pickup = InteractionPackets.bucketPickup(inventory, items, BlockState.fromString("water[liquid_depth=0]"), 3, bucket);
+        assertTrue(pickup.requestId() < -1);
+        assertEquals(1, pickup.actions().size());
+        final var action = pickup.actions().getFirst();
+        assertEquals(3, action.slot());
+        assertEquals(363, action.fromItem().identifier());
+        assertEquals(365, action.toItem().identifier());
+        assertEquals(1, action.toItem().amount());
+    }
 
     @Test
     void followsUseOnWithTheNativeNonPlacementPhaseAndPredictedItemSnapshot() {

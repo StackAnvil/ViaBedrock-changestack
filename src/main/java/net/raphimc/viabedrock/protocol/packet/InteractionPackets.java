@@ -244,8 +244,15 @@ public final class InteractionPackets {
             clientPlayer.startSwing(hand);
             ActorSwingPacketFactory.sendSwing(user, clientPlayer.runtimeId(), use.swingSource(), hand);
         }
-        final BlockPlacementPrediction prediction = blockPlacementPrediction(inventoryTracker,
-                clientPlayer.javaGameMode(), use.result(), hand, slot, usedItem);
+        final BlockPlacementPrediction prediction;
+        if (use.result() == BlockUsePrediction.Result.INTERACTED && hand == HandSlot.Mainhand
+                && clientPlayer.javaGameMode() == GameMode.SURVIVAL && usedItem.amount() == 1
+                && "minecraft:bucket".equals(user.get(ItemRewriter.class).itemIdentifier(usedItem))) {
+            prediction = bucketPickup(inventoryTracker, user.get(ItemRewriter.class),
+                    user.get(BlockStateRewriter.class).blockState(state), slot, usedItem);
+        } else {
+            prediction = blockPlacementPrediction(inventoryTracker, clientPlayer.javaGameMode(), use.result(), hand, slot, usedItem);
+        }
         final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
 
         final BedrockInventoryTransaction inventoryTransaction = new BedrockInventoryTransaction(
@@ -295,6 +302,27 @@ public final class InteractionPackets {
         final BedrockItem remainder = item.copy();
         remainder.setAmount(remainder.amount() - 1);
         final BedrockItem remaining = remainder.amount() > 0 ? remainder : BedrockItem.empty();
+        return slotChange(inventory, hand, hotbarSlot, item, remaining);
+    }
+
+    static boolean isBucketSource(final BlockState state) {
+        return state != null && "0".equals(state.properties().get("liquid_depth"))
+                && ("minecraft:water".equals(state.namespacedIdentifier()) || "minecraft:lava".equals(state.namespacedIdentifier()));
+    }
+
+    static BlockPlacementPrediction bucketPickup(final InventoryTracker inventory, final ItemRewriter items,
+                                                  final BlockState state, final int slot, final BedrockItem bucket) {
+        if (isBucketSource(state)) {
+            final Integer id = items.getItems().get(state.namespacedIdentifier() + "_bucket");
+            if (id != null && id > 0) {
+                return slotChange(inventory, HandSlot.Mainhand, slot, bucket, new BedrockItem(id, (short) 0, (byte) 1));
+            }
+        }
+        return new BlockPlacementPrediction(0, List.of(), List.of(), bucket.copy());
+    }
+
+    private static BlockPlacementPrediction slotChange(final InventoryTracker inventory, final HandSlot hand,
+                                                        final int hotbarSlot, final BedrockItem item, final BedrockItem remaining) {
         final int requestId = remaining.isEmpty() ? 0 : inventory.nextLegacyRequestId();
         final boolean offhand = hand == HandSlot.Offhand;
         // The offhand uses slot 0 for inventory actions and slot 1 for stack requests.
