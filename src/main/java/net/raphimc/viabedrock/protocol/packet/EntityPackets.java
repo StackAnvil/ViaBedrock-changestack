@@ -1740,23 +1740,29 @@ public final class EntityPackets {
         if (entity.javaType().is(EntityTypes26_4.ENDER_DRAGON)) {
             return attachmentPosition(entity, -0.4375F, 0.25F);
         }
-        return attachmentPosition(entity, 0F, 0.85F);
+        return modelAttachment(entity, false);
     }
 
     private static Position3f feedingPosition(final Entity entity) {
         if (entity instanceof PlayerEntity) {
             return attachmentPosition(entity, 0.9F, 0.9F);
         }
-        // Attachment 8 uses the fourth pair of factors from the actor constructor.
+        return modelAttachment(entity, true);
+    }
+
+    // Attachments 3 and 8 use the first and fourth pairs from the last constructor assignment.
+    private static Position3f modelAttachment(final Entity entity, final boolean mouth) {
         return switch (entity.type()) {
-            case "minecraft:armadillo", "minecraft:axolotl", "minecraft:bee", "minecraft:camel", "minecraft:camel_husk",
+            case "minecraft:axolotl", "minecraft:bee", "minecraft:camel", "minecraft:camel_husk",
                  "minecraft:cat", "minecraft:chicken", "minecraft:cow", "minecraft:goat", "minecraft:horse", "minecraft:llama",
                  "minecraft:mooshroom", "minecraft:ocelot", "minecraft:parrot", "minecraft:pig", "minecraft:polar_bear",
                  "minecraft:rabbit", "minecraft:sheep", "minecraft:sniffer", "minecraft:strider", "minecraft:turtle",
-                 "minecraft:wolf" -> attachmentPosition(entity, 0.9F, 0.85F);
-            case "minecraft:ghast", "minecraft:happy_ghast" -> attachmentPosition(entity, 0.5F, 0.2F);
-            case "minecraft:nautilus" -> attachmentPosition(entity, -0.6F, 0.15F);
-            case "minecraft:breeze" -> attachmentPosition(entity, 0F, 0.76F);
+                 "minecraft:wolf" -> attachmentPosition(entity, mouth ? 0.9F : 0.85F, 0.85F);
+            case "minecraft:armadillo" -> mouth ? attachmentPosition(entity, 0.8F, 0.24F) : attachmentPosition(entity, 0.6F, 0.84F);
+            case "minecraft:panda" -> attachmentPosition(entity, mouth ? 0.65F : 0.85F, 0.95F);
+            case "minecraft:ghast", "minecraft:happy_ghast" -> mouth ? attachmentPosition(entity, 0.5F, 0.2F) : attachmentPosition(entity, 0F, 0.5F);
+            case "minecraft:nautilus" -> attachmentPosition(entity, -0.6F, mouth ? 0.15F : 0.25F);
+            case "minecraft:breeze" -> attachmentPosition(entity, 0F, mouth ? 0.76F : 0.7F);
             case null, default -> attachmentPosition(entity, 0F, 0.85F);
         };
     }

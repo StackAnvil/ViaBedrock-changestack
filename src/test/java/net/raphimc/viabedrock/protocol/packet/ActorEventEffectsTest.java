@@ -352,6 +352,10 @@ class ActorEventEffectsTest {
             assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
             verify(actor).playSound("eat", mouth);
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(mouth), argThat(p -> p.count() == 5)));
+
+            when(actor.type()).thenReturn("minecraft:armadillo");
+            assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
+            verify(actor).playSound("eat", new Position3f(1.2F, 4.48F, 6F));
         }
     }
 
@@ -1002,9 +1006,16 @@ class ActorEventEffectsTest {
              var particles = mockStatic(PacketFactory.class)) {
             mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.DragonBreathFire,
                     new BedrockMappingData.JavaParticle(new Particle(9), 0F, 0F, 0F, 0F, 0)));
-            when(actor.javaType()).thenReturn(EntityTypes26_4.WOLF);
+            when(actor.javaType()).thenReturn(EntityTypes26_4.PIG);
+            when(actor.type()).thenReturn("minecraft:pig");
+            when(actor.entityData()).thenReturn(Map.of(
+                    ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 1F),
+                    ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 1F)));
             assertTrue(actorEvent(user, 7, 68).isCancelled());
-            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(),
+            // The common random ring offset cancels when comparing axes of the head at (2, 4.85, 6.85).
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user),
+                    argThat(pos -> pos != null && Math.abs(pos.y() - pos.x() - 2.85F) < 0.0001F
+                            && Math.abs(pos.z() - pos.y() - 2F) < 0.0001F),
                     argThat(p -> Math.abs(p.offsetY() - 0.3F) < 0.0001F)), times(48));
 
             when(actor.javaType()).thenReturn(EntityTypes26_4.ENDER_DRAGON);
