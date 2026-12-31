@@ -282,7 +282,14 @@ class ActorEventEffectsTest {
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(user.get(ItemRewriter.class)).thenReturn(items);
         when(entities.getEntityByRid(7L)).thenReturn(actor);
-        when(actor.position()).thenReturn(Position3f.ZERO);
+        when(actor.type()).thenReturn("minecraft:wolf");
+        when(actor.position()).thenReturn(new Position3f(2F, 4F, 6F));
+        when(actor.rotation()).thenReturn(new Position3f(0F, 0F, 90F));
+        when(actor.entityData()).thenReturn(Map.of(
+                ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 2F),
+                ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 4F),
+                ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, 0.5F)));
+        final Position3f mouth = new Position3f(1.1F, 5.7F, 6F);
         when(items.itemIdentifier(418)).thenReturn("minecraft:bone");
         when(items.itemIdentifier(604)).thenReturn("minecraft:honey_bottle");
         when(items.itemIdentifier(430)).thenReturn("minecraft:potion");
@@ -295,16 +302,16 @@ class ActorEventEffectsTest {
              var particles = mockStatic(PacketFactory.class)) {
             mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:item", 1)));
             assertTrue(actorEvent(user, 7, 57, 604 << 16).isCancelled());
-            verify(actor).playSound("drink.honey");
+            verify(actor).playSound("drink.honey", mouth);
             assertTrue(actorEvent(user, 7, 57, 430 << 16 | 5).isCancelled());
-            verify(actor).playSound("drink");
+            verify(actor).playSound("drink", mouth);
             assertTrue(actorEvent(user, 7, 57, 902 << 16).isCancelled());
-            verify(actor, times(2)).playSound("drink");
+            verify(actor, times(2)).playSound("drink", mouth);
             assertTrue(actorEvent(user, 7, 57, 30000 << 16).isCancelled());
             particles.verifyNoInteractions();
             assertTrue(actorEvent(user, 7, 57, 418 << 16).isCancelled());
-            verify(actor).playSound("eat");
-            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(), argThat(p -> p.count() == 5)));
+            verify(actor).playSound("eat", mouth);
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(mouth), argThat(p -> p.count() == 5)));
         }
     }
 

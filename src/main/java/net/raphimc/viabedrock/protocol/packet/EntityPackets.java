@@ -884,7 +884,8 @@ public final class EntityPackets {
                         case "minecraft:glow_stick" -> "glowstick.use";
                         default -> "drink".equals(items.foodProperties(bedrockItem).useAnimation()) ? "drink" : "eat";
                     };
-                    entity.playSound(sound);
+                    final Position3f mouth = feedingPosition(entity);
+                    entity.playSound(sound, mouth);
                     if (!"eat".equals(sound)) {
                         return;
                     }
@@ -894,9 +895,7 @@ public final class EntityPackets {
                     }
                     final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:item"));
                     particle.add(VersionedTypes.V26_4.itemTemplate, item); // item
-                    final Position3f position = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
-                    PacketFactory.sendJavaLevelParticles(wrapper.user(), new Position3f(position.x(), position.y() + height * 0.85F, position.z()),
+                    PacketFactory.sendJavaLevelParticles(wrapper.user(), mouth,
                             new BedrockMappingData.JavaParticle(particle, 0.1F, 0.1F, 0.1F, 0.05F, 5));
                 }
                 case TAMING_FAILED, TAMING_SUCCEEDED, LOVE_HEARTS, VILLAGER_ANGRY, VILLAGER_HAPPY, BABY_AGE -> {
@@ -1738,15 +1737,37 @@ public final class EntityPackets {
     }
 
     private static Position3f headPosition(final Entity entity) {
-        final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
         if (entity.javaType().is(EntityTypes26_4.ENDER_DRAGON)) {
-            // Attachment 3 follows head yaw independently of the breath direction.
-            final float depth = -0.4375F * actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
-            final double yaw = Math.toRadians(entity.rotation().z());
-            return feet.add((float) (-Math.sin(yaw) * depth), height * 0.25F, (float) (Math.cos(yaw) * depth));
+            return attachmentPosition(entity, -0.4375F, 0.25F);
         }
-        return feet.add(0F, height * 0.85F, 0F);
+        return attachmentPosition(entity, 0F, 0.85F);
+    }
+
+    private static Position3f feedingPosition(final Entity entity) {
+        // Attachment 8 uses the fourth pair of factors from the actor constructor.
+        return switch (entity.type()) {
+            case "minecraft:armadillo", "minecraft:axolotl", "minecraft:bee", "minecraft:camel", "minecraft:camel_husk",
+                 "minecraft:cat", "minecraft:chicken", "minecraft:cow", "minecraft:goat", "minecraft:horse", "minecraft:llama",
+                 "minecraft:mooshroom", "minecraft:ocelot", "minecraft:parrot", "minecraft:pig", "minecraft:polar_bear",
+                 "minecraft:rabbit", "minecraft:sheep", "minecraft:sniffer", "minecraft:strider", "minecraft:turtle",
+                 "minecraft:wolf" -> attachmentPosition(entity, 0.9F, 0.85F);
+            case "minecraft:ghast", "minecraft:happy_ghast" -> attachmentPosition(entity, 0.5F, 0.2F);
+            case "minecraft:nautilus" -> attachmentPosition(entity, -0.6F, 0.15F);
+            case "minecraft:breeze" -> attachmentPosition(entity, 0F, 0.76F);
+            case null, default -> attachmentPosition(entity, 0F, 0.85F);
+        };
+    }
+
+    private static Position3f attachmentPosition(final Entity entity, final float depthFactor, final float heightFactor) {
+        final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+        final float height = heightFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+        final float depth = depthFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+        if (depth == 0F) {
+            return feet.add(0F, height, 0F);
+        }
+        // Both attachments rotate with head yaw independently of the body.
+        final double yaw = Math.toRadians(entity.rotation().z());
+        return feet.add((float) (-Math.sin(yaw) * depth), height, (float) (Math.cos(yaw) * depth));
     }
 
     private static void writeSwing(final PacketWrapper wrapper, final Entity entity, final long runtimeId, final HandSlot hand, final ActorSwingSource cause) {
