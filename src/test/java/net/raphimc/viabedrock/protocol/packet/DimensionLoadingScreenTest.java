@@ -22,6 +22,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -51,13 +52,17 @@ final class DimensionLoadingScreenTest {
     @Test
     void interruptedTravelStartsOnceAndEndsWithTheLastDestinationWhenTerrainIsReady() {
         final UserConnection user = mock(UserConnection.class);
+        final CameraEffectsStorage camera = mock(CameraEffectsStorage.class);
+        when(user.get(CameraEffectsStorage.class)).thenReturn(camera);
         final var player = new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
         try (var packets = mockStatic(PacketFactory.class)) {
             player.beginDimensionChange(0L);
             packets.verifyNoInteractions();
+            player.startDimensionScreen();
             player.tickDimensionScreen();
             player.tickDimensionScreen();
             player.beginDimensionChange(0xFFFFFFFFL);
+            verifyNoInteractions(camera);
             player.finishDimensionLoad();
             player.setDimensionChangeInfo(null);
             assertTrue(player.isLoadingDimension());
@@ -67,12 +72,14 @@ final class DimensionLoadingScreenTest {
             player.finishDimensionLoad();
             player.finishDimensionLoad();
             assertFalse(player.isLoadingDimension());
+            verify(camera).refreshAimAssist();
             packets.verify(() -> PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.EndLoadingScreen, 0xFFFFFFFFL));
             packets.verifyNoMoreInteractions();
 
             player.beginDimensionChange(null);
             player.setDimensionChangeInfo(null);
             player.finishDimensionLoad();
+            verify(camera, times(2)).refreshAimAssist();
             packets.verifyNoMoreInteractions();
         }
     }

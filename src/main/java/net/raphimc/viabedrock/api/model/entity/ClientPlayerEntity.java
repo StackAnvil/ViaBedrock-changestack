@@ -1026,7 +1026,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
-    private void startDimensionScreen() {
+    public void startDimensionScreen() {
         if (this.isDimensionScreenPending()) {
             this.dimensionScreenStarted = true;
             PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, this.loadingDimension.loadingScreenId());
@@ -1042,6 +1042,10 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.dimensionScreenStarted = false;
         final Long id = this.loadingDimension.loadingScreenId();
         this.loadingDimension = null;
+        final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
+        if (camera != null) {
+            camera.refreshAimAssist();
+        }
         if (id != null) {
             PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.EndLoadingScreen, id);
         }
