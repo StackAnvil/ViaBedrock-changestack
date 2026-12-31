@@ -65,6 +65,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransacti
 import net.raphimc.viabedrock.protocol.packet.WorldEffectPackets;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
@@ -354,8 +355,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         this.flushSleepStart();
         this.wakeRequested = true;
-        this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        this.sendWakeAction();
         return true;
+    }
+
+    private void sendWakeAction() {
+        this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
+        if (camera != null) {
+            camera.refreshAimAssist();
+        }
     }
 
     public void reportSleeping(final boolean sleeping) {
@@ -367,7 +376,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             }
             this.wakeRequested = false;
             this.reportedSleeping = false;
-            this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+            this.sendWakeAction();
             this.releaseBedUse();
         }
     }

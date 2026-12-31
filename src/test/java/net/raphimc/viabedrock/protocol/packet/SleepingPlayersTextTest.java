@@ -27,6 +27,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
+import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,8 @@ class SleepingPlayersTextTest {
     void leaveBedReleasesUseBeforeDelayedConfirmationAndIgnoresRepeatedRequests() {
         final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
         final UserConnection user = mock(UserConnection.class);
+        final CameraEffectsStorage camera = mock(CameraEffectsStorage.class);
+        when(user.get(CameraEffectsStorage.class)).thenReturn(camera);
         final BlockUseStorage use = new BlockUseStorage();
         final BlockPosition result = new BlockPosition(0, 119, 3);
         use.hold();
@@ -59,11 +62,13 @@ class SleepingPlayersTextTest {
         player.flushSleepStart();
         player.flushSleepStart();
         verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        verify(camera).refreshAimAssist();
         verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
 
         player.reportSleeping(false);
         player.reportSleeping(false);
         verify(player, times(2)).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        verify(camera, times(2)).refreshAimAssist();
         verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
         player.reportSleeping(true);
         assertTrue(player.inBed());
