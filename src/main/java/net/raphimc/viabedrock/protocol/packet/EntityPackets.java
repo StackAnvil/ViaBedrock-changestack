@@ -982,7 +982,7 @@ public final class EntityPackets {
                         return;
                     }
                     if (event == ActorEvent.INSTANT_DEATH) {
-                        entity.playSound("death");
+                        entity.playSound("death", headPosition(entity));
                     }
                     final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
                     final float offset = event == ActorEvent.INSTANT_DEATH ? entity.eyeOffset() : 0F;
@@ -1738,10 +1738,16 @@ public final class EntityPackets {
         return particles;
     }
 
-    /** Approximates the native head attach point at 85 percent of the actor's box height. */
     private static Position3f headPosition(final Entity entity) {
         final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-        return new Position3f(feet.x(), feet.y() + actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F) * 0.85F, feet.z());
+        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
+        if (entity.javaType().is(EntityTypes26_4.ENDER_DRAGON)) {
+            // Attachment 3 follows head yaw independently of the breath direction.
+            final float depth = -0.4375F * actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+            final double yaw = Math.toRadians(entity.rotation().z());
+            return feet.add((float) (-Math.sin(yaw) * depth), height * 0.25F, (float) (Math.cos(yaw) * depth));
+        }
+        return feet.add(0F, height * 0.85F, 0F);
     }
 
     private static void writeSwing(final PacketWrapper wrapper, final Entity entity, final long runtimeId, final HandSlot hand, final ActorSwingSource cause) {

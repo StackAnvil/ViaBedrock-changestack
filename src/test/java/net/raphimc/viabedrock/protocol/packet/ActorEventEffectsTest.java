@@ -324,7 +324,16 @@ class ActorEventEffectsTest {
             assertTrue(actorEvent(user, 7, 61).isCancelled());
             particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(new Position3f(2F, 5F, 6F)),
                     argThat(p -> p.count() == 0 && p.speed() == 1F && p.offsetY() >= -0.05F && p.offsetY() <= 0.07F)), times(20));
-            verify(actor).playSound("death");
+            verify(actor).playSound("death", new Position3f(2F, 4F, 6F));
+
+            when(actor.javaType()).thenReturn(EntityTypes26_4.ENDER_DRAGON);
+            when(actor.rotation()).thenReturn(new Position3f(0F, 90F, 0F));
+            when(actor.entityData()).thenReturn(Map.of(
+                    ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 16F),
+                    ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 8F),
+                    ActorDataIds.RESERVED_038, new EntityData(38, EntityDataTypesBedrock.FLOAT, 0.5F)));
+            assertTrue(actorEvent(user, 7, 61).isCancelled());
+            verify(actor).playSound("death", new Position3f(2F, 5F, 2.5F));
             verify(actor, never()).startDeath();
         }
     }
@@ -795,8 +804,14 @@ class ActorEventEffectsTest {
                     argThat(p -> Math.abs(p.offsetY() - 0.3F) < 0.0001F)), times(48));
 
             when(actor.javaType()).thenReturn(EntityTypes26_4.ENDER_DRAGON);
+            when(actor.rotation()).thenReturn(new Position3f(30F, 0F, 90F));
+            when(actor.entityData()).thenReturn(Map.of(
+                    ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 16F),
+                    ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 8F)));
             assertTrue(actorEvent(user, 7, 68).isCancelled());
-            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), any(),
+            // Each ring adds one random offset to all axes of the rotated head at (9, 6, 6).
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user),
+                    argThat(pos -> pos != null && Math.abs(pos.x() - pos.y() - 3F) < 0.0001F && pos.z() == pos.y()),
                     argThat(p -> Math.abs(p.offsetY() + 0.424264F) < 0.0001F)), times(48));
         }
     }
