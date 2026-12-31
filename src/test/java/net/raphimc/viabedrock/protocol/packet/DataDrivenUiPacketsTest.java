@@ -164,6 +164,29 @@ class DataDrivenUiPacketsTest {
     }
 
     @Test
+    void oversizedTextEditRestoresTheLastAcceptedValueWithoutWaitingForReload() {
+        final Fixture fixture = new Fixture();
+        DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout.length", 3);
+        DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout[2]",
+                Map.of("visible", true, "textfield_visible", true, "label", "Name", "text", ""));
+        fixture.user.get(ChannelStorage.class).addChannels(List.of(DataDrivenScreenMessage.CHANNEL));
+        fixture.show("minecraft:custom_form", 4, 7L);
+        final var binding = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7", "layout[2].text");
+        final String accepted = "é".repeat(2500);
+        fixture.respond(edit(1, DataDrivenScreenMessage.SET, binding, accepted));
+        fixture.respond(edit(2, DataDrivenScreenMessage.SET, binding, accepted + "b"));
+
+        assertEquals(1, fixture.serverbound.size());
+        final DataDrivenScreenMessage correction = fixture.messages.getLast();
+        assertEquals(2L, correction.acknowledged());
+        assertEquals(accepted, correction.form().controls().stream().filter(DataDrivenScreenUi.TextField.class::isInstance)
+                .map(DataDrivenScreenUi.TextField.class::cast).findFirst().orElseThrow().value());
+        fixture.respond(edit(3, DataDrivenScreenMessage.SET, binding, "ok"));
+        assertEquals(2, fixture.serverbound.size());
+        assertEquals("ok", fixture.storage.get("minecraft", "custom_form_data_7", "layout[2].text"));
+    }
+
+    @Test
     void nativeFrontendReportsEachEditAtOnceAndKeepsTheScreenOpenUntilClosePress() {
         final Fixture fixture = new Fixture();
         fixture.user.get(ChannelStorage.class).addChannels(List.of(DataDrivenScreenMessage.CHANNEL));

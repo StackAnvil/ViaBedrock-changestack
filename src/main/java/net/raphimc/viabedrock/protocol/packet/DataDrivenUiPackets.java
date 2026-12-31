@@ -224,6 +224,9 @@ public final class DataDrivenUiPackets {
                     return;
                 }
                 set(user, binding, value);
+                // Even when the store rejects an oversized edit, the frontend needs its acknowledgement to drop the draft.
+                present(user, true);
+                return;
             }
             case DataDrivenScreenMessage.PRESS -> {
                 final Boolean closes = action(form, binding);
