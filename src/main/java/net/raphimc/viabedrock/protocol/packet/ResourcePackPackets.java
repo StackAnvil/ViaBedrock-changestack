@@ -239,7 +239,7 @@ public final class ResourcePackPackets {
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading resource pack chunk " + (chunk + 1) + "/" + download.receivedChunks().length + " for " + key);
                 final boolean complete;
                 try {
-                    complete = download.acceptDataChunk(chunk, data);
+                    complete = download.acceptNetworkChunk(chunk, data);
                 } catch (final IndexOutOfBoundsException error) {
                     failDownload(wrapper.user(), loadStateTracker, error);
                     return;

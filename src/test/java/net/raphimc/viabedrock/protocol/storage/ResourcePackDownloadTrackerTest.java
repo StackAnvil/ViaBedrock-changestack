@@ -198,6 +198,36 @@ class ResourcePackDownloadTrackerTest {
     }
 
     @Test
+    void repeatedChunkWaitsForReplacementWithoutPublishingAnArchive() {
+        final var tracker = new ResourcePackDownloadTracker(4);
+        final var download = tracker.add("pack", 4, 2, new byte[32], false, PackType.Resources);
+        assertFalse(download.acceptNetworkChunk(1, new byte[]{3, 4}));
+        assertFalse(download.acceptNetworkChunk(1, new byte[]{3, 4}));
+        assertFalse(download.acceptNetworkChunk(0, new byte[]{1, 2}));
+        assertFalse(download.isComplete());
+        assertEquals(new ResourcePackDownloadTracker.Progress(0, 1, 6, 4), tracker.progress());
+
+        final var replacement = tracker.add("pack", 4, 2, new byte[32], false, PackType.Resources);
+        assertEquals(new ResourcePackDownloadTracker.Progress(0, 1, 0, 4), tracker.progress());
+        assertEquals(0, replacement.nextChunkRequest());
+        assertEquals(1, replacement.nextChunkRequest());
+        assertEquals(-1, replacement.nextChunkRequest());
+        assertFalse(replacement.acceptNetworkChunk(0, new byte[]{1, 2}));
+        assertTrue(replacement.acceptNetworkChunk(1, new byte[]{3, 4}));
+        assertArrayEquals(new byte[]{1, 2, 3, 4}, replacement.data());
+    }
+
+    @Test
+    void shortFinalChunkFailsWhenEarlierRangesArrive() {
+        final var tracker = new ResourcePackDownloadTracker(4);
+        final var download = tracker.add("pack", 4, 2, new byte[32], false, PackType.Resources);
+        assertFalse(download.acceptNetworkChunk(1, new byte[]{3}));
+        assertEquals(new ResourcePackDownloadTracker.Progress(0, 1, 1, 4), tracker.progress());
+        assertThrows(IndexOutOfBoundsException.class, () -> download.acceptNetworkChunk(0, new byte[]{1, 2}));
+        assertFalse(download.isComplete());
+    }
+
+    @Test
     void duplicateOutOfBoundsAndFailedCopiesDoNotAdvanceReceiptCount() {
         final var download = new ResourcePackDownloadTracker().add("pack", 4, 2, new byte[32], false, PackType.Resources);
         assertFalse(download.acceptDataChunk(1, new byte[]{3, 4}));

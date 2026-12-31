@@ -118,24 +118,57 @@ public class ResourcePackDownloadTracker implements StorableObject {
 
         private ResourcePackDownloadTracker tracker;
         private long receivedBytes;
+        private boolean repeatedChunk;
+        private int shortTail = -1;
 
         public Download(final byte[] hash, final boolean premium, final PackType type, final long chunkSize, final boolean[] receivedChunks, final byte[] data) {
             super(hash, premium, type, chunkSize, receivedChunks, data);
         }
 
+        /** The wire queue counts retransmissions, but a repeated index prevents ordered completion. */
+        public boolean acceptNetworkChunk(final long chunk, final byte[] data) {
+            if (chunk < 0 || chunk >= this.receivedChunks().length) {
+                throw new IndexOutOfBoundsException("Invalid resource pack chunk index");
+            }
+            final int index = (int) chunk;
+            final boolean last = index == this.receivedChunks().length - 1;
+            if (this.repeatedChunk || this.receivedChunks()[index] || (last && this.shortTail >= 0)) {
+                this.repeatedChunk = true;
+                this.recordProgress(data.length, false);
+                return false;
+            }
+
+            // Bedrock drains consecutive ranges before reporting a truncated final chunk.
+            final long tailOffset = (this.receivedChunks().length - 1L) * this.chunkSize();
+            if (last && data.length < this.data().length - tailOffset) {
+                this.shortTail = data.length;
+                this.recordProgress(data.length, false);
+            } else if (this.acceptDataChunk(chunk, data)) {
+                return true;
+            }
+            if (this.shortTail >= 0 && this.receivedBytes - this.shortTail == tailOffset) {
+                throw new IndexOutOfBoundsException("Incomplete final resource pack chunk");
+            }
+            return false;
+        }
+
         @Override
         public boolean acceptDataChunk(final long chunk, final byte[] data) {
             final boolean complete = super.acceptDataChunk(chunk, data);
-            if (this.tracker != null) {
-                this.receivedBytes += data.length;
-                final Progress previous = this.tracker.progress;
-                this.tracker.progress = new Progress(previous.completed + (complete ? 1 : 0), previous.total,
-                        previous.receivedBytes + data.length, previous.totalBytes);
-            }
+            this.recordProgress(data.length, complete);
             return complete;
         }
 
-        /** Retained for integrations using synchronous decoding; packet handlers use acceptDataChunk. */
+        private void recordProgress(final int bytes, final boolean complete) {
+            this.receivedBytes += bytes;
+            if (this.tracker != null) {
+                final Progress previous = this.tracker.progress;
+                this.tracker.progress = new Progress(previous.completed + (complete ? 1 : 0), previous.total,
+                        previous.receivedBytes + bytes, previous.totalBytes);
+            }
+        }
+
+        /** Retained for integrations using synchronous decoding. */
         public ResourcePack processDataChunk(final long chunk, final byte[] data) {
             return this.acceptDataChunk(chunk, data) ? this.verifyAndParse() : null;
         }
