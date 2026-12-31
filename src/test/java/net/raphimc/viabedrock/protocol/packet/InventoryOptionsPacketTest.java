@@ -190,6 +190,19 @@ class InventoryOptionsPacketTest {
     }
 
     @Test
+    void nativeTabChangesReportEachFreshLayoutAndPreserveServerDefaults() {
+        final var preferences = new InventoryOptionsStorage();
+        final var filtered = new InventoryOptions(5, 2, true, 0, 0);
+        assertEquals(new InventoryOptions(5, 2, true, 2, 0), preferences.changeNativeInventoryBook(filtered, false, 2));
+        final var compact = new InventoryOptions(1, 2, false, 1, 0);
+        assertEquals(compact, preferences.changeNativeInventoryBook(compact, false, 2));
+        assertEquals(new InventoryOptions(1, 2, false, 1, 2), preferences.changeNativeInventoryBook(compact, true, 2));
+
+        preferences.applyInventory(new InventoryOptions(5, 2, false, 0, 0), false);
+        assertEquals(filtered, preferences.changeNativeInventoryBook(filtered, false, 2));
+    }
+
+    @Test
     void filterEditsPreserveNativeInitialTabsAutomaticLayoutsAndUnknownSavedValues() {
         final var preferences = new InventoryOptionsStorage();
         preferences.applyInventory(new InventoryOptions(-7, Integer.MAX_VALUE, false, -99, Integer.MIN_VALUE), false);

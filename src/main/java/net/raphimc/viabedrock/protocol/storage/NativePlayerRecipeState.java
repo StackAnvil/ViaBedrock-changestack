@@ -463,9 +463,10 @@ public final class NativePlayerRecipeState extends StoredObject {
         }
         if (action.kind() == NativePlayerInventoryAction.Kind.PREFERENCES) {
             final var options = this.user().get(InventoryOptionsStorage.class);
-            options.applyInventory(action.options(), this.context.workbench());
+            final InventoryOptions updated = options.changeNativeInventoryBook(action.options(), this.context.workbench(),
+                    message.state().effectiveLayout());
             final var packet = PacketWrapper.create(ServerboundBedrockPackets.SET_PLAYER_INVENTORY_OPTIONS, this.user());
-            packet.write(BedrockTypes.INVENTORY_OPTIONS, action.options());
+            packet.write(BedrockTypes.INVENTORY_OPTIONS, updated);
             packet.sendToServer(BedrockProtocol.class);
             options.sendJavaSettings(this.user());
             this.presentationDirty = true;

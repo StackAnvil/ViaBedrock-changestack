@@ -77,6 +77,16 @@ public final class InventoryOptionsStorage implements StorableObject {
         return changed;
     }
 
+    /** A local tab or filter edit reports the visible layout, unless the server supplied an automatic layout. */
+    public InventoryOptions changeNativeInventoryBook(final InventoryOptions requested, final boolean crafting, final int visibleLayout) {
+        final int layout = crafting ? requested.craftingLayout() : requested.inventoryLayout();
+        final int selected = !this.receivedInventoryOptions && layout == InventoryLayout.None.getValue() ? visibleLayout : layout;
+        this.inventoryOptions = new InventoryOptions(requested.leftTab(), requested.rightTab(), requested.filtering(),
+                crafting ? this.inventoryOptions.inventoryLayout() : selected, crafting ? selected : this.inventoryOptions.craftingLayout());
+        this.projectInventory(crafting);
+        return this.inventoryOptions;
+    }
+
     public InventoryOptions changeJavaInventoryBook(final boolean crafting, final boolean open, final boolean filtering) {
         final int requestedLayout = (open ? InventoryLayout.Default : InventoryLayout.InventoryOnly).getValue();
         final var previous = this.inventoryOptions;
