@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import org.mockito.MockedStatic;
 import java.util.logging.Logger;
 import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PackType;
 import net.raphimc.viabedrock.protocol.provider.impl.InMemoryResourcePackProvider;
 import org.junit.jupiter.api.Test;
 
@@ -132,6 +133,32 @@ class ResourcePackLoadStateTrackerTest {
         tracker.loadedFuture().get(5, TimeUnit.SECONDS);
         assertNull(tracker.getRequest(declined));
         tracker.onRemove();
+    }
+
+    @Test
+    void downloadedAddonSettlesItsOfferButCannotSupplyResources() throws Exception {
+        final ResourcePack addon = pack(new byte[]{1});
+        final ResourcePack resources = pack(new byte[]{2});
+        final var tracker = new ResourcePackLoadStateTracker(null, new ResourcePackLoadStateTracker.Info[]{
+            new ResourcePackLoadStateTracker.Info(addon.key(), new byte[0], "", null),
+            new ResourcePackLoadStateTracker.Info(resources.key(), new byte[0], "", null)});
+        try (MockedStatic<ViaBedrock> viaBedrock = mockStatic(ViaBedrock.class)) {
+            final ViaBedrockPlatform platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            viaBedrock.when(ViaBedrock::getPlatform).thenReturn(platform);
+
+            tracker.acceptDownload(PackType.Resources, resources);
+            assertFalse(tracker.loadedFuture().isDone());
+            tracker.acceptDownload(PackType.Addon, addon);
+            tracker.loadedFuture().get(5, TimeUnit.SECONDS);
+
+            tracker.loadUnrequestedResourcePacks(new PackManifest.Id[]{resources.key()});
+            assertSame(resources, tracker.getResourcePack(resources.key()));
+            assertNull(tracker.getResourcePack(addon.key()));
+            assertThrows(IllegalStateException.class, () -> tracker.loadUnrequestedResourcePacks(new PackManifest.Id[]{addon.key()}));
+        } finally {
+            tracker.onRemove();
+        }
     }
 
     private static ResourcePack pack(final byte[] payload) {

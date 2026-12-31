@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.resourcepack.content.ZipContent;
 import net.raphimc.viabedrock.api.resourcepack.http.BedrockPackDownloader;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PackType;
 import net.raphimc.viabedrock.protocol.packet.ResourcePackClientResponse;
 import net.raphimc.viabedrock.protocol.provider.BuiltinResourcePackProvider;
 import net.raphimc.viabedrock.protocol.provider.ResourcePackDownloadProvider;
@@ -51,6 +52,7 @@ public class ResourcePackLoadStateTracker extends StoredObject {
     private final Map<PackManifest.Id, Info> requests = new HashMap<>();
     private final Map<PackManifest.Id, ResourcePack> resourcePacks = new ConcurrentHashMap<>();
     private final Set<PackManifest.Id> remoteResourcePacks = ConcurrentHashMap.newKeySet();
+    private final Set<PackManifest.Id> nonResourceDownloads = ConcurrentHashMap.newKeySet();
     private final PackSession<PackManifest.Id> session;
     private final ExecutorService executor = new ForkJoinPool(Runtime.getRuntime().availableProcessors(), pool -> {
         final ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
@@ -71,6 +73,16 @@ public class ResourcePackLoadStateTracker extends StoredObject {
 
     public Info getRequest(final PackManifest.Id key) {
         return this.requests.get(key);
+    }
+
+    public void acceptDownload(final PackType type, final ResourcePack resourcePack) {
+        if (type == PackType.Resources) {
+            this.addRemoteResourcePack(resourcePack);
+        } else if (this.requests.containsKey(resourcePack.key())) {
+            // A completed transfer can satisfy INFO without providing a resource for STACK.
+            this.nonResourceDownloads.add(resourcePack.key());
+            this.finishRequest(resourcePack.key());
+        }
     }
 
     public void addRemoteResourcePack(final ResourcePack resourcePack) {
@@ -100,8 +112,12 @@ public class ResourcePackLoadStateTracker extends StoredObject {
 
     public void addLocalResourcePack(final ResourcePack resourcePack) {
         this.resourcePacks.put(resourcePack.key(), resourcePack);
-        if (this.session.accept(resourcePack.key())) {
-            ViaBedrock.getPlatform().getLogger().log(Level.INFO, "All resource packs have been loaded");
+        this.finishRequest(resourcePack.key());
+    }
+
+    private void finishRequest(final PackManifest.Id key) {
+        if (this.session.accept(key)) {
+            ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Finished processing requested resource packs");
             this.session.finish();
         }
     }
@@ -212,6 +228,9 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         for (PackManifest.Id key : keys) {
             if (this.resourcePacks.containsKey(key)) {
                 continue;
+            }
+            if (this.nonResourceDownloads.contains(key)) {
+                throw new IllegalStateException("Server selected a non-resource download as a resource pack: " + key);
             }
             if (BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(key)) {
                 this.resourcePacks.put(key, BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(key));

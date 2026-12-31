@@ -290,8 +290,8 @@ public final class ResourcePackPackets {
                 () -> user.getChannel().isActive() && user.get(ResourcePackDownloadTracker.class) == downloadTracker
                         && user.get(ResourcePackLoadStateTracker.class) == loadStateTracker,
                 downloadTracker, key, download, resourcePack -> {
-                    if (download.type() == PackType.Resources && loadStateTracker != null) {
-                        loadStateTracker.addRemoteResourcePack(resourcePack);
+                    if (loadStateTracker != null) {
+                        loadStateTracker.acceptDownload(download.type(), resourcePack);
                     }
                 }, error -> failDownload(user, loadStateTracker, error));
     }
