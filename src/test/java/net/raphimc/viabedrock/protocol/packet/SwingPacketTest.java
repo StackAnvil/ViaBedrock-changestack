@@ -22,6 +22,7 @@ import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
@@ -29,6 +30,7 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSource;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.EntityEffect;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
@@ -116,6 +118,42 @@ final class SwingPacketTest {
         } finally {
             input.release();
         }
+    }
+
+    @Test
+    void earlyAirClickStillReportsMissWithoutRestartingThePreviousHand() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        ClientPlayerPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.PUNCH), eq(ServerboundBedrockPackets.ANIMATE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        final var inventory = mock(InventoryTracker.class, RETURNS_DEEP_STUBS);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.swingDuration(inventory.getOffhandContainer().getItem(0))).thenReturn(6);
+        final var player = new ClientPlayerEntity(user, 7, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        when(tracker.getClientPlayer()).thenReturn(player);
+        player.startSwing(HandSlot.Offhand);
+        for (int tick = 0; tick < 3; tick++) {
+            player.tick();
+        }
+        final var early = new PacketWrapperImpl(ServerboundPackets26_3.PUNCH, null, user);
+        handler.getValue().handle(early);
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.MissedSwing));
+        assertTrue(early.isCancelled());
+
+        player.authInputData().clear();
+        player.tick();
+        final var ready = new PacketWrapperImpl(ServerboundPackets26_3.PUNCH, null, user);
+        handler.getValue().handle(ready);
+        assertFalse(ready.isCancelled());
+        assertEquals("attack", ready.get(BedrockTypes.OPTIONAL_STRING, 0));
+        assertTrue(player.authInputData().contains(PlayerAuthInputData.MissedSwing));
     }
 
     @Test

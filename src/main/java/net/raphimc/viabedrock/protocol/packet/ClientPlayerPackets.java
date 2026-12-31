@@ -1442,8 +1442,12 @@ public final class ClientPlayerPackets {
                 return;
             }
 
-            clientPlayer.startSwing(HandSlot.Mainhand);
-            ActorSwingPacketFactory.writeSwing(wrapper, clientPlayer.runtimeId(), ActorSwingSource.Attack, HandSlot.Mainhand);
+            // The input frame records a miss even when the previous hand cannot restart yet.
+            if (clientPlayer.startSwing(HandSlot.Mainhand)) {
+                ActorSwingPacketFactory.writeSwing(wrapper, clientPlayer.runtimeId(), ActorSwingSource.Attack, HandSlot.Mainhand);
+            } else {
+                wrapper.cancel();
+            }
 
             clientPlayer.addAuthInputData(PlayerAuthInputData.MissedSwing);
         });
