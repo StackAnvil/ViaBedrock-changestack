@@ -59,6 +59,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.data.generated.java.RegistryKeys;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
@@ -591,6 +592,73 @@ class ActorEventEffectsTest {
         };
         EntityPackets.register(protocol);
         return protocol.handle();
+    }
+
+    @Test
+    void localHurtWithoutDamagePlaysTheCauseSoundWithoutFlashing() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getBedrockBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.17.0"));
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+
+        assertTrue(actorEvent(user, 7, 81, 9).isCancelled());
+        verify(player).playSound("mob.player.hurt_drown");
+    }
+
+    @Test
+    void localDeathPlaysEvenIfTheHealthUpdateArrivedFirst() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+        when(player.type()).thenReturn("minecraft:player");
+        when(player.isDead()).thenReturn(true);
+
+        assertTrue(actorEvent(user, 7, 3).isCancelled());
+        verify(player).playSound("death");
+    }
+
+    @Test
+    void localBerryDamageLetsJavaPlayTheHurtSoundOnce() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        final var player = mock(ClientPlayerEntity.class);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        final var registries = new CompoundTag();
+        final var damageTypes = new CompoundTag();
+        final var bush = new CompoundTag();
+        bush.putString("effects", "poking");
+        damageTypes.put("minecraft:cactus", new CompoundTag());
+        damageTypes.put("minecraft:sweet_berry_bush", bush);
+        registries.put(RegistryKeys.DAMAGE_TYPE, damageTypes);
+        when(session.getJavaRegistries()).thenReturn(registries);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+        when(player.user()).thenReturn(user);
+        when(player.javaPosition()).thenReturn(new Position3f(0.5F, 63F, 1.5F));
+        when(chunks.getBlockState(new BlockPosition(0, 63, 1))).thenReturn(42);
+        when(blocks.blockState(42)).thenReturn(BlockState.fromString("minecraft:sweet_berry_bush[growth=3]"));
+
+        final var packet = actorEvent(user, 7, 2, 1);
+        assertEquals(ClientboundPackets26_4.DAMAGE_EVENT, packet.getPacketType());
+        assertEquals(1, packet.get(Types.VAR_INT, 1));
+        verify(player, never()).playSound(anyString());
     }
 
     @Test

@@ -783,7 +783,10 @@ public final class EntityPackets {
                 case HURT -> {
                     final CompoundTag damageTypeRegistry = gameSession.getJavaRegistries().getCompoundTag(RegistryKeys.DAMAGE_TYPE);
                     final SharedTypes_Legacy_ActorDamageCause damageCause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
-                    final CompoundTag damageTypeEntry = damageTypeRegistry.getCompoundTag(BedrockProtocol.MAPPINGS.getBedrockToJavaDamageCauses().get(damageCause));
+                    // Java selects local hurt audio from the damage type. Remote players receive a separate sound.
+                    final String damageType = entity == entityTracker.getClientPlayer() && isBerryContact(entity, damageCause)
+                            ? "minecraft:sweet_berry_bush" : BedrockProtocol.MAPPINGS.getBedrockToJavaDamageCauses().get(damageCause);
+                    final CompoundTag damageTypeEntry = damageTypeRegistry.getCompoundTag(damageType);
 
                     wrapper.setPacketType(ClientboundPackets26_4.DAMAGE_EVENT);
                     wrapper.write(Types.VAR_INT, entity.javaId()); // entity id
@@ -797,6 +800,7 @@ public final class EntityPackets {
                 }
                 case DEATH -> {
                     wrapper.cancel();
+                    entity.playSound(mobSound(entity, "death"));
                     final boolean wasAlive = entity instanceof LivingEntity livingEntity && !livingEntity.isDead();
                     if (entity instanceof LivingEntity livingEntity) {
                         livingEntity.setHealth(0F);
@@ -805,15 +809,11 @@ public final class EntityPackets {
                             // Native spawns the death cloud when the 20-tick death animation ends, for the local player too.
                             livingEntity.startDeath();
                         }
+                    } else {
+                        PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
                     }
                     if (entity == entityTracker.getClientPlayer()) {
                         PacketFactory.sendJavaLocalDeath(wrapper.user(), wasAlive);
-                    }
-                    if (entity != entityTracker.getClientPlayer()) {
-                        entity.playSound(mobSound(entity, "death"));
-                        if (!(entity instanceof LivingEntity)) {
-                            PacketFactory.sendJavaEntityEvent(wrapper.user(), entity, EntityEvent.POOF);
-                        }
                     }
                 }
                 case SQUID_FLEEING -> {
@@ -935,12 +935,9 @@ public final class EntityPackets {
                 }
                 case HURT_WITHOUT_RECEIVING_DAMAGE -> {
                     wrapper.cancel();
-                    // The native hurt path also starts the hurt time, but marks the actor to skip the red flash.
-                    // Java has no hurt animation without the flash, so only the hurt sound plays.
-                    if (entity != entityTracker.getClientPlayer()) {
-                        final var cause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
-                        entity.playSound(hurtSound(entity, cause, gameSession));
-                    }
+                    // Java damage events flash red and play the local sound. Send only the sound for this event.
+                    final var cause = SharedTypes_Legacy_ActorDamageCause.getByValue(data, SharedTypes_Legacy_ActorDamageCause.Override);
+                    entity.playSound(hurtSound(entity, cause, gameSession));
                 }
                 case SPAWN_ALIVE -> {
                     wrapper.cancel();
@@ -1833,6 +1830,21 @@ public final class EntityPackets {
         };
     }
 
+    private static boolean isBerryContact(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause) {
+        if (cause != SharedTypes_Legacy_ActorDamageCause.Contact) {
+            return false;
+        }
+        // The actor event omits the contacting block. Use the tracked block at the player's feet.
+        final Position3f feet = entity.javaPosition();
+        final ChunkTracker chunks = entity.user().get(ChunkTracker.class);
+        if (feet == null || chunks == null) {
+            return false;
+        }
+        final BlockPosition position = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
+        final var block = entity.user().get(BlockStateRewriter.class).blockState(chunks.getBlockState(position));
+        return block != null && "minecraft:sweet_berry_bush".equals(block.namespacedIdentifier());
+    }
+
     private static String hurtSound(final Entity entity, final SharedTypes_Legacy_ActorDamageCause cause, final GameSessionStorage session) {
         if (entity instanceof LivingEntity living && living.isWearingWolfArmor() && wolfArmorAbsorbs(cause)) {
             return "hurt.reduced";
@@ -1843,17 +1855,8 @@ public final class EntityPackets {
         if (!(entity instanceof PlayerEntity)) {
             return mobSound(entity, "hurt");
         }
-        if (cause == SharedTypes_Legacy_ActorDamageCause.Contact) {
-            // The actor event omits the contacting block. Use the tracked block at the player's feet.
-            final Position3f feet = entity.javaPosition();
-            final ChunkTracker chunks = entity.user().get(ChunkTracker.class);
-            if (feet != null && chunks != null) {
-                final BlockPosition position = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
-                final var block = entity.user().get(BlockStateRewriter.class).blockState(chunks.getBlockState(position));
-                if (block != null && "minecraft:sweet_berry_bush".equals(block.namespacedIdentifier())) {
-                    return "block.sweet_berry_bush.hurt";
-                }
-            }
+        if (isBerryContact(entity, cause)) {
+            return "block.sweet_berry_bush.hurt";
         }
         if (session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
             return "hurt";
