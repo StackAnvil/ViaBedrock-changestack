@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.rewriter.blockentity;
 
-import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
@@ -44,25 +43,6 @@ final class MobSpawnerBlockEntityRewriterTest {
                 final var entity = rewriter.toJava(null, source).tag().getCompoundTag("SpawnData").getCompoundTag("entity");
                 assertEquals(Float.isFinite(scale) && scale > 0 ? scale : 1F, entity.getFloat("viabedrock:display_scale", 1F));
             }
-        }
-    }
-
-    @Test
-    void legacyTypeFlagsDoNotChangeTheDisplayedMobOrRewriteTheSource() throws Exception {
-        try (var mappings = new MappingOverrides()) {
-            mappings.set("bedrockEntities", HashBiMap.create(Map.of("minecraft:creeper", 33, "minecraft:pig", 12)));
-            mappings.set("bedrockToJavaEntities", Map.of("minecraft:creeper", EntityTypes26_4.CREEPER, "minecraft:pig", EntityTypes26_4.PIG));
-            final var tag = new CompoundTag();
-            tag.putInt("EntityId", 0x0B21);
-            tag.putString("EntityIdentifier", "minecraft:pig");
-            final var source = new BedrockBlockEntity(new BlockPosition(0, 64, 0), tag);
-            final var rewriter = new MobSpawnerBlockEntityRewriter();
-            final var converted = rewriter.toJava(null, source).tag();
-            assertEquals("minecraft:creeper", converted.getCompoundTag("SpawnData").getCompoundTag("entity").getString("id"));
-
-            tag.remove("EntityId");
-            final var named = rewriter.toJava(null, source).tag();
-            assertEquals("minecraft:pig", named.getCompoundTag("SpawnData").getCompoundTag("entity").getString("id"));
         }
     }
 

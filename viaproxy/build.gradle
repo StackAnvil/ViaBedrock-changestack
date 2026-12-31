@@ -4,13 +4,32 @@ plugins {
 
 base.archivesName = project.maven_name
 
+// StackAnvil builds bundle the natives of its pinned libdatachannel-java fork release
+def stackAnvilLibDataChannelVersion = providers.gradleProperty("stackanvilLibDataChannelVersion")
+if (stackAnvilLibDataChannelVersion.present) {
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            // Later transports require withDataChannelDscp, absent from the pinned native binding.
+            if (requested.group == "org.cloudburstmc.netty" && requested.name == "netty-transport-nethernet") {
+                useVersion("2.0.0.CR6-20261030.131938-23")
+            }
+            if (requested.group == "dev.opencollab" && requested.name.startsWith("libdatachannel-java")) {
+                useVersion(stackAnvilLibDataChannelVersion.get())
+            }
+        }
+    }
+}
+
 repositories {
     def stackAnvilMavenRepo = providers.gradleProperty("stackanvilMavenRepo")
     if (stackAnvilMavenRepo.present) {
         maven {
             name = "StackAnvilLocal"
             url = uri(stackAnvilMavenRepo.get())
-            content { includeGroup "org.oryxel.cube" }
+            content {
+                includeGroup "org.oryxel.cube"
+                includeGroup "dev.opencollab"
+            }
         }
     }
     maven {
@@ -42,7 +61,14 @@ configurations {
     }
 }
 
+test {
+    useJUnitPlatform()
+}
+
 dependencies {
+    testImplementation "org.junit.jupiter:junit-jupiter:6.1.3"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher:6.1.3"
+
     viaProxy("net.raphimc:ViaProxy:3.5.2-SNAPSHOT") {
         transitive = false
     }
@@ -55,11 +81,28 @@ dependencies {
     includeInJar("org.cloudburstmc.netty:netty-transport-nethernet:2.0.0.CR6-20261203.181844-28") {
         exclude group: "io.netty"
         exclude group: "org.bouncycastle"
+        exclude group: "dev.opencollab", module: "libdatachannel-java"
     }
-    includeInJar "dev.opencollab:libdatachannel-java-arch-detect:0.24.6.0-20261201.112142-16"
+    def libDataChannelVersion = "0.24.6.0-20261201.112142-16"
+    includeInJar "dev.opencollab:libdatachannel-java:$libDataChannelVersion"
+    includeInJar("dev.opencollab:libdatachannel-java-arch-detect:$libDataChannelVersion") {
+        exclude group: "dev.opencollab", module: "libdatachannel-java"
+    }
 }
 
 runViaProxy {
     // Load ViaBedrock and its bundled dependencies through ViaProxy's plugin loader.
     classpath = configurations.viaProxy
+}
+
+// Stage the plugin alongside its matching core for the standalone proxy build.
+def localRepo = providers.gradleProperty("stackanvilMavenRepo")
+if (localRepo.present) {
+    def release = rootProject.version
+    def stagePlugin = tasks.register("stageStackAnvilPlugin", Copy) {
+        from(tasks.named("jar"))
+        into(file("${localRepo.get()}/net/raphimc/ViaBedrock/$release"))
+        rename { "ViaBedrock-$release-viaproxy.jar" }
+    }
+    assemble.dependsOn(stagePlugin)
 }
