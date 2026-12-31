@@ -307,6 +307,14 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.inBed() ? this.eyeOffset() : STANDING_EYE_OFFSET;
     }
 
+    @Override
+    public Position3f javaPosition() {
+        // Match completed predictions against the same origin used to encode the movement.
+        // A retained bed frame still uses the sleeping origin until the first exit position.
+        return this.position.equals(this.sleepingInputPosition) ? super.javaPosition()
+                : this.position.subtract(0F, this.movementEyeOffset(), 0F);
+    }
+
     private Position3f movementPosition(final float x, final float y, final float z) {
         // A completed frame can still describe the bed while the wake teleport is in transit.
         final float offset = this.eyeOffset();

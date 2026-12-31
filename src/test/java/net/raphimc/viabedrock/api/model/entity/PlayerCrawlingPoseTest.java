@@ -157,7 +157,9 @@ class PlayerCrawlingPoseTest {
         assertEquals(118.90625F, player.position().y());
         assertEquals(Position3f.ZERO, player.playerInputDelta(bed));
         assertTrue(player.hasSleepingInput());
+        assertEquals(118.5625F, player.javaPosition().y());
         assertTrue(player.updatePredictionPosition(new Position3f(-0.5F, 118.1F, 3.5F)));
+        assertEquals(118.1F, player.javaPosition().y(), 0.0001F);
         assertEquals(Position3f.ZERO, player.playerInputDelta(bed));
         assertFalse(player.hasSleepingInput());
         final Position3f exit = player.position();
