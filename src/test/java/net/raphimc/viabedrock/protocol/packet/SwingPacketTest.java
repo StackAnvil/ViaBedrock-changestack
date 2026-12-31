@@ -19,12 +19,14 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.NativeActorAttack;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
@@ -33,6 +35,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.EntityEffect;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -45,6 +48,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -117,6 +122,45 @@ final class SwingPacketTest {
             disconnect.verify(() -> BedrockProtocol.kickForIllegalState(eq(user), anyString()));
         } finally {
             input.release();
+        }
+    }
+
+    @Test
+    void actorHitSendsOneTransactionWithSwingsOnlyWhenTheHandCanRestart() {
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(user.get(InventoryTracker.class)).thenReturn(mock(InventoryTracker.class, RETURNS_DEEP_STUBS));
+        when(user.get(ItemRewriter.class)).thenReturn(mock(ItemRewriter.class));
+        final var attack = new NativeActorAttack(8, UUID.randomUUID(), UUID.randomUUID(), Position3f.ZERO);
+        final var target = mock(Entity.class);
+        when(target.runtimeId()).thenReturn(17L);
+        when(tracker.nativeAttackTarget(attack)).thenReturn(target);
+        final var player = mock(ClientPlayerEntity.class);
+        when(tracker.getClientPlayer()).thenReturn(player);
+        when(player.startSwing(HandSlot.Mainhand)).thenReturn(true, false);
+        final var sent = new ArrayList<ServerboundBedrockPackets>();
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(any(ServerboundBedrockPackets.class), eq(user))).thenAnswer(call -> {
+                final ServerboundBedrockPackets type = call.getArgument(0);
+                final var packet = spy(new PacketWrapperImpl(type, null, user));
+                doAnswer(send -> {
+                    sent.add(type);
+                    if (type == ServerboundBedrockPackets.INVENTORY_TRANSACTION) {
+                        assertEquals(17L, packet.get(BedrockTypes.UNSIGNED_VAR_LONG, 0));
+                    } else {
+                        assertEquals("attack", packet.get(BedrockTypes.OPTIONAL_STRING, 0));
+                    }
+                    return null;
+                }).when(packet).sendToServer(BedrockProtocol.class);
+                return packet;
+            });
+            ClientPlayerPackets.handleNativeActorAttack(user, attack);
+            assertEquals(List.of(ServerboundBedrockPackets.ANIMATE, ServerboundBedrockPackets.INVENTORY_TRANSACTION,
+                    ServerboundBedrockPackets.ANIMATE), sent);
+            sent.clear();
+            ClientPlayerPackets.handleNativeActorAttack(user, attack);
+            assertEquals(List.of(ServerboundBedrockPackets.INVENTORY_TRANSACTION), sent);
         }
     }
 
