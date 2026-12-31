@@ -48,7 +48,6 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.BitSets;
-import net.raphimc.viabedrock.api.util.CameraRotation;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -1358,9 +1357,9 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
-            final Position2f interactRotation = camera.renderedRotation(wrapper.user(), clientPlayer.rotation());
-            wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.cameraStep(interactRotation.x())); // interact pitch
-            wrapper.write(BedrockTypes.FLOAT_LE, CameraRotation.interactYaw(interactRotation.y())); // interact yaw
+            final Position2f interactRotation = camera.interactionRotation(wrapper.user(), clientPlayer.rotation(), clientPlayer.position());
+            wrapper.write(BedrockTypes.FLOAT_LE, interactRotation.x()); // interact pitch
+            wrapper.write(BedrockTypes.FLOAT_LE, interactRotation.y()); // interact yaw
             if (predictionStorage.movementSyncDue(clientPlayer.age())) {
                 final var sync = PacketWrapper.create(ServerboundBedrockPackets.MOVEMENT_PREDICTION_SYNC, wrapper.user());
                 writeMovementSync(sync, clientPlayer, completedPrediction ? prediction.posture() : inputPosture);

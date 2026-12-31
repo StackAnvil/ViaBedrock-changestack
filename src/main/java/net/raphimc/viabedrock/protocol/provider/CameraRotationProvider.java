@@ -19,6 +19,9 @@ package net.raphimc.viabedrock.protocol.provider;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.platform.providers.Provider;
+import net.pistonmaster.stackanvil.camera.CameraPose.Vector;
+import net.raphimc.viabedrock.api.model.CameraAimAssistFrame;
+import net.raphimc.viabedrock.api.util.CameraRotation;
 import net.raphimc.viabedrock.protocol.model.Position2f;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
@@ -42,6 +45,23 @@ public class CameraRotationProvider implements Provider {
      */
     public Position2f renderedRotation(final UserConnection user, final Position3f rotation) {
         return new Position2f(rotation.x(), rotation.y());
+    }
+
+    /** Return the selected world point, or null when the rendered camera controls interaction. */
+    public Position3f assistedTarget(final UserConnection user) {
+        return null;
+    }
+
+    /** Assisted angles come directly from the target vector, without the rendered camera step. */
+    public Position2f interactionRotation(final UserConnection user, final Position3f rotation, final Position3f origin) {
+        final Position3f target = this.assistedTarget(user);
+        if (target == null) {
+            final Position2f rendered = this.renderedRotation(user, rotation);
+            return new Position2f(CameraRotation.cameraStep(rendered.x()), CameraRotation.interactYaw(rendered.y()));
+        }
+        final var angles = CameraAimAssistFrame.interaction(new CameraAimAssistFrame.Angles(rotation.x(), rotation.y()),
+                new Vector(origin.x(), origin.y(), origin.z()), new Vector(target.x(), target.y(), target.z()));
+        return new Position2f(angles.pitch(), angles.yaw());
     }
 
 }
