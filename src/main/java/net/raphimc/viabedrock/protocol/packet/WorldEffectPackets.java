@@ -280,7 +280,7 @@ public final class WorldEffectPackets {
             if (globalSound) {
                 volume = Integer.MAX_VALUE;
             } else if ("swim".equals(soundEvent)) {
-                // The native sound handler (REA: 0x1453ebb21) plays swim at data / 16777215 instead of the definition's volume.
+                // The native sound handler (REA: 0x145d77337) plays swim at data / 16777215 instead of the definition's volume.
                 volume = data / SWIM_VOLUME_RANGE;
             } else {
                 volume = MathUtil.randomFloatInclusive(configuredSound.volume().min(), configuredSound.volume().max());
@@ -1144,24 +1144,14 @@ public final class WorldEffectPackets {
     }
 
     private static SoundEvents.Sound tryFindSound(final UserConnection user, final String soundEvent, final int data, final String entityIdentifier, final boolean isBabyMob) {
-        final Map<String, SoundEvents.Sound> soundEvents = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(soundEvent);
+        final var events = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents();
+        final Map<String, SoundEvents.Sound> soundEvents = events.get(soundEvent);
         if (soundEvents == null) {
             return null;
         }
         SoundEvents.Sound configuredSound = null;
         if (!entityIdentifier.isEmpty()) { // entity specific sound
-            final String entityId = Key.namespaced(entityIdentifier);
-            configuredSound = soundEvents.get(entityId);
-            if (configuredSound == null && "minecraft:chicken".equals(entityId) && soundEvent.endsWith(".baby")) {
-                final String adultEvent = soundEvent.substring(0, soundEvent.length() - ".baby".length());
-                final Map<String, SoundEvents.Sound> adultSounds = BedrockProtocol.MAPPINGS.getBedrockLevelSoundEvents().get(adultEvent);
-                if (adultSounds != null && (configuredSound = adultSounds.get(entityId)) != null) {
-                    return babyMobSound(adultEvent, entityId, configuredSound);
-                }
-            }
-            if (isBabyMob && configuredSound != null) {
-                configuredSound = babyMobSound(soundEvent, entityId, configuredSound);
-            }
+            configuredSound = entitySound(events, soundEvent, Key.namespaced(entityIdentifier), isBabyMob);
         }
         if (configuredSound == null && data != -1) { // block specific sound
             final BlockState blockState = user.get(BlockStateRewriter.class).blockState(data);
@@ -1228,18 +1218,32 @@ public final class WorldEffectPackets {
         wrapper.write(Types.LONG, seed);
     }
 
-    private static SoundEvents.Sound babyMobSound(final String soundEvent, final String entityIdentifier, final SoundEvents.Sound sound) {
-        if ("minecraft:chicken".equals(entityIdentifier)) {
-            final String babyChickenSound = switch (soundEvent) {
-                case "ambient" -> "mob.baby_chicken.ambient";
-                case "death" -> "mob.baby_chicken.death";
-                case "hurt" -> "mob.baby_chicken.hurt";
-                case "step" -> "mob.baby_chicken.step";
-                default -> null;
-            };
-            if (babyChickenSound != null) {
-                return new SoundEvents.Sound(babyChickenSound, sound.volume().min(), sound.volume().max(), sound.pitch().min(), sound.pitch().max());
+    static SoundEvents.Sound entitySound(final Map<String, Map<String, SoundEvents.Sound>> events, final String event, final String entity, final boolean baby) {
+        final String fallback = switch (event) {
+            case "hurt.baby" -> "hurt";
+            case "death.baby" -> "death";
+            case "step.baby" -> "step";
+            case "ambient.baby" -> "ambient";
+            default -> null;
+        };
+        SoundEvents.Sound sound = events.getOrDefault(event, Map.of()).get(entity);
+        if (sound == null && fallback != null) {
+            sound = events.getOrDefault(fallback, Map.of()).get(entity);
+        }
+        if (sound == null || (!baby && fallback == null)) {
+            return sound;
+        }
+        if ("minecraft:chicken".equals(entity)) {
+            final String chickenEvent = fallback != null ? fallback : event;
+            switch (chickenEvent) {
+                case "ambient", "death", "hurt", "step" -> {
+                    // The baby variant supplies volume 1 and pitch 0.5 before the native pitch increase.
+                    return new SoundEvents.Sound("mob.baby_chicken." + chickenEvent, 1F, 1F, 1F, 1F);
+                }
             }
+        }
+        if (!baby && "ambient.baby".equals(event)) {
+            return sound;
         }
         return new SoundEvents.Sound(sound.name(), sound.volume().min(), sound.volume().max(), sound.pitch().min() + 0.5F, sound.pitch().max() + 0.5F);
     }
