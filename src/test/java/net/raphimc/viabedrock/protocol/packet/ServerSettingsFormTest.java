@@ -193,6 +193,19 @@ final class ServerSettingsFormTest {
     }
 
     @Test
+    void customTextAcceptsTheDialogLimitAndRejectsLongerSubmissions() throws Exception {
+        final var form = FormSerializer.deserialize("""
+                {"type":"custom_form","title":"Name","content":[{"type":"input","text":"Name","placeholder":""}]}
+                """);
+        final var values = new CompoundTag();
+        final String name = "a".repeat(100);
+        values.putString("0", name);
+        assertEquals("[\"" + name + "\"]", FormPackets.modalResponse(form, values, List.of()));
+        values.putString("0", name + "b");
+        assertNull(FormPackets.modalResponse(form, values, List.of()));
+    }
+
+    @Test
     void customChoicesKeepTheirIndicesAndRejectNonfiniteSliderValues() throws Exception {
         final var form = FormSerializer.deserialize("""
                 {"type":"custom_form","title":"Choices","content":[

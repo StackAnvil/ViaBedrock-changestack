@@ -83,6 +83,7 @@ import java.util.List;
 final class FormPackets {
 
     static final int DIALOG_BUTTON_WIDTH = 200;
+    private static final int CUSTOM_INPUT_MAX_LENGTH = 100;
     private static final int DIALOG_FAKE_BUTTON_WIDTH = 300;
     private static final String DIALOG_FAKE_BUTTON_TEXT =
             "This is not actually a button, but has to be one because dialogs don't support adding"
@@ -504,7 +505,7 @@ final class FormPackets {
                             new TextInput(
                                     TextUtil.stringToTextComponent(
                                             textField.getText()));
-                    textInput.setMaxLength(100);
+                    textInput.setMaxLength(CUSTOM_INPUT_MAX_LENGTH);
                     textInput.setInitial(textField.getDefaultValue());
                     actionDialog.getInputs().add(new Input(inputKey, textInput));
                 } else if (element instanceof HeaderFormElement header) {
@@ -746,7 +747,7 @@ final class FormPackets {
                 }
                 stepSlider.setSelected(choice);
             } else if (element instanceof TextFieldFormElement textField) {
-                if (!(payload.get(key) instanceof StringTag text)) {
+                if (!(payload.get(key) instanceof StringTag text) || text.getValue().length() > CUSTOM_INPUT_MAX_LENGTH) {
                     return false;
                 }
                 textField.setValue(text.getValue());
