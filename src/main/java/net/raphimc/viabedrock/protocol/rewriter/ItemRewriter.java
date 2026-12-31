@@ -26,6 +26,8 @@ import com.viaversion.viaversion.api.connection.StoredObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
+import com.viaversion.viaversion.api.minecraft.item.data.SwingAnimation;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.data.DyedColor;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
@@ -495,6 +497,9 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
             }
         }
 
+        if (animation.swingDurationTicks() != null) {
+            javaItem.dataContainer().set(StructuredDataKey.ATTACK_ANIMATION, javaSwingAnimation(animation.swingDurationTicks()));
+        }
         CustomAttachableResourceRewriter.applyItemModel(this.user().get(ResourcePackStorage.class), identifier, javaItem,
                 javaItemMapping != null && identifier.equals(javaItemMapping.identifier()));
         javaItem.dataContainer().set(StructuredDataKey.CUSTOM_DATA,
@@ -827,6 +832,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
 
     public Map<String, Integer> getItems() {
         return this.items;
+    }
+
+    public static SwingAnimation javaSwingAnimation(final int ticks) {
+        return new SwingAnimation(EnumTypes.SWING_ANIMATION1_21_11.idFromName("whack"), ticks);
     }
 
     public int swingDuration(final BedrockItem item) {

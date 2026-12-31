@@ -27,7 +27,6 @@ import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.Vector3d;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
-import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
 import com.viaversion.viaversion.api.minecraft.item.data.SwingAnimation;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -125,7 +124,7 @@ public final class EntityPackets {
     // The native helper turns the breath direction by about 11.25 degrees per ring with these factors.
     private static final float BREATH_RING_COS = 0.98078525F;
     private static final float BREATH_RING_SIN = 0.19509032F;
-    private static final SwingAnimation DEFAULT_SWING_ANIMATION = new SwingAnimation(EnumTypes.SWING_ANIMATION1_21_11.idFromName("whack"), 6);
+    private static final SwingAnimation DEFAULT_SWING_ANIMATION = ItemRewriter.javaSwingAnimation(6);
     private static final PacketHandler SYNC_ENTITY_PROPERTY_HANDLER = wrapper -> {
         wrapper.cancel();
         if (!wrapper.user().get(EntityPropertyTracker.class).addFromTag(wrapper.read(BedrockTypes.NETWORK_TAG), null)) {
@@ -1814,7 +1813,8 @@ public final class EntityPackets {
         }
         wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
         wrapper.write(Types.VAR_INT, hand.getValue()); // hand
-        wrapper.write(SwingAnimation.TYPE, DEFAULT_SWING_ANIMATION);
+        wrapper.write(SwingAnimation.TYPE, entity instanceof ClientPlayerEntity player
+                ? ItemRewriter.javaSwingAnimation(player.baseSwingDuration(hand)) : DEFAULT_SWING_ANIMATION);
     }
 
     static EntityEvent javaEntityEvent(final ActorEvent event, final EntityTypes26_4 javaEntityType) {

@@ -21,6 +21,8 @@ import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.data.EnumTypes;
+import com.viaversion.viaversion.api.minecraft.item.data.SwingAnimation;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
@@ -265,7 +267,11 @@ final class SwingPacketTest {
         try (var replies = mockStatic(ActorSwingPacketFactory.class)) {
             assertTrue(swing(handler.getValue(), user, 1, "interact").isCancelled());
             when(session.isOffhandParity()).thenReturn(true);
-            assertFalse(swing(handler.getValue(), user, 1, "interact").isCancelled());
+            final var offhand = swing(handler.getValue(), user, 1, "interact");
+            assertFalse(offhand.isCancelled());
+            // Java applies haste to the packet's base duration itself.
+            assertEquals(new SwingAnimation(EnumTypes.SWING_ANIMATION1_21_11.idFromName("whack"), 10),
+                    offhand.get(SwingAnimation.TYPE, 0));
             replies.verify(() -> ActorSwingPacketFactory.sendSwing(user, 7, ActorSwingSource.Interact, HandSlot.Offhand));
             for (int tick = 0; tick < 4; tick++) {
                 player.tick();

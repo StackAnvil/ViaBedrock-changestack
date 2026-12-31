@@ -362,11 +362,15 @@ public class ClientPlayerEntity extends PlayerEntity {
         playerAction.sendToServer(BedrockProtocol.class);
     }
 
-    private int swingDuration() {
+    public int baseSwingDuration(final HandSlot hand) {
         final InventoryTracker inventory = this.user.get(InventoryTracker.class);
-        final var held = this.swingingHand == HandSlot.Offhand ? inventory.getOffhandContainer().getItem(0)
+        final var held = hand == HandSlot.Offhand ? inventory.getOffhandContainer().getItem(0)
                 : inventory.getInventoryContainer().getSelectedHotbarItem();
-        final int base = this.user.get(ItemRewriter.class).swingDuration(held);
+        return this.user.get(ItemRewriter.class).swingDuration(held);
+    }
+
+    private int swingDuration() {
+        final int base = this.baseSwingDuration(this.swingingHand);
         final int speed = Math.max(this.effectLevel("minecraft:haste"), this.effectLevel("minecraft:conduit_power"));
         return speed > 0 ? base - speed : base + 2 * this.effectLevel("minecraft:mining_fatigue");
     }
