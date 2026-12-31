@@ -157,6 +157,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private BlockBreakingInfo blockBreakingAfterClose;
     private BlockBreakingInfo completedBlockBreaking;
     private boolean nativeMiningInput;
+    private BlockPosition continuingMiningTarget;
     private boolean nextInstantBreak;
     private boolean holdingFrame;
     private EntityTracker.ItemFrame attackedFrame;
@@ -559,10 +560,23 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.completedBlockBreaking = completed;
     }
 
-    public boolean continueCompletedBlockBreaking(final BlockBreakingInfo next) {
-        if (!this.hasNativeMiningInput() || this.completedBlockBreaking == null) {
+    public boolean continueBlockBreaking(final BlockBreakingInfo next) {
+        if (!this.hasNativeMiningInput()) {
             return false;
         }
+        if (this.completedBlockBreaking == null) {
+            // Java aborts the old block immediately before starting the new one on a held retarget.
+            if (this.continuingMiningTarget == null || this.continuingMiningTarget.equals(next.position())
+                    || this.authInputBlockActions.isEmpty()) {
+                return false;
+            }
+            final AuthInputBlockAction previous = this.authInputBlockActions.getLast();
+            if (previous.action() != PlayerActionType.AbortDestroyBlock || !this.continuingMiningTarget.equals(previous.position())) {
+                return false;
+            }
+            this.authInputBlockActions.removeLast();
+        }
+        this.continuingMiningTarget = null;
         this.completedBlockBreaking = null;
         this.setBlockBreakingInfo(next);
         this.addAuthInputBlockAction(new AuthInputBlockAction(PlayerActionType.ContinueDestroyBlock,
@@ -619,12 +633,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.holdingFrame |= input.holdingFrame();
         this.nextInstantBreak = input.instantBreak() && this.hasNativeMiningInput();
         if (!input.continuing() || !this.hasNativeMiningInput()) {
+            this.continuingMiningTarget = null;
             this.cancelCompletedBlockBreaking();
+        } else if (this.blockBreakingInfo != null) {
+            this.continuingMiningTarget = this.blockBreakingInfo.position();
         }
     }
 
     public void disableNativeMiningInput() {
         this.nativeMiningInput = false;
+        this.continuingMiningTarget = null;
         this.holdingFrame = false;
         this.nextInstantBreak = false;
         this.cancelCompletedBlockBreaking();
@@ -663,6 +681,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void completeAuthInputFrame() {
+        this.continuingMiningTarget = null;
         this.authInputData.clear();
         this.authInputBlockActions.clear();
         this.setAuthInputItemInteraction(null);

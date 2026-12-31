@@ -153,6 +153,35 @@ class MiningInputPacketTest {
     }
 
     @Test
+    void heldMiningContinuesAcrossTargetsUntilRelease() throws Exception {
+        final var user = survivalConnection();
+        final var player = user.get(EntityTracker.class).getClientPlayer();
+        final BlockPosition first = new BlockPosition(0, 111, 3);
+        final BlockPosition nearer = new BlockPosition(0, 111, 2);
+        ClientPlayerPackets.queueStartDestroyAction(player, first, Direction.NORTH, false);
+        player.completeAuthInputFrame();
+
+        accept(user, new PlayerMiningInput(true));
+        player.setBlockBreakingInfo(null);
+        player.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.AbortDestroyBlock, first, Direction.NORTH.ordinal()));
+        ClientPlayerPackets.queueStartDestroyAction(player, nearer, Direction.EAST, false);
+        assertEquals(List.of(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.ContinueDestroyBlock, nearer, Direction.EAST.ordinal())), player.authInputBlockActions());
+        assertEquals(nearer, player.blockBreakingInfo().position());
+        player.completeAuthInputFrame();
+
+        accept(user, new PlayerMiningInput(true));
+        accept(user, new PlayerMiningInput(false));
+        player.setBlockBreakingInfo(null);
+        player.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(
+                PlayerActionType.AbortDestroyBlock, nearer, Direction.DOWN.ordinal()));
+        ClientPlayerPackets.queueStartDestroyAction(player, first, Direction.NORTH, false);
+        assertEquals(List.of(PlayerActionType.AbortDestroyBlock, PlayerActionType.StartDestroyBlock),
+                player.authInputBlockActions().stream().map(ClientPlayerEntity.AuthInputBlockAction::action).toList());
+    }
+
+    @Test
     void validServerboundInputRetainsMiningWithoutClientboundChannelAdvertisement() throws Exception {
         final var user = survivalConnection();
         final var player = user.get(EntityTracker.class).getClientPlayer();

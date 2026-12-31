@@ -357,7 +357,7 @@ public final class ClientPlayerPackets {
     static void queueStartDestroyAction(final ClientPlayerEntity clientPlayer,
             final BlockPosition position, final Direction direction, final boolean creative) {
         final var target = new ClientPlayerEntity.BlockBreakingInfo(position, direction, clientPlayer.takeInstantBreak());
-        if (!creative && clientPlayer.continueCompletedBlockBreaking(target)) {
+        if (!creative && clientPlayer.continueBlockBreaking(target)) {
             return;
         }
         if (!creative && clientPlayer.isClosingCompletedBlockBreak()) {
