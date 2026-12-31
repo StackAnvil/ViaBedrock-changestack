@@ -62,6 +62,11 @@ public final class FoodUseFeed {
         return this.ticks >= 0 || this.ticks == -2;
     }
 
+    /** Returns whether Java is already rendering this food and auxiliary value. */
+    public boolean matches(final int data) {
+        return this.active() && this.data == data;
+    }
+
     /** Holds a use start until the server completes the current use. */
     public void holdRestart(final Runnable restart) {
         this.restart = restart;

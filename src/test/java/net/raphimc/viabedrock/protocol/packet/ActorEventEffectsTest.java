@@ -41,6 +41,7 @@ import net.raphimc.viabedrock.api.model.NativeSquidInk;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.FoodUseFeed;
 import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
@@ -269,6 +270,45 @@ class ActorEventEffectsTest {
             assertTrue(actorEvent(user, 7, 10).isCancelled());
             when(entities.getEntityByRid(7L)).thenReturn(new LivingEntity(user, 1, 7, "minecraft:sheep", 42, UUID.randomUUID(), EntityTypes26_4.SHEEP));
             assertTrue(actorEvent(user, 7, 19, 5).isCancelled());
+        }
+    }
+
+    @Test
+    void localFeedingSkipsOnlyTheFoodJavaIsAlreadyUsing() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        final var items = mock(ItemRewriter.class);
+        final var feed = new FoodUseFeed();
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(entities.getClientPlayer()).thenReturn(player);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+        when(player.foodUseFeed()).thenReturn(feed);
+        when(player.position()).thenReturn(new Position3f(0F, 1.62F, 0F));
+        when(player.eyeOffset()).thenReturn(1.62F);
+        when(player.rotation()).thenReturn(Position3f.ZERO);
+        when(items.itemIdentifier(337)).thenReturn("minecraft:wheat");
+        when(items.itemIdentifier(604)).thenReturn("minecraft:honey_bottle");
+        when(items.foodProperties(any(BedrockItem.class))).thenReturn(ItemFoodProperties.NONE);
+        when(items.javaItem(any(BedrockItem.class))).thenReturn(new StructuredItem(5, 1));
+        try (var mappings = new MappingOverrides();
+             var particles = mockStatic(PacketFactory.class)) {
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:item", 1)));
+            feed.start(337 << 16);
+            assertTrue(actorEvent(user, 7, 57, 337 << 16).isCancelled());
+            verify(player, never()).playSound(eq("eat"), any(Position3f.class));
+            assertTrue(actorEvent(user, 7, 57, 604 << 16).isCancelled());
+            verify(player).playSound(eq("drink.honey"), any(Position3f.class));
+            particles.verifyNoInteractions();
+
+            feed.stop();
+            assertTrue(actorEvent(user, 7, 57, 337 << 16).isCancelled());
+            verify(player).playSound(eq("eat"), any(Position3f.class));
+            particles.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user),
+                    argThat(p -> Math.abs(p.y() - 1.62F) < 0.001F && Math.abs(p.z() - 0.54F) < 0.001F),
+                    argThat(p -> p.count() == 5)));
         }
     }
 

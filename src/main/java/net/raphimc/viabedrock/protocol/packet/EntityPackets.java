@@ -866,8 +866,8 @@ public final class EntityPackets {
                 }
                 case FEED -> {
                     wrapper.cancel();
-                    // Java already draws the local player's own eating crumbs, and nothing suppresses them.
-                    if (entity == entityTracker.getClientPlayer()) {
+                    // Java predicts the current food use. Other server events still need local feedback.
+                    if (entity instanceof ClientPlayerEntity player && player.foodUseFeed().matches(data)) {
                         return;
                     }
                     final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
@@ -1744,6 +1744,9 @@ public final class EntityPackets {
     }
 
     private static Position3f feedingPosition(final Entity entity) {
+        if (entity instanceof PlayerEntity) {
+            return attachmentPosition(entity, 0.9F, 0.9F);
+        }
         // Attachment 8 uses the fourth pair of factors from the actor constructor.
         return switch (entity.type()) {
             case "minecraft:armadillo", "minecraft:axolotl", "minecraft:bee", "minecraft:camel", "minecraft:camel_husk",
@@ -1760,8 +1763,9 @@ public final class EntityPackets {
 
     private static Position3f attachmentPosition(final Entity entity, final float depthFactor, final float heightFactor) {
         final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-        final float height = heightFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
-        final float depth = depthFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+        final boolean player = entity instanceof PlayerEntity;
+        final float height = heightFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_054, player ? 1.8F : 0F);
+        final float depth = depthFactor * actorBoxDimension(entity, ActorDataIds.RESERVED_053, player ? 0.6F : 0F);
         if (depth == 0F) {
             return feet.add(0F, height, 0F);
         }
