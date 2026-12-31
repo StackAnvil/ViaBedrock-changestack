@@ -1006,13 +1006,12 @@ public final class EntityPackets {
                     }
                 }
                 case BALLOON_POP -> {
-                    wrapper.cancel();
+                    final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
+                    final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
+                    final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
                     final BedrockMappingData.JavaParticle gas = BedrockProtocol.MAPPINGS.getBedrockToJavaLevelEventParticles().get(ParticleType.BalloonGas);
                     if (gas != null) {
                         final ThreadLocalRandom random = ThreadLocalRandom.current();
-                        final Position3f feet = entity.position().subtract(0F, entity.eyeOffset(), 0F);
-                        final float width = actorBoxDimension(entity, ActorDataIds.RESERVED_053, 0F);
-                        final float height = actorBoxDimension(entity, ActorDataIds.RESERVED_054, 0F);
                         // Ten gas particles at random points of the actor's box, each with a velocity of up to 0.2 per axis.
                         for (int i = 0; i < BALLOON_GAS_PARTICLES; i++) {
                             final Position3f position = new Position3f(feet.x() + (random.nextFloat() - 0.5F) * width,
@@ -1022,6 +1021,9 @@ public final class EntityPackets {
                             WorldEffectPackets.sendDirectedParticle(wrapper.user(), ParticleType.BalloonGas, new DirectedParticle(position, velocity), gas);
                         }
                     }
+                    final EntityData color = entity.entityData().get(ActorDataIds.COLOR_INDEX);
+                    final int index = color != null && color.value() instanceof Number value ? value.intValue() & 15 : 0;
+                    WorldEffectPackets.writeBalloonDebris(wrapper, feet, width, height, index);
                     entity.playSound("balloonpop");
                 }
                 case DRAGON_START_DEATH_ANIM -> {

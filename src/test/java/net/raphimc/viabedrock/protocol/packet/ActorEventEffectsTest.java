@@ -35,6 +35,7 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.NativeSquidInk;
@@ -712,11 +713,23 @@ class ActorEventEffectsTest {
 
             mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.BalloonGas,
                     new BedrockMappingData.JavaParticle(new Particle(1), 0F, 0F, 0F, 0F, 1)));
-            assertTrue(actorEvent(user, 7, 71).isCancelled());
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:block", 2)));
+            mappings.set("javaBlockStates", HashBiMap.create(Map.of(BlockState.fromString("minecraft:white_wool"), 23,
+                    BlockState.fromString("minecraft:red_wool"), 45)));
+            assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES, actorEvent(user, 7, 71).getPacketType());
+            packets.verify(() -> PacketFactory.writeJavaLevelParticles(any(), eq(position),
+                    argThat(p -> p.count() == 10 && p.particle().getArguments().getFirst().getValue().equals(23))));
             packets.verify(() -> PacketFactory.sendJavaLevelParticles(eq(user), eq(position),
                     argThat(p -> p.count() == 0 && p.speed() == 1F && Math.abs(p.offsetX()) <= 0.2F
                             && Math.abs(p.offsetY()) <= 0.2F && Math.abs(p.offsetZ()) <= 0.2F)), times(10));
             verify(drop).playSound("balloonpop");
+            when(drop.entityData()).thenReturn(Map.of(
+                    ActorDataIds.COLOR_INDEX, new EntityData(3, EntityDataTypesBedrock.BYTE, (byte) 30),
+                    ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 2F),
+                    ActorDataIds.RESERVED_054, new EntityData(54, EntityDataTypesBedrock.FLOAT, 1F)));
+            actorEvent(user, 7, 71);
+            packets.verify(() -> PacketFactory.writeJavaLevelParticles(any(), eq(new Position3f(2F, 5.5F, 6F)),
+                    argThat(p -> p.offsetX() == 0.75F && p.particle().getArguments().getFirst().getValue().equals(45))));
         }
     }
 

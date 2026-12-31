@@ -50,6 +50,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.NoteBlockInstrument;
@@ -80,6 +81,7 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntUnaryOperator;
@@ -908,6 +910,35 @@ public final class WorldEffectPackets {
             final boolean world = actor.uniqueId() == SpawnParticleEffect.WORLD;
             final var effect = new SpawnParticleEffect(dimension, actor.uniqueId(), world ? center : Position3f.ZERO, identifier, variables);
             writeNativeParticle(wrapper, effect, center, world ? null : actor, true);
+        }
+    }
+
+    static void writeBalloonDebris(final PacketWrapper wrapper, final Position3f feet, final float width, final float height, final int index) {
+        // The native wool group uses white-to-black block order, not the reversed dye item order.
+        final String color = DyeColor.getByJavaId(index).name().toLowerCase(Locale.ROOT);
+        final Integer state = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(BlockState.fromString("minecraft:" + color + "_wool"));
+        if (state == null) {
+            wrapper.cancel();
+            return;
+        }
+
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:block"));
+        particle.add(Types.VAR_INT, state);
+        final Position3f origin = feet.add(0F, height * 0.5F, 0F);
+        final float radius = (float) Math.hypot(Math.hypot(width, width), height) * 0.5F;
+        final float count = (2.6F - 1F) * 2.6F * 2.6F;
+        wrapper.setPacketType(ClientboundPackets26_4.LEVEL_PARTICLES);
+        PacketFactory.writeJavaLevelParticles(wrapper, origin, new BedrockMappingData.JavaParticle(particle, radius * 0.5F,
+                radius * 0.5F, radius * 0.5F, 0F, (int) count));
+        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+            final String variables = """
+                    [{"name":"variable.emitter_particles_count","value":{"type":"float","value":%s}},
+                     {"name":"variable.emitter_intensity","value":{"type":"float","value":%s}},
+                     {"name":"variable.velocity_scalar","value":{"type":"float","value":0.5}},
+                     {"name":"variable.emitter_radius","value":{"type":"float","value":%s}}]""".formatted(count, (float) Math.cbrt(count), radius);
+            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, origin, "minecraft:block_destruct", variables);
+            writeNativeParticle(wrapper, effect, origin, null, true);
         }
     }
 
