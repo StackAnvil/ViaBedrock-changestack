@@ -245,6 +245,12 @@ public final class ClientPlayerPackets {
         sendActorAttack(user, entity, attack.position());
     }
 
+    private static void sendMiningSwing(final ClientPlayerEntity player) {
+        if (player.startSwing(HandSlot.Mainhand)) {
+            ActorSwingPacketFactory.sendSwing(player.user(), player.runtimeId(), ActorSwingSource.Mine, HandSlot.Mainhand);
+        }
+    }
+
     private static void sendActorAttack(final UserConnection user, final Entity entity, final Position3f hit) {
         final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
         final InventoryContainer inventoryContainer = user.get(InventoryTracker.class).getInventoryContainer();
@@ -930,7 +936,7 @@ public final class ClientPlayerPackets {
 
             switch (action) {
                 case START_DESTROY_BLOCK -> {
-                    clientPlayer.sendSwingPacketToServer();
+                    sendMiningSwing(clientPlayer);
                     clientPlayer.cancelNextSwingPacket();
                     if (tryExtinguishFire(clientPlayer, position, chunkTracker, wrapper.user().get(BlockStateRewriter.class))) {
                         PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
@@ -1441,6 +1447,7 @@ public final class ClientPlayerPackets {
 
             if (clientPlayer.blockBreakingInfo() != null) {
                 wrapper.cancel();
+                sendMiningSwing(clientPlayer);
                 if (!gameSession.isBlockBreakingServerAuthoritative()) {
                     final ClientPlayerEntity.BlockBreakingInfo breaking = clientPlayer.blockBreakingInfo();
                     clientPlayer.addAuthInputBlockAction(new ClientPlayerEntity.AuthInputBlockAction(

@@ -17,6 +17,8 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -161,6 +163,45 @@ final class SwingPacketTest {
             sent.clear();
             ClientPlayerPackets.handleNativeActorAttack(user, attack);
             assertEquals(List.of(ServerboundBedrockPackets.INVENTORY_TRANSACTION), sent);
+        }
+    }
+
+    @Test
+    void heldMiningUsesThePreviousHandsRestartTimeAndNeverReportsAnAirMiss() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        ClientPlayerPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerServerbound(eq(ServerboundPackets26_3.PUNCH), eq(ServerboundBedrockPackets.ANIMATE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        final var inventory = mock(InventoryTracker.class, RETURNS_DEEP_STUBS);
+        final var items = mock(ItemRewriter.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        final var session = mock(GameSessionStorage.class);
+        when(session.isBlockBreakingServerAuthoritative()).thenReturn(true);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(user.get(InventoryTracker.class)).thenReturn(inventory);
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.swingDuration(inventory.getOffhandContainer().getItem(0))).thenReturn(6);
+        final var player = new ClientPlayerEntity(user, 7, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
+        when(tracker.getClientPlayer()).thenReturn(player);
+        player.startSwing(HandSlot.Offhand);
+        for (int tick = 0; tick < 3; tick++) {
+            player.tick();
+        }
+        player.setBlockBreakingInfo(new ClientPlayerEntity.BlockBreakingInfo(new BlockPosition(2, 65, 3), Direction.NORTH));
+        try (var replies = mockStatic(ActorSwingPacketFactory.class)) {
+            final var early = new PacketWrapperImpl(ServerboundPackets26_3.PUNCH, null, user);
+            handler.getValue().handle(early);
+            assertTrue(early.isCancelled());
+            replies.verifyNoInteractions();
+            player.tick();
+            final var restart = new PacketWrapperImpl(ServerboundPackets26_3.PUNCH, null, user);
+            handler.getValue().handle(restart);
+            assertTrue(restart.isCancelled());
+            replies.verify(() -> ActorSwingPacketFactory.sendSwing(user, 7, ActorSwingSource.Mine, HandSlot.Mainhand));
+            assertFalse(player.authInputData().contains(PlayerAuthInputData.MissedSwing));
         }
     }
 
