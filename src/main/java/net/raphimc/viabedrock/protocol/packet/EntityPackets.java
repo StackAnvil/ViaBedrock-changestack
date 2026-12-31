@@ -970,7 +970,7 @@ public final class EntityPackets {
                                 ? new Position3f(-45F, entity.rotation().y(), 0F) : entity.rotation();
                         final Position3f head = headPosition(entity);
                         for (final DirectedParticle particle : dragonBreath(viewVector(rotation, 1F), head, ThreadLocalRandom.current()::nextGaussian)) {
-                            WorldEffectPackets.sendDragonBreath(wrapper.user(), particle, breath);
+                            WorldEffectPackets.sendDirectedParticle(wrapper.user(), ParticleType.DragonBreathFire, particle, breath);
                         }
                     }
                 }
@@ -1017,8 +1017,9 @@ public final class EntityPackets {
                         for (int i = 0; i < BALLOON_GAS_PARTICLES; i++) {
                             final Position3f position = new Position3f(feet.x() + (random.nextFloat() - 0.5F) * width,
                                     feet.y() + random.nextFloat() * height, feet.z() + (random.nextFloat() - 0.5F) * width);
-                            PacketFactory.sendJavaLevelParticles(wrapper.user(), position, new BedrockMappingData.JavaParticle(gas.particle(),
-                                    random.nextFloat() * 0.4F - 0.2F, random.nextFloat() * 0.4F - 0.2F, random.nextFloat() * 0.4F - 0.2F, 1F, 0));
+                            final Position3f velocity = new Position3f(random.nextFloat() * 0.4F - 0.2F,
+                                    random.nextFloat() * 0.4F - 0.2F, random.nextFloat() * 0.4F - 0.2F);
+                            WorldEffectPackets.sendDirectedParticle(wrapper.user(), ParticleType.BalloonGas, new DirectedParticle(position, velocity), gas);
                         }
                     }
                     entity.playSound("balloonpop");

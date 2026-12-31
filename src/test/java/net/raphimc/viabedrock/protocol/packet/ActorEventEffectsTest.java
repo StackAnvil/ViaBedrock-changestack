@@ -784,7 +784,27 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void balloonGasUsesThePackDirectionWithoutOverridingItsInitialSpeed() throws Exception {
+        final var message = directedParticle(ParticleType.BalloonGas, new Position3f(0.1F, 0F, -0.15F));
+        assertEquals("minecraft:balloon_gas_particle", message.effect().identifier());
+        assertEquals(List.of(new MolangVariables.Member("variable.direction", new MolangVariables.Members(List.of(
+                new MolangVariables.Member("x", new MolangVariables.Scalar(0.1F)),
+                new MolangVariables.Member("y", new MolangVariables.Scalar(0F)),
+                new MolangVariables.Member("z", new MolangVariables.Scalar(-0.15F)))))), message.variables().entries());
+    }
+
+    @Test
     void breathEmitterCarriesDirectionAndSpeedWithJavaFallback() throws Exception {
+        final var message = directedParticle(ParticleType.DragonBreathFire, new Position3f(0F, 0F, -0.25F));
+        assertEquals("minecraft:dragon_breath_fire", message.effect().identifier());
+        assertEquals(List.of(new MolangVariables.Member("variable.actor", new MolangVariables.Members(List.of(
+                new MolangVariables.Member("direction_x", new MolangVariables.Scalar(0F)),
+                new MolangVariables.Member("direction_y", new MolangVariables.Scalar(0F)),
+                new MolangVariables.Member("direction_z", new MolangVariables.Scalar(-1F)),
+                new MolangVariables.Member("speed", new MolangVariables.Scalar(0.25F)))))), message.variables().entries());
+    }
+
+    private static NativeParticlePlaybackMessage directedParticle(final ParticleType type, final Position3f velocity) throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
         final var channels = new ChannelStorage();
@@ -798,19 +818,15 @@ class ActorEventEffectsTest {
         final var origin = new Position3f(2F, 5F, -4F);
         try (var packets = mockStatic(PacketWrapper.class)) {
             packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user)).thenReturn(packet);
-            WorldEffectPackets.sendDragonBreath(user, new EntityPackets.DirectedParticle(origin, new Position3f(0F, 0F, -0.25F)),
+            WorldEffectPackets.sendDirectedParticle(user, type,
+                    new EntityPackets.DirectedParticle(origin, velocity),
                     new BedrockMappingData.JavaParticle(new Particle(9), 0F, 0F, 0F, 0F, 0));
         }
         verify(packet).send(BedrockProtocol.class);
         final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
-        assertEquals("minecraft:dragon_breath_fire", message.effect().identifier());
         assertEquals(origin, message.origin());
         assertTrue(message.fallback().length > 0);
-        assertEquals(List.of(new MolangVariables.Member("variable.actor", new MolangVariables.Members(List.of(
-                new MolangVariables.Member("direction_x", new MolangVariables.Scalar(0F)),
-                new MolangVariables.Member("direction_y", new MolangVariables.Scalar(0F)),
-                new MolangVariables.Member("direction_z", new MolangVariables.Scalar(-1F)),
-                new MolangVariables.Member("speed", new MolangVariables.Scalar(0.25F)))))), message.variables().entries());
+        return message;
     }
 
     @Test
