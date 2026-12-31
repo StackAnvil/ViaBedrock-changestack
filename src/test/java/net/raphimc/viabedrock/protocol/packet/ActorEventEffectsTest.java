@@ -79,6 +79,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -702,8 +703,9 @@ class ActorEventEffectsTest {
         when(entities.getClientPlayer()).thenReturn(player);
         when(entities.getEntityByRid(7L)).thenReturn(player);
         when(player.user()).thenReturn(user);
-        when(player.javaPosition()).thenReturn(new Position3f(0.5F, 63F, 1.5F));
-        when(chunks.getBlockState(new BlockPosition(0, 63, 1))).thenReturn(42);
+        when(player.boundingBoxDimensions()).thenReturn(new Entity.BoundingBoxDimensions(Optional.empty(), Optional.empty()));
+        when(player.javaPosition()).thenReturn(new Position3f(0.8F, 63F, 1.5F));
+        when(chunks.getBlockState(new BlockPosition(1, 63, 1))).thenReturn(42);
         when(blocks.blockState(42)).thenReturn(BlockState.fromString("minecraft:sweet_berry_bush[growth=3]"));
 
         final var packet = actorEvent(user, 7, 2, 1);
@@ -727,7 +729,8 @@ class ActorEventEffectsTest {
         when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
         when(entities.getEntityByRid(7L)).thenReturn(player);
         when(player.user()).thenReturn(user);
-        when(player.javaPosition()).thenReturn(new Position3f(-0.2F, 63F, 1.5F));
+        when(player.boundingBoxDimensions()).thenReturn(new Entity.BoundingBoxDimensions(Optional.of(0.6F), Optional.of(1.8F)));
+        when(player.javaPosition()).thenReturn(new Position3f(0.2F, 63F, 1.5F));
         when(chunks.getBlockState(new BlockPosition(-1, 63, 1))).thenReturn(42, 43);
         when(blocks.blockState(42)).thenReturn(BlockState.fromString("minecraft:sweet_berry_bush[growth=3]"));
         when(blocks.blockState(43)).thenReturn(BlockState.fromString("minecraft:air"));
@@ -737,7 +740,10 @@ class ActorEventEffectsTest {
         assertTrue(actorEvent(user, 7, 81, 1).isCancelled());
         verify(player).playSound("block.sweet_berry_bush.hurt");
         assertTrue(actorEvent(user, 7, 81, 1).isCancelled());
-        verify(player, times(2)).playSound("hurt");
+        when(chunks.getBlockState(new BlockPosition(-1, 63, 1))).thenReturn(42);
+        when(player.javaPosition()).thenReturn(new Position3f(0.2995F, 63F, 1.5F));
+        assertTrue(actorEvent(user, 7, 81, 1).isCancelled());
+        verify(player, times(3)).playSound("hurt");
     }
 
     @Test

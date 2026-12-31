@@ -1887,14 +1887,37 @@ public final class EntityPackets {
         if (cause != SharedTypes_Legacy_ActorDamageCause.Contact) {
             return false;
         }
-        // The actor event omits the contacting block. Use the tracked block at the player's feet.
         final Position3f feet = entity.javaPosition();
         final ChunkTracker chunks = entity.user().get(ChunkTracker.class);
         if (feet == null || chunks == null) {
             return false;
         }
-        final BlockPosition position = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
-        final var block = entity.user().get(BlockStateRewriter.class).blockState(chunks.getBlockState(position));
+        // Contact events omit the block. Bedrock visits the player's box with each face inset by 0.001.
+        final var bounds = entity.boundingBoxDimensions();
+        final float halfWidth = bounds.width().orElse(0.6F) / 2F;
+        final float height = bounds.height().orElse(1.8F);
+        final BlockStateRewriter blocks = entity.user().get(BlockStateRewriter.class);
+        // Keep oversized server-supplied dimensions from forcing an unbounded chunk scan.
+        if (halfWidth > 8F || height > 16F) {
+            return isBerryBush(chunks, blocks, MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
+        }
+        final int maxX = MathUtil.floor(feet.x() + halfWidth - 0.001F);
+        final int maxY = MathUtil.floor(feet.y() + height - 0.001F);
+        final int maxZ = MathUtil.floor(feet.z() + halfWidth - 0.001F);
+        for (long x = MathUtil.floor(feet.x() - halfWidth + 0.001F); x <= maxX; x++) {
+            for (long y = MathUtil.floor(feet.y() + 0.001F); y <= maxY; y++) {
+                for (long z = MathUtil.floor(feet.z() - halfWidth + 0.001F); z <= maxZ; z++) {
+                    if (isBerryBush(chunks, blocks, (int) x, (int) y, (int) z)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isBerryBush(final ChunkTracker chunks, final BlockStateRewriter blocks, final int x, final int y, final int z) {
+        final var block = blocks.blockState(chunks.getBlockState(new BlockPosition(x, y, z)));
         return block != null && "minecraft:sweet_berry_bush".equals(block.namespacedIdentifier());
     }
 
