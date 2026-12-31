@@ -96,6 +96,7 @@ class SleepingPlayersTextTest {
         player.reportSleeping(true);
         player.reportSleeping(false);
         player.reportSleeping(false);
+        verify(player, never()).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
         player.reportSleeping(true);
 
         player.flushSleepStart();

@@ -377,7 +377,6 @@ public class ClientPlayerEntity extends PlayerEntity {
             this.wakeRequested = false;
             this.reportedSleeping = false;
             this.sendWakeAction();
-            this.releaseBedUse();
         }
     }
 
@@ -389,8 +388,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void flushSleepStart() {
-        // With a delayed response the local wake ends the hold on the next input frame.
-        if (this.wakeRequested) {
+        // A confirmed or locally requested wake releases the hold with the next input frame.
+        if (!this.reportedSleeping || this.wakeRequested) {
             this.releaseBedUse();
         }
         if (!this.sleepStartPending) {
