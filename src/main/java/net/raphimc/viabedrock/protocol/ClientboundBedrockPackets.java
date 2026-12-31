@@ -201,6 +201,7 @@ public enum ClientboundBedrockPackets implements ClientboundPacketType {
     SET_PASSENGER_OF_BLOCK(MinecraftPacketIds.SetPassengerOfBlockPacket.getValue()),
     MUSIC_PLAYBACK_FAILURE(MinecraftPacketIds.ClientboundMusicPlaybackFailure.getValue()),
     PLAY_AUDIO_CONTENT(MinecraftPacketIds.ClientboundPlayAudioContent.getValue()),
+    ONLINE_MUSIC_PLAYBACK_RESPONSE(MinecraftPacketIds.ClientboundOnlineMusicPlaybackResponse.getValue()),
     UPDATE_SOUND_DATA(MinecraftPacketIds.ClientboundUpdateSoundDataPacket.getValue()),
     CAMERA_AIM_ASSIST_ACTOR_PRIORITY(MinecraftPacketIds.CameraAimAssistActorPriority.getValue()),
     CONTROL_SCHEME_SET(MinecraftPacketIds.ClientboundControlSchemeSetPacket.getValue()),

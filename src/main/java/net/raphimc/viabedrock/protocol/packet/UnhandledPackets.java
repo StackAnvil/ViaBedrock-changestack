@@ -26,7 +26,6 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 public final class UnhandledPackets {
 
     public static void register(final BedrockProtocol protocol) {
-        protocol.cancelClientbound(ClientboundBedrockPackets.PLAY_AUDIO_CONTENT); // Signed audio content requires the Bedrock content service
         protocol.cancelClientbound(ClientboundBedrockPackets.ATTRIBUTE_LAYER_SYNC); // The native client only marks it handled
         protocol.cancelClientbound(ClientboundBedrockPackets.TEXTURE_SHIFT); // The retail client never reads the payload
         protocol.cancelClientbound(ClientboundBedrockPackets.GRAPHICS_OVERRIDE_PARAMETER); // Vibrant Visuals parameters have no Java renderer

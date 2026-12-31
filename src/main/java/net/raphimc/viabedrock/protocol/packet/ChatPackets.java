@@ -188,8 +188,10 @@ public final class ChatPackets {
         wrapper.cancel();
         final UserConnection user = wrapper.user();
         final var texts = user.get(ResourcePackStorage.class).getTexts();
+        final AudioContentSession audio = user.get(AudioContentSession.class);
+        final var restrictions = audio == null ? null : audio.restrictions();
         final var messages = MusicPlaybackFailures.messages(wrapper.read(Types.REMAINING_BYTES), texts,
-                ViaBedrock.getPlatform().musicPlaybackRestrictions(user));
+                restrictions != null ? restrictions : ViaBedrock.getPlatform().musicPlaybackRestrictions(user));
         if (messages.isEmpty()) {
             return;
         }

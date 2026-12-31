@@ -65,6 +65,7 @@ import net.raphimc.viabedrock.protocol.model.DimensionDefinition;
 import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.provider.AudioContentProvider;
 import net.raphimc.viabedrock.protocol.provider.PurchaseReceiptProvider;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -186,6 +187,7 @@ public final class JoinPackets {
                     setLocalPlayerAsInitialized.write(BedrockTypes.UNSIGNED_VAR_LONG, clientPlayer.runtimeId()); // entity runtime id
                     setLocalPlayerAsInitialized.sendToServer(BedrockProtocol.class);
                     PurchaseReceipts.send(wrapper.user(), Via.getManager().getProviders().get(PurchaseReceiptProvider.class));
+                    AudioContentSession.start(wrapper.user(), Via.getManager().getProviders().get(AudioContentProvider.class));
                 } else {
                     wrapper.setPacketType(ClientboundPackets26_4.DISCONNECT);
                     writePlayStatusKickMessage(wrapper, status);
@@ -212,6 +214,10 @@ public final class JoinPackets {
         protocol.registerClientboundTransition(ClientboundBedrockPackets.START_GAME,
             State.CONFIGURATION, (PacketHandler) wrapper -> {
                 wrapper.cancel();
+                final AudioContentSession previous = wrapper.user().get(AudioContentSession.class);
+                if (previous != null) {
+                    previous.onRemove();
+                }
                 final GameSessionStorage gameSession = wrapper.user().get(GameSessionStorage.class);
                 ResourcePackStorage resourcePackStorage = wrapper.user().get(ResourcePackStorage.class);
                 if (resourcePackStorage == null) {
