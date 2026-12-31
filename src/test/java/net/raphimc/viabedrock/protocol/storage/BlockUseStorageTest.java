@@ -35,6 +35,23 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BlockUseStorageTest {
 
     @Test
+    void shieldReleaseExpiresAtTheSecondInputAndCannotFollowAnEquipmentChange() {
+        final var storage = new BlockUseStorage();
+        final var shield = new BedrockItem(358);
+        storage.startShieldUse(12, 4, shield);
+        assertTrue(storage.releaseShield(13, 4, shield.copy()));
+        assertFalse(storage.releaseShield(13, 4, shield));
+        storage.startShieldUse(14, 4, shield);
+        assertFalse(storage.releaseShield(16, 4, shield));
+        storage.startShieldUse(20, 4, shield);
+        assertFalse(storage.usingShield(4, BedrockItem.empty()));
+        assertFalse(storage.releaseShield(21, 4, shield));
+        storage.startShieldUse(22, 4, shield);
+        storage.release();
+        assertFalse(storage.releaseShield(23, 4, shield));
+    }
+
+    @Test
     void onlyTheNextMatchingAirUseRetriesTheDeniedFaceWithAnEmptyOffhand() {
         final var storage = new BlockUseStorage();
         final var position = new BlockPosition(0, 111, 3);
@@ -44,22 +61,22 @@ final class BlockUseStorageTest {
                 position, 2, 4, HandSlot.Mainhand, dirt, Position3f.ZERO, cursor, 42,
                 ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off);
         storage.hold();
-        storage.rememberDeniedPlacement(7, placement);
-        final var retry = storage.takeEmptyOffhandUse(8, 4, dirt.copy());
+        storage.rememberDeniedPlacement(7, placement, BedrockItem.empty());
+        final var retry = storage.takeOffhandUse(8, 4, dirt.copy(), BedrockItem.empty());
         assertEquals(HandSlot.Offhand, retry.handSlot());
         assertTrue(retry.itemInHand().isEmpty());
         assertEquals(position, retry.blockPosition());
         assertEquals(cursor, retry.clickPosition());
         assertEquals(ItemUsePredictedResult.Failure, retry.predictedResult());
-        assertNull(storage.takeEmptyOffhandUse(8, 4, dirt));
+        assertNull(storage.takeOffhandUse(8, 4, dirt, BedrockItem.empty()));
 
-        storage.rememberDeniedPlacement(9, placement);
-        assertNull(storage.takeEmptyOffhandUse(10, 5, dirt));
-        storage.rememberDeniedPlacement(11, placement);
-        assertNull(storage.takeEmptyOffhandUse(13, 4, dirt));
-        storage.rememberDeniedPlacement(14, placement);
+        storage.rememberDeniedPlacement(9, placement, BedrockItem.empty());
+        assertNull(storage.takeOffhandUse(10, 5, dirt, BedrockItem.empty()));
+        storage.rememberDeniedPlacement(11, placement, BedrockItem.empty());
+        assertNull(storage.takeOffhandUse(13, 4, dirt, BedrockItem.empty()));
+        storage.rememberDeniedPlacement(14, placement, BedrockItem.empty());
         storage.release();
-        assertNull(storage.takeEmptyOffhandUse(15, 4, dirt));
+        assertNull(storage.takeOffhandUse(15, 4, dirt, BedrockItem.empty()));
     }
 
     @Test

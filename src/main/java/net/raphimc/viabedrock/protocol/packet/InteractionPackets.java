@@ -281,8 +281,11 @@ public final class InteractionPackets {
 
         if (blockUse.held() && use.trigger() == ItemUseTriggerType.Player_Input && !use.successful()
                 && hand == HandSlot.Mainhand && clientPlayer.javaGameMode() == GameMode.ADVENTURE
-                && usedItem.hasBlockState() && inventoryTracker.getOffhandContainer().getItem(0).isEmpty()) {
-            blockUse.rememberDeniedPlacement(sequence, (InventoryTransactionData.UseItemTransactionData) inventoryTransaction.transactionData());
+                && usedItem.hasBlockState()) {
+            final BedrockItem other = inventoryTracker.getOffhandContainer().getItem(0);
+            if (other.isEmpty() || "minecraft:shield".equals(user.get(ItemRewriter.class).itemIdentifier(other))) {
+                blockUse.rememberDeniedPlacement(sequence, (InventoryTransactionData.UseItemTransactionData) inventoryTransaction.transactionData(), other);
+            }
         }
 
         if (blockUse.held() && use.airAllowed() && use.trigger() == ItemUseTriggerType.Player_Input && use.result() == BlockUsePrediction.Result.PLACED
@@ -378,6 +381,28 @@ public final class InteractionPackets {
                         ItemUseActionType.Use, ItemUseTriggerType.Unknown, new BlockPosition(0, 0, 0), -1,
                         slot, hand, item, position, new Position3f(0, 0, 0), 0,
                         ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off));
+    }
+
+    private static void sendOffhandAttempt(final UserConnection user, final BedrockInventoryTransaction transaction) {
+        final PacketWrapper packet = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+        packet.write(user.get(InventoryTransactionRewriter.class).getInventoryTransactionType(), transaction);
+        packet.sendToServer(BedrockProtocol.class);
+    }
+
+    public static void releaseBlockUse(final UserConnection user) {
+        final BlockUseStorage blockUse = user.get(BlockUseStorage.class);
+        if (blockUse != null && blockUse.hasShieldUse()) {
+            final InventoryTracker inventory = user.get(InventoryTracker.class);
+            final ClientPlayerEntity player = user.get(EntityTracker.class).getClientPlayer();
+            final int slot = inventory.getInventoryContainer().getSelectedHotbarSlot();
+            final BedrockItem other = inventory.getOffhandContainer().getItem(0);
+            if (blockUse.releaseShield(player.age(), slot, other)) {
+                final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
+                        slot, other, player.position(), HandSlot.Offhand);
+                sendOffhandAttempt(user, new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemReleaseTransaction, release));
+            }
+        }
+        stopBlockUse(user);
     }
 
     public static void stopBlockUse(final UserConnection user) {
@@ -534,16 +559,21 @@ public final class InteractionPackets {
             }
             writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
             final BlockUseStorage blockUse = wrapper.user().get(BlockUseStorage.class);
-            final var fallback = blockUse == null ? null : blockUse.takeEmptyOffhandUse(sequence, inventoryContainer.getSelectedHotbarSlot(), usedItem);
-            if (fallback != null && !wrapper.isCancelled() && hand == InteractionHand.MAIN_HAND && inventoryTracker.getOffhandContainer().getItem(0).isEmpty()
-                    && clientPlayer.javaGameMode() == GameMode.ADVENTURE) {
-                // Send the failed main-hand air use before trying the same face with the empty hand.
-                wrapper.sendToServer(BedrockProtocol.class);
-                wrapper.cancel();
-                final PacketWrapper emptyHand = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
-                emptyHand.write(inventoryTransactionRewriter.getInventoryTransactionType(),
-                        new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction, fallback));
-                emptyHand.sendToServer(BedrockProtocol.class);
+            if (blockUse != null && hand == InteractionHand.MAIN_HAND && clientPlayer.javaGameMode() == GameMode.ADVENTURE) {
+                final int slot = inventoryContainer.getSelectedHotbarSlot();
+                final BedrockItem other = inventoryTracker.getOffhandContainer().getItem(0);
+                final var fallback = blockUse.takeOffhandUse(sequence, slot, usedItem, other);
+                if (fallback != null && !wrapper.isCancelled()) {
+                    // The offhand starts on the same face after the main-hand air use.
+                    wrapper.sendToServer(BedrockProtocol.class);
+                    wrapper.cancel();
+                    sendOffhandAttempt(wrapper.user(), new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction, fallback));
+                    if (!other.isEmpty()) {
+                        sendOffhandAttempt(wrapper.user(), blockItemUseTransaction(HandSlot.Offhand, slot, other, clientPlayer.position()));
+                        clientPlayer.addAuthInputData(PlayerAuthInputData.StartUsingItem);
+                        blockUse.startShieldUse(clientPlayer.age(), slot, other);
+                    }
+                }
             }
         });
 
@@ -574,6 +604,11 @@ public final class InteractionPackets {
             final boolean offhand = hand == InteractionHand.OFF_HAND;
             final BedrockItem usedItem = offhand ? inventoryTracker.getOffhandContainer().getItem(0)
                     : inventoryTracker.getInventoryContainer().getSelectedHotbarItem();
+            final BlockUseStorage held = wrapper.user().get(BlockUseStorage.class);
+            if (held != null && held.hasShieldUse() && held.usingShield(inventoryTracker.getInventoryContainer().getSelectedHotbarSlot(), inventoryTracker.getOffhandContainer().getItem(0))) {
+                PacketFactory.sendJavaBlockChangedAck(wrapper.user(), sequence);
+                return;
+            }
             if (offhand && (!wrapper.user().get(GameSessionStorage.class).isOffhandParity() || !usedItem.hasBlockState())) {
                 PacketFactory.sendJavaBlockUpdate(wrapper.user(), position, chunkTracker.getJavaBlockState(position));
                 if (!placedPosition.equals(position)) {

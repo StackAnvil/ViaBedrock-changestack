@@ -655,7 +655,7 @@ public final class MultiStatePackets {
                 if (use.held()) {
                     wrapper.user().get(BlockUseStorage.class).hold();
                 } else {
-                    InteractionPackets.stopBlockUse(wrapper.user());
+                    InteractionPackets.releaseBlockUse(wrapper.user());
                 }
             }
             return;

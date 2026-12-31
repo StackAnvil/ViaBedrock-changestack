@@ -38,6 +38,8 @@ public final class BlockUseStorage implements StorableObject {
     private Placement placement;
     private UseItemTransactionData deniedPlacement;
     private int airSequence;
+    private BedrockItem deniedOffhand;
+    private ShieldUse shieldUse;
 
     public boolean held() {
         return this.held;
@@ -87,20 +89,48 @@ public final class BlockUseStorage implements StorableObject {
         }
     }
 
-    public void rememberDeniedPlacement(final int sequence, final UseItemTransactionData placement) {
+    public void rememberDeniedPlacement(final int sequence, final UseItemTransactionData placement, final BedrockItem offhand) {
+        this.deniedOffhand = offhand.copy();
         this.deniedPlacement = placement;
         this.airSequence = sequence + 1;
     }
 
-    public UseItemTransactionData takeEmptyOffhandUse(final int sequence, final int slot, final BedrockItem item) {
+    public UseItemTransactionData takeOffhandUse(final int sequence, final int slot, final BedrockItem item, final BedrockItem offhand) {
         final UseItemTransactionData placement = this.deniedPlacement;
         this.deniedPlacement = null;
-        if (placement == null || sequence != this.airSequence || slot != placement.hotbarSlot() || !item.equals(placement.itemInHand())) {
+        if (placement == null || sequence != this.airSequence || slot != placement.hotbarSlot()
+                || !item.equals(placement.itemInHand()) || !offhand.equals(this.deniedOffhand)) {
             return null;
         }
         return new UseItemTransactionData(placement.actionType(), placement.triggerType(), placement.blockPosition(),
-                placement.face(), slot, HandSlot.Offhand, BedrockItem.empty(), placement.playerPosition(),
+                placement.face(), slot, HandSlot.Offhand, offhand.copy(), placement.playerPosition(),
                 placement.clickPosition(), placement.blockRuntimeId(), placement.predictedResult(), placement.clientCooldownState());
+    }
+
+    public void startShieldUse(final int frame, final int slot, final BedrockItem shield) {
+        this.shieldUse = new ShieldUse(frame, slot, shield.copy());
+    }
+
+    public boolean hasShieldUse() {
+        return this.shieldUse != null;
+    }
+
+    public boolean usingShield(final int slot, final BedrockItem offhand) {
+        if (this.shieldUse == null) {
+            return false;
+        }
+        if (this.shieldUse.slot != slot || !this.shieldUse.shield.equals(offhand)) {
+            this.shieldUse = null;
+            return false;
+        }
+        return true;
+    }
+
+    public boolean releaseShield(final int frame, final int slot, final BedrockItem offhand) {
+        // Only a release before the second input frame still belongs to this use.
+        final boolean release = this.usingShield(slot, offhand) && Integer.compareUnsigned(frame - this.shieldUse.frame, 2) < 0;
+        this.shieldUse = null;
+        return release;
     }
 
     public BlockPosition complete() {
@@ -113,10 +143,15 @@ public final class BlockUseStorage implements StorableObject {
         this.placement = null;
         this.prediction = null;
         this.deniedPlacement = null;
+        this.shieldUse = null;
+        this.deniedOffhand = null;
         this.held = false;
         this.used = false;
         this.active = false;
         return result;
+    }
+
+    private record ShieldUse(int frame, int slot, BedrockItem shield) {
     }
 
     private record Placement(BlockPosition position, HandSlot hand, int slot, BedrockItem remainder) {
