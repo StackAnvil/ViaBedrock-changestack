@@ -1217,8 +1217,11 @@ public final class EntityPackets {
             final boolean local = entity == entityTracker.getClientPlayer();
             final boolean sleeping = local && entity.entityFlags().contains(ActorFlags.SLEEPING);
             entity.updateEntityData(entityData, javaEntityData);
-            if (local && !sleeping && entity.entityFlags().contains(ActorFlags.SLEEPING)) {
-                WorldEffectPackets.showSleepingPlayers(wrapper.user());
+            if (local && sleeping != entity.entityFlags().contains(ActorFlags.SLEEPING)) {
+                entityTracker.getClientPlayer().reportSleeping(!sleeping);
+                if (!sleeping) {
+                    WorldEffectPackets.showSleepingPlayers(wrapper.user());
+                }
             }
             if (previousSeat != entity.controllingSeat() && entity.passengers().size() > 1 && !entityTracker.nativeSeatSelection()) {
                 PlayerActionPacketFactory.sendJavaSetPassengers(wrapper.user(), entity);
@@ -1323,7 +1326,12 @@ public final class EntityPackets {
                     }
                     writeSwing(wrapper, entity, entityRuntimeId, hand, source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source));
                 }
-                case WakeUp -> wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.WAKE_UP.ordinal()); // action
+                case WakeUp -> {
+                    if (entity instanceof ClientPlayerEntity player) {
+                        player.reportSleeping(false);
+                    }
+                    wrapper.write(Types.UNSIGNED_BYTE, (short) AnimateAction.WAKE_UP.ordinal()); // action
+                }
                 default -> throw new IllegalStateException("Unhandled AnimatePacket_Action: " + action);
             }
         });

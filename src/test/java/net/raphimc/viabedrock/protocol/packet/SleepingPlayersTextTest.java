@@ -19,9 +19,14 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
+import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +34,35 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class SleepingPlayersTextTest {
+
+    @Test
+    void wakeAnimationAndMetadataAcknowledgeOneExitAndAllowReentry() {
+        final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+        final UserConnection user = mock(UserConnection.class);
+        final BlockUseStorage use = new BlockUseStorage();
+        final BlockPosition result = new BlockPosition(0, 119, 3);
+        use.hold();
+        use.begin(1, result, new Position3f(0.5F, 0.5F, 0.5F));
+        when(player.user()).thenReturn(user);
+        when(user.get(BlockUseStorage.class)).thenReturn(use);
+        doCallRealMethod().when(player).reportSleeping(anyBoolean());
+
+        player.reportSleeping(false);
+        player.reportSleeping(true);
+        assertNull(use.release());
+        player.reportSleeping(true);
+        player.reportSleeping(false);
+        player.reportSleeping(false);
+        player.reportSleeping(true);
+
+        final var actions = inOrder(player);
+        actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StartSleeping);
+        actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
+        actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StartSleeping);
+        verify(player).sendPlayerActionPacketToServer(any(), any(), anyInt());
+        verify(player, times(3)).sendPlayerActionPacketToServer(any());
+    }
 
     @Test
     void preJoinCountsSurviveUntilThePlayerEntersBedWithoutSendingChat() {

@@ -64,6 +64,7 @@ import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
 import net.raphimc.viabedrock.protocol.packet.WorldEffectPackets;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
+import net.raphimc.viabedrock.protocol.storage.BlockUseStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
 import net.raphimc.viabedrock.protocol.storage.CommandsStorage;
@@ -100,6 +101,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private volatile String currentStructureFeature = "";
     private Integer lastHurtByActorType;
     private boolean showingCredits;
+    private BlockPosition sleepingUseResult;
+    private boolean reportedSleeping;
     private boolean wasInsideUnloadedChunk;
     private int respawnTeleportId;
 
@@ -292,6 +295,26 @@ public class ClientPlayerEntity extends PlayerEntity {
         wrapper.write(Types.FLOAT, relatives.contains(Relative.Y_ROT) ? 0F : this.rotation.y()); // yaw
         wrapper.write(Types.FLOAT, relatives.contains(Relative.X_ROT) ? 0F : this.rotation.x()); // pitch
         wrapper.write(Types.INT, EnumUtil.getIntBitmaskFromEnumSet(relatives, Relative::ordinal)); // flags
+    }
+
+    public boolean reportedSleeping() {
+        return this.reportedSleeping;
+    }
+
+    // A request from the Leave Bed button is separate from the server-confirmed transition.
+    public void reportSleeping(final boolean sleeping) {
+        if (this.reportedSleeping != sleeping) {
+            this.reportedSleeping = sleeping;
+            this.sendPlayerActionPacketToServer(sleeping ? PlayerActionType.StartSleeping : PlayerActionType.StopSleeping);
+            if (sleeping) {
+                // The in-bed screen takes over the interaction until the server wakes the player.
+                final BlockUseStorage use = this.user().get(BlockUseStorage.class);
+                this.sleepingUseResult = use != null ? use.release() : null;
+            } else if (this.sleepingUseResult != null) {
+                this.sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, this.sleepingUseResult, 0);
+                this.sleepingUseResult = null;
+            }
+        }
     }
 
     public void sendPlayerActionPacketToServer(final PlayerActionType action) {

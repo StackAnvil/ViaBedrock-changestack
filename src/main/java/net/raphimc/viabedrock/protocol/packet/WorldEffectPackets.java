@@ -51,7 +51,6 @@ import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.NoteBlockInstrument;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
@@ -717,7 +716,8 @@ public final class WorldEffectPackets {
                     final SleepingPlayers counts = SleepingPlayers.read(data);
                     wrapper.user().put(counts);
                     final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
-                    if (player != null && player.entityFlags().contains(ActorFlags.SLEEPING)) {
+                    // WakeUp can precede both this count update and the metadata that clears SLEEPING.
+                    if (player != null && player.reportedSleeping()) {
                         wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
                         counts.writeLabel(wrapper);
                     } else {
