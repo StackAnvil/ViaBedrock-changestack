@@ -69,6 +69,7 @@ import net.raphimc.viabedrock.protocol.ActorSwingPacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
@@ -1304,6 +1305,21 @@ public final class EntityPackets {
             final String source = wrapper.read(BedrockTypes.OPTIONAL_STRING); // swing source
             final HandSlot hand = HandSlot.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
 
+            // The wire decoder checks the optional enum before dispatching to an actor.
+            final ActorSwingSource cause = source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source);
+            if (cause == null) {
+                wrapper.cancel();
+                final PacketWrapper warning = wrapper.create(ServerboundBedrockPackets.PACKET_VIOLATION_WARNING);
+                warning.write(BedrockTypes.VAR_INT, PacketViolationType.PacketMalformed.getValue());
+                warning.write(BedrockTypes.VAR_INT, PacketViolationSeverity.TerminatingConnection.getValue());
+                warning.write(BedrockTypes.VAR_INT, ClientboundBedrockPackets.ANIMATE.getId());
+                warning.write(BedrockTypes.STRING, "This value is bound to 'ActorSwingSource' and expects one of the following strings: "
+                        + "'none', 'build', 'mine', ... (6 others). Found: '" + (source.isEmpty() ? "" : "<invalid>") + "'\nreadNoHeader failed! packetId: " + ClientboundBedrockPackets.ANIMATE.getId());
+                warning.sendToServer(BedrockProtocol.class);
+                BedrockProtocol.kickForIllegalState(wrapper.user(), "Malformed swing source.");
+                return;
+            }
+
             final Entity entity = wrapper.user().get(EntityTracker.class).getEntityByRid(entityRuntimeId);
             if (entity == null) {
                 wrapper.cancel();
@@ -1324,7 +1340,7 @@ public final class EntityPackets {
                         wrapper.cancel();
                         return;
                     }
-                    writeSwing(wrapper, entity, entityRuntimeId, hand, source == null ? ActorSwingSource.None : ActorSwingSource.getByName(source));
+                    writeSwing(wrapper, entity, entityRuntimeId, hand, cause);
                 }
                 case WakeUp -> {
                     if (entity instanceof ClientPlayerEntity player) {
@@ -1794,9 +1810,7 @@ public final class EntityPackets {
                 wrapper.cancel();
                 return;
             }
-            if (cause != null) {
-                ActorSwingPacketFactory.sendSwing(wrapper.user(), runtimeId, cause, hand);
-            }
+            ActorSwingPacketFactory.sendSwing(wrapper.user(), runtimeId, cause, hand);
         }
         wrapper.setPacketType(ClientboundPackets26_4.SWING_ANIMATION);
         wrapper.write(Types.VAR_INT, hand.getValue()); // hand

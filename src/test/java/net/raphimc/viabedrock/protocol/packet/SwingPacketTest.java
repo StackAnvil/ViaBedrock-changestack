@@ -36,6 +36,7 @@ import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.api.model.entity.LivingEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -79,6 +80,42 @@ final class SwingPacketTest {
         assertTrue(swing(handler.getValue(), user, 2, null).isCancelled());
         when(tracker.getEntityByRid(7)).thenReturn(mock(Entity.class));
         assertTrue(swing(handler.getValue(), user, 0, null).isCancelled());
+    }
+
+    @Test
+    void unknownSwingSourceReportsMalformedAnimateAndDisconnectsBeforeStartingTheSwing() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var protocol = mock(BedrockProtocol.class);
+        EntityPackets.register(protocol);
+        final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.ANIMATE), eq(ClientboundPackets26_4.ANIMATE), handler.capture());
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(EntityTracker.class);
+        final var player = mock(ClientPlayerEntity.class);
+        when(user.get(EntityTracker.class)).thenReturn(tracker);
+        when(tracker.getEntityByRid(7)).thenReturn(player);
+        final var input = Unpooled.buffer();
+        try (var disconnect = mockStatic(BedrockProtocol.class)) {
+            input.writeByte(1).writeByte(7).writeFloatLE(7F);
+            BedrockTypes.OPTIONAL_STRING.write(input, "fixture");
+            input.writeByte(0);
+            final var packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.ANIMATE, input, user));
+            final var warning = spy(new PacketWrapperImpl(ServerboundBedrockPackets.PACKET_VIOLATION_WARNING, null, user));
+            doReturn(warning).when(packet).create(ServerboundBedrockPackets.PACKET_VIOLATION_WARNING);
+            doNothing().when(warning).sendToServer(BedrockProtocol.class);
+            handler.getValue().handle(packet);
+            assertTrue(packet.isCancelled());
+            verify(player, never()).startSwing(any());
+            verify(warning).sendToServer(BedrockProtocol.class);
+            assertEquals(0, warning.get(BedrockTypes.VAR_INT, 0));
+            assertEquals(2, warning.get(BedrockTypes.VAR_INT, 1));
+            assertEquals(44, warning.get(BedrockTypes.VAR_INT, 2));
+            assertEquals("This value is bound to 'ActorSwingSource' and expects one of the following strings: "
+                    + "'none', 'build', 'mine', ... (6 others). Found: '<invalid>'\nreadNoHeader failed! packetId: 44", warning.get(BedrockTypes.STRING, 0));
+            disconnect.verify(() -> BedrockProtocol.kickForIllegalState(eq(user), anyString()));
+        } finally {
+            input.release();
+        }
     }
 
     @Test
