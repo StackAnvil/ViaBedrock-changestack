@@ -152,10 +152,10 @@ class ResourcePackLoadStateTrackerTest {
             tracker.acceptDownload(PackType.Addon, addon);
             tracker.loadedFuture().get(5, TimeUnit.SECONDS);
 
-            tracker.loadUnrequestedResourcePacks(new PackManifest.Id[]{resources.key()});
+            assertFalse(tracker.selectsNonResourceDownload(new PackManifest.Id[]{resources.key()}));
             assertSame(resources, tracker.getResourcePack(resources.key()));
             assertNull(tracker.getResourcePack(addon.key()));
-            assertThrows(IllegalStateException.class, () -> tracker.loadUnrequestedResourcePacks(new PackManifest.Id[]{addon.key()}));
+            assertTrue(tracker.selectsNonResourceDownload(new PackManifest.Id[]{resources.key(), addon.key()}));
         } finally {
             tracker.onRemove();
         }

@@ -27,6 +27,7 @@ import com.viaversion.viaversion.protocols.v1_21_7to1_21_9.packet.ServerboundCon
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundConfigurationPackets26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.pistonmaster.cubeconverter.resource.LanguageTable;
 import net.pistonmaster.cubeconverter.resource.PackManifest;
 import net.raphimc.viabedrock.api.resourcepack.BaseGameVersion;
 import net.raphimc.viabedrock.ViaBedrock;
@@ -37,10 +38,12 @@ import net.raphimc.viabedrock.api.resourcepack.http.ConvertedResourcePackCache;
 import java.io.IOException;
 import net.raphimc.viabedrock.api.resourcepack.ui.NativeUiContext;
 import net.raphimc.viabedrock.api.resourcepack.BedrockResourcePackPayloads;
+import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.DataValues;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PackType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ResourcePackResponse;
@@ -329,6 +332,15 @@ public final class ResourcePackPackets {
     }
 
     private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final boolean required, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
+        if (loadStateTracker.selectsNonResourceDownload(keys)) {
+            final LanguageTable texts = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
+            final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, user);
+            PacketFactory.writeJavaDisconnect(disconnect, texts.get("disconnectionScreen.title.resourcePackLoad")
+                    + "\n\nSearch help.Minecraft.net for \"Rabbit\" for more information.");
+            disconnect.send(BedrockProtocol.class);
+            return;
+        }
+
         final Presentation presentation = ViaBedrock.getConfig().getPresentation();
         final Function<Supplier<ResourcePackStorage>, CompletableFuture<ResourcePackStorage>> preparation = ViaBedrock.getResourcePackServer() != null
                 ? ViaBedrock.getResourcePackServer()::prepareStorage : loadStateTracker::prepareStack;

@@ -224,13 +224,19 @@ public class ResourcePackLoadStateTracker extends StoredObject {
         return this.loadedFuture();
     }
 
+    public boolean selectsNonResourceDownload(final PackManifest.Id[] keys) {
+        for (PackManifest.Id key : keys) {
+            if (this.nonResourceDownloads.contains(key) && !this.resourcePacks.containsKey(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void loadUnrequestedResourcePacks(final PackManifest.Id[] keys) {
         for (PackManifest.Id key : keys) {
             if (this.resourcePacks.containsKey(key)) {
                 continue;
-            }
-            if (this.nonResourceDownloads.contains(key)) {
-                throw new IllegalStateException("Server selected a non-resource download as a resource pack: " + key);
             }
             if (BedrockProtocol.MAPPINGS.getBedrockResourcePacks().containsKey(key)) {
                 this.resourcePacks.put(key, BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(key));
