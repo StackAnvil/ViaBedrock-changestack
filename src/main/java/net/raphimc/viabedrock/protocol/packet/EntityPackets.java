@@ -1843,6 +1843,18 @@ public final class EntityPackets {
         if (!(entity instanceof PlayerEntity)) {
             return mobSound(entity, "hurt");
         }
+        if (cause == SharedTypes_Legacy_ActorDamageCause.Contact) {
+            // The actor event omits the contacting block. Use the tracked block at the player's feet.
+            final Position3f feet = entity.javaPosition();
+            final ChunkTracker chunks = entity.user().get(ChunkTracker.class);
+            if (feet != null && chunks != null) {
+                final BlockPosition position = new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z()));
+                final var block = entity.user().get(BlockStateRewriter.class).blockState(chunks.getBlockState(position));
+                if (block != null && "minecraft:sweet_berry_bush".equals(block.namespacedIdentifier())) {
+                    return "block.sweet_berry_bush.hurt";
+                }
+            }
+        }
         if (session.getBedrockBaseGameVersion().isLowerThan(PLAYER_HURT_SOUNDS)) {
             return "hurt";
         }

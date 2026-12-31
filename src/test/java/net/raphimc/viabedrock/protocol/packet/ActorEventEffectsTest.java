@@ -35,10 +35,10 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.raphimc.viabedrock.MappingOverrides;
-import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.api.model.NativeSquidInk;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ArmadilloEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.DroppedItemEntity;
@@ -67,6 +67,7 @@ import net.raphimc.viabedrock.protocol.model.BaseGameVersion;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
@@ -590,6 +591,34 @@ class ActorEventEffectsTest {
         };
         EntityPackets.register(protocol);
         return protocol.handle();
+    }
+
+    @Test
+    void contactUsesTheCurrentBerryBushEvenInOlderWorlds() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var entities = mock(EntityTracker.class);
+        final var session = mock(GameSessionStorage.class);
+        final var player = mock(PlayerEntity.class);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(user.get(EntityTracker.class)).thenReturn(entities);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        when(session.getBedrockBaseGameVersion()).thenReturn(BaseGameVersion.parse("1.16.220"));
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(entities.getEntityByRid(7L)).thenReturn(player);
+        when(player.user()).thenReturn(user);
+        when(player.javaPosition()).thenReturn(new Position3f(-0.2F, 63F, 1.5F));
+        when(chunks.getBlockState(new BlockPosition(-1, 63, 1))).thenReturn(42, 43);
+        when(blocks.blockState(42)).thenReturn(BlockState.fromString("minecraft:sweet_berry_bush[growth=3]"));
+        when(blocks.blockState(43)).thenReturn(BlockState.fromString("minecraft:air"));
+
+        assertTrue(actorEvent(user, 7, 81, 0).isCancelled());
+        verify(player).playSound("hurt");
+        assertTrue(actorEvent(user, 7, 81, 1).isCancelled());
+        verify(player).playSound("block.sweet_berry_bush.hurt");
+        assertTrue(actorEvent(user, 7, 81, 1).isCancelled());
+        verify(player, times(2)).playSound("hurt");
     }
 
     @Test
