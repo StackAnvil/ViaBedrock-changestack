@@ -665,7 +665,7 @@ public final class ClientPlayerPackets {
                         state.write(Types.STRING, PlayerCorrection.CHANNEL);
                         state.write(PlayerCorrection.TYPE, new PlayerCorrection(clientPlayer.javaId(), clientPlayer.javaUuid(),
                                 clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), -1, timing,
-                                position, correctedVelocity, new Position2f(0F, 0F), null, clientPlayer.eyeOffset(), 0F, onGround));
+                                position, correctedVelocity, new Position2f(0F, 0F), null, clientPlayer.movementEyeOffset(), 0F, onGround));
                         state.send(BedrockProtocol.class);
                         // Replay is deferred; the next tick-end packet still owns any completed input.
                         break;
@@ -888,7 +888,14 @@ public final class ClientPlayerPackets {
             wrapper.read(Types.VAR_INT); // data
 
             switch (action) {
-                case STOP_SLEEPING -> clientPlayer.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+                case STOP_SLEEPING -> {
+                    if (clientPlayer.requestWake()) {
+                        final PacketWrapper wake = wrapper.create(ClientboundPackets26_4.ANIMATE);
+                        wake.write(Types.VAR_INT, clientPlayer.javaId());
+                        wake.write(Types.UNSIGNED_BYTE, (short) AnimateAction.WAKE_UP.ordinal());
+                        wake.send(BedrockProtocol.class);
+                    }
+                }
                 case START_SPRINTING, STOP_SPRINTING -> {
                     // Sprint edges are the net change at the next sent input (see ClientPlayerEntity#takeSprintTransition).
                     // Java stops sprinting on the death screen and can restart from the kept actor data on respawn.

@@ -36,6 +36,40 @@ import static org.mockito.Mockito.*;
 class SleepingPlayersTextTest {
 
     @Test
+    void leaveBedReleasesUseBeforeDelayedConfirmationAndIgnoresRepeatedRequests() {
+        final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+        final UserConnection user = mock(UserConnection.class);
+        final BlockUseStorage use = new BlockUseStorage();
+        final BlockPosition result = new BlockPosition(0, 119, 3);
+        use.hold();
+        use.begin(1, result, new Position3f(0.5F, 0.5F, 0.5F));
+        when(player.user()).thenReturn(user);
+        when(user.get(BlockUseStorage.class)).thenReturn(use);
+        doCallRealMethod().when(player).reportSleeping(anyBoolean());
+        doCallRealMethod().when(player).inBed();
+        doCallRealMethod().when(player).flushSleepStart();
+
+        doCallRealMethod().when(player).requestWake();
+        player.reportSleeping(true);
+        player.flushSleepStart();
+        assertTrue(player.requestWake());
+        assertFalse(player.inBed());
+        assertFalse(player.requestWake());
+        verify(player, never()).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
+        player.flushSleepStart();
+        player.flushSleepStart();
+        verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
+
+        player.reportSleeping(false);
+        player.reportSleeping(false);
+        verify(player, times(2)).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, result, 0);
+        player.reportSleeping(true);
+        assertTrue(player.inBed());
+    }
+
+    @Test
     void wakeAnimationAndMetadataAcknowledgeOneExitAndAllowReentry() {
         final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
         final UserConnection user = mock(UserConnection.class);

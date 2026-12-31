@@ -103,6 +103,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean showingCredits;
     private BlockPosition sleepingUseResult;
     private boolean reportedSleeping;
+    private boolean wakeRequested;
     private boolean sleepStartPending;
     private boolean wasInsideUnloadedChunk;
     private int respawnTeleportId;
@@ -315,25 +316,46 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public boolean inBed() {
-        return this.sleepStartPending || this.reportedSleeping;
+        return this.sleepStartPending || this.reportedSleeping && !this.wakeRequested;
     }
 
     // A request from the Leave Bed button is separate from the server-confirmed transition.
+    public boolean requestWake() {
+        if (!this.inBed()) {
+            return false;
+        }
+        this.flushSleepStart();
+        this.wakeRequested = true;
+        this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+        return true;
+    }
+
     public void reportSleeping(final boolean sleeping) {
         if (sleeping) {
             this.sleepStartPending = !this.reportedSleeping;
-        } else if (this.inBed()) {
-            this.flushSleepStart();
+        } else if (this.sleepStartPending || this.reportedSleeping) {
+            if (this.sleepStartPending) {
+                this.flushSleepStart();
+            }
+            this.wakeRequested = false;
             this.reportedSleeping = false;
             this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
-            if (this.sleepingUseResult != null) {
-                this.sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, this.sleepingUseResult, 0);
-                this.sleepingUseResult = null;
-            }
+            this.releaseBedUse();
+        }
+    }
+
+    private void releaseBedUse() {
+        if (this.sleepingUseResult != null) {
+            this.sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, this.sleepingUseResult, 0);
+            this.sleepingUseResult = null;
         }
     }
 
     public void flushSleepStart() {
+        // With a delayed response the local wake ends the hold on the next input frame.
+        if (this.wakeRequested) {
+            this.releaseBedUse();
+        }
         if (!this.sleepStartPending) {
             return;
         }
