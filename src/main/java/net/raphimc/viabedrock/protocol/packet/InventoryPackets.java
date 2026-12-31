@@ -780,8 +780,11 @@ public final class InventoryPackets {
                     final CraftingDataReader.Data data = CraftingDataReader.read(wrapper);
                     tracker.updateCraftingDataList(data.recipes(), data.clearRecipes());
                     tracker.updateBrewingReagents(data.brewingReagents(), data.clearRecipes());
-                    wrapper.user().get(InventoryTracker.class).getInventoryContainer()
-                            .refreshCraftingOutput();
+                    final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+                    inventory.getInventoryContainer().refreshCraftingOutput();
+                    if (inventory.getCurrentContainer() instanceof CraftingTableContainer table) {
+                        table.refreshOutput();
+                    }
                     tracker.sendJavaUpdateRecipes(wrapper.user());
                     NativeCookingUiState.sendUpdate(wrapper.user());
                     if (wrapper.user().get(InventoryTracker.class).getCurrentContainer() instanceof CartographyContainer cartography) {

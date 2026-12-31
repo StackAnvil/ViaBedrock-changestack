@@ -102,6 +102,35 @@ class WorkbenchGridSlotPacketTest {
     }
 
     @Test
+    void clearingRecipesRemovesTheOpenWorkbenchResultWithoutMovingTheLog() throws Exception {
+        try (Fixture f = new Fixture()) {
+            final CraftingTableContainer table = new CraftingTableContainer(f.user, (byte) 5, null, null);
+            f.inventory.setCurrentContainer(table);
+            table.setItem(32, item(OAK_LOG, 1, 60));
+            table.setItem(50, item(PLANKS, 4, 0));
+            assertEquals(PLANKS, table.getJavaItems()[0].identifier());
+            f.sent.clear();
+
+            // Empty recipe, brewing and material lists followed by the clear flag.
+            final ByteBuf input = Unpooled.buffer().writeZero(11).writeBoolean(true);
+            try {
+                f.protocol.clientbound(new PacketWrapperImpl(ClientboundBedrockPackets.CRAFTING_DATA, input, f.user));
+                assertFalse(input.isReadable());
+            } finally {
+                input.release();
+            }
+
+            assertTrue(table.getItem(50).isEmpty());
+            final var update = f.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CONTAINER_SET_CONTENT
+                    && packet.get(Types.VAR_INT, 0) == 5).findFirst().orElseThrow();
+            final Item[] java = update.get(VersionedTypes.V26_4.itemArray, 0);
+            assertEquals(0, java[0].amount());
+            assertEquals(OAK_LOG, java[1].identifier());
+            assertEquals(60, table.getItem(32).netId());
+        }
+    }
+
+    @Test
     void closedWorkbenchGridClearDoesNotWriteThePlayerMenu() throws Exception {
         try (Fixture f = new Fixture()) {
             f.fillHotbar();
