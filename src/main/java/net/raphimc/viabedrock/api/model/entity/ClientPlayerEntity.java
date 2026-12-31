@@ -287,7 +287,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
         wrapper.write(Types.VAR_INT, this.pendingTeleportId); // teleport id
         wrapper.write(Types.DOUBLE, relatives.contains(Relative.X) ? 0D : (double) position.x()); // x
-        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (position.y() - this.eyeOffset())); // y
+        wrapper.write(Types.DOUBLE, relatives.contains(Relative.Y) ? 0D : (double) (position.y() - this.movementEyeOffset())); // y
         wrapper.write(Types.DOUBLE, relatives.contains(Relative.Z) ? 0D : (double) position.z()); // z
         wrapper.write(Types.DOUBLE, (double) velocity.x()); // velocity x
         wrapper.write(Types.DOUBLE, (double) velocity.y()); // velocity y
@@ -295,6 +295,11 @@ public class ClientPlayerEntity extends PlayerEntity {
         wrapper.write(Types.FLOAT, relatives.contains(Relative.Y_ROT) ? 0F : this.rotation.y()); // yaw
         wrapper.write(Types.FLOAT, relatives.contains(Relative.X_ROT) ? 0F : this.rotation.x()); // pitch
         wrapper.write(Types.INT, EnumUtil.getIntBitmaskFromEnumSet(relatives, Relative::ordinal)); // flags
+    }
+
+    public float movementEyeOffset() {
+        // WakeUp can precede a teleport while the old bed position is still in metadata.
+        return this.reportedSleeping ? this.eyeOffset() : STANDING_EYE_OFFSET;
     }
 
     public boolean reportedSleeping() {
@@ -366,7 +371,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     /** Apply a matching completed frame through the same admission gates as Java movement. */
     public boolean updatePredictionPosition(final Position3f javaPosition) {
-        final Position3f newPosition = javaPosition.add(0F, this.eyeOffset(), 0F);
+        final Position3f newPosition = javaPosition.add(0F, this.movementEyeOffset(), 0F);
         if (!this.preMove(newPosition, null, this.onGround, false)) {
             return false;
         }
@@ -407,7 +412,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void updatePlayerPosition(final double x, final double y, final double z, final short flags) {
-        final Position3f newPosition = new Position3f((float) x, (float) y + this.eyeOffset(), (float) z);
+        final Position3f newPosition = new Position3f((float) x, (float) y + this.movementEyeOffset(), (float) z);
         final boolean newOnGround = (flags & MovePlayerFlag.ON_GROUND.getBit()) != 0;
 
         if (!this.preMove(newPosition, null, newOnGround)) {
@@ -420,7 +425,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void updatePlayerPosition(final double x, final double y, final double z, final float yaw, final float pitch, final short flags) {
-        final Position3f newPosition = new Position3f((float) x, (float) y + this.eyeOffset(), (float) z);
+        final Position3f newPosition = new Position3f((float) x, (float) y + this.movementEyeOffset(), (float) z);
         final Position3f newRotation = new Position3f(pitch, yaw, yaw);
         final boolean newOnGround = (flags & MovePlayerFlag.ON_GROUND.getBit()) != 0;
 

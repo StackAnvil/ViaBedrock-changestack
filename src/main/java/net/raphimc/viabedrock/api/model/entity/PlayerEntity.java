@@ -52,6 +52,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public class PlayerEntity extends LivingEntity {
 
+    protected static final float STANDING_EYE_OFFSET = 1.62001F;
+
     // The native player collision box, used when the server sends no collision metadata.
     private static final float PLAYER_WIDTH = 0.6F;
     private static final float PLAYER_HEIGHT = 1.8F;
@@ -139,7 +141,7 @@ public class PlayerEntity extends LivingEntity {
     @Override
     public float eyeOffset() {
         // Sleeping corrections use the Bedrock anchor (29/32) above the Java bed surface (9/16).
-        return this.sleepingPosition != null ? 0.34375F : 1.62001F;
+        return this.sleepingPosition != null ? 0.34375F : STANDING_EYE_OFFSET;
     }
 
     /**

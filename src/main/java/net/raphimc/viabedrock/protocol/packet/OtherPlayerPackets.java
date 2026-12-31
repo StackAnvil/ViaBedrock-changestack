@@ -277,7 +277,7 @@ public final class OtherPlayerPackets {
                 final PacketWrapper state = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                 state.write(Types.STRING, PlayerCorrection.CHANNEL);
                 state.write(PlayerCorrection.TYPE, PlayerCorrection.teleport(clientPlayer.javaId(), clientPlayer.javaUuid(),
-                        clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.eyeOffset(),
+                        clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.movementEyeOffset(),
                         onGround));
                 state.send(BedrockProtocol.class);
                 predictions.discardPending();

@@ -21,11 +21,15 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
+import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -39,6 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class PlayerCrawlingPoseTest {
 
@@ -124,6 +129,26 @@ class PlayerCrawlingPoseTest {
             assertEquals(poses[i], value(update(player, low, high), EntityDataFields.POSE));
             assertEquals(0, value(update(player, flags(ActorDataIds.RESERVED_0), flags(ActorDataIds.RESERVED_092)), EntityDataFields.POSE));
         }
+    }
+
+    @Test
+    void wakeTeleportUsesStandingHeightBeforeSleepMetadataClears() {
+        final UserConnection user = mock(UserConnection.class);
+        final var player = spy(new ClientPlayerEntity(user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0)));
+        doNothing().when(player).sendPlayerActionPacketToServer(any());
+        player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092, ActorFlags.SLEEPING));
+        update(player, new EntityData(ActorDataIds.BED_POSITION.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, new BlockPosition(0, 118, 3)));
+        player.reportSleeping(true);
+        player.setPosition(new Position3f(0.5F, 118.90625F, 3.5F));
+        final var asleep = new PacketWrapperImpl(null, null, user);
+        player.writePlayerPositionPacketToClient(asleep, Relative.NONE, false);
+        assertEquals(118.5625D, asleep.get(Types.DOUBLE, 1));
+
+        player.reportSleeping(false);
+        player.setPosition(new Position3f(0.5F, 119.62F, 0.5F));
+        final var awake = new PacketWrapperImpl(null, null, user);
+        player.writePlayerPositionPacketToClient(awake, Relative.NONE, false);
+        assertEquals(118D, awake.get(Types.DOUBLE, 1), 0.0001D);
     }
 
     @Test
