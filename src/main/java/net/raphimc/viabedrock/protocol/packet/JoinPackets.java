@@ -172,6 +172,8 @@ public final class JoinPackets {
                         return;
                     }
 
+                    wrapper.user().get(CameraEffectsStorage.class).refreshAimAssist();
+
                     final PacketWrapper interact = PacketWrapper.create(ServerboundBedrockPackets.INTERACT, wrapper.user());
                     interact.write(Types.UNSIGNED_BYTE, (short) InteractPacketPayload_Action.InteractUpdate.getValue()); // action
                     interact.write(BedrockTypes.UNSIGNED_VAR_LONG, 0L); // target entity runtime id

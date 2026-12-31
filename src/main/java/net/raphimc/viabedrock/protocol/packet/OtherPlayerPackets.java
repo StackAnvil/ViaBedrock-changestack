@@ -252,7 +252,7 @@ public final class OtherPlayerPackets {
                 return;
             }
             if (mode == PositionMode.Teleport && entity instanceof ClientPlayerEntity) {
-                wrapper.user().get(CameraEffectsStorage.class).onLocalTeleport();
+                wrapper.user().get(CameraEffectsStorage.class).refreshAimAssist();
             }
             if (mode == PositionMode.OnlyHeadRot) {
                 entity.setRotation(new Position3f(rotation.x(), entity.rotation().y(), entity.rotation().z()));

@@ -110,7 +110,7 @@ public final class CameraEffectsStorage extends StoredObject {
         this.sendAimRequest(this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView()));
     }
 
-    public void onLocalTeleport() {
+    public void refreshAimAssist() {
         if (this.canSend(CameraAimAssistMessage.CHANNEL)) {
             this.sendAimRequest(this.aimActivation.refresh(this.position.epoch(), this.position.aimAssistContext(), this.aimAssist.definitions()));
         }
