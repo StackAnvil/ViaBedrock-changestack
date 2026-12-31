@@ -970,8 +970,7 @@ public final class EntityPackets {
                                 ? new Position3f(-45F, entity.rotation().y(), 0F) : entity.rotation();
                         final Position3f head = headPosition(entity);
                         for (final DirectedParticle particle : dragonBreath(viewVector(rotation, 1F), head, ThreadLocalRandom.current()::nextGaussian)) {
-                            PacketFactory.sendJavaLevelParticles(wrapper.user(), particle.position(), new BedrockMappingData.JavaParticle(
-                                    breath.particle(), particle.velocity().x(), particle.velocity().y(), particle.velocity().z(), 1F, 0));
+                            WorldEffectPackets.sendDragonBreath(wrapper.user(), particle, breath);
                         }
                     }
                 }
@@ -1714,7 +1713,7 @@ public final class EntityPackets {
     /**
      * The native breath helper spawns eight rings of six particles. Each ring starts at one Gaussian offset, added to
      * all three axes, from the head. The horizontal view direction turns 45 degrees right, then 11.25 degrees left
-     * after each ring, and the j-th particle of a ring moves 0.08 * j along it.
+     * after each ring, and the j-th particle of a ring moves 0.08 * j opposite that direction.
      */
     static List<DirectedParticle> dragonBreath(final Position3f view, final Position3f head, final DoubleSupplier gaussian) {
         final float length = (float) Math.sqrt(view.x() * view.x() + view.y() * view.y() + view.z() * view.z());
@@ -1729,7 +1728,7 @@ public final class EntityPackets {
             final float offset = (float) gaussian.getAsDouble() * 0.5F;
             final Position3f position = new Position3f(head.x() + offset, head.y() + offset, head.z() + offset);
             for (int j = 0; j < DRAGON_BREATH_RING_PARTICLES; j++) {
-                particles.add(new DirectedParticle(position, new Position3f(a * 0.08F * j, velocityY, b * 0.08F * j)));
+                particles.add(new DirectedParticle(position, new Position3f(a * -0.08F * j, velocityY, b * -0.08F * j)));
             }
             final float nextA = a * BREATH_RING_COS + b * BREATH_RING_SIN;
             b = b * BREATH_RING_COS - a * BREATH_RING_SIN;

@@ -784,11 +784,42 @@ class ActorEventEffectsTest {
     }
 
     @Test
+    void breathEmitterCarriesDirectionAndSpeedWithJavaFallback() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of(NativeParticlePlaybackMessage.CHANNEL));
+        final var chunks = mock(ChunkTracker.class);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, user));
+        doNothing().when(packet).send(BedrockProtocol.class);
+        final var origin = new Position3f(2F, 5F, -4F);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user)).thenReturn(packet);
+            WorldEffectPackets.sendDragonBreath(user, new EntityPackets.DirectedParticle(origin, new Position3f(0F, 0F, -0.25F)),
+                    new BedrockMappingData.JavaParticle(new Particle(9), 0F, 0F, 0F, 0F, 0));
+        }
+        verify(packet).send(BedrockProtocol.class);
+        final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
+        assertEquals("minecraft:dragon_breath_fire", message.effect().identifier());
+        assertEquals(origin, message.origin());
+        assertTrue(message.fallback().length > 0);
+        assertEquals(List.of(new MolangVariables.Member("variable.actor", new MolangVariables.Members(List.of(
+                new MolangVariables.Member("direction_x", new MolangVariables.Scalar(0F)),
+                new MolangVariables.Member("direction_y", new MolangVariables.Scalar(0F)),
+                new MolangVariables.Member("direction_z", new MolangVariables.Scalar(-1F)),
+                new MolangVariables.Member("speed", new MolangVariables.Scalar(0.25F)))))), message.variables().entries());
+    }
+
+    @Test
     void onlySittingDragonsOverrideTheBreathPitch() throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var user = mock(UserConnection.class);
         final var entities = mock(EntityTracker.class);
         final var actor = mock(Entity.class);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
         when(user.get(EntityTracker.class)).thenReturn(entities);
         when(entities.getEntityByRid(7L)).thenReturn(actor);
         when(actor.entityFlags()).thenReturn(Set.of(ActorFlags.SITTING));
@@ -827,12 +858,12 @@ class ActorEventEffectsTest {
         assertEquals(new Position3f(10F, 70F, -5F), particles.get(0).position());
         assertEquals(new Position3f(11F, 71F, -4F), particles.get(6).position());
         assertSame(particles.get(6).position(), particles.get(11).position());
-        // The first particle of a ring only falls; later ones fan out 45 degrees to the right of the view.
+        // Only the first particle has no horizontal motion. The fan travels opposite the rotated view.
         assertVelocity(0F, 0.36F, 0F, particles.get(0));
-        assertVelocity(-0.045255F, 0.36F, 0.045255F, particles.get(1));
-        assertVelocity(-0.22627F, 0.36F, 0.22627F, particles.get(5));
+        assertVelocity(0.045255F, 0.36F, -0.045255F, particles.get(1));
+        assertVelocity(0.22627F, 0.36F, -0.22627F, particles.get(5));
         // The next ring turns the direction by about 11.25 degrees.
-        assertVelocity(-0.035556F, 0.36F, 0.053214F, particles.get(7));
+        assertVelocity(0.035556F, 0.36F, -0.053214F, particles.get(7));
     }
 
     private static void assertVelocity(final float x, final float y, final float z, final EntityPackets.DirectedParticle particle) {

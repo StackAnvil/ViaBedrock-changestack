@@ -911,6 +911,36 @@ public final class WorldEffectPackets {
         }
     }
 
+    static void sendDragonBreath(final UserConnection user, final EntityPackets.DirectedParticle particle, final BedrockMappingData.JavaParticle breath) {
+        final Position3f velocity = particle.velocity();
+        final var fallback = new BedrockMappingData.JavaParticle(breath.particle(), velocity.x(), velocity.y(), velocity.z(), 1F, 0);
+        if (!NativeParticlePlaybackMessage.supports(user)) {
+            PacketFactory.sendJavaLevelParticles(user, particle.position(), fallback);
+            return;
+        }
+        final PacketWrapper wrapper = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        PacketFactory.writeJavaLevelParticles(wrapper, particle.position(), fallback);
+        writeBreathEmitter(wrapper, particle);
+        wrapper.send(BedrockProtocol.class);
+    }
+
+    private static void writeBreathEmitter(final PacketWrapper wrapper, final EntityPackets.DirectedParticle particle) {
+        final Position3f velocity = particle.velocity();
+        final float speed = (float) Math.sqrt(velocity.x() * velocity.x() + velocity.y() * velocity.y() + velocity.z() * velocity.z());
+        final float inverse = speed == 0F ? 0F : 1F / speed;
+        // The pack multiplies blocks per tick by 20 and applies gravity after emission.
+        final String variables = """
+                [{"name":"variable.actor","value":{"type":"member_array","value":[
+                 {"name":"direction_x","value":{"type":"float","value":%s}},
+                 {"name":"direction_y","value":{"type":"float","value":%s}},
+                 {"name":"direction_z","value":{"type":"float","value":%s}},
+                 {"name":"speed","value":{"type":"float","value":%s}}]}}]""".formatted(
+                velocity.x() * inverse, velocity.y() * inverse, velocity.z() * inverse, speed);
+        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, particle.position(), "minecraft:dragon_breath_fire", variables);
+        writeNativeParticle(wrapper, effect, particle.position(), null, true);
+    }
+
     static void writeActorEmitter(final PacketWrapper wrapper, final Position3f origin, final ActorEvent event, final float width, final float height) {
         final String identifier = switch (event) {
             case WITCH_HAT_MAGIC -> "minecraft:witchspell_emitter";
