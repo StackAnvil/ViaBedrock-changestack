@@ -198,8 +198,8 @@ public final class NativeBundleActionSession {
                 final int id = requests.nextRequestId();
                 final var from = this.owner(transfer.source(), external);
                 final var to = this.owner(transfer.destination(), external);
-                final var sourceSlot = from.requestSlotInfo(transfer.source().index(), networkId(from, transfer.source(), changed));
-                final var destinationSlot = to.requestSlotInfo(transfer.destination().index(), networkId(to, transfer.destination(), changed));
+                final var sourceSlot = from.cursorSlotInfo(transfer.source().index(), networkId(from, transfer.source(), changed));
+                final var destinationSlot = to.cursorSlotInfo(transfer.destination().index(), networkId(to, transfer.destination(), changed));
                 final ItemStackRequestAction action = switch (transfer.kind()) {
                     case TAKE -> new ItemStackRequestAction.TakeAction(transfer.count(), sourceSlot, destinationSlot);
                     case PLACE -> new ItemStackRequestAction.PlaceAction(transfer.count(), sourceSlot, destinationSlot);

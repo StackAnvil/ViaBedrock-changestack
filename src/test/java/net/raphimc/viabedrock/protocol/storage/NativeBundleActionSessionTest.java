@@ -65,6 +65,7 @@ import net.raphimc.viabedrock.protocol.model.NativeRecipeRegistry;
 import net.raphimc.viabedrock.protocol.model.PlayerRecipeContext;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestAction;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
+import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestSlotInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
@@ -241,7 +242,9 @@ class NativeBundleActionSessionTest {
                 final var result = input.execute(action(published, 1, "inventory_items", rootOnCursor ? 1 : 0, NativeBundleAction.Kind.PRIMARY, 2));
                 assertEquals(new NativeBundleActionSession.Outcome(true, 1), result);
                 final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
-                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 201) : cursor.requestSlotInfo(0, 201), take.source());
+                assertEquals(rootOnCursor
+                        ? new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.InventoryContainer, null), (byte) 10, 201)
+                        : cursor.requestSlotInfo(0, 201), take.source());
                 assertEquals(f.bundle.requestSlotInfo(0, 0), take.destination());
                 assertEquals(item(30031, 5, -3), f.bundle.getItem(0));
                 assertFalse(input.current());
@@ -270,7 +273,9 @@ class NativeBundleActionSessionTest {
                         "inventory_items", rootOnCursor ? 1 : 0, NativeBundleAction.Kind.SECONDARY, rootOnCursor ? 0 : 2)));
                 final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
                 assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
-                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 0) : cursor.requestSlotInfo(0, 0), take.destination());
+                assertEquals(rootOnCursor
+                        ? new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.InventoryContainer, null), (byte) 10, 0)
+                        : cursor.requestSlotInfo(0, 0), take.destination());
             }
         }
     }
@@ -296,7 +301,9 @@ class NativeBundleActionSessionTest {
                 assertEquals(new NativeBundleActionSession.Outcome(true, 1), input.execute(action));
                 final var take = (ItemStackRequestAction.TakeAction) f.sent.getFirst().actions().getFirst();
                 assertEquals(f.bundle.requestSlotInfo(3, 103), take.source());
-                assertEquals(rootOnCursor ? f.player.requestSlotInfo(10, 0) : cursor.requestSlotInfo(0, 0), take.destination());
+                assertEquals(rootOnCursor
+                        ? new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.InventoryContainer, null), (byte) 10, 0)
+                        : cursor.requestSlotInfo(0, 0), take.destination());
                 assertTrue(f.bundle.getItem(3).isEmpty());
                 assertEquals(item(30031, 9, 107), f.bundle.getItem(7));
                 f.requests.handleResponse(rejected(f.sent.getFirst()));
@@ -497,8 +504,8 @@ class NativeBundleActionSessionTest {
             f.bundle.setItem(0, item(30031, 2, 100));
             f.bundle.setItem(2, item(30031, 3, 102));
             f.bundle.setItem(3, item(30032, 1, 103));
-            f.player.setItem(10, item(30031, 4, 201));
-            assertEquals(new NativeBundleActionSession.Outcome(true, 4), f.session().insert(f.player, 10, null, 7));
+            f.player.setItem(1, item(30031, 4, 201));
+            assertEquals(new NativeBundleActionSession.Outcome(true, 4), f.session().insert(f.player, 1, null, 7));
             assertEquals(List.of(-3, -5, -7, -9), f.sent.stream().map(ItemStackRequestInfo::requestId).toList());
             final var merge = (ItemStackRequestAction.PlaceAction) f.sent.get(0).actions().getFirst();
             assertEquals(f.bundle.requestSlotInfo(2, 102), merge.source());
@@ -507,23 +514,23 @@ class NativeBundleActionSessionTest {
             assertEquals(f.bundle.requestSlotInfo(3, 103), compact.source());
             assertEquals(f.bundle.requestSlotInfo(1, 0), compact.destination());
             final var insert = (ItemStackRequestAction.TakeAction) f.sent.get(2).actions().getFirst();
-            assertEquals(f.player.requestSlotInfo(10, 201), insert.source());
+            assertEquals(new ItemStackRequestSlotInfo(new FullContainerName(ContainerEnumName.HotbarContainer, null), (byte) 1, 201), insert.source());
             assertEquals(f.bundle.requestSlotInfo(0, -3), insert.destination());
             final var swap = (ItemStackRequestAction.SwapAction) f.sent.get(3).actions().getFirst();
             assertEquals(f.bundle.requestSlotInfo(0, -7), swap.source());
             assertEquals(f.bundle.requestSlotInfo(1, -5), swap.destination());
             assertEquals(-9, f.bundle.getItem(1).netId());
-            assertEquals(-7, f.player.getItem(10).netId());
+            assertEquals(-7, f.player.getItem(1).netId());
 
             f.requests.handleResponse(f.response(3, f.info(f.bundle, slot(0, 1, 304), slot(1, 9, 305))));
-            f.requests.handleResponse(f.response(2, f.info(f.bundle, slot(0, 9, 303)), f.info(f.player, slot(10, 0, 0))));
+            f.requests.handleResponse(f.response(2, f.info(f.bundle, slot(0, 9, 303)), f.info(f.player, slot(1, 0, 0))));
             f.requests.handleResponse(f.response(1, f.info(f.bundle, slot(1, 1, 302), slot(3, 0, 0))));
             assertTrue(f.requests.hasPending());
             f.requests.handleResponse(f.response(0, f.info(f.bundle, slot(0, 5, 301), slot(2, 0, 0))));
             assertFalse(f.requests.hasPending());
             assertEquals(item(30032, 1, 304), f.bundle.getItem(0));
             assertEquals(item(30031, 9, 305), f.bundle.getItem(1));
-            assertTrue(f.player.getItem(10).isEmpty());
+            assertTrue(f.player.getItem(1).isEmpty());
             assertEquals(42, f.player.getItem(9).tag().getInt("bundle_id"));
         }
     }
