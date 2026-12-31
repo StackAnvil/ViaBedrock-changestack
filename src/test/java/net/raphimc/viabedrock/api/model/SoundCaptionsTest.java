@@ -60,33 +60,36 @@ class SoundCaptionsTest {
     void refreshesLocalizedDuplicatesWithoutReorderingAndExpiresByElapsedTime() {
         final var state = new SoundCaptions();
         state.advance(1_000_000_000L);
-        state.refresh("first", LEFT, true, 1500);
-        state.refresh("second", NONE, false, 4000);
+        state.refresh("first", Position3f.ZERO, true, 1500);
+        state.refresh("second", Position3f.ZERO, false, 4000);
         state.advance(1_500_000_000L);
-        state.refresh("first", RIGHT, false, 2000);
+        state.refresh("first", new Position3f(-1, 0, 0), false, 2000);
         final var first = state.visible(false).get(0);
-        assertEquals(RIGHT, first.direction());
+        final Position3f up = new Position3f(0, 1, 0);
+        assertEquals(RIGHT, first.direction(Position3f.ZERO, new Position3f(0, 0, 1), up));
+        assertEquals(LEFT, first.direction(Position3f.ZERO, new Position3f(0, 0, -1), up));
+        assertEquals(NONE, first.direction(Position3f.ZERO, new Position3f(-1, 0, 0), up));
         assertFalse(first.ownSound());
         assertEquals(2, first.seconds());
         assertEquals(2, state.visible(true).size());
         state.advance(3_500_000_000L);
         assertEquals(1, state.visible(false).size());
         assertEquals(1.5F, state.visible(false).get(0).seconds());
-        state.refresh("first", LEFT, true, 1500);
+        state.refresh("first", Position3f.ZERO, true, 1500);
         assertEquals("second", state.visible(false).get(0).text());
         assertEquals(1, state.visible(true).size());
         state.clear();
         state.advance(9_000_000_000L);
-        state.refresh("first", NONE, false, 1500);
+        state.refresh("first", Position3f.ZERO, false, 1500);
         assertEquals(1.5F, state.visible(false).get(0).seconds());
     }
 
     @Test
     void usesOneSecondQuarticFadeWithinTheTotalDuration() {
-        assertEquals(1, new SoundCaptions.Caption("", NONE, false, 1.5F).opacity());
-        assertEquals(1, new SoundCaptions.Caption("", NONE, false, 1).opacity());
-        assertEquals(.9375F, new SoundCaptions.Caption("", NONE, false, .5F).opacity());
-        assertEquals(0, new SoundCaptions.Caption("", NONE, false, 0).opacity());
+        assertEquals(1, new SoundCaptions.Caption("", Position3f.ZERO, false, 1.5F).opacity());
+        assertEquals(1, new SoundCaptions.Caption("", Position3f.ZERO, false, 1).opacity());
+        assertEquals(.9375F, new SoundCaptions.Caption("", Position3f.ZERO, false, .5F).opacity());
+        assertEquals(0, new SoundCaptions.Caption("", Position3f.ZERO, false, 0).opacity());
     }
 
 }

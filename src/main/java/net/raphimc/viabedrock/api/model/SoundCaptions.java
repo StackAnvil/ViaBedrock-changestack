@@ -64,14 +64,14 @@ public final class SoundCaptions {
     public void advance(final long nowNanos) {
         if (this.updatedAt != null) {
             final float elapsed = (float) (nowNanos - this.updatedAt) / 1_000_000_000F;
-            this.captions.replaceAll(caption -> new Caption(caption.text, caption.direction, caption.ownSound, caption.seconds - elapsed));
+            this.captions.replaceAll(caption -> new Caption(caption.text, caption.source, caption.ownSound, caption.seconds - elapsed));
         }
         this.updatedAt = nowNanos;
     }
 
-    public void refresh(final String text, final Direction direction, final boolean ownSound, final int durationMillis) {
+    public void refresh(final String text, final Position3f source, final boolean ownSound, final int durationMillis) {
         this.captions.removeIf(caption -> caption.seconds <= 0);
-        final Caption replacement = new Caption(text, direction, ownSound, (float) durationMillis / 1000F);
+        final Caption replacement = new Caption(text, source, ownSound, (float) durationMillis / 1000F);
         for (int index = 0; index < this.captions.size(); index++) {
             if (this.captions.get(index).text.equals(text)) {
                 this.captions.set(index, replacement);
@@ -94,7 +94,11 @@ public final class SoundCaptions {
         NONE, LEFT, RIGHT
     }
 
-    public record Caption(String text, Direction direction, boolean ownSound, float seconds) {
+    public record Caption(String text, Position3f source, boolean ownSound, float seconds) {
+
+        public Direction direction(final Position3f player, final Position3f forward, final Position3f up) {
+            return SoundCaptions.direction(this.source, player, forward, up, this.ownSound);
+        }
 
         public float opacity() {
             final float fade = Math.max(0, Math.min(1, 1 - this.seconds));
