@@ -37,6 +37,18 @@ import static org.mockito.Mockito.*;
 class SleepingPlayersTextTest {
 
     @Test
+    void disabledNoticeFollowsTheLatestMultiplayerCount() {
+        final UserConnection user = mock(UserConnection.class);
+        when(user.get(WorldEffectPackets.SleepingPlayers.class)).thenReturn(
+                new WorldEffectPackets.SleepingPlayers(0, 1, false),
+                new WorldEffectPackets.SleepingPlayers(1, 2, false),
+                new WorldEffectPackets.SleepingPlayers(1, 2, true));
+        assertFalse(WorldEffectPackets.sleepDisabled(user));
+        assertTrue(WorldEffectPackets.sleepDisabled(user));
+        assertFalse(WorldEffectPackets.sleepDisabled(user));
+    }
+
+    @Test
     void leaveBedReleasesUseBeforeDelayedConfirmationAndIgnoresRepeatedRequests() {
         final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
         final UserConnection user = mock(UserConnection.class);

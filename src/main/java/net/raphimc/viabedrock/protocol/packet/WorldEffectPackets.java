@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.FloatTag;
+import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.StorableObject;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
@@ -66,6 +67,7 @@ import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.SoundUpdate;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
+import net.raphimc.viabedrock.protocol.provider.BedtimeProvider;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker;
 import net.raphimc.viabedrock.protocol.storage.BlockInteractionSoundTracker.BreakSoundSource;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
@@ -717,7 +719,7 @@ public final class WorldEffectPackets {
                     wrapper.user().put(counts);
                     final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     // WakeUp can precede both this count update and the metadata that clears SLEEPING.
-                    if (player != null && player.inBed()) {
+                    if (player != null && player.inBed() && !counts.usesBedtimeNotice()) {
                         wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
                         counts.writeLabel(wrapper);
                     } else {
@@ -1341,11 +1343,16 @@ public final class WorldEffectPackets {
 
     static void showSleepingPlayers(final UserConnection user) {
         final SleepingPlayers counts = user.get(SleepingPlayers.class);
-        if (counts != null) {
+        if (counts != null && !counts.usesBedtimeNotice()) {
             final PacketWrapper label = PacketWrapper.create(ClientboundPackets26_4.SYSTEM_CHAT, user);
             counts.writeLabel(label);
             label.scheduleSend(BedrockProtocol.class);
         }
+    }
+
+    public static boolean sleepDisabled(final UserConnection user) {
+        final SleepingPlayers counts = user.get(SleepingPlayers.class);
+        return counts != null && counts.disabled();
     }
 
     static String sleepingPlayersKey(final int sleepingPlayerCount, final int playerCount, final boolean ableToSleep) {
@@ -1362,6 +1369,18 @@ public final class WorldEffectPackets {
 
         static SleepingPlayers read(final CompoundTag data) {
             return new SleepingPlayers(data.getInt("sleepingPlayerCount"), data.getInt("overworldPlayerCount"), data.getInt("ableToSleep") != 0);
+        }
+
+        private boolean disabled() {
+            return this.total >= 2 && !this.allowed;
+        }
+
+        private boolean usesBedtimeNotice() {
+            if (!this.disabled()) {
+                return false;
+            }
+            final BedtimeProvider provider = Via.getManager().getProviders().get(BedtimeProvider.class);
+            return provider != null && provider.displaysDisabledSleepNotice();
         }
 
         void writeLabel(final PacketWrapper wrapper) {
