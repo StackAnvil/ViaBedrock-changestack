@@ -112,7 +112,7 @@ class TradePacketTest {
             assertEquals(ContainerType.TRADE, update.type());
             assertEquals(1, update.tier());
             assertEquals(-8589934485L, update.traderId());
-            assertEquals(-1L, update.playerId());
+            assertEquals("entity.villager.librarian", update.title());
             assertTrue(update.newTradeUi());
             assertTrue(update.economy());
             assertEquals(offers, update.data());

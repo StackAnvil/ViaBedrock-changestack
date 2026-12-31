@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
@@ -31,6 +32,7 @@ import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.NativeContainerData;
+import net.raphimc.viabedrock.api.model.container.entity.MerchantContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
@@ -786,6 +788,43 @@ class NativeContainerOpeningPacketTest {
         return wrapper;
     }
 
+    @Test
+    void opensMerchantWhenAnotherPlayerTradedLast() throws Exception {
+        try (var fixture = new OpeningFixture();
+             var packets = mockStatic(PacketFactory.class)) {
+            fixture.actor("minecraft:villager_v2", "Librarian", EntityDataTypesBedrock.STRING);
+            final var offers = mock(PacketWrapper.class);
+            fixture.wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.MERCHANT_OFFERS, fixture.user)).thenReturn(offers);
+            final var input = Unpooled.buffer();
+            try {
+                input.writeByte(8);
+                input.writeByte(ContainerType.TRADE.getValue());
+                BedrockTypes.VAR_INT.write(input, 0);
+                BedrockTypes.VAR_INT.write(input, 1);
+                BedrockTypes.VAR_LONG.write(input, 123L);
+                BedrockTypes.VAR_LONG.write(input, 42L); // The connected player has ID 1.
+                BedrockTypes.STRING.write(input, "Librarian");
+                input.writeBoolean(true);
+                input.writeBoolean(true);
+                final var data = new CompoundTag();
+                data.put("Recipes", new ListTag<>(CompoundTag.class));
+                BedrockTypes.NETWORK_TAG.write(input, data);
+                final PacketWrapper packet = spy(new PacketWrapperImpl(ClientboundBedrockPackets.UPDATE_TRADE, input, fixture.user));
+                doNothing().when(packet).send(BedrockProtocol.class);
+                fixture.protocol.translate(packet);
+
+                final var merchant = assertInstanceOf(MerchantContainer.class, fixture.inventory.getCurrentContainer());
+                assertEquals(123L, merchant.traderId());
+                assertEquals(BedrockProtocol.MAPPINGS.getJavaMenuId("minecraft:merchant"), packet.get(Types.VAR_INT, 1));
+                verify(packet).send(BedrockProtocol.class);
+                verify(offers).send(BedrockProtocol.class);
+                packets.verify(() -> PacketFactory.sendBedrockContainerClose(fixture.user, (byte) 8, ContainerType.NONE), never());
+            } finally {
+                input.release();
+            }
+        }
+    }
+
     private static final class OpeningFixture implements AutoCloseable {
 
         private static final BlockPosition POSITION = new BlockPosition(0, 64, 0);
@@ -930,6 +969,7 @@ class NativeContainerOpeningPacketTest {
 
         private TestProtocol() {
             InventoryPackets.register(this);
+            TradePackets.register(this);
         }
 
         private void translate(final PacketWrapper packet) throws Exception {

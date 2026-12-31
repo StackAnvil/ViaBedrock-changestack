@@ -74,7 +74,6 @@ public final class TradePackets {
                 return;
             }
             if (update.type() != ContainerType.TRADE || actor == null
-                    || update.playerId() != -1 && update.playerId() != entities.getClientPlayer().uniqueId()
                     || current == null && inventory.isAnyScreenOpen()
                     || current != null && (current.containerId() != update.containerId() || current.traderId() != update.traderId())) {
                 wrapper.cancel();
@@ -163,7 +162,7 @@ public final class TradePackets {
         packet.write(Types.INT, 0);
     }
 
-    record Update(byte containerId, ContainerType type, int tier, long traderId, long playerId,
+    record Update(byte containerId, ContainerType type, int tier, long traderId,
                   String title, boolean newTradeUi, boolean economy, CompoundTag data) {
 
         static Update read(final PacketWrapper wrapper) {
@@ -172,7 +171,7 @@ public final class TradePackets {
             wrapper.read(BedrockTypes.VAR_INT); // legacy size, zero for native economy trades
             final int tier = wrapper.read(BedrockTypes.VAR_INT);
             final long trader = wrapper.read(BedrockTypes.VAR_LONG);
-            final long player = wrapper.read(BedrockTypes.VAR_LONG);
+            wrapper.read(BedrockTypes.VAR_LONG); // LastTradingPlayer can identify a previous customer.
             final String title = wrapper.read(BedrockTypes.STRING);
             final boolean newUi = wrapper.read(Types.BOOLEAN);
             final boolean economy = wrapper.read(Types.BOOLEAN);
@@ -180,7 +179,7 @@ public final class TradePackets {
             if (!(tag instanceof CompoundTag compound)) {
                 throw new IllegalArgumentException("Trade data is not a compound");
             }
-            return new Update(id, type, tier, trader, player, title, newUi, economy, compound);
+            return new Update(id, type, tier, trader, title, newUi, economy, compound);
         }
     }
 
