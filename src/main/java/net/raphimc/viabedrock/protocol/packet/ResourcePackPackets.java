@@ -237,7 +237,14 @@ public final class ResourcePackPackets {
             final ResourcePackDownloadTracker.Download download = downloadTracker.get(key);
             if (download != null && !download.isComplete()) {
                 ViaBedrock.getPlatform().getLogger().log(Level.INFO, "Downloading resource pack chunk " + (chunk + 1) + "/" + download.receivedChunks().length + " for " + key);
-                if (download.acceptDataChunk(chunk, data)) {
+                final boolean complete;
+                try {
+                    complete = download.acceptDataChunk(chunk, data);
+                } catch (final IndexOutOfBoundsException error) {
+                    failDownload(wrapper.user(), loadStateTracker, error);
+                    return;
+                }
+                if (complete) {
                     finishDownload(wrapper.user(), downloadTracker, key, download);
                 } else {
                     requestChunks(wrapper, key, download);
@@ -299,14 +306,24 @@ public final class ResourcePackPackets {
                 }, error -> failDownload(user, loadStateTracker, error));
     }
 
+    private static void disconnectForPackFailure(final UserConnection user) {
+        // Detach the negotiation before pending callbacks can send another response.
+        user.remove(ResourcePackLoadStateTracker.class);
+        final LanguageTable texts = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
+        final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, user);
+        PacketFactory.writeJavaDisconnect(disconnect, texts.get("disconnectionScreen.title.resourcePackLoad")
+                + "\n\nSearch help.Minecraft.net for \"Rabbit\" for more information.");
+        disconnect.send(BedrockProtocol.class);
+    }
+
     private static void failDownload(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final Throwable error) {
+        if (loadStateTracker != null && loadStateTracker.hasEmptyStack()) {
+            return;
+        }
+        disconnectForPackFailure(user);
         if (loadStateTracker != null) {
-            if (loadStateTracker.hasEmptyStack()) {
-                return;
-            }
             loadStateTracker.failLoading(error);
         }
-        BedrockProtocol.kickForIllegalState(user, "One of the server resource packs failed to load. Try again later.", error);
     }
 
     /** Loads the requests that remain after the download choice, then tells the waiting server that the client is ready. */
@@ -333,11 +350,7 @@ public final class ResourcePackPackets {
 
     private static void finishStack(final UserConnection user, final ResourcePackLoadStateTracker loadStateTracker, final boolean required, final PackManifest.Id[] keys, final String[] subpackNames, final BaseGameVersion baseGameVersion) {
         if (loadStateTracker.selectsNonResourceDownload(keys)) {
-            final LanguageTable texts = new LanguageTable(BedrockProtocol.MAPPINGS.getBedrockResourcePacks().get(DataValues.VANILLA_RESOURCE_PACK_KEY).content().getLang("texts/en_US.lang"));
-            final PacketWrapper disconnect = PacketWrapper.create(ClientboundConfigurationPackets26_4.DISCONNECT, user);
-            PacketFactory.writeJavaDisconnect(disconnect, texts.get("disconnectionScreen.title.resourcePackLoad")
-                    + "\n\nSearch help.Minecraft.net for \"Rabbit\" for more information.");
-            disconnect.send(BedrockProtocol.class);
+            disconnectForPackFailure(user);
             return;
         }
 
