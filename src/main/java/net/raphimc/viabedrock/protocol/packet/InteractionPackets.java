@@ -246,7 +246,7 @@ public final class InteractionPackets {
         }
         final BlockPlacementPrediction prediction;
         if (use.result() == BlockUsePrediction.Result.INTERACTED && hand == HandSlot.Mainhand
-                && clientPlayer.javaGameMode() == GameMode.SURVIVAL && usedItem.amount() == 1
+                && clientPlayer.javaGameMode() == GameMode.SURVIVAL && !usedItem.isEmpty()
                 && "minecraft:bucket".equals(user.get(ItemRewriter.class).itemIdentifier(usedItem))) {
             prediction = bucketPickup(inventoryTracker, user.get(ItemRewriter.class),
                     user.get(BlockStateRewriter.class).blockState(state), slot, usedItem);
@@ -288,21 +288,32 @@ public final class InteractionPackets {
             itemUse.sendToServer(BedrockProtocol.class);
         }
         if (!prediction.actions().isEmpty()) {
-            container.setItem(offhand ? 0 : slot, prediction.remainder().copy());
-            blockUse.rememberPlacement(hand, slot, prediction.remainder());
+            for (final InventoryActionData change : prediction.actions()) {
+                container.setItem(change.slot(), change.toItem().copy());
+            }
+            if (use.result() == BlockUsePrediction.Result.PLACED) {
+                blockUse.rememberPlacement(hand, slot, prediction.remainder());
+            }
         }
         sendBlockUseStop(user, blockUse.complete());
+        if (prediction.refreshInventory()) {
+            final PacketWrapper refresh = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+            refresh.write(inventoryTransactionRewriter.getInventoryTransactionType(), new BedrockInventoryTransaction(
+                    0, List.of(), List.of(), ComplexInventoryTransaction_Type.InventoryMismatch,
+                    new InventoryTransactionData.MismatchTransactionData()));
+            refresh.sendToServer(BedrockProtocol.class);
+        }
     }
 
     static BlockPlacementPrediction blockPlacementPrediction(final InventoryTracker inventory, final GameMode mode,
             final BlockUsePrediction.Result result, final HandSlot hand, final int hotbarSlot, final BedrockItem item) {
         if (result != BlockUsePrediction.Result.PLACED || mode == GameMode.CREATIVE || !item.hasBlockState() || item.isEmpty()) {
-            return new BlockPlacementPrediction(0, List.of(), List.of(), item.copy());
+            return new BlockPlacementPrediction(0, List.of(), List.of(), item.copy(), false);
         }
         final BedrockItem remainder = item.copy();
         remainder.setAmount(remainder.amount() - 1);
         final BedrockItem remaining = remainder.amount() > 0 ? remainder : BedrockItem.empty();
-        return slotChange(inventory, hand, hotbarSlot, item, remaining);
+        return slotChange(inventory, hand, hotbarSlot, item, remaining, false);
     }
 
     static boolean isBucketSource(final BlockState state) {
@@ -315,14 +326,34 @@ public final class InteractionPackets {
         if (isBucketSource(state)) {
             final Integer id = items.getItems().get(state.namespacedIdentifier() + "_bucket");
             if (id != null && id > 0) {
-                return slotChange(inventory, HandSlot.Mainhand, slot, bucket, new BedrockItem(id, (short) 0, (byte) 1));
+                final BedrockItem filled = new BedrockItem(id, (short) 0, (byte) 1);
+                if (bucket.amount() == 1) {
+                    return slotChange(inventory, HandSlot.Mainhand, slot, bucket, filled, false);
+                }
+                final BedrockItem[] contents = inventory.getInventoryContainer().getItems();
+                final BedrockItem remainder = bucket.copy();
+                remainder.setAmount(bucket.amount() - 1);
+                for (int i = 0; i < contents.length; i++) {
+                    if (i == slot || !contents[i].isEmpty()) {
+                        continue;
+                    }
+                    final InventorySource source = new InventorySource(InventorySourceType.Container_Inventory,
+                            ContainerID.CONTAINER_ID_INVENTORY.getValue(), InventorySourceFlags.No_Flag);
+                    return new BlockPlacementPrediction(inventory.nextLegacyRequestId(),
+                            List.of(new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, new byte[]{(byte) i, (byte) slot})),
+                            List.of(new InventoryActionData(source, i, contents[i], filled),
+                                    new InventoryActionData(source, slot, bucket, remainder)), remainder, false);
+                }
+                // The server drops the filled bucket when there is no free slot.
+                return slotChange(inventory, HandSlot.Mainhand, slot, bucket, remainder, true);
             }
         }
-        return new BlockPlacementPrediction(0, List.of(), List.of(), bucket.copy());
+        return new BlockPlacementPrediction(0, List.of(), List.of(), bucket.copy(), false);
     }
 
     private static BlockPlacementPrediction slotChange(final InventoryTracker inventory, final HandSlot hand,
-                                                        final int hotbarSlot, final BedrockItem item, final BedrockItem remaining) {
+                                                        final int hotbarSlot, final BedrockItem item, final BedrockItem remaining,
+                                                        final boolean refreshInventory) {
         final int requestId = remaining.isEmpty() ? 0 : inventory.nextLegacyRequestId();
         final boolean offhand = hand == HandSlot.Offhand;
         // The offhand uses slot 0 for inventory actions and slot 1 for stack requests.
@@ -332,7 +363,7 @@ public final class InteractionPackets {
         return new BlockPlacementPrediction(requestId,
                 requestId == 0 ? List.of() : List.of(new LegacySetItemSlotData(container, new byte[]{(byte) (offhand ? 1 : slot)})),
                 List.of(new InventoryActionData(new InventorySource(InventorySourceType.Container_Inventory,
-                        source.getValue(), InventorySourceFlags.No_Flag), slot, item, remaining)), remaining);
+                        source.getValue(), InventorySourceFlags.No_Flag), slot, item, remaining)), remaining, refreshInventory);
     }
 
     static BedrockInventoryTransaction blockItemUseTransaction(final HandSlot hand, final int slot, final BedrockItem item, final Position3f position) {
@@ -747,6 +778,6 @@ public final class InteractionPackets {
     }
 
     record BlockPlacementPrediction(int requestId, List<LegacySetItemSlotData> slots,
-                                    List<InventoryActionData> actions, BedrockItem remainder) { }
+                                    List<InventoryActionData> actions, BedrockItem remainder, boolean refreshInventory) { }
 
 }

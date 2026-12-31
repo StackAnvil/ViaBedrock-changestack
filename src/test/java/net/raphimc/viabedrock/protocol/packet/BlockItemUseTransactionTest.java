@@ -31,6 +31,7 @@ import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData;
 import net.raphimc.viabedrock.api.model.BlockState;
+import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +42,40 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 final class BlockItemUseTransactionTest {
+
+    @Test
+    void stackedPickupFillsTheFirstVacancyOrRefreshesWhenTheServerMustDropTheBucket() {
+        final var inventory = mock(InventoryTracker.class);
+        final var container = mock(InventoryContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(container);
+        when(inventory.nextLegacyRequestId()).thenReturn(-4);
+        final var items = mock(ItemRewriter.class);
+        when(items.getItems()).thenReturn(Map.of("minecraft:water_bucket", 365));
+        final var water = BlockState.fromString("water[liquid_depth=0]");
+        final BedrockItem[] contents = BedrockItem.emptyArray(36);
+        when(container.getItems()).thenReturn(contents);
+        contents[0] = new BedrockItem(363, (short) 0, (byte) 3);
+        for (int i = 1; i < 9; i++) {
+            contents[i] = new BedrockItem(1, (short) 0, (byte) 1);
+        }
+        final var pickup = InteractionPackets.bucketPickup(inventory, items, water, 0, contents[0]);
+        assertFalse(pickup.refreshInventory());
+        assertArrayEquals(new byte[]{9, 0}, pickup.slots().getFirst().slots());
+        assertEquals(9, pickup.actions().getFirst().slot());
+        assertEquals(365, pickup.actions().getFirst().toItem().identifier());
+        assertEquals(0, pickup.actions().getLast().slot());
+        assertEquals(2, pickup.actions().getLast().toItem().amount());
+        assertEquals(3, contents[0].amount());
+
+        for (int i = 9; i < contents.length; i++) {
+            contents[i] = new BedrockItem(1, (short) 0, (byte) 1);
+        }
+        final var drop = InteractionPackets.bucketPickup(inventory, items, water, 0, contents[0]);
+        assertTrue(drop.refreshInventory());
+        assertEquals(1, drop.actions().size());
+        assertEquals(0, drop.actions().getFirst().slot());
+        assertEquals(2, drop.remainder().amount());
+    }
 
     @Test
     void sourcePickupReplacesOnlyTheSelectedBucketAndLeavesFlowingWaterAlone() {
