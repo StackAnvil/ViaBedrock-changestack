@@ -46,15 +46,21 @@ class SleepingPlayersTextTest {
         when(player.user()).thenReturn(user);
         when(user.get(BlockUseStorage.class)).thenReturn(use);
         doCallRealMethod().when(player).reportSleeping(anyBoolean());
+        doCallRealMethod().when(player).inBed();
+        doCallRealMethod().when(player).flushSleepStart();
 
         player.reportSleeping(false);
         player.reportSleeping(true);
+        verify(player, never()).sendPlayerActionPacketToServer(any());
+        player.flushSleepStart();
         assertNull(use.release());
         player.reportSleeping(true);
         player.reportSleeping(false);
         player.reportSleeping(false);
         player.reportSleeping(true);
 
+        player.flushSleepStart();
+        player.flushSleepStart();
         final var actions = inOrder(player);
         actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StartSleeping);
         actions.verify(player).sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);

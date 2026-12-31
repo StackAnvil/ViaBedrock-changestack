@@ -103,6 +103,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean showingCredits;
     private BlockPosition sleepingUseResult;
     private boolean reportedSleeping;
+    private boolean sleepStartPending;
     private boolean wasInsideUnloadedChunk;
     private int respawnTeleportId;
 
@@ -299,37 +300,48 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     public float movementEyeOffset() {
         // WakeUp can precede a teleport while the old bed position is still in metadata.
-        return this.reportedSleeping ? this.eyeOffset() : STANDING_EYE_OFFSET;
+        return this.inBed() ? this.eyeOffset() : STANDING_EYE_OFFSET;
     }
 
     private Position3f movementPosition(final float x, final float y, final float z) {
         // A completed frame can still describe the bed while the wake teleport is in transit.
         final float offset = this.eyeOffset();
-        if (!this.reportedSleeping && offset != STANDING_EYE_OFFSET && this.position.x() == x && this.position.z() == z
+        if (!this.inBed() && offset != STANDING_EYE_OFFSET && this.position.x() == x && this.position.z() == z
                 && this.position.y() == y + offset) {
             return this.position;
         }
         return new Position3f(x, y + this.movementEyeOffset(), z);
     }
 
-    public boolean reportedSleeping() {
-        return this.reportedSleeping;
+    public boolean inBed() {
+        return this.sleepStartPending || this.reportedSleeping;
     }
 
     // A request from the Leave Bed button is separate from the server-confirmed transition.
     public void reportSleeping(final boolean sleeping) {
-        if (this.reportedSleeping != sleeping) {
-            this.reportedSleeping = sleeping;
-            this.sendPlayerActionPacketToServer(sleeping ? PlayerActionType.StartSleeping : PlayerActionType.StopSleeping);
-            if (sleeping) {
-                // The in-bed screen takes over the interaction until the server wakes the player.
-                final BlockUseStorage use = this.user().get(BlockUseStorage.class);
-                this.sleepingUseResult = use != null ? use.release() : null;
-            } else if (this.sleepingUseResult != null) {
+        if (sleeping) {
+            this.sleepStartPending = !this.reportedSleeping;
+        } else if (this.inBed()) {
+            this.flushSleepStart();
+            this.reportedSleeping = false;
+            this.sendPlayerActionPacketToServer(PlayerActionType.StopSleeping);
+            if (this.sleepingUseResult != null) {
                 this.sendPlayerActionPacketToServer(PlayerActionType.StopItemUseOn, this.sleepingUseResult, 0);
                 this.sleepingUseResult = null;
             }
         }
+    }
+
+    public void flushSleepStart() {
+        if (!this.sleepStartPending) {
+            return;
+        }
+        // Process a quick release before entry. Only a hold that survives this input frame lasts until wake.
+        this.sleepStartPending = false;
+        this.reportedSleeping = true;
+        this.sendPlayerActionPacketToServer(PlayerActionType.StartSleeping);
+        final BlockUseStorage use = this.user().get(BlockUseStorage.class);
+        this.sleepingUseResult = use != null ? use.release() : null;
     }
 
     public void sendPlayerActionPacketToServer(final PlayerActionType action) {

@@ -1140,6 +1140,7 @@ public final class ClientPlayerPackets {
             final boolean completedPrediction = prediction != null && mountedVehicle == null && seatEye == null
                     && clientPlayer.isInitiallySpawned() && !clientPlayer.isDead() && clientPlayer.dimensionChangeInfo() == null
                     && clientPlayer.updatePredictionPosition(prediction.position());
+            clientPlayer.flushSleepStart();
             clientPlayer.tick();
             // The input cadence follows Java's tick rate, but input continues while the level is frozen.
             if (!wrapper.user().get(SimulationTimer.class).isFrozen()) {

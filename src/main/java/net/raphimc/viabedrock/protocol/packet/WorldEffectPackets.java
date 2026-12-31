@@ -717,7 +717,7 @@ public final class WorldEffectPackets {
                     wrapper.user().put(counts);
                     final ClientPlayerEntity player = wrapper.user().get(EntityTracker.class).getClientPlayer();
                     // WakeUp can precede both this count update and the metadata that clears SLEEPING.
-                    if (player != null && player.reportedSleeping()) {
+                    if (player != null && player.inBed()) {
                         wrapper.setPacketType(ClientboundPackets26_4.SYSTEM_CHAT);
                         counts.writeLabel(wrapper);
                     } else {
