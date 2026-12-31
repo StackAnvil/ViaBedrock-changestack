@@ -623,8 +623,6 @@ public final class ClientPlayerPackets {
             if (action == PlayerActionType.ChangeDimensionAck) {
                 final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
                 if (clientPlayer.dimensionChangeInfo() != null) {
-                    // A fast server can acknowledge travel before the first destination tick.
-                    clientPlayer.startDimensionScreen();
                     clientPlayer.acknowledgeDimensionChange();
                     clientPlayer.sendPlayerPositionPacketToClient(Relative.NONE);
                     PacketFactory.sendJavaGameEvent(wrapper.user(), GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);

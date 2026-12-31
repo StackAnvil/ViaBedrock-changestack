@@ -96,6 +96,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private LastDeathLocation lastDeathLocation = LastDeathLocation.NONE;
     private DimensionChangeInfo dimensionChangeInfo;
     private boolean dimensionScreenStarted;
+    private boolean pendingDimensionAck;
     private DimensionChangeInfo loadingDimension;
     private boolean respawnDimensionAck;
     private boolean terrainReadyDuringRespawn;
@@ -980,15 +981,6 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
-    public void acknowledgeDimensionChange() {
-        // During a cross-dimension respawn BDS sends the dimension action before the ready position.
-        if (this.loadingDimension != null && this.loadingDimension.loadingScreenId() == null && this.isDead()) {
-            this.respawnDimensionAck = true;
-        } else {
-            this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
-        }
-    }
-
     private void refreshCameraAimAssist() {
         final CameraEffectsStorage camera = this.user().get(CameraEffectsStorage.class);
         if (camera != null) {
@@ -1011,6 +1003,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void beginDimensionChange(final Long loadingScreenId) {
+        this.pendingDimensionAck = false;
         // A second destination replaces the ID on an open screen. Respawns without an ID do not report a screen.
         if (loadingScreenId == null) {
             this.dimensionScreenStarted = false;
@@ -1037,10 +1030,26 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
-    public void startDimensionScreen() {
+    public void acknowledgeDimensionChange() {
+        // The server can acknowledge travel before the destination starts its first tick.
+        if (this.isDimensionScreenPending()) {
+            this.pendingDimensionAck = true;
+        } else if (this.loadingDimension != null && this.loadingDimension.loadingScreenId() == null && this.isDead()) {
+            // BDS sends the dimension action before the ready position on a cross-dimension respawn.
+            this.respawnDimensionAck = true;
+        } else {
+            this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+        }
+    }
+
+    private void startDimensionScreen() {
         if (this.isDimensionScreenPending()) {
             this.dimensionScreenStarted = true;
             PacketFactory.sendBedrockLoadingScreen(this.user, ServerboundLoadingScreenPacketType.StartLoadingScreen, this.loadingDimension.loadingScreenId());
+            if (this.pendingDimensionAck) {
+                this.pendingDimensionAck = false;
+                this.sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck);
+            }
         }
     }
 

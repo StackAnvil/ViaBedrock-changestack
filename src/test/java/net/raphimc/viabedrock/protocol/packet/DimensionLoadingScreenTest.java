@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerActionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ServerboundLoadingScreenPacketType;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
@@ -31,6 +32,26 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 final class DimensionLoadingScreenTest {
+
+    @Test
+    void earlyAcknowledgmentLeavesFormsPendingUntilTheDestinationTick() {
+        final UserConnection user = mock(UserConnection.class);
+        final var player = spy(new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0)));
+        doNothing().when(player).sendPlayerActionPacketToServer(any(), anyInt());
+        try (var packets = mockStatic(PacketFactory.class)) {
+            player.beginDimensionChange(7L);
+            player.acknowledgeDimensionChange();
+            player.setDimensionChangeInfo(null);
+            assertTrue(player.isDimensionScreenPending());
+            packets.verifyNoInteractions();
+            verify(player, never()).sendPlayerActionPacketToServer(any(), anyInt());
+            player.tickDimensionScreen();
+            player.tickDimensionScreen();
+            assertFalse(player.isDimensionScreenPending());
+            packets.verify(() -> PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, 7L));
+            verify(player).sendPlayerActionPacketToServer(PlayerActionType.ChangeDimensionAck, 0);
+        }
+    }
 
     @Test
     void travelThatFinishesBeforeTheFirstTickReportsOnlyTheFinalDestination() {
@@ -58,7 +79,6 @@ final class DimensionLoadingScreenTest {
         try (var packets = mockStatic(PacketFactory.class)) {
             player.beginDimensionChange(0L);
             packets.verifyNoInteractions();
-            player.startDimensionScreen();
             player.tickDimensionScreen();
             player.tickDimensionScreen();
             player.beginDimensionChange(0xFFFFFFFFL);
