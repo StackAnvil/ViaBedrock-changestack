@@ -24,6 +24,7 @@ import net.raphimc.viabedrock.api.model.BlockUsePrediction;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData.UseItemTransactionData;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSource;
 
 /** A held control can span targets, selected items, and authoritative corrections. */
@@ -35,6 +36,8 @@ public final class BlockUseStorage implements StorableObject {
     private BlockPosition resultPosition;
     private BlockUsePrediction prediction;
     private Placement placement;
+    private UseItemTransactionData deniedPlacement;
+    private int airSequence;
 
     public boolean held() {
         return this.held;
@@ -49,6 +52,7 @@ public final class BlockUseStorage implements StorableObject {
     }
 
     public Use begin(final int sequence, final BlockPosition resultPosition, final Position3f cursor) {
+        this.deniedPlacement = null;
         final boolean matched = this.prediction != null && this.prediction.sequence() == sequence;
         final BlockUsePrediction.Result result = matched ? this.prediction.result() : BlockUsePrediction.Result.INTERACTED;
         final Position3f nativeCursor = matched ? this.prediction.cursor() : cursor;
@@ -83,6 +87,22 @@ public final class BlockUseStorage implements StorableObject {
         }
     }
 
+    public void rememberDeniedPlacement(final int sequence, final UseItemTransactionData placement) {
+        this.deniedPlacement = placement;
+        this.airSequence = sequence + 1;
+    }
+
+    public UseItemTransactionData takeEmptyOffhandUse(final int sequence, final int slot, final BedrockItem item) {
+        final UseItemTransactionData placement = this.deniedPlacement;
+        this.deniedPlacement = null;
+        if (placement == null || sequence != this.airSequence || slot != placement.hotbarSlot() || !item.equals(placement.itemInHand())) {
+            return null;
+        }
+        return new UseItemTransactionData(placement.actionType(), placement.triggerType(), placement.blockPosition(),
+                placement.face(), slot, HandSlot.Offhand, BedrockItem.empty(), placement.playerPosition(),
+                placement.clickPosition(), placement.blockRuntimeId(), placement.predictedResult(), placement.clientCooldownState());
+    }
+
     public BlockPosition complete() {
         return this.held ? null : this.release();
     }
@@ -92,6 +112,7 @@ public final class BlockUseStorage implements StorableObject {
         this.resultPosition = null;
         this.placement = null;
         this.prediction = null;
+        this.deniedPlacement = null;
         this.held = false;
         this.used = false;
         this.active = false;

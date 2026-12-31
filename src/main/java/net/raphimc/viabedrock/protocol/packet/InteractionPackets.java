@@ -279,6 +279,12 @@ public final class InteractionPackets {
 
         transactionPacket.sendToServer(BedrockProtocol.class);
 
+        if (blockUse.held() && use.trigger() == ItemUseTriggerType.Player_Input && !use.successful()
+                && hand == HandSlot.Mainhand && clientPlayer.javaGameMode() == GameMode.ADVENTURE
+                && usedItem.hasBlockState() && inventoryTracker.getOffhandContainer().getItem(0).isEmpty()) {
+            blockUse.rememberDeniedPlacement(sequence, (InventoryTransactionData.UseItemTransactionData) inventoryTransaction.transactionData());
+        }
+
         if (blockUse.held() && use.airAllowed() && use.trigger() == ItemUseTriggerType.Player_Input && use.result() == BlockUsePrediction.Result.PLACED
                 && usedItem.hasBlockState() && !prediction.remainder().isEmpty()) {
             // Native input invokes the block item's ordinary use after its first successful use-on.
@@ -527,6 +533,18 @@ public final class InteractionPackets {
                 clientPlayer.foodUseFeed().start(feedData);
             }
             writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
+            final BlockUseStorage blockUse = wrapper.user().get(BlockUseStorage.class);
+            final var fallback = blockUse == null ? null : blockUse.takeEmptyOffhandUse(sequence, inventoryContainer.getSelectedHotbarSlot(), usedItem);
+            if (fallback != null && !wrapper.isCancelled() && hand == InteractionHand.MAIN_HAND && inventoryTracker.getOffhandContainer().getItem(0).isEmpty()
+                    && clientPlayer.javaGameMode() == GameMode.ADVENTURE) {
+                // Send the failed main-hand air use before trying the same face with the empty hand.
+                wrapper.sendToServer(BedrockProtocol.class);
+                wrapper.cancel();
+                final PacketWrapper emptyHand = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
+                emptyHand.write(inventoryTransactionRewriter.getInventoryTransactionType(),
+                        new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemUseTransaction, fallback));
+                emptyHand.sendToServer(BedrockProtocol.class);
+            }
         });
 
         protocol.registerServerbound(ServerboundPackets26_3.USE_ITEM_ON, null, wrapper -> {

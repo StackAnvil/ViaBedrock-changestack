@@ -18,7 +18,11 @@
 package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseActionType;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseClientCooldownState;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUsePredictedResult;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemUseTriggerType;
+import net.raphimc.viabedrock.protocol.model.inventory.InventoryTransactionData.UseItemTransactionData;
 import org.junit.jupiter.api.Test;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -29,6 +33,34 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorSwingSo
 import static org.junit.jupiter.api.Assertions.*;
 
 final class BlockUseStorageTest {
+
+    @Test
+    void onlyTheNextMatchingAirUseRetriesTheDeniedFaceWithAnEmptyOffhand() {
+        final var storage = new BlockUseStorage();
+        final var position = new BlockPosition(0, 111, 3);
+        final var cursor = new Position3f(0.5F, 0.58F, 0F);
+        final var dirt = new BedrockItem(3);
+        final var placement = new UseItemTransactionData(ItemUseActionType.Place, ItemUseTriggerType.Player_Input,
+                position, 2, 4, HandSlot.Mainhand, dirt, Position3f.ZERO, cursor, 42,
+                ItemUsePredictedResult.Failure, ItemUseClientCooldownState.Off);
+        storage.hold();
+        storage.rememberDeniedPlacement(7, placement);
+        final var retry = storage.takeEmptyOffhandUse(8, 4, dirt.copy());
+        assertEquals(HandSlot.Offhand, retry.handSlot());
+        assertTrue(retry.itemInHand().isEmpty());
+        assertEquals(position, retry.blockPosition());
+        assertEquals(cursor, retry.clickPosition());
+        assertEquals(ItemUsePredictedResult.Failure, retry.predictedResult());
+        assertNull(storage.takeEmptyOffhandUse(8, 4, dirt));
+
+        storage.rememberDeniedPlacement(9, placement);
+        assertNull(storage.takeEmptyOffhandUse(10, 5, dirt));
+        storage.rememberDeniedPlacement(11, placement);
+        assertNull(storage.takeEmptyOffhandUse(13, 4, dirt));
+        storage.rememberDeniedPlacement(14, placement);
+        storage.release();
+        assertNull(storage.takeEmptyOffhandUse(15, 4, dirt));
+    }
 
     @Test
     void retainsOneUseAcrossRepeatedTargetsAndStopsAtTheLastResult() {
