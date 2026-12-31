@@ -302,6 +302,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.reportedSleeping ? this.eyeOffset() : STANDING_EYE_OFFSET;
     }
 
+    private Position3f movementPosition(final float x, final float y, final float z) {
+        // A completed frame can still describe the bed while the wake teleport is in transit.
+        final float offset = this.eyeOffset();
+        if (!this.reportedSleeping && offset != STANDING_EYE_OFFSET && this.position.x() == x && this.position.z() == z
+                && this.position.y() == y + offset) {
+            return this.position;
+        }
+        return new Position3f(x, y + this.movementEyeOffset(), z);
+    }
+
     public boolean reportedSleeping() {
         return this.reportedSleeping;
     }
@@ -371,7 +381,7 @@ public class ClientPlayerEntity extends PlayerEntity {
 
     /** Apply a matching completed frame through the same admission gates as Java movement. */
     public boolean updatePredictionPosition(final Position3f javaPosition) {
-        final Position3f newPosition = javaPosition.add(0F, this.movementEyeOffset(), 0F);
+        final Position3f newPosition = this.movementPosition(javaPosition.x(), javaPosition.y(), javaPosition.z());
         if (!this.preMove(newPosition, null, this.onGround, false)) {
             return false;
         }
@@ -412,7 +422,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void updatePlayerPosition(final double x, final double y, final double z, final short flags) {
-        final Position3f newPosition = new Position3f((float) x, (float) y + this.movementEyeOffset(), (float) z);
+        final Position3f newPosition = this.movementPosition((float) x, (float) y, (float) z);
         final boolean newOnGround = (flags & MovePlayerFlag.ON_GROUND.getBit()) != 0;
 
         if (!this.preMove(newPosition, null, newOnGround)) {
@@ -425,7 +435,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void updatePlayerPosition(final double x, final double y, final double z, final float yaw, final float pitch, final short flags) {
-        final Position3f newPosition = new Position3f((float) x, (float) y + this.movementEyeOffset(), (float) z);
+        final Position3f newPosition = this.movementPosition((float) x, (float) y, (float) z);
         final Position3f newRotation = new Position3f(pitch, yaw, yaw);
         final boolean newOnGround = (flags & MovePlayerFlag.ON_GROUND.getBit()) != 0;
 

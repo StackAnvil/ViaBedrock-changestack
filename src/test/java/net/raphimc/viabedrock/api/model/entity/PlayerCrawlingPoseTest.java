@@ -136,6 +136,7 @@ class PlayerCrawlingPoseTest {
         final UserConnection user = mock(UserConnection.class);
         final var player = spy(new ClientPlayerEntity(user, 1, new UUID(0, 1), new PlayerAbilities(1, (byte) 0, (byte) 0)));
         doNothing().when(player).sendPlayerActionPacketToServer(any());
+        player.setInitiallySpawned();
         player.entityData().put(ActorDataIds.RESERVED_092, flags(ActorDataIds.RESERVED_092, ActorFlags.SLEEPING));
         update(player, new EntityData(ActorDataIds.BED_POSITION.getValue(), EntityDataTypesBedrock.BLOCK_POSITION, new BlockPosition(0, 118, 3)));
         player.reportSleeping(true);
@@ -145,10 +146,17 @@ class PlayerCrawlingPoseTest {
         assertEquals(118.5625D, asleep.get(Types.DOUBLE, 1));
 
         player.reportSleeping(false);
+        player.confirmTeleport(asleep.get(Types.VAR_INT, 0));
+        assertTrue(player.updatePredictionPosition(new Position3f(0.5F, 118.5625F, 3.5F)));
+        assertEquals(118.90625F, player.position().y());
+
         player.setPosition(new Position3f(0.5F, 119.62F, 0.5F));
         final var awake = new PacketWrapperImpl(null, null, user);
         player.writePlayerPositionPacketToClient(awake, Relative.NONE, false);
         assertEquals(118D, awake.get(Types.DOUBLE, 1), 0.0001D);
+        player.confirmTeleport(awake.get(Types.VAR_INT, 0));
+        assertTrue(player.updatePredictionPosition(new Position3f(0.5F, 118F, 0.5F)));
+        assertEquals(119.62F, player.position().y(), 0.0001F);
     }
 
     @Test
