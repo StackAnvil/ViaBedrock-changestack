@@ -62,6 +62,7 @@ import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackRequestInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.BedrockInventoryTransaction;
+import net.raphimc.viabedrock.protocol.packet.WorldEffectPackets;
 import net.raphimc.viabedrock.protocol.rewriter.GameTypeRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.BreakingTracker;
@@ -346,9 +347,28 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(newPosition, null, this.onGround, false)) {
             return false;
         }
-        this.trackFall(newPosition, this.onGround);
-        this.position = newPosition;
+        // The movement packet may already have applied this completed frame.
+        if (!newPosition.equals(this.position)) {
+            this.applyLocalMovement(newPosition, this.onGround);
+        }
         return true;
+    }
+
+    private void applyLocalMovement(final Position3f next, final boolean grounded) {
+        final boolean falling = this.mountRuntimeId == -1 && !this.abilities.getBooleanValue(AbilitiesIndex.Flying);
+        if (!grounded || !falling) {
+            this.trackFall(next, !falling);
+        }
+        if (next != null) {
+            this.position = next;
+        }
+        if (grounded) {
+            // The local landing uses the accumulated airborne distance and the new contact position.
+            if (!this.onGround && this.fallDistance() > 3F) {
+                WorldEffectPackets.sendLandingDust(this);
+            }
+            this.trackFall(null, true);
+        }
     }
 
     public void updatePlayerPosition(final short flags) {
@@ -357,7 +377,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(null, null, newOnGround)) {
             return;
         }
-        this.trackFall(null, newOnGround);
+        this.applyLocalMovement(null, newOnGround);
 
         this.onGround = newOnGround;
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
@@ -371,8 +391,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
-        this.trackFall(newPosition, newOnGround);
-        this.position = newPosition;
+        this.applyLocalMovement(newPosition, newOnGround);
         this.onGround = newOnGround;
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
     }
@@ -386,8 +405,7 @@ public class ClientPlayerEntity extends PlayerEntity {
             return;
         }
 
-        this.trackFall(newPosition, newOnGround);
-        this.position = newPosition;
+        this.applyLocalMovement(newPosition, newOnGround);
         this.rotation = newRotation;
         this.onGround = newOnGround;
         this.horizontalCollision = (flags & MovePlayerFlag.HORIZONTAL_COLLISION.getBit()) != 0;
@@ -400,7 +418,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         if (!this.preMove(null, newRotation, newOnGround)) {
             return;
         }
-        this.trackFall(null, newOnGround);
+        this.applyLocalMovement(null, newOnGround);
 
         this.rotation = newRotation;
         this.onGround = newOnGround;

@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
@@ -31,11 +32,14 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -47,11 +51,72 @@ import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GroundDustTest {
+
+    @Test
+    void localLandingEmitsOnceAtContactAfterMoreThanThreeAirborneBlocks() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var user = mock(UserConnection.class);
+        when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class));
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(user.get(ChannelStorage.class)).thenReturn(new ChannelStorage());
+        when(blocks.javaId(31)).thenReturn(10);
+        when(chunks.getBlockState(new BlockPosition(0, 59, 2))).thenReturn(31);
+        final var player = new ClientPlayerEntity(user, 7L, UUID.randomUUID(), new PlayerAbilities(1L, (byte) 0, (byte) 0));
+        player.setInitiallySpawned();
+        player.entityData().put(ActorDataIds.RESERVED_053, new EntityData(53, EntityDataTypesBedrock.FLOAT, 0.6F));
+        final var packet = spy(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, user));
+        doNothing().when(packet).send(BedrockProtocol.class);
+        try (var mappings = new MappingOverrides();
+             var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user)).thenReturn(packet);
+            mappings.set("javaParticles", HashBiMap.create(Map.of("minecraft:block", 1)));
+            // The centre is over air, but the right edge of the cow still overlaps a solid block.
+            final var shapes = new Int2ObjectOpenHashMap<float[]>();
+            shapes.put(10, new float[]{0, 0, 0, 1, 1, 1});
+            mappings.set("javaCollisionBoxes", shapes);
+            player.setPosition(new Position3f(0.5F, 65F, 2.5F));
+            player.updatePlayerPosition(0.5, 62 - player.eyeOffset(), 2.5, (short) 0);
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
+            player.setPosition(new Position3f(0.5F, 72F, 2.5F));
+            player.updatePlayerPosition(0.5, 64, 2.5, (short) 0);
+            player.setPosition(new Position3f(0.5F, 62F, 2.5F));
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
+            verify(packet, never()).send(BedrockProtocol.class);
+
+            player.setPosition(new Position3f(0.5F, 72F, 2.5F));
+            player.updatePlayerPosition(0.5, 61, 2.5, (short) 0);
+            assertTrue(player.updatePredictionPosition(new Position3f(0.5F, 61F, 2.5F)));
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
+            player.updatePlayerPosition((short) 1);
+            verify(packet).send(BedrockProtocol.class);
+            assertEquals(60D, packet.get(Types.DOUBLE, 1), 0.0001D);
+
+            player.setPosition(new Position3f(0.5F, 72F, 2.5F));
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 0);
+            final var feet = new BlockPosition(0, 60, 2);
+            when(chunks.hasWater(feet)).thenReturn(true);
+            final var submerged = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, user);
+            WorldEffectPackets.writeGroundDust(submerged, player);
+            assertTrue(submerged.isCancelled());
+
+            when(chunks.hasWater(feet)).thenReturn(false);
+            for (final String name : List.of("minecraft:barrier", "minecraft:invisible_bedrock")) {
+                when(blocks.blockState(31)).thenReturn(BlockState.fromString(name));
+                final var invisible = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, user);
+                WorldEffectPackets.writeGroundDust(invisible, player);
+                assertTrue(invisible.isCancelled());
+            }
+        }
+    }
 
     @Test
     void airborneDescentSelectsTheSupportingBlockAndIgnoresTeleportsAndAir() throws Exception {

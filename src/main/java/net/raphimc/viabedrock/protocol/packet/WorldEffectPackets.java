@@ -850,6 +850,14 @@ public final class WorldEffectPackets {
         });
     }
 
+    public static void sendLandingDust(final ClientPlayerEntity player) {
+        final PacketWrapper dust = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, player.user());
+        writeGroundDust(dust, player);
+        if (!dust.isCancelled()) {
+            dust.send(BedrockProtocol.class);
+        }
+    }
+
     private static float noteColor(final float phase) {
         // Bedrock truncates each channel's phase to a 16-bit sine table index.
         final int index = (int) (phase * (float) Math.PI * 2F * 10430.378F) & 0xFFFF;
@@ -864,7 +872,17 @@ public final class WorldEffectPackets {
         }
         final Position3f feet = actor.javaPosition();
         final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
-        final int block = chunks.getBlockState(actor.standingBlock(feet, chunks, wrapper.user().get(BlockStateRewriter.class)));
+        final BlockStateRewriter blocks = wrapper.user().get(BlockStateRewriter.class);
+        final int block = chunks.getBlockState(actor.standingBlock(feet, chunks, blocks));
+        if (actor instanceof ClientPlayerEntity) {
+            final BlockState support = blocks.blockState(block);
+            if (chunks.hasWater(new BlockPosition(MathUtil.floor(feet.x()), MathUtil.floor(feet.y()), MathUtil.floor(feet.z())))
+                    || support != null && ("minecraft:barrier".equals(support.namespacedIdentifier())
+                    || "minecraft:invisible_bedrock".equals(support.namespacedIdentifier()))) {
+                wrapper.cancel();
+                return;
+            }
+        }
         final Particle particle = terrainParticle(wrapper.user(), block);
         if (particle == null) {
             wrapper.cancel();
