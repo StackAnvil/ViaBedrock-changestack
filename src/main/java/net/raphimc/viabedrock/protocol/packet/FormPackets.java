@@ -165,8 +165,8 @@ final class FormPackets {
     private static Form readForm(final ResourcePackStorage packs, final String data) {
         final Form form;
         try {
-            form = FormSerializer.deserialize(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
-                    packs.getTexts()::translate).toString());
+            form = MultiselectForm.parse(FormText.resolve(JsonParser.parseString(data).getAsJsonObject(),
+                    packs.getTexts()::translate));
         } catch (final Exception invalid) {
             // A parser exception can include private form text. Keep it out of the log and the dialog.
             return null;
@@ -785,7 +785,7 @@ final class FormPackets {
                 }
             }
         }
-        return response.toString();
+        return form instanceof MultiselectForm multi ? multi.combine(response).toString() : response.toString();
     }
 
     private record FormRequest(int id, String data) {
