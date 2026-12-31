@@ -515,9 +515,8 @@ public final class InteractionPackets {
                                     : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
             final int feedData = usedItem.identifier() << 16 | usedItem.data() & 0xFFFF;
             if (food.food() && startUsingItem && clientPlayer.foodUseFeed().active()) {
-                // Java finishes eating locally and restarts in the same tick, before the server's CompletedUsingItem,
-                // and the server ignores that start. Native sends its restart right after the completion, built from
-                // the hand the completion left, so hold this start and build it then.
+                // Java can restart before the server confirms the previous use. Wait for the updated
+                // stack, then recheck admission because eating can fill hunger or difficulty can change.
                 wrapper.cancel();
                 final var transactionType = inventoryTransactionRewriter.getInventoryTransactionType();
                 final var user = wrapper.user();
@@ -525,7 +524,8 @@ public final class InteractionPackets {
                     final BedrockItem current = hand == InteractionHand.OFF_HAND
                             ? inventoryTracker.getOffhandContainer().getItem(0)
                             : inventoryContainer.getSelectedHotbarItem();
-                    if (current.isEmpty() || current.identifier() != usedItem.identifier()) {
+                    if (current.isEmpty() || current.identifier() != usedItem.identifier() || current.data() != (feedData & 0xFFFF)
+                            || !canStartFoodUse(clientPlayer, food, user.get(GameSessionStorage.class))) {
                         return;
                     }
                     final BedrockInventoryTransaction restartTransaction = beginItemUse(clientPlayer,

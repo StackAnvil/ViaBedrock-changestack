@@ -118,6 +118,73 @@ class FoodUseAdmissionPacketTest {
 
     @Test
     void confirmedDifficultyAndComponentUseAdmitFoodWithoutConsumingInventory() throws Exception {
+        final var fixture = foodFixture();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            final Difficulty[] difficulties = {Difficulty.Normal, Difficulty.Peaceful, Difficulty.Normal, Difficulty.Normal};
+            for (int index = 0; index < difficulties.length; index++) {
+                final Difficulty difficulty = difficulties[index];
+                final boolean useModifiers = index == 3;
+                fixture.entities.getClientPlayer().authInputData().clear();
+                // Each attempt is a fresh use; a start during an unfinished server use waits for its completion.
+                fixture.entities.getClientPlayer().foodUseFeed().stop();
+                when(fixture.items.foodProperties(fixture.held)).thenReturn(new ItemFoodProperties(true, false, useModifiers, 0, 0F, "none"));
+                final var update = Unpooled.buffer();
+                final var input = Unpooled.buffer();
+                try {
+                    BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(update, difficulty.getValue());
+                    fixture.protocol.clientbound(new PacketWrapperImpl(ClientboundBedrockPackets.SET_DIFFICULTY, update, fixture.user));
+                    Types.VAR_INT.writePrimitive(input, InteractionHand.MAIN_HAND.ordinal());
+                    Types.VAR_INT.writePrimitive(input, 1);
+                    input.writeFloat(0F).writeFloat(0F);
+                    final var packet = new PacketWrapperImpl(ServerboundPackets26_3.USE_ITEM, input, fixture.user);
+                    fixture.protocol.translate(packet);
+                    assertFalse(packet.isCancelled());
+                    if (!packet.isCancelled()) {
+                        final var transaction = packet.get(fixture.transactions.getInventoryTransactionType(), 0);
+                        final var use = assertInstanceOf(InventoryTransactionData.UseItemTransactionData.class, transaction.transactionData());
+                        assertEquals(8, use.itemInHand().amount());
+                    }
+                    assertEquals(8, fixture.held.amount());
+                    assertEquals(difficulty == Difficulty.Peaceful || useModifiers, fixture.entities.getClientPlayer().authInputData().contains(PlayerAuthInputData.StartUsingItem));
+                    assertFalse(input.isReadable());
+                } finally {
+                    update.release();
+                    input.release();
+                }
+            }
+            packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void queuedUseStopsWhenPeacefulEndsAtFullHunger() throws Exception {
+        final var fixture = foodFixture();
+        final var player = fixture.entities.getClientPlayer();
+        final var session = fixture.user.get(GameSessionStorage.class);
+        session.setDifficulty(Difficulty.Peaceful);
+        player.foodUseFeed().start(fixture.held.identifier() << 16);
+        final var input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketFactory.class)) {
+            Types.VAR_INT.writePrimitive(input, InteractionHand.MAIN_HAND.ordinal());
+            Types.VAR_INT.writePrimitive(input, 2);
+            input.writeFloat(0F).writeFloat(0F);
+            final var packet = new PacketWrapperImpl(ServerboundPackets26_3.USE_ITEM, input, fixture.user);
+            fixture.protocol.translate(packet);
+            assertTrue(packet.isCancelled());
+            assertFalse(player.foodUseFeed().complete(fixture.held.identifier()));
+            session.setDifficulty(Difficulty.Normal);
+            final Runnable restart = player.foodUseFeed().takeQueuedRestart();
+            assertNotNull(restart);
+            restart.run();
+            assertFalse(player.foodUseFeed().active());
+            assertFalse(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+            packets.verifyNoInteractions();
+        } finally {
+            input.release();
+        }
+    }
+
+    private static FoodFixture foodFixture() {
         final Map<Class<?>, Object> stores = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, args) -> method.getName().equals("get") ? stores.get(args[0]) : null);
@@ -141,41 +208,11 @@ class FoodUseAdmissionPacketTest {
         final var transactions = new InventoryTransactionRewriter(user);
         stores.put(InventoryTransactionRewriter.class, transactions);
         final var protocol = new TestProtocol();
-        try (var packets = mockStatic(PacketFactory.class)) {
-            final Difficulty[] difficulties = {Difficulty.Normal, Difficulty.Peaceful, Difficulty.Normal, Difficulty.Normal};
-            for (int index = 0; index < difficulties.length; index++) {
-                final Difficulty difficulty = difficulties[index];
-                final boolean useModifiers = index == 3;
-                entities.getClientPlayer().authInputData().clear();
-                // Each attempt is a fresh use; a start during an unfinished server use waits for its completion.
-                entities.getClientPlayer().foodUseFeed().stop();
-                when(items.foodProperties(held)).thenReturn(new ItemFoodProperties(true, false, useModifiers, 0, 0F, "none"));
-                final var update = Unpooled.buffer();
-                final var input = Unpooled.buffer();
-                try {
-                    BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(update, difficulty.getValue());
-                    protocol.clientbound(new PacketWrapperImpl(ClientboundBedrockPackets.SET_DIFFICULTY, update, user));
-                    Types.VAR_INT.writePrimitive(input, InteractionHand.MAIN_HAND.ordinal());
-                    Types.VAR_INT.writePrimitive(input, 1);
-                    input.writeFloat(0F).writeFloat(0F);
-                    final var packet = new PacketWrapperImpl(ServerboundPackets26_3.USE_ITEM, input, user);
-                    protocol.translate(packet);
-                    assertFalse(packet.isCancelled());
-                    if (!packet.isCancelled()) {
-                        final var transaction = packet.get(transactions.getInventoryTransactionType(), 0);
-                        final var use = assertInstanceOf(InventoryTransactionData.UseItemTransactionData.class, transaction.transactionData());
-                        assertEquals(8, use.itemInHand().amount());
-                    }
-                    assertEquals(8, held.amount());
-                    assertEquals(difficulty == Difficulty.Peaceful || useModifiers, entities.getClientPlayer().authInputData().contains(PlayerAuthInputData.StartUsingItem));
-                    assertFalse(input.isReadable());
-                } finally {
-                    update.release();
-                    input.release();
-                }
-            }
-            packets.verifyNoInteractions();
-        }
+        return new FoodFixture(user, entities, held, items, transactions, protocol);
+    }
+
+    private record FoodFixture(UserConnection user, EntityTracker entities, BedrockItem held, ItemRewriter items,
+                               InventoryTransactionRewriter transactions, TestProtocol protocol) {
     }
 
     private static final class TestProtocol extends BedrockProtocol {
