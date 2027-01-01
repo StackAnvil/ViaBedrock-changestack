@@ -786,11 +786,7 @@ public final class WorldEffectPackets {
                 case SculkCatalystBloom -> {
                     final Position3f position = new Position3f(data.getInt("originX"), data.getInt("originY"), data.getInt("originZ"));
                     final Position3f origin = new Position3f(position.x() + 0.5F, position.y() + 1.15F, position.z() + 0.5F);
-                    final String variables = """
-                            [{"name":"variable.direction","value":{"type":"member_array","value":[
-                             {"name":"x","value":{"type":"float","value":0.2}},
-                             {"name":"y","value":{"type":"float","value":0.0}},
-                             {"name":"z","value":{"type":"float","value":0.2}}]}}]""";
+                    final String variables = directionVariables(0.2F, 0F, 0.2F);
                     writeWorldEmitter(wrapper, origin, "minecraft:sculk_soul_particle", variables, "minecraft:sculk_soul", 0);
                     final PacketWrapper sound = PacketWrapper.create(ClientboundPackets26_4.SOUND, wrapper.user());
                     sound.write(Types.SOUND_EVENT, Holder.of((int) BedrockProtocol.MAPPINGS.getJavaSounds().get("minecraft:block.sculk_catalyst.bloom"))); // sound id
@@ -1247,13 +1243,46 @@ public final class WorldEffectPackets {
     }
 
     static void writeSculkChargePop(final PacketWrapper wrapper, final CompoundTag data, final RandomGenerator random) {
-        final Position3f origin = new Position3f(data.getInt("x"), data.getInt("y"), data.getInt("z"));
-        final Position3f center = new Position3f(origin.x() + 0.5F, origin.y() + 0.5F, origin.z() + 0.5F);
-        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge_pop"));
-        PacketFactory.writeJavaLevelParticles(wrapper, center, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0.04F, 20));
+        final BlockPosition block = new BlockPosition(data.getInt("x"), data.getInt("y"), data.getInt("z"));
+        final Position3f origin = new Position3f(block.x(), block.y(), block.z());
+        final Position3f center = origin.add(0.5F, 0.5F, 0.5F);
+        final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
+        final BlockState state = chunks == null ? null : wrapper.user().get(BlockStateRewriter.class).blockState(chunks.getBlockState(block));
+        final String identifier = state == null ? "" : state.namespacedIdentifier();
+        final boolean sculk = "minecraft:sculk".equals(identifier);
+        final int count = sculk ? 40 : 20;
+        if ((sculk || "minecraft:sculk_vein".equals(identifier)) && NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final float radius = sculk ? 0.55F : 0.25F;
+            for (int i = 0; i < count; i++) {
+                final float x = random.nextFloat() * 2F - 1F;
+                final float y = random.nextFloat() * 2F - 1F;
+                final float z = random.nextFloat() * 2F - 1F;
+                final float length = (float) Math.sqrt(x * x + y * y + z * z);
+                final float dx = length < 0.0001F ? 0F : x / length;
+                final float dy = length < 0.0001F ? 0F : y / length;
+                final float dz = length < 0.0001F ? 0F : z / length;
+                final Position3f position = center.add(dx * radius, dy * radius, dz * radius);
+                final PacketWrapper packet = i == count - 1 ? wrapper : PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, wrapper.user());
+                writeWorldEmitter(packet, position, "minecraft:sculk_charge_pop_particle", directionVariables(dx, dy, dz), "minecraft:sculk_charge_pop", 1);
+                if (packet != wrapper) {
+                    packet.send(BedrockProtocol.class);
+                }
+            }
+        } else {
+            final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge_pop"));
+            PacketFactory.writeJavaLevelParticles(wrapper, center, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0.04F, count));
+        }
         if (random.nextInt(7) == 0) {
             sendLevelSound(wrapper.user(), "charge.sculk", origin);
         }
+    }
+
+    private static String directionVariables(final float x, final float y, final float z) {
+        return """
+                [{"name":"variable.direction","value":{"type":"member_array","value":[
+                 {"name":"x","value":{"type":"float","value":%s}},
+                 {"name":"y","value":{"type":"float","value":%s}},
+                 {"name":"z","value":{"type":"float","value":%s}}]}}]""".formatted(x, y, z);
     }
 
     private static void writeWorldEmitter(final PacketWrapper wrapper, final Position3f position, final String emitter,

@@ -20,6 +20,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -28,18 +29,21 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
@@ -62,6 +66,56 @@ class GenericParticlePacketTest {
         when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
         when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
         return event.getValue();
+    }
+
+    @Test
+    void sculkAndVeinsEmitDifferentNumbersOfPopsAtTheirOwnRadii() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var data = new CompoundTag();
+        data.putInt("x", -12);
+        data.putInt("y", 71);
+        data.putInt("z", 3);
+        final var chunks = mock(ChunkTracker.class);
+        when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(chunks.getDimension()).thenReturn(Dimension.OVERWORLD);
+        when(chunks.getBlockState(new BlockPosition(-12, 71, 3))).thenReturn(17);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(this.user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
+        final var random = mock(RandomGenerator.class);
+        when(random.nextInt(7)).thenReturn(1);
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:sculk_charge_pop", 14));
+            for (boolean vein : new boolean[]{true, false}) {
+                when(blocks.blockState(17)).thenReturn(BlockState.fromString(vein ? "minecraft:sculk_vein" : "minecraft:sculk"));
+                when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(false);
+                final var stock = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+                WorldEffectPackets.writeSculkChargePop(stock, data, random);
+                assertEquals(vein ? 20 : 40, stock.get(Types.VAR_INT, 0));
+                when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+                when(random.nextFloat()).thenReturn(.75F, .5F, .5F, .5F);
+                final var last = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+                final var packets = new ArrayList<PacketWrapper>();
+                try (var factory = mockStatic(PacketWrapper.class)) {
+                    factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, this.user)).thenAnswer(call -> {
+                        final var next = spy(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user));
+                        doAnswer(send -> {
+                            packets.add(next);
+                            return null;
+                        }).when(next).send(BedrockProtocol.class);
+                        return next;
+                    });
+                    WorldEffectPackets.writeSculkChargePop(last, data, random);
+                }
+                assertEquals(vein ? 19 : 39, packets.size());
+                final var effect = packets.getFirst().get(NativeParticlePlaybackMessage.TYPE, 0).effect();
+                assertEquals("minecraft:sculk_charge_pop_particle", effect.identifier());
+                assertEquals(new Position3f(vein ? -11.25F : -10.95F, 71.5F, 3.5F), effect.position());
+                final var direction = MolangVariables.parse(effect.molangVariables()).entries().getFirst();
+                assertEquals(new MolangVariables.Scalar(1F), ((MolangVariables.Members) direction.value()).entries().getFirst().value());
+                assertEquals(new Position3f(-11.5F, 71.5F, 3.5F), last.get(NativeParticlePlaybackMessage.TYPE, 0).effect().position());
+            }
+        }
     }
 
     @Test
