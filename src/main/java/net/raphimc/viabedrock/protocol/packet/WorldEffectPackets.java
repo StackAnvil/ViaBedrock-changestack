@@ -508,6 +508,9 @@ public final class WorldEffectPackets {
                         }
                         default -> javaParticle;
                     });
+                    if (!genericSpawn && !wrapper.isCancelled()) {
+                        wrapLegacyParticle(wrapper, particleType, position, Position3f.ZERO, data);
+                    }
                 } else {
                     ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing level event particle mapping for " + particleType);
                     wrapper.cancel();
@@ -1246,12 +1249,25 @@ public final class WorldEffectPackets {
     private static void sendCloudPoint(final UserConnection user, final ParticleType type, final BedrockMappingData.JavaParticle fallback,
                                        final PointCloudParticle point) {
         final Position3f direction = point.direction();
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        // Count zero makes Java use the offsets as the initial velocity.
+        PacketFactory.writeJavaLevelParticles(packet, point.position(), new BedrockMappingData.JavaParticle(
+                fallback.particle(), direction.x(), direction.y(), direction.z(), 1F, 0));
+        wrapLegacyParticle(packet, type, point.position(), direction, 0);
+        if (!packet.isCancelled()) {
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    private static void wrapLegacyParticle(final PacketWrapper packet, final ParticleType type, final Position3f position,
+                                           final Position3f direction, final int data) {
         final float x = direction.x();
         final float y = direction.y();
         final float z = direction.z();
         final boolean portal = type == ParticleType.Portal || type == ParticleType.PortalReverse;
         final boolean stationary = portal && !((float) Math.sqrt(x * x + y * y + z * z) > Math.ulp(1F));
         if (stationary && type == ParticleType.PortalReverse) {
+            packet.cancel();
             return;
         }
         final String emitter = switch (type) {
@@ -1268,24 +1284,20 @@ public final class WorldEffectPackets {
             case SculkSoul -> "minecraft:sculk_soul_particle";
             default -> null;
         };
-        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
-        // Count zero makes Java use the offsets as the initial velocity.
-        PacketFactory.writeJavaLevelParticles(packet, point.position(), new BedrockMappingData.JavaParticle(fallback.particle(), x, y, z, 1F, 0));
-        if (emitter != null && NativeParticlePlaybackMessage.supports(user)) {
+        if (emitter != null && NativeParticlePlaybackMessage.supports(packet.user())) {
             final String variables = switch (type) {
                 case ElectricSpark -> directionVariables(x == 0F ? 0.05F : 0.25F, y == 0F ? 0.05F : 0.25F, z == 0F ? 0.05F : 0.25F);
-                // Point clouds pass zero as the legacy particle data word, including its alpha byte.
                 case Wax -> "[" + directionVariable(x, y, z) + """
                         ,{"name":"variable.color","value":{"type":"member_array","value":[
-                         {"name":"r","value":{"type":"float","value":0}},
-                         {"name":"g","value":{"type":"float","value":0}},
-                         {"name":"b","value":{"type":"float","value":0}},
-                         {"name":"a","value":{"type":"float","value":0}}]}}]""";
+                         {"name":"r","value":{"type":"float","value":%s}},
+                         {"name":"g","value":{"type":"float","value":%s}},
+                         {"name":"b","value":{"type":"float","value":%s}},
+                         {"name":"a","value":{"type":"float","value":%s}}]}}]""".formatted(
+                        ((data >>> 16) & 255) / 255F, ((data >>> 8) & 255) / 255F, (data & 255) / 255F, (data >>> 24) / 255F);
                 default -> stationary ? null : directionVariables(x, y, z);
             };
-            wrapWorldEmitter(packet, point.position(), emitter, variables);
+            wrapWorldEmitter(packet, position, emitter, variables);
         }
-        packet.send(BedrockProtocol.class);
     }
 
     private static BedrockMappingData.JavaParticle shriek(final int delay) {

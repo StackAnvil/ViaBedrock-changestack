@@ -86,6 +86,45 @@ class GenericParticlePacketTest {
     }
 
     @Test
+    void flaggedLegacyWaxKeepsPackedColorAndUsesZeroDirection() throws Exception {
+        this.handler(Dimension.OVERWORLD);
+        final var protocol = mock(BedrockProtocol.class);
+        WorldEffectPackets.register(protocol);
+        final var event = ArgumentCaptor.forClass(PacketHandler.class);
+        verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_EVENT), eq(ClientboundPackets26_4.LEVEL_EVENT), event.capture());
+        when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+        final var input = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            final var fallback = new BedrockMappingData.JavaParticle(new Particle(12), 0F, 0F, 0F, 0F, 1);
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.Wax, fallback, ParticleType.PortalReverse, fallback));
+            for (int type : new int[]{81, 75}) {
+                BedrockTypes.VAR_INT.writePrimitive(input.clear(), 0x7000 | type);
+                BedrockTypes.POSITION_3F.write(input, new Position3f(-1.25F, 2.5F, 3.75F));
+                BedrockTypes.VAR_INT.writePrimitive(input, 0xFF123456);
+                final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.LEVEL_EVENT, input, this.user);
+                event.getValue().handle(packet);
+                if (type == 75) {
+                    assertTrue(packet.isCancelled());
+                    continue;
+                }
+                final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
+                assertEquals("minecraft:wax_particle", message.effect().identifier());
+                assertEquals(new Position3f(-1.25F, 2.5F, 3.75F), message.effect().position());
+                final var variables = MolangVariables.parse(message.effect().molangVariables()).entries();
+                final var direction = ((MolangVariables.Members) variables.getFirst().value()).entries();
+                for (final var axis : direction) {
+                    assertEquals(new MolangVariables.Scalar(0F), axis.value());
+                }
+                final var color = ((MolangVariables.Members) variables.getLast().value()).entries();
+                assertEquals(List.of(new MolangVariables.Scalar(.07058824F), new MolangVariables.Scalar(.20392157F),
+                        new MolangVariables.Scalar(.3372549F), new MolangVariables.Scalar(1F)), color.stream().map(MolangVariables.Member::value).toList());
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void sparksSelectActiveAxesWhileWaxKeepsDirectionAndReceivesZeroColor() throws Exception {
         final PacketHandler handler = this.handler(Dimension.OVERWORLD);
         when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
