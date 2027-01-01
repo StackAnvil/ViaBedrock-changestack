@@ -40,6 +40,7 @@ final class LabTableReactionsTest {
     private final ChunkTracker chunks = mock(ChunkTracker.class);
     private final BlockStateRewriter blocks = mock(BlockStateRewriter.class);
     private final LabTableReactions reactions = new LabTableReactions();
+    private final List<LabTableReactionType> particles = new ArrayList<>();
     private final List<String> sounds = new ArrayList<>();
     private final BlockPosition table = new BlockPosition(-17, -8, 15);
 
@@ -55,6 +56,7 @@ final class LabTableReactionsTest {
         assertEquals(List.of("lt.reaction.mgsalt", "lt.reaction.fireball", "lt.reaction.product"), this.sounds);
         this.tick(25);
         assertEquals(3, this.sounds.size());
+        assertEquals(List.of(LabTableReactionType.MagnesiumSalts), this.particles);
     }
 
     @Test
@@ -100,7 +102,7 @@ final class LabTableReactionsTest {
 
     private void tick(final int count) {
         for (int i = 0; i < count; i++) {
-            this.reactions.tick(this.chunks, this.blocks, (sound, source) -> {
+            this.reactions.tick(this.chunks, this.blocks, (type, source) -> this.particles.add(type), (sound, source) -> {
                 assertEquals(new Position3f(-16.5F, -7F, 15.5F), source);
                 this.sounds.add(sound);
             });

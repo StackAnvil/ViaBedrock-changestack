@@ -63,7 +63,8 @@ public final class LabTableReactions {
         this.active.remove(position);
     }
 
-    public void tick(final ChunkTracker chunks, final BlockStateRewriter blocks, final BiConsumer<String, Position3f> play) {
+    public void tick(final ChunkTracker chunks, final BlockStateRewriter blocks, final BiConsumer<LabTableReactionType, Position3f> particles,
+                     final BiConsumer<String, Position3f> play) {
         if (this.active.isEmpty()) {
             return;
         }
@@ -78,6 +79,7 @@ public final class LabTableReactions {
                 // The first actor update runs the start actions at age zero.
                 entries.remove();
                 final Position3f source = new Position3f(position.x() + 0.5F, position.y() + 1F, position.z() + 0.5F);
+                particles.accept(reaction.type, source);
                 for (String sound : sounds(reaction.type)) {
                     play.accept("lt.reaction." + sound, source);
                 }

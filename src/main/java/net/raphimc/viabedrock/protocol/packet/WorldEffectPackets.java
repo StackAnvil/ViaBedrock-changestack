@@ -126,18 +126,31 @@ public final class WorldEffectPackets {
         if (chunks == null) {
             return;
         }
-        chunks.labTableReactions().tick(chunks, user.get(BlockStateRewriter.class), (event, position) -> {
-            final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, user);
-            packet.write(BedrockTypes.STRING, event);
-            packet.write(BedrockTypes.POSITION_3F, position);
-            packet.write(BedrockTypes.VAR_INT, -1);
-            packet.write(BedrockTypes.STRING, "");
-            packet.write(Types.BOOLEAN, false);
-            packet.write(Types.BOOLEAN, false);
-            packet.write(BedrockTypes.LONG_LE, -1L);
-            packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
-            packet.send(BedrockProtocol.class, false);
-        });
+        chunks.labTableReactions().tick(chunks, user.get(BlockStateRewriter.class),
+                (reaction, source) -> LabTableParticles.emit(reaction, source, chunks.getDimension().ordinal(),
+                        ThreadLocalRandom.current(), effect -> sendLabParticle(user, effect)),
+                (event, position) -> sendLabSound(user, event, position));
+    }
+
+    private static void sendLabParticle(final UserConnection user, final SpawnParticleEffect effect) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        writeNamedParticle(packet, effect, effect.position(), null);
+        if (!packet.isCancelled()) {
+            packet.send(BedrockProtocol.class);
+        }
+    }
+
+    private static void sendLabSound(final UserConnection user, final String event, final Position3f position) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, user);
+        packet.write(BedrockTypes.STRING, event);
+        packet.write(BedrockTypes.POSITION_3F, position);
+        packet.write(BedrockTypes.VAR_INT, -1);
+        packet.write(BedrockTypes.STRING, "");
+        packet.write(Types.BOOLEAN, false);
+        packet.write(Types.BOOLEAN, false);
+        packet.write(BedrockTypes.LONG_LE, -1L);
+        packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+        packet.send(BedrockProtocol.class, false);
     }
 
     public static void register(final BedrockProtocol protocol) {
