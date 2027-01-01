@@ -25,6 +25,8 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.ViaBedrock;
 import net.raphimc.viabedrock.platform.ViaBedrockPlatform;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
@@ -178,6 +180,32 @@ class DelayedChunkBlobTest {
             final int width = z == 15 ? lastWidth : 16;
             packet.writeByte(width).writeByte(-1).writeZero(width - 2).writeByte(16);
         }
+    }
+
+    @Test
+    void incompleteInlineSectionIsRequestedAgainWithoutRepeatingCompletedSections() throws Exception {
+        final var sections = new BedrockChunkSection[]{new BedrockChunkSectionImpl(), new BedrockChunkSectionImpl(), new BedrockChunkSectionImpl()};
+        final var chunk = new BedrockChunk(3, -2, sections);
+        when(this.tracker.getMinY()).thenReturn(-64);
+        when(this.tracker.getMaxY()).thenReturn(320);
+        when(this.tracker.isInLoadDistance(3, -2)).thenReturn(true);
+        when(this.tracker.createChunk(3, -2, 3)).thenReturn(chunk);
+        when(this.tracker.handleBlockPalette(any())).thenAnswer(call -> call.getArgument(0));
+        final ByteBuf packet = Unpooled.buffer();
+        BedrockTypes.VAR_INT.writePrimitive(packet, 3);
+        BedrockTypes.VAR_INT.writePrimitive(packet, -2);
+        BedrockTypes.VAR_INT.writePrimitive(packet, Dimension.OVERWORLD.ordinal());
+        BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, 2);
+        packet.writeBoolean(true);
+        BedrockTypes.VAR_INT.writePrimitive(packet, 3);
+        packet.writeBoolean(false);
+        BedrockTypes.LONG_ARRAY.write(packet, new Long[0]);
+        BedrockTypes.BYTE_ARRAY.write(packet, new byte[]{9, 0, -4, 9});
+        packet.writeBoolean(false);
+
+        this.receive(ClientboundBedrockPackets.LEVEL_CHUNK, packet);
+        assertFalse(sections[0].hasPendingBlockUpdates());
+        verify(this.tracker).requestSubChunks(3, -2, -3, -1);
     }
 
     @Test

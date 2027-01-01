@@ -288,10 +288,7 @@ public final class WorldPackets {
             final int fRequestSectionCount = requestSectionCount;
             final Consumer<byte[]> dataConsumer = combinedData -> {
                 try {
-                    if (fRequestSectionCount > sectionCount) {
-                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY + sectionCount,
-                            Math.min(startY + fRequestSectionCount, endY));
-                    }
+                    int completedSections = 0;
                     final ByteBuf dataBuf = Unpooled.wrappedBuffer(combinedData);
 
                     final BedrockChunkSection[] sections = chunk.getSections();
@@ -300,6 +297,7 @@ public final class WorldPackets {
                         for (int i = 0; i < sectionCount; i++) {
                             sections[i].mergeWith(chunkTracker.handleBlockPalette(BedrockTypes.CHUNK_SECTION.read(dataBuf))); // chunk section
                             ChunkTracker.applyPendingBlockUpdates(sections[i], chunkTracker.bedrockAirId(), wrapper.user().get(BlockStateRewriter.class));
+                            completedSections++;
                         }
                         if (gameSession.getBedrockVanillaVersion().isLowerThan("1.18.0")) {
                             final byte[] biomeData = new byte[256];
@@ -342,6 +340,11 @@ public final class WorldPackets {
                         ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error reading chunk data", e);
                     }
 
+                    // A truncated inline section must still be requested within the server's limit.
+                    if (fRequestSectionCount > completedSections) {
+                        chunkTracker.requestSubChunks(chunkX, chunkZ, startY + completedSections,
+                            Math.min(startY + fRequestSectionCount, endY));
+                    }
                     // Requested subchunks may still be missing; the tracker queues the Java chunk
                     // only after all required Bedrock sections have arrived.
                     chunkTracker.sendChunkInNextTick(chunkX, chunkZ);
