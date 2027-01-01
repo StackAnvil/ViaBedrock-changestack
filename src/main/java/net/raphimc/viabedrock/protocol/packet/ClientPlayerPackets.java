@@ -1356,7 +1356,9 @@ public final class ClientPlayerPackets {
             final Position2f movement = CameraMovement.movement(scheme, directions, clientPlayer.rotation().y(), view.y());
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
             final float bodyYaw = scheme == null || scheme == 0 ? clientPlayer.rotation().y() : effects.heading().advance(scheme, directions, clientPlayer.rotation().y());
-            wrapper.write(BedrockTypes.FLOAT_LE, bodyYaw); // yaw
+            final Position2f interactRotation = camera.interactionRotation(wrapper.user(), clientPlayer.rotation(), clientPlayer.position());
+            final var inputYaw = clientPlayer.advanceInputYaw(vehicle, bodyYaw, interactRotation.y());
+            wrapper.write(BedrockTypes.FLOAT_LE, inputYaw.body()); // yaw
             wrapper.write(BedrockTypes.POSITION_3F, inputPosition); // predicted player or vehicle position
             wrapper.write(BedrockTypes.POSITION_2F, ItemUseModifiers.apply(movement, itemUseScale)); // move vector
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().z()); // head yaw
@@ -1372,9 +1374,8 @@ public final class ClientPlayerPackets {
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, InputMode.Mouse.getValue()); // input mode
             wrapper.write(BedrockTypes.UNSIGNED_VAR_INT, ClientPlayMode.Screen.getValue()); // play mode
             wrapper.write(BedrockTypes.VAR_INT, NewInteractionModel.Touch.getValue()); // interaction mode
-            final Position2f interactRotation = camera.interactionRotation(wrapper.user(), clientPlayer.rotation(), clientPlayer.position());
             wrapper.write(BedrockTypes.FLOAT_LE, interactRotation.x()); // interact pitch
-            wrapper.write(BedrockTypes.FLOAT_LE, interactRotation.y()); // interact yaw
+            wrapper.write(BedrockTypes.FLOAT_LE, inputYaw.interaction()); // interact yaw
             if (predictionStorage.movementSyncDue(clientPlayer.age())) {
                 final var sync = PacketWrapper.create(ServerboundBedrockPackets.MOVEMENT_PREDICTION_SYNC, wrapper.user());
                 writeMovementSync(sync, clientPlayer, completedPrediction ? prediction.posture() : inputPosture);

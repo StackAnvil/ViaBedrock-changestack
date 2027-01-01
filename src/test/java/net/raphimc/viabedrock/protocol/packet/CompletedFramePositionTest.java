@@ -140,6 +140,26 @@ class CompletedFramePositionTest {
     }
 
     @Test
+    void firstBoatInputTurnsTheHeadBeforeTheBodyAndInteraction() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            fixture.player.setRotation(new Position3f(12F, 45F, 45F));
+            final Input walking = fixture.tick();
+            final Entity boat = fixture.mount(EntityTypes26_4.OAK_BOAT);
+            fixture.player.setRotation(new Position3f(12F, -90F, -90F));
+            final Input boarding = fixture.tick();
+            assertEquals(boat.uniqueId(), boarding.vehicleId());
+            assertEquals(-90F, boarding.headYaw());
+            assertEquals(45F, boarding.bodyYaw());
+            assertEquals(walking.interactYaw(), boarding.interactYaw());
+
+            fixture.player.setMountEntityRuntimeId(boat.runtimeId());
+            final Input seated = fixture.tick();
+            assertEquals(-90F, seated.bodyYaw());
+            assertEquals(-90F, seated.interactYaw());
+        }
+    }
+
+    @Test
     void freeCameraReportsItsViewDirectionWithoutTurningThePlayer() throws Exception {
         try (Fixture fixture = new Fixture()) {
             when(fixture.manager.getProviders().get(CameraRotationProvider.class)).thenReturn(new CameraRotationProvider() {
@@ -1080,7 +1100,8 @@ class CompletedFramePositionTest {
                 PlayerPosture.STANDING, false, false, false, false, 1F, false, false);
     }
 
-    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags, float interactYaw, Position3f camera) { }
+    private record Input(Position3f position, Position3f velocity, long tick, Long vehicleId, Set<PlayerAuthInputData> flags,
+                         float bodyYaw, float headYaw, float interactYaw, Position3f camera) { }
 
     private static final class TestProtocol extends BedrockProtocol {
 
@@ -1390,10 +1411,10 @@ class CompletedFramePositionTest {
                 wrapper.writeToBuffer(bytes);
                 assertEquals(ServerboundBedrockPackets.PLAYER_AUTH_INPUT.getId(), Types.VAR_INT.readPrimitive(bytes));
                 BedrockTypes.FLOAT_LE.read(bytes);
-                BedrockTypes.FLOAT_LE.read(bytes);
+                final float bodyYaw = BedrockTypes.FLOAT_LE.read(bytes);
                 final Position3f position = BedrockTypes.POSITION_3F.read(bytes);
                 BedrockTypes.POSITION_2F.read(bytes);
-                BedrockTypes.FLOAT_LE.read(bytes);
+                final float headYaw = BedrockTypes.FLOAT_LE.read(bytes);
                 final int count = BedrockTypes.UNSIGNED_VAR_INT.read(bytes);
                 final Set<PlayerAuthInputData> flags = EnumSet.noneOf(PlayerAuthInputData.class);
                 for (int i = 0; i < count; i++) {
@@ -1417,7 +1438,7 @@ class CompletedFramePositionTest {
                 final Position3f camera = BedrockTypes.POSITION_3F.read(bytes);
                 BedrockTypes.POSITION_2F.read(bytes);
                 assertFalse(bytes.isReadable());
-                return new Input(position, velocity, tick, vehicleId, flags, interactYaw, camera);
+                return new Input(position, velocity, tick, vehicleId, flags, bodyYaw, headYaw, interactYaw, camera);
             } finally {
                 bytes.release();
             }

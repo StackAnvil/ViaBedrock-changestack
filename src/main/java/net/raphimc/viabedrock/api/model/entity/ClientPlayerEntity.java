@@ -150,6 +150,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private Position3f requestedDismountExit;
     private NativeVehicleLerp vehicleLerp;
     private boolean groundedAtBoarding;
+    private boolean boarding;
+    private InputYaw previousInputYaw;
     private long predictedVehicleRuntimeId = -1;
     private Position3f previousVehiclePosition;
     private Position3f lastVehicleDelta = Position3f.ZERO;
@@ -1335,6 +1337,16 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
     }
 
+    /** Boat steering turns the head one input before body and interaction yaw. */
+    public InputYaw advanceInputYaw(final Entity vehicle, final float body, final float interaction) {
+        final boolean firstBoatInput = this.boarding && vehicle != null && vehicle.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT);
+        this.boarding = false;
+        if (!firstBoatInput || this.previousInputYaw == null) {
+            this.previousInputYaw = new InputYaw(body, interaction);
+        }
+        return this.previousInputYaw;
+    }
+
     public void addPredictedVehicleInput(final Entity vehicle) {
         this.addAuthInputData(PlayerAuthInputData.IsInClientPredictedVehicle);
         if (vehicle.javaType().isOrHasParent(EntityTypes26_4.ABSTRACT_BOAT)) {
@@ -1390,6 +1402,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         if (this.mountRuntimeId != runtimeId) {
             this.groundedAtBoarding = this.isOnGround();
+            this.boarding = runtimeId != -1;
             this.vehicleLerp = null;
             // A new riding link can replace the old mount before its unlink arrives.
             this.requestedDismount = false;
@@ -1664,6 +1677,9 @@ public class ClientPlayerEntity extends PlayerEntity {
 
         return !requireChange || newPosition != null && !this.position.equals(newPosition)
                 || newRotation != null && !this.rotation.equals(newRotation) || this.onGround != newOnGround;
+    }
+
+    public record InputYaw(float body, float interaction) {
     }
 
     public record DimensionChangeInfo(Long loadingScreenId) {
