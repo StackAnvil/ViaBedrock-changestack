@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnu
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ItemStackNetResult;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.ContainerInput;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.TradeOffer;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseContainerInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseInfo;
 import net.raphimc.viabedrock.protocol.model.inventory.ItemStackResponseSlotInfo;
@@ -554,8 +555,8 @@ public class InventoryRequestTracker extends StoredObject {
         return this.queueInteraction(new QueuedContainerClose(container));
     }
 
-    public boolean queueMerchantResult(final MerchantContainer container, final int networkId, final int revision) {
-        return this.queueInteraction(new QueuedMerchantResult(container, networkId, revision));
+    public boolean queueMerchantResult(final MerchantContainer container, final TradeOffer original, final int revision) {
+        return this.queueInteraction(new QueuedMerchantResult(container, original, revision));
     }
 
     public boolean queueButtonClick(final Container container, final int button) {
@@ -1296,11 +1297,11 @@ public class InventoryRequestTracker extends StoredObject {
         }
     }
 
-    private record QueuedMerchantResult(MerchantContainer container, int networkId, int revision) implements QueuedInteraction {
+    private record QueuedMerchantResult(MerchantContainer container, TradeOffer original, int revision) implements QueuedInteraction {
 
         @Override
         public boolean apply() {
-            return this.container.continueQuickMove(this.networkId, this.revision);
+            return this.container.continueQuickMove(this.original, this.revision);
         }
     }
 

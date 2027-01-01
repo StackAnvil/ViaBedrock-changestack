@@ -24,6 +24,7 @@ import com.viaversion.nbt.tag.Tag;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 public record TradeOffer(int recipeIndex, int networkId, int tier, Ingredient first, Ingredient second,
@@ -84,6 +85,11 @@ public record TradeOffer(int recipeIndex, int networkId, int tier, Ingredient fi
 
     public boolean available(final int traderTier) {
         return this.tier <= traderTier && this.uses < this.maxUses;
+    }
+
+    public boolean sameExchange(final TradeOffer other) {
+        return other != null && this.networkId == other.networkId && this.first.equals(other.first)
+                && Objects.equals(this.second, other.second) && this.result.equals(other.result);
     }
 
     public TradeOffer used(final int count) {

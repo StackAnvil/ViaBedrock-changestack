@@ -58,6 +58,7 @@ public final class MerchantContainer extends InputContainer {
     private int experience;
     private int selected;
     private final TradeSession trades = new TradeSession();
+    private TradeOffer quickMoveOffer;
 
     public MerchantContainer(final UserConnection user, final byte containerId, final TextComponent title,
                              final long traderId, final boolean newTradeUi, final boolean economy,
@@ -354,6 +355,7 @@ public final class MerchantContainer extends InputContainer {
     void trackResultRequest(final int requestId, final TradeOffer offer, final int crafts,
                             final int revision, final boolean quickMove) {
         this.trades.begin(requestId, offer.networkId(), crafts, revision, quickMove);
+        this.quickMoveOffer = quickMove ? offer : null;
     }
 
     public boolean handleResponse(final int requestId, final boolean success) {
@@ -362,6 +364,8 @@ public final class MerchantContainer extends InputContainer {
         if (pending == null) {
             return false;
         }
+        final TradeOffer original = this.quickMoveOffer;
+        this.quickMoveOffer = null;
         final boolean changed = pending.changed();
         if (changed) {
             this.offers = this.offers.stream().map(offer -> offer.networkId() == pending.networkId()
@@ -369,14 +373,14 @@ public final class MerchantContainer extends InputContainer {
         }
         this.refreshOutput();
         if (pending.continueQuickMove()) {
-            this.user.get(InventoryRequestTracker.class).queueMerchantResult(this, pending.networkId(), pending.javaRevision());
+            this.user.get(InventoryRequestTracker.class).queueMerchantResult(this, original, pending.javaRevision());
         }
         return changed;
     }
 
-    public boolean continueQuickMove(final int networkId, final int revision) {
-        final TradeOffer offer = this.selectedOffer();
-        if (offer != null && offer.networkId() == networkId) {
+    public boolean continueQuickMove(final TradeOffer original, final int revision) {
+        // The server can reuse a recipe ID for a different exchange while the continuation waits.
+        if (original.sameExchange(this.selectedOffer())) {
             this.takeResult(revision, (byte) 0, ContainerInput.QUICK_MOVE);
         }
         // Exhausted stock, full inventory, or a changed selection ends the

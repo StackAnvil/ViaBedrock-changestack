@@ -142,6 +142,49 @@ final class MerchantRequestTest {
     }
 
     @Test
+    void higherPriceWithTheSameRecipeIdStopsThePendingShiftClick() {
+        this.startSplitTrade();
+        final var price = new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 2), false, 2);
+        this.menu.replaceOffers(0, List.of(new TradeOffer(0, 4925, 0, price, null, new BedrockItem(2, (short) 0, (byte) 2), 1, 12, 1)));
+        this.menu.handleResponse(-3, true);
+        this.requests.drainQueuedInteractions();
+        assertFalse(this.requests.hasPending());
+        assertEquals(12, this.menu.getItem(4).amount());
+        assertEquals(1, this.menu.selectedOffer().uses());
+    }
+
+    @Test
+    void replacementResultStopsTheQueuedContinuation() {
+        this.startSplitTrade();
+        this.menu.handleResponse(-3, true);
+        this.menu.replaceOffers(0, List.of(new TradeOffer(0, 4925, 0, this.menu.selectedOffer().first(), null, new BedrockItem(3), 1, 12, 1)));
+        this.requests.drainQueuedInteractions();
+        assertFalse(this.requests.hasPending());
+        assertEquals(12, this.menu.getItem(4).amount());
+        assertEquals(3, this.menu.getItem(50).identifier());
+    }
+
+    @Test
+    void stockOnlyUpdateContinuesTheShiftClickAtTheOriginalPrice() {
+        this.startSplitTrade();
+        this.menu.replaceOffers(0, List.of(new TradeOffer(0, 4925, 0, new TradeOffer.Ingredient(new BedrockItem(1), false, 1),
+                null, new BedrockItem(2, (short) 0, (byte) 2), 1, 12, 1)));
+        this.menu.handleResponse(-3, true);
+        this.requests.drainQueuedInteractions();
+        assertTrue(this.requests.hasPending());
+        assertEquals(1, this.menu.getItem(4).amount());
+        assertEquals(22, this.inventory.getInventoryContainer().getItem(0).amount());
+    }
+
+    private void startSplitTrade() {
+        this.inventory.getInventoryContainer().setItem(3, stack(2, 62, 42));
+        assertTrue(this.menu.handleClick(0, (short) 2, (byte) 0, ContainerInput.QUICK_MOVE));
+        assertEquals(64, this.inventory.getInventoryContainer().getItem(3).amount());
+        assertEquals(12, this.menu.getItem(4).amount());
+        this.requests.removeRequest(-3);
+    }
+
+    @Test
     void shiftClickWritesTheNativeTradeSequenceForBothAffordableResults() throws Exception {
         final var price = new TradeOffer.Ingredient(new BedrockItem(1, (short) 0, (byte) 24), true, 24);
         this.menu.replaceOffers(0, List.of(new TradeOffer(0, 4925, 0, price, null, new BedrockItem(3), 0, 16, 2)));
