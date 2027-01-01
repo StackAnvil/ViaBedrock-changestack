@@ -163,6 +163,22 @@ class ClientPlayerMovementAttributeTest {
     }
 
     @Test
+    void sprintChangesKeepDistinctBoostsWithTheSameNameAndIgnoreRepeatedIdentities() throws Exception {
+        final var first = new EntityAttribute.Modifier("00000000-0000-0000-0000-000000000001", "boost", 0.02F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_CURRENT, false);
+        final var second = new EntityAttribute.Modifier("00000000-0000-0000-0000-000000000002", "boost", 0.03F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_CURRENT, false);
+        final var repeated = new EntityAttribute.Modifier(first.id(), first.name(), 0.7F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_CURRENT, true);
+        final var server = movement(0.15F, 0.1F, 0F, 1F).withModifiers(new EntityAttribute.Modifier[]{first, second, repeated});
+        this.player.updateAttributes(new EntityAttribute[]{server});
+        this.player.setSprinting(true);
+        assertSprint(this.lastPacket(), 0.195F);
+        this.player.setSprinting(false);
+        assertEquals(0.15D, this.lastPacket().get(Types.DOUBLE, 0), 0.000001D);
+    }
+
+    @Test
     void movementDoesNotApplyRangeModifiersTwiceAndSprintsFromTheBoundedDefault() throws Exception {
         final var minimum = new EntityAttribute.Modifier("a", "floor", 0.02F,
                 AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_MIN, false);

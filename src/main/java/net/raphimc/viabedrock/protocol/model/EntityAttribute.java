@@ -20,8 +20,8 @@ package net.raphimc.viabedrock.protocol.model;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeModifierOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeOperands;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public record EntityAttribute(String name, float currentValue, float minValue, float maxValue, float defaultValue, float defaultMinValue, float defaultMaxValue, Modifier[] modifiers) {
 
@@ -29,6 +29,16 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
         minValue = Math.min(minValue, maxValue);
         defaultMinValue = Math.min(defaultMinValue, defaultMaxValue);
         defaultValue = Math.max(defaultMinValue, Math.min(defaultValue, defaultMaxValue));
+        if (modifiers.length > 1) {
+            // The first occurrence wins. Amount and persistence do not distinguish modifiers.
+            final Map<ModifierKey, Modifier> unique = new LinkedHashMap<>();
+            for (final Modifier modifier : modifiers) {
+                unique.putIfAbsent(new ModifierKey(modifier.id, modifier.name, modifier.operation, modifier.operand), modifier);
+            }
+            if (unique.size() != modifiers.length) {
+                modifiers = unique.values().toArray(Modifier[]::new);
+            }
+        }
     }
 
     public EntityAttribute(final String name, final float currentValue, final float minValue, final float maxValue) {
@@ -74,29 +84,26 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
         }
 
         float result = value;
-        final Set<String> applied = new HashSet<>();
-        for (Modifier modifier : this.modifiers) {
-            if (modifier.operation == AttributeModifierOperation.OPERATION_ADDITION && modifier.operand == operand && !applied.contains(modifier.name)) {
+        for (final Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_ADDITION && modifier.operand == operand) {
                 result += modifier.amount;
-                applied.add(modifier.name);
             }
         }
-        applied.clear();
         final float base = result;
-        for (Modifier modifier : this.modifiers) {
-            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_BASE && modifier.operand == operand && !applied.contains(modifier.name)) {
+        for (final Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_BASE && modifier.operand == operand) {
                 result += base * modifier.amount;
-                applied.add(modifier.name);
             }
         }
-        applied.clear();
-        for (Modifier modifier : this.modifiers) {
-            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL && modifier.operand == operand && !applied.contains(modifier.name)) {
+        for (final Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL && modifier.operand == operand) {
                 result *= 1F + modifier.amount;
-                applied.add(modifier.name);
             }
         }
         return result;
+    }
+
+    private record ModifierKey(String id, String name, AttributeModifierOperation operation, AttributeOperands operand) {
     }
 
     public record Modifier(String id, String name, float amount, AttributeModifierOperation operation, AttributeOperands operand, boolean isSerializable) {
