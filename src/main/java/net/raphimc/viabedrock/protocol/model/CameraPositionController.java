@@ -108,6 +108,18 @@ public final class CameraPositionController {
     }
 
     public void resetPresets(final CameraPresetRegistry registry) {
+        // Instruction indexes belong to one table. A replacement can reuse the active slot for a different camera.
+        final var active = this.registry.get(this.activePreset);
+        this.activePreset = -1;
+        if (active != null) {
+            for (int i = 0; i < registry.presets().size(); i++) {
+                final var candidate = registry.get(i);
+                if (candidate != null && candidate.base() == active.base() && candidate.preset().name().equals(active.preset().name())) {
+                    this.activePreset = i;
+                    break;
+                }
+            }
+        }
         this.overrides.clear();
         this.positionSequences.clear();
         this.rotationSequences.clear();

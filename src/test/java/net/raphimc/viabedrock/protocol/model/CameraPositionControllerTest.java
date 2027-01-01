@@ -41,6 +41,29 @@ import java.util.List;
 class CameraPositionControllerTest {
 
     @Test
+    void reorderingCameraPresetsCannotRedirectTrackingToAnUnrelatedCamera() {
+        final var free = preset("minecraft:free", "", 0);
+        final var active = preset("example:active", "minecraft:free", 90);
+        final var other = preset("example:other", "minecraft:free", 150);
+        final var first = new CameraPresetRegistry(List.of(free, active, other));
+        final var controller = new CameraPositionController();
+        controller.resetPresets(first);
+        controller.apply(set(1, null, null, null), first);
+        final var runtime = new CameraTrackingRuntime();
+        runtime.accept(controller.tracking());
+
+        controller.resetPresets(new CameraPresetRegistry(List.of(free, other, active)));
+        runtime.accept(controller.tracking());
+        assertEquals(90, runtime.active(controller.state().sequence(), 70, 4).position().x());
+        assertEquals("example:active", controller.aimAssistContext().preset().name());
+
+        controller.resetPresets(new CameraPresetRegistry(List.of(free, other, preset("example:new", "minecraft:free", 30))));
+        runtime.accept(controller.tracking());
+        assertNull(runtime.active(controller.state().sequence(), 70, 4));
+        assertNull(controller.aimAssistContext());
+    }
+
+    @Test
     void completedSplineRestoresEachFreePresetIncludingExplicitOverrides() {
         final var registry = new CameraPresetRegistry(List.of(preset("minecraft:free", "", 0), preset("example:free", "minecraft:free", 90)));
         final var controller = new CameraPositionController();
