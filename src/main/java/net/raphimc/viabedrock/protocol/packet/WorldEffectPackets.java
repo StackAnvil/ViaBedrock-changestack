@@ -90,6 +90,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
+import java.util.random.RandomGenerator;
 
 public final class WorldEffectPackets {
 
@@ -129,7 +130,7 @@ public final class WorldEffectPackets {
         }
         chunks.labTableReactions().tick(chunks, user.get(BlockStateRewriter.class),
                 (reaction, source) -> sendLabParticles(user, reaction, source, chunks.getDimension().ordinal()),
-                (event, position) -> sendLabSound(user, event, position));
+                (event, position) -> sendLevelSound(user, event, position));
     }
 
     private static void sendLabParticles(final UserConnection user, final LabTableReactionType reaction, final Position3f source, final int dimension) {
@@ -204,7 +205,7 @@ public final class WorldEffectPackets {
         }
     }
 
-    private static void sendLabSound(final UserConnection user, final String event, final Position3f position) {
+    private static void sendLevelSound(final UserConnection user, final String event, final Position3f position) {
         final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, user);
         packet.write(BedrockTypes.STRING, event);
         packet.write(BedrockTypes.POSITION_3F, position);
@@ -809,11 +810,7 @@ public final class WorldEffectPackets {
                     wrapper.write(Types.INT, (data.getShort("charge") << 6) | (data.getShort("facing") & 0x3F)); // data
                     wrapper.write(Types.BOOLEAN, false); // global
                 }
-                case SculkChargePop -> {
-                    final Position3f position = new Position3f(data.getInt("x") + 0.5F, data.getInt("y") + 0.5F, data.getInt("z") + 0.5F);
-                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge_pop"));
-                    PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0.04F, 20));
-                }
+                case SculkChargePop -> writeSculkChargePop(wrapper, data, ThreadLocalRandom.current());
                 case SonicExplosion, DustPlume -> {
                     final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
                     final boolean plume = levelEvent == LevelEvent.DustPlume;
@@ -1246,6 +1243,16 @@ public final class WorldEffectPackets {
         }
         if (nativePlayback) {
             writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
+        }
+    }
+
+    static void writeSculkChargePop(final PacketWrapper wrapper, final CompoundTag data, final RandomGenerator random) {
+        final Position3f origin = new Position3f(data.getInt("x"), data.getInt("y"), data.getInt("z"));
+        final Position3f center = new Position3f(origin.x() + 0.5F, origin.y() + 0.5F, origin.z() + 0.5F);
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge_pop"));
+        PacketFactory.writeJavaLevelParticles(wrapper, center, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0.04F, 20));
+        if (random.nextInt(7) == 0) {
+            sendLevelSound(wrapper.user(), "charge.sculk", origin);
         }
     }
 

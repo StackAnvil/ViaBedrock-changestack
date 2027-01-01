@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.util.List;
+import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -61,6 +62,34 @@ class GenericParticlePacketTest {
         when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
         when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
         return event.getValue();
+    }
+
+    @Test
+    void chargePopSoundsOnceAcrossSevenOutcomesAndKeepsParticlesOnEveryOutcome() throws Exception {
+        Class.forName(StructuredDataKey.class.getName());
+        final var data = new CompoundTag();
+        data.putInt("x", -12);
+        data.putInt("y", 71);
+        data.putInt("z", 3);
+        final var random = mock(RandomGenerator.class);
+        when(random.nextInt(7)).thenReturn(0, 1, 2, 3, 4, 5, 6);
+        try (MappingOverrides mappings = new MappingOverrides();
+             var packets = mockStatic(PacketWrapper.class)) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:sculk_charge_pop", 14));
+            final var sound = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, this.user)).thenReturn(sound);
+            for (int draw = 0; draw < 7; draw++) {
+                final var packet = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+                WorldEffectPackets.writeSculkChargePop(packet, data, random);
+                assertEquals(-11.5D, packet.get(Types.DOUBLE, 0));
+                assertEquals(71.5D, packet.get(Types.DOUBLE, 1));
+                assertEquals(3.5D, packet.get(Types.DOUBLE, 2));
+                verify(sound).send(BedrockProtocol.class, false);
+            }
+            verify(sound).write(BedrockTypes.STRING, "charge.sculk");
+            verify(sound).write(BedrockTypes.POSITION_3F, new Position3f(-12F, 71F, 3F));
+            verify(sound).write(BedrockTypes.VAR_INT, -1);
+        }
     }
 
     @Test
