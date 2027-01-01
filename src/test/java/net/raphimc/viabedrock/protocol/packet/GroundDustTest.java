@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.model.EntityEffect;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -89,6 +90,17 @@ class GroundDustTest {
             player.setPosition(new Position3f(0.5F, 72F, 2.5F));
             player.updatePlayerPosition(0.5, 64, 2.5, (short) 0);
             player.setPosition(new Position3f(0.5F, 62F, 2.5F));
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
+
+            player.effects().put("minecraft:slow_falling", new EntityEffect("minecraft:slow_falling", 0, 100, false, false));
+            player.setPosition(new Position3f(0.5F, 72F, 2.5F));
+            player.updatePlayerPosition(0.5, 61, 2.5, (short) 0);
+            player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
+
+            player.setPosition(new Position3f(0.5F, 72F, 2.5F));
+            player.updatePlayerPosition(0.5, 62, 2.5, (short) 0);
+            player.effects().remove("minecraft:slow_falling");
+            player.updatePlayerPosition(0.5, 61, 2.5, (short) 0);
             player.updatePlayerPosition(0.5, 60, 2.5, (short) 1);
             verify(packet, never()).send(BedrockProtocol.class);
 

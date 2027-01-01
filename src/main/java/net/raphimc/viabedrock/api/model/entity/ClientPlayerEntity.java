@@ -470,7 +470,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     private void applyLocalMovement(final Position3f next, final boolean grounded) {
-        final boolean falling = this.mountRuntimeId == -1 && !this.abilities.getBooleanValue(AbilitiesIndex.Flying);
+        final boolean falling = this.mountRuntimeId == -1 && !this.abilities.getBooleanValue(AbilitiesIndex.Flying)
+                && !this.effects.containsKey("minecraft:slow_falling");
         if (!grounded || !falling) {
             this.trackFall(next, !falling);
         }
