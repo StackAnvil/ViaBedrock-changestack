@@ -220,11 +220,11 @@ public final class DataDrivenUiPackets {
         switch (payload.getString(DataDrivenScreenMessage.OPERATION, "")) {
             case DataDrivenScreenMessage.SET -> {
                 final Object value = value(payload.get("value"));
-                if (value == null || !accepts(form.controls(), binding, value)) {
-                    return;
+                if (value != null && accepts(form.controls(), binding, value)) {
+                    set(user, binding, value);
                 }
-                set(user, binding, value);
-                // Even when the store rejects an oversized edit, the frontend needs its acknowledgement to drop the draft.
+                // A server refresh can remove a choice while the edit is in flight. Acknowledge even a
+                // rejected edit so the frontend drops its draft and shows the authoritative value.
                 present(user, true);
                 return;
             }
@@ -268,7 +268,7 @@ public final class DataDrivenUiPackets {
                 case DataDrivenScreenUi.Toggle toggle -> !toggle.disabled() && binding.equals(toggle.binding()) && value instanceof Boolean;
                 case DataDrivenScreenUi.Slider slider -> !slider.disabled() && binding.equals(slider.binding()) && value instanceof Double;
                 case DataDrivenScreenUi.Dropdown dropdown -> !dropdown.disabled() && binding.equals(dropdown.binding())
-                        && value instanceof Double;
+                        && value instanceof Double number && dropdown.options().stream().anyMatch(option -> option.value() == number);
                 case DataDrivenScreenUi.TextField field -> !field.disabled() && binding.equals(field.binding())
                         && value instanceof String text && text.length() <= 5000;
                 default -> false;

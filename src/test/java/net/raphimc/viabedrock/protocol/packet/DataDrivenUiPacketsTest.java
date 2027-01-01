@@ -164,6 +164,32 @@ class DataDrivenUiPacketsTest {
     }
 
     @Test
+    void removedDropdownChoiceRestoresTheShownValueAndDoesNotConsumeAnUpdateCount() {
+        final Fixture fixture = new Fixture();
+        DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout.length", 3);
+        DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout[2]",
+                Map.of("visible", true, "dropdown_visible", true, "label", "Direction", "value", 12D,
+                        "items", List.of(Map.of("label", "North", "value", 12D), Map.of("label", "South", "value", -3D),
+                                Map.of("label", "West", "value", 8D))));
+        fixture.user.get(ChannelStorage.class).addChannels(List.of(DataDrivenScreenMessage.CHANNEL));
+        fixture.show("minecraft:custom_form", 4, 7L);
+        final var binding = new DataDrivenScreenUi.Binding("minecraft", "custom_form_data_7", "layout[2].value");
+        DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout[2].items.length", 2);
+        fixture.capture(() -> DataDrivenUiPackets.present(fixture.user, false));
+        assertEquals(2, fixture.messages.size());
+
+        fixture.respond(edit(1, DataDrivenScreenMessage.SET, binding, 8D));
+        assertTrue(fixture.serverbound.isEmpty());
+        final DataDrivenScreenMessage correction = fixture.messages.getLast();
+        assertEquals(1L, correction.acknowledged());
+        assertEquals(12D, correction.form().controls().stream().filter(DataDrivenScreenUi.Dropdown.class::isInstance)
+                .map(DataDrivenScreenUi.Dropdown.class::cast).findFirst().orElseThrow().value());
+
+        fixture.respond(edit(2, DataDrivenScreenMessage.SET, binding, -3D));
+        assertEquals(List.of("332:" + update("layout[2].value", "00" + HexFormat.of().formatHex(doubleLe(-3)), 1)), fixture.serverbound);
+    }
+
+    @Test
     void oversizedTextEditRestoresTheLastAcceptedValueWithoutWaitingForReload() {
         final Fixture fixture = new Fixture();
         DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout.length", 3);
@@ -208,7 +234,7 @@ class DataDrivenUiPacketsTest {
                 "343:04000000" + name("clientcanceled")), fixture.serverbound);
         assertNull(fixture.storage.screen());
         // The frontend receives the screen, each edit's result with its acknowledgement, then the close.
-        assertEquals(List.of(0L, 1L, 2L, 4L), fixture.messages.stream().map(DataDrivenScreenMessage::acknowledged).toList());
+        assertEquals(List.of(0L, 1L, 2L, 3L, 4L), fixture.messages.stream().map(DataDrivenScreenMessage::acknowledged).toList());
         assertEquals(6D, fixture.messages.get(2).form().controls().stream().filter(DataDrivenScreenUi.Slider.class::isInstance)
                 .map(DataDrivenScreenUi.Slider.class::cast).findFirst().orElseThrow().value());
         assertNull(fixture.messages.getLast().form());
