@@ -20,8 +20,10 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.model.container.block.SmithingContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.TrimDataStorage;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
@@ -45,6 +47,10 @@ public final class TrimDataPackets {
                 buffer.release();
             }
             wrapper.user().put(registry);
+            final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
+            if (inventory != null && inventory.getCurrentContainer() instanceof SmithingContainer smithing) {
+                smithing.refreshOutput();
+            }
         });
     }
 

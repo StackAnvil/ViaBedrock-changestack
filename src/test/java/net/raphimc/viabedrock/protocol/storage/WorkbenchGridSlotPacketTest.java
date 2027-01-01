@@ -33,6 +33,8 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.block.CraftingTableContainer;
+import net.raphimc.viabedrock.api.model.container.block.SmithingContainer;
+import net.raphimc.viabedrock.api.model.container.block.StonecutterContainer;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
@@ -109,24 +111,44 @@ class WorkbenchGridSlotPacketTest {
             table.setItem(32, item(OAK_LOG, 1, 60));
             table.setItem(50, item(PLANKS, 4, 0));
             assertEquals(PLANKS, table.getJavaItems()[0].identifier());
-            f.sent.clear();
-
-            // Empty recipe, brewing and material lists followed by the clear flag.
-            final ByteBuf input = Unpooled.buffer().writeZero(11).writeBoolean(true);
-            try {
-                f.protocol.clientbound(new PacketWrapperImpl(ClientboundBedrockPackets.CRAFTING_DATA, input, f.user));
-                assertFalse(input.isReadable());
-            } finally {
-                input.release();
-            }
-
+            final Item[] java = f.clearRecipes();
             assertTrue(table.getItem(50).isEmpty());
-            final var update = f.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CONTAINER_SET_CONTENT
-                    && packet.get(Types.VAR_INT, 0) == 5).findFirst().orElseThrow();
-            final Item[] java = update.get(VersionedTypes.V26_4.itemArray, 0);
             assertEquals(0, java[0].amount());
             assertEquals(OAK_LOG, java[1].identifier());
             assertEquals(60, table.getItem(32).netId());
+        }
+    }
+
+    @Test
+    void clearingRecipesInvalidatesTheSelectedStonecutterResult() throws Exception {
+        try (Fixture f = new Fixture()) {
+            final var cutter = new StonecutterContainer(f.user, (byte) 5, null, null);
+            f.inventory.setCurrentContainer(cutter);
+            cutter.setItem(3, item(1, 2, 60));
+            cutter.setItem(50, item(44, 2, 0));
+            assertEquals(2, cutter.getJavaItems()[1].amount());
+            final Item[] java = f.clearRecipes();
+            assertEquals(2, java[0].amount());
+            assertEquals(0, java[1].amount());
+            assertFalse(cutter.handleButtonClick(0));
+        }
+    }
+
+    @Test
+    void clearingRecipesRemovesTheSmithingResultButKeepsAllInputs() throws Exception {
+        try (Fixture f = new Fixture()) {
+            final var smithing = new SmithingContainer(f.user, (byte) 5, null, null);
+            f.inventory.setCurrentContainer(smithing);
+            smithing.setItem(SmithingContainer.TEMPLATE_SLOT, item(900, 1, 60));
+            smithing.setItem(SmithingContainer.INPUT_SLOT, item(901, 1, 61));
+            smithing.setItem(SmithingContainer.MATERIAL_SLOT, item(902, 1, 62));
+            smithing.setItem(SmithingContainer.RESULT_SLOT, item(903, 1, 0));
+            assertEquals(903, smithing.getJavaItems()[3].identifier());
+            final Item[] java = f.clearRecipes();
+            assertEquals(900, java[0].identifier());
+            assertEquals(901, java[1].identifier());
+            assertEquals(902, java[2].identifier());
+            assertEquals(0, java[3].amount());
         }
     }
 
@@ -169,6 +191,21 @@ class WorkbenchGridSlotPacketTest {
         private final OptionalType<BedrockItem> optionalItem = new OptionalType<>(this.itemType);
         private final TestProtocol protocol = new TestProtocol();
         private final MockedStatic<PacketWrapper> transport = mockStatic(PacketWrapper.class);
+
+        private Item[] clearRecipes() throws Exception {
+            this.sent.clear();
+            // Empty recipe, brewing and material lists followed by the clear flag.
+            final ByteBuf input = Unpooled.buffer().writeZero(11).writeBoolean(true);
+            try {
+                this.protocol.clientbound(new PacketWrapperImpl(ClientboundBedrockPackets.CRAFTING_DATA, input, this.user));
+                assertFalse(input.isReadable());
+            } finally {
+                input.release();
+            }
+            final var update = this.sent.stream().filter(packet -> packet.getPacketType() == ClientboundPackets26_4.CONTAINER_SET_CONTENT
+                    && packet.get(Types.VAR_INT, 0) == 5).findFirst().orElseThrow();
+            return update.get(VersionedTypes.V26_4.itemArray, 0);
+        }
 
         private Fixture() {
             this.transport.when(() -> PacketWrapper.create(any(PacketType.class), eq(this.user))).thenAnswer(call -> {

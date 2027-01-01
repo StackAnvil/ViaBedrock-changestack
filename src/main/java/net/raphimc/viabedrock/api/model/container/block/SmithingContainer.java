@@ -206,9 +206,12 @@ public class SmithingContainer extends InputContainer {
     /** Bedrock's client fills the result preview itself; the server sends only the inputs. */
     @Override
     protected void onSlotChanged(final int index, final BedrockItem previous, final BedrockItem item) {
-        if (index >= 3) {
-            return;
+        if (index < 3) {
+            this.refreshOutput();
         }
+    }
+
+    public void refreshOutput() {
         final BedrockItem preview = this.preview();
         if (!preview.isDifferent(this.items[3]) && preview.amount() == this.items[3].amount()) {
             return;

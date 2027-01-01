@@ -19,6 +19,9 @@ package net.raphimc.viabedrock.api.model.container.block;
 
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
+import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
+import io.netty.buffer.Unpooled;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +29,9 @@ import java.util.Map;
 import java.util.UUID;
 import net.raphimc.viabedrock.api.model.container.Container;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
+import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.packet.TrimDataPackets;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
 import net.raphimc.viabedrock.protocol.model.recipe.ItemDescriptor;
 import net.raphimc.viabedrock.protocol.model.recipe.RecipeType;
@@ -33,16 +39,20 @@ import net.raphimc.viabedrock.protocol.model.recipe.SmithingRecipe;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataStorage;
 import net.raphimc.viabedrock.protocol.storage.CraftingDataTracker;
+import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.TrimDataStorage;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SmithingPreviewTest {
@@ -52,10 +62,14 @@ class SmithingPreviewTest {
     private static final int GOLD = 902;
 
     @Test
-    void aFullTrimTablePreviewsTheBaseWithTheTrimTheTemplateAndAdditionName() {
+    void fullTrimTableUsesTheLastCompleteRegistryUntilTheServerClearsIt() throws Exception {
         final Map<Class<?>, Object> stores = new HashMap<>();
         final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
-                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> "get".equals(method.getName()) ? stores.get(args[0]) : null);
+                new Class<?>[]{UserConnection.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "get" -> stores.get(args[0]);
+                    case "put" -> stores.put(args[0].getClass(), args[0]);
+                    default -> null;
+                });
         final ItemRewriter items = mock(ItemRewriter.class);
         when(items.itemIdentifier(any(BedrockItem.class))).thenAnswer(call -> switch (((BedrockItem) call.getArgument(0)).identifier()) {
             case TEMPLATE -> "minecraft:coast_armor_trim_smithing_template";
@@ -96,6 +110,27 @@ class SmithingPreviewTest {
             assertEquals("emerald", other.tag().getCompoundTag("Trim").getString("Material"));
             table.setItem(SmithingContainer.MATERIAL_SLOT, BedrockItem.empty());
             assertTrue(table.getItem(SmithingContainer.RESULT_SLOT).isEmpty());
+            table.setItem(SmithingContainer.MATERIAL_SLOT, new BedrockItem(GOLD));
+
+            final InventoryTracker inventory = mock(InventoryTracker.class);
+            stores.put(InventoryTracker.class, inventory);
+            when(inventory.getCurrentContainer()).thenReturn(table);
+            final var protocol = mock(BedrockProtocol.class);
+            final var handler = ArgumentCaptor.forClass(PacketHandler.class);
+            TrimDataPackets.register(protocol);
+            verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.TRIM_DATA), isNull(), handler.capture());
+            final var bytes = Unpooled.buffer();
+            try {
+                bytes.writeByte(0).writeByte(1);
+                handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+                assertEquals(CHESTPLATE, table.getItem(SmithingContainer.RESULT_SLOT).identifier());
+                bytes.writeShort(0);
+                handler.getValue().handle(new PacketWrapperImpl(ClientboundBedrockPackets.TRIM_DATA, bytes, user));
+                assertTrue(table.getItem(SmithingContainer.RESULT_SLOT).isEmpty());
+                assertEquals(GOLD, table.getItem(SmithingContainer.MATERIAL_SLOT).identifier());
+            } finally {
+                bytes.release();
+            }
         }
     }
 

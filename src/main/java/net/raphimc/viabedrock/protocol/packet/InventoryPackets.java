@@ -782,8 +782,13 @@ public final class InventoryPackets {
                     tracker.updateBrewingReagents(data.brewingReagents(), data.clearRecipes());
                     final InventoryTracker inventory = wrapper.user().get(InventoryTracker.class);
                     inventory.getInventoryContainer().refreshCraftingOutput();
-                    if (inventory.getCurrentContainer() instanceof CraftingTableContainer table) {
+                    final Container current = inventory.getCurrentContainer();
+                    if (current instanceof CraftingTableContainer table) {
                         table.refreshOutput();
+                    } else if (current instanceof StonecutterContainer stonecutter) {
+                        stonecutter.refreshInput();
+                    } else if (current instanceof SmithingContainer smithing) {
+                        smithing.refreshOutput();
                     }
                     tracker.sendJavaUpdateRecipes(wrapper.user());
                     NativeCookingUiState.sendUpdate(wrapper.user());
