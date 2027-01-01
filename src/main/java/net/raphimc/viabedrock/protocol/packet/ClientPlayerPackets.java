@@ -587,6 +587,9 @@ public final class ClientPlayerPackets {
                             PacketFactory.sendJavaContainerSetContent(wrapper.user(), inventoryTracker.getInventoryContainer());
                         }
                         inventoryTracker.getInventoryContainer().sendSelectedHotbarSlotToClient(); // Java client always resets selected hotbar slot on respawn. Resend it
+                    } else {
+                        // PlayerSpawn or a new perspective can satisfy this refresh before the next tick.
+                        wrapper.user().get(CameraEffectsStorage.class).queueInitialPositionRefresh();
                     }
                     wrapper.cancel();
 

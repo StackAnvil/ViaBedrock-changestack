@@ -66,6 +66,7 @@ public final class CameraEffectsStorage extends StoredObject {
 
     private final CameraAimAssistActivation aimActivation = new CameraAimAssistActivation();
     private final CameraAimAssistBridge aimAssistBridge = new CameraAimAssistBridge();
+    private boolean initialPositionRefresh;
     private Integer controlScheme;
     private final CameraMovement.Heading heading = new CameraMovement.Heading();
     private final CameraAimAssistRegistry aimAssist = new CameraAimAssistRegistry();
@@ -112,7 +113,12 @@ public final class CameraEffectsStorage extends StoredObject {
         this.sendAimRequest(this.aimActivation.update(this.position.aimAssistEpoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView()));
     }
 
+    public void queueInitialPositionRefresh() {
+        this.initialPositionRefresh = true;
+    }
+
     public void refreshAimAssist() {
+        this.initialPositionRefresh = false;
         if (this.canSend(CameraAimAssistMessage.CHANNEL)) {
             this.sendAimRequest(this.aimActivation.refresh(this.position.aimAssistEpoch(), this.position.aimAssistContext(), this.aimAssist.definitions()));
         }
@@ -120,6 +126,7 @@ public final class CameraEffectsStorage extends StoredObject {
 
     private void sendAimRequest(final CameraAimAssistActivation.Request request) {
         if (request != null) {
+            this.initialPositionRefresh = false;
             final var packet = PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, this.user());
             packet.write(CameraAimAssistActivation.Request.TYPE, request);
             packet.sendToServer(BedrockProtocol.class);
@@ -149,6 +156,9 @@ public final class CameraEffectsStorage extends StoredObject {
 
     /** Called once per connection tick, separately from camera effects advanced by packet handlers. */
     public void tickAimAssist() {
+        if (this.initialPositionRefresh) {
+            this.refreshAimAssist();
+        }
         this.aimAssist.tick();
         this.sendAimAssist(false);
     }

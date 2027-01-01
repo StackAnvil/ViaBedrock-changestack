@@ -142,9 +142,7 @@ class CameraEffectsStorageTest {
         }
     }
 
-    @Test
-    void activationRequiresCurrentPublishedViewAndDoesNotLoopOnServerSettings() throws Exception {
-        final var user = mock(UserConnection.class);
+    private static CameraEffectsStorage aimStorage(final UserConnection user) {
         final var info = mock(ProtocolInfo.class);
         when(user.getProtocolInfo()).thenReturn(info);
         when(info.getServerState()).thenReturn(State.PLAY);
@@ -159,7 +157,43 @@ class CameraEffectsStorageTest {
         when(entities.getClientPlayer()).thenReturn(local);
         when(entities.getEntities()).thenReturn(List.of(local));
         when(user.get(EntityTracker.class)).thenReturn(entities);
-        final var storage = new CameraEffectsStorage(user);
+        return new CameraEffectsStorage(user);
+    }
+
+    @Test
+    void initialPositionRefreshesOnlyAnAcceptedViewAndSharesTheSpawnTick() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var storage = aimStorage(user);
+        final var requests = mock(PacketWrapper.class);
+        try (var wrappers = PacketFixtures.customPayload(user, mock(PacketWrapper.class))) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, user)).thenReturn(requests);
+            storage.markJoined();
+            storage.queueInitialPositionRefresh();
+            storage.tickAimAssist();
+            verifyNoInteractions(requests);
+
+            storage.queueInitialPositionRefresh();
+            storage.activateAimAssist(new CameraAimAssistActivation.Control(1, true));
+            storage.tickAimAssist();
+            verify(requests).sendToServer(any());
+
+            storage.queueInitialPositionRefresh();
+            storage.tickAimAssist();
+            storage.tickAimAssist();
+            verify(requests, times(2)).sendToServer(any());
+
+            storage.queueInitialPositionRefresh();
+            storage.refreshAimAssist();
+            storage.tickAimAssist();
+            verify(requests, times(3)).sendToServer(any());
+            verify(requests, times(3)).write(CameraAimAssistActivation.Request.TYPE, new CameraAimAssistActivation.Request("", 1, true));
+        }
+    }
+
+    @Test
+    void activationRequiresCurrentPublishedViewAndDoesNotLoopOnServerSettings() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var storage = aimStorage(user);
         final var output = mock(PacketWrapper.class);
         final var nativeOutput = mock(PacketWrapper.class);
         try (var wrappers = PacketFixtures.customPayload(user, output)) {
