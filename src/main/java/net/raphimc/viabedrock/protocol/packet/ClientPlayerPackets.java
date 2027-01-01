@@ -1180,6 +1180,7 @@ public final class ClientPlayerPackets {
             if (!wrapper.user().get(SimulationTimer.class).isFrozen()) {
                 entityTracker.tick();
                 if (clientPlayer.isInitiallySpawned()) {
+                    WorldEffectPackets.tickLabTables(wrapper.user());
                     animateBorderBlocks(wrapper.user(), clientPlayer);
                 }
             }

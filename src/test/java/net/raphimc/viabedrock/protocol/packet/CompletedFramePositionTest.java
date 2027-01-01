@@ -74,6 +74,7 @@ import net.raphimc.viabedrock.protocol.storage.NativeSkinStorage;
 import net.raphimc.viabedrock.protocol.storage.HudVisibilityStorage;
 import net.raphimc.viabedrock.protocol.storage.CameraEffectsStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
+import net.raphimc.viabedrock.protocol.storage.LabTableReactions;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
@@ -1156,6 +1157,7 @@ class CompletedFramePositionTest {
             when(this.user.get(HudVisibilityStorage.class)).thenReturn(mock(HudVisibilityStorage.class));
             when(this.user.get(CameraEffectsStorage.class)).thenReturn(mock(CameraEffectsStorage.class));
             when(this.user.get(ChunkTracker.class)).thenReturn(this.chunks);
+            when(this.chunks.labTableReactions()).thenReturn(new LabTableReactions());
             when(this.user.get(GameSessionStorage.class)).thenReturn(mock(GameSessionStorage.class));
             when(this.user.get(InventoryTracker.class)).thenReturn(this.inventory);
             when(this.user.get(InventoryTransactionRewriter.class)).thenReturn(mock(InventoryTransactionRewriter.class));

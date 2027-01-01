@@ -55,6 +55,8 @@ import net.raphimc.viabedrock.protocol.data.enums.DyeColor;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.LevelEvent;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.NoteBlockInstrument;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorEvent;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.LabTablePacketPayload_Type;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.LabTableReactionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.data.enums.java.GameEventType;
 import net.raphimc.viabedrock.protocol.data.enums.java.PositionSourceType;
@@ -98,7 +100,48 @@ public final class WorldEffectPackets {
     // Java's mace sends this power with its smash attack level event; Bedrock's event carries no count.
     private static final int SMASH_ATTACK_PARTICLE_POWER = 750;
 
+    static void labTable(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final LabTablePacketPayload_Type type;
+        final BlockPosition position;
+        final LabTableReactionType reaction;
+        try {
+            type = LabTablePacketPayload_Type.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+            position = wrapper.read(BedrockTypes.BLOCK_POSITION);
+            reaction = LabTableReactionType.getByValue(wrapper.read(Types.UNSIGNED_BYTE));
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                return;
+            }
+        } catch (final InformativeException | IllegalArgumentException malformed) {
+            return;
+        }
+        final ChunkTracker chunks = wrapper.user().get(ChunkTracker.class);
+        if (chunks != null) {
+            chunks.labTableReactions().update(chunks, wrapper.user().get(BlockStateRewriter.class), position, type, reaction);
+        }
+    }
+
+    static void tickLabTables(final UserConnection user) {
+        final ChunkTracker chunks = user.get(ChunkTracker.class);
+        if (chunks == null) {
+            return;
+        }
+        chunks.labTableReactions().tick(chunks, user.get(BlockStateRewriter.class), (event, position) -> {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundBedrockPackets.LEVEL_SOUND_EVENT, user);
+            packet.write(BedrockTypes.STRING, event);
+            packet.write(BedrockTypes.POSITION_3F, position);
+            packet.write(BedrockTypes.VAR_INT, -1);
+            packet.write(BedrockTypes.STRING, "");
+            packet.write(Types.BOOLEAN, false);
+            packet.write(Types.BOOLEAN, false);
+            packet.write(BedrockTypes.LONG_LE, -1L);
+            packet.write(BedrockTypes.OPTIONAL_POSITION_3F, null);
+            packet.send(BedrockProtocol.class, false);
+        });
+    }
+
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.LAB_TABLE, null, WorldEffectPackets::labTable);
         protocol.registerClientbound(ClientboundBedrockPackets.RECORD_STARTED, null, WorldEffectPackets::recordStarted);
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SOUND_DATA, null, wrapper -> {
             final SoundUpdate update;

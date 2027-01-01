@@ -105,6 +105,7 @@ public class ChunkTracker extends StoredObject {
     private final Set<Integer> nativeBlockNames = new HashSet<>();
 
     private final Dimension dimension;
+    private final LabTableReactions labTableReactions = new LabTableReactions();
     private final int minY;
     private final int worldHeight;
     private final boolean skyLight;
@@ -215,14 +216,21 @@ public class ChunkTracker extends StoredObject {
             }
         }
         final long chunkKey = ChunkPosition.chunkKey(chunk.getX(), chunk.getZ());
-        this.chunks.put(chunkKey, chunk);
+        if (this.chunks.put(chunkKey, chunk) != null) {
+            this.labTableReactions.forgetChunk(chunk.getX(), chunk.getZ());
+        }
         this.javaBlockStateCache.remove(chunkKey);
         this.secondaryWaterCache.remove(chunkKey);
 
         return chunk;
     }
 
+    public LabTableReactions labTableReactions() {
+        return this.labTableReactions;
+    }
+
     public void unloadChunk(final ChunkPosition chunkPos) {
+        this.labTableReactions.forgetChunk(chunkPos.chunkX(), chunkPos.chunkZ());
         final long chunkKey = chunkPos.chunkKey();
         this.chunks.remove(chunkKey);
         this.subChunkRequests.forget(position -> position.chunkX == chunkPos.chunkX()
@@ -667,6 +675,9 @@ public class ChunkTracker extends StoredObject {
         }
 
         final boolean stateChanged = prevBlockState != blockState;
+        if (layer == 0 && stateChanged) {
+            this.labTableReactions.forget(blockPosition);
+        }
         if (stateChanged) {
             if (layer <= 1 && this.nativeBlocksEnabled()) {
                 this.sendNativeBlocks(new NativeBlockIdentifiers.Update(this.dimension.ordinal(), blockPosition, layer, blockState));
