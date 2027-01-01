@@ -729,7 +729,7 @@ public final class InteractionPackets {
         final var hunger = player.attributes().get("minecraft:player.hunger");
         final boolean ignoresHunger = player.javaGameMode() == GameMode.CREATIVE
                 || session != null && session.getDifficulty() == Difficulty.Peaceful;
-        return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.computeMaxValue(), ignoresHunger);
+        return hunger == null || food.allowsUse(hunger.computeClampedValue(), hunger.maxValue(), ignoresHunger);
     }
 
     static void writeItemUse(final PacketWrapper wrapper, final Type<BedrockInventoryTransaction> transactionType,

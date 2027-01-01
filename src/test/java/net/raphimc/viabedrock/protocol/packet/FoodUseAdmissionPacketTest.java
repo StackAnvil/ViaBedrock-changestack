@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthIn
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
 import net.raphimc.viabedrock.protocol.model.ItemRegistry;
@@ -176,6 +177,22 @@ class FoodUseAdmissionPacketTest {
             assertNull(feed.takeQueuedRestart());
             assertTrue(feed.complete(fixture.held.identifier()));
             packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void eatingUsesTheServerHungerMaximumEvenWhenTheDefaultIsLower() throws Exception {
+        try (var packets = mockStatic(PacketFactory.class)) {
+            for (int current : new int[]{20, 25, 30}) {
+                final var fixture = foodFixture();
+                final var player = fixture.entities.getClientPlayer();
+                fixture.user.get(GameSessionStorage.class).setDifficulty(Difficulty.Normal);
+                final var hunger = new EntityAttribute("minecraft:player.hunger", current, 0, 30, 20, 0, 20, new EntityAttribute.Modifier[0]);
+                player.attributes().put(hunger.name(), hunger);
+                assertTrue(fixture.use(1));
+                assertEquals(current < 30, player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+                assertEquals(8, fixture.held.amount());
+            }
         }
     }
 
