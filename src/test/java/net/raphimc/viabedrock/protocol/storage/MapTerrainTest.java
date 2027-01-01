@@ -166,6 +166,45 @@ final class MapTerrainTest {
     }
 
     @Test
+    void floatingCoverBeyondTheMapScanLeavesTheCanopyAndItsSlopeVisible() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("birch_sapling", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("black_carpet", Map.of()));
+        when(states.blockState(5)).thenReturn(new BlockState("azalea", Map.of()));
+        when(states.blockState(6)).thenReturn(new BlockState("spruce_leaves", Map.of()));
+        final var bottom = new BedrockChunkSectionImpl(true);
+        final var top = new BedrockChunkSectionImpl(true);
+        final var lower = new BedrockDataPalette();
+        final var upper = new BedrockDataPalette();
+        lower.addId(0);
+        upper.addId(0);
+        lower.setIdAt(0, 12, 0, 6);
+        lower.setIdAt(0, 10, 1, 6);
+        lower.setIdAt(0, 10, 2, 6);
+        lower.setIdAt(0, 14, 3, 6);
+        upper.setIdAt(0, 7, 1, 3);
+        upper.setIdAt(0, 0, 2, 4);
+        upper.setIdAt(0, 0, 3, 5);
+        lower.setIdAt(0, 14, 4, 6);
+        lower.setIdAt(0, 15, 4, 4);
+        upper.setIdAt(0, 0, 4, 5);
+        upper.setIdAt(0, 1, 4, 4);
+        bottom.addPalette(PaletteType.BLOCKS, lower);
+        top.addPalette(PaletteType.BLOCKS, upper);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{bottom, top}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0xFF253A25, pixels[65 * 128 + 64]);
+        assertEquals(0xFF2D472D, pixels[66 * 128 + 64]);
+        assertEquals(0xFF007C00, pixels[67 * 128 + 64]);
+        assertEquals(0xFF006A00, pixels[68 * 128 + 64]);
+    }
+
+    @Test
     void fallenSpruceShowsBarkWhileStandingSpruceShowsTheCutEnd() {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);

@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.DataPalette;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2IntOpenHashMap;
+import com.viaversion.viaversion.libs.fastutil.ints.IntOpenHashSet;
 import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
@@ -52,6 +53,7 @@ final class MapTerrain {
     private final ChunkTracker chunks;
     private final BlockStateRewriter states;
     private final Int2IntOpenHashMap colors = new Int2IntOpenHashMap();
+    private final IntOpenHashSet cover = new IntOpenHashSet();
     private final int air;
 
     private MapTerrain(final UserConnection user, final ChunkTracker chunks) {
@@ -103,6 +105,9 @@ final class MapTerrain {
     }
 
     private int surface(final BedrockChunkSection[] sections, final int x, final int z, final int index, final MapPixels.Surfaces samples) {
+        int coverHeight = -1;
+        int coverColor = UNKNOWN;
+        int upperCoverColor = UNKNOWN;
         for (int section = sections.length - 1; section >= 0; section--) {
             final BedrockChunkSection blocks = sections[section];
             if (blocks == null || blocks.hasPendingBlockUpdates()) {
@@ -128,6 +133,22 @@ final class MapTerrain {
                     return -1;
                 }
                 final int surface = section * 16 + y;
+                // Bedrock starts two blocks above the column height contributor. Keep
+                // only the nearest cover and any cover immediately above it.
+                if (this.cover.contains(id)) {
+                    upperCoverColor = coverHeight == surface + 1 ? coverColor : UNKNOWN;
+                    coverHeight = surface;
+                    coverColor = color;
+                    continue;
+                }
+                if (coverHeight == surface + 1 && upperCoverColor != UNKNOWN) {
+                    samples.solid(index, upperCoverColor);
+                    return surface + 2;
+                }
+                if (coverHeight > surface && coverHeight <= surface + 2) {
+                    samples.solid(index, coverColor);
+                    return coverHeight;
+                }
                 if (color == WATER) {
                     this.sampleWater(sections, x, surface, z, index, samples);
                 } else if (color == GRASS || color == FOLIAGE) {
@@ -268,6 +289,14 @@ final class MapTerrain {
         }
         return switch (state.identifier()) {
             case "water", "flowing_water" -> WATER;
+            case "acacia_sapling", "allium", "azalea", "azure_bluet", "beetroot", "big_dripleaf", "birch_sapling",
+                    "brown_mushroom", "bush", "carrots", "closed_eyeblossom", "crimson_fungus", "crimson_roots",
+                    "black_carpet", "blue_carpet", "brown_carpet", "cyan_carpet", "gray_carpet", "green_carpet",
+                    "light_blue_carpet", "light_gray_carpet", "lime_carpet", "magenta_carpet", "orange_carpet",
+                    "pink_carpet", "purple_carpet", "red_carpet", "white_carpet", "yellow_carpet" -> {
+                this.cover.add(id);
+                yield MapPixels.color(state.identifier());
+            }
             case "brain_coral_fan", "brain_coral_wall_fan", "bubble_coral_fan", "bubble_coral_wall_fan", "fern",
                     "fire_coral_fan", "fire_coral_wall_fan", "grass_block", "horn_coral_fan", "horn_coral_wall_fan",
                     "short_grass", "tube_coral_fan", "tube_coral_wall_fan" -> GRASS;
