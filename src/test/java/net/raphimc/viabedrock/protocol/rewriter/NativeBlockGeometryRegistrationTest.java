@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.rewriter;
 
 import com.google.common.collect.HashBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.viaversion.libs.fastutil.ints.Int2ObjectOpenHashMap;
 import net.raphimc.viabedrock.MappingOverrides;
@@ -44,6 +45,60 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class NativeBlockGeometryRegistrationTest {
+
+    @Test
+    void customWaterDisplacementFollowsTheResolvedPermutationWithoutVisualResources() throws Exception {
+        final var air = BlockState.fromString("minecraft:air");
+        final var update = BlockState.fromString("minecraft:info_update");
+        final var javaStates = HashBiMap.<BlockState, Integer>create();
+        javaStates.put(air, 0);
+        javaStates.put(update, 1);
+        try (var via = mockStatic(ViaBedrock.class);
+             var overrides = new MappingOverrides()) {
+            overrides.setAll(Map.of("bedrockBlockStates", Set.of(nativeState("minecraft:air"), nativeState("minecraft:info_update")),
+                    "dataDrivenBedrockBlocks", Set.of(), "javaBlockStates", javaStates,
+                    "bedrockToJavaBlockStates", Map.of(BedrockBlockState.AIR, air, BedrockBlockState.INFO_UPDATE, update),
+                    "bedrockCustomBlockTags", Map.of(), "bedrockLegacyBlocks", HashBiMap.<String, Integer>create(),
+                    "bedrockLegacyBlockStates", new Int2ObjectOpenHashMap<BedrockBlockState>()));
+            final var platform = mock(ViaBedrockPlatform.class);
+            when(platform.getLogger()).thenReturn(Logger.getAnonymousLogger());
+            via.when(ViaBedrock::getPlatform).thenReturn(platform);
+            overrides.set("waterDisplacingBlocks", Set.of("minecraft:stone"));
+            final var toggle = tile("probe:toggle", 60001, "opaque");
+            final var property = new CompoundTag();
+            property.putString("name", "probe:variant");
+            property.put("enum", new ListTag<>(List.of(new IntTag(0), new IntTag(1))));
+            toggle.properties().put("properties", new ListTag<>(List.of(property)));
+            final var permutation = new CompoundTag();
+            permutation.putString("condition", "q.block_state('probe:variant') == 1");
+            permutation.put("components", liquid("blocking", true));
+            toggle.properties().put("permutations", new ListTag<>(List.of(permutation)));
+            final var open = tile("probe:open", 60002, "opaque");
+            open.properties().put("components", liquid("no_reaction", false));
+            final var rewriter = new BlockStateRewriter(new BlockProperties[]{toggle, open}, true, new ResourcePackStorage(List.of()));
+            final int sealed = rewriter.bedrockId(BlockState.fromString("probe:toggle[probe:variant=0]"));
+            final int hollow = rewriter.bedrockId(BlockState.fromString("probe:toggle[probe:variant=1]"));
+            final int permeable = rewriter.bedrockId(BlockState.fromString("probe:open"));
+            assertTrue(rewriter.displacesWater(sealed));
+            assertFalse(rewriter.displacesWater(hollow));
+            assertFalse(rewriter.displacesWater(permeable));
+            assertFalse(rewriter.canContainWater(sealed));
+            assertTrue(rewriter.canContainWater(hollow));
+            assertFalse(rewriter.canContainWater(permeable));
+        }
+    }
+
+    private static CompoundTag liquid(final String reaction, final boolean canContain) {
+        final var rule = new CompoundTag();
+        rule.putString("liquidType", "water");
+        rule.putString("onLiquidTouches", reaction);
+        rule.putByte("canContainLiquid", (byte) (canContain ? 1 : 0));
+        final var detection = new CompoundTag();
+        detection.put("detectionRules", new ListTag<>(List.of(rule)));
+        final var components = new CompoundTag();
+        components.put("minecraft:liquid_detection", detection);
+        return components;
+    }
 
     @Test
     void keepsOpaqueAndCutoutFacesDistinctWhileSharingIdenticalBlocks() throws Exception {

@@ -413,10 +413,7 @@ class ChunkTrackerTest {
         final var rewriter = mock(BlockStateRewriter.class);
         final int fence = 12;
         when(rewriter.tag(WATER)).thenReturn(CustomBlockTags.WATER);
-        when(rewriter.javaId(fence)).thenReturn(14);
-        when(rewriter.waterlog(14)).thenReturn(15);
-        when(rewriter.javaId(STONE)).thenReturn(16);
-        when(rewriter.waterlog(16)).thenReturn(-1);
+        when(rewriter.canContainWater(fence)).thenReturn(true);
 
         section.addPendingBlockUpdate(0, 0, 0, 0, WATER);
         section.addPendingBlockUpdate(1, 0, 0, 0, STONE);

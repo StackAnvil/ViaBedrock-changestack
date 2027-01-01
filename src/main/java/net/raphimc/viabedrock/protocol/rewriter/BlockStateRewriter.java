@@ -66,6 +66,7 @@ public class BlockStateRewriter implements StorableObject {
     private final Set<BlockState> genericCustomStates = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<BlockState, NativeBlockGeometry> customBlockGeometry = new IdentityHashMap<>();
     private final Set<String> nativeVanillaBlocks;
+    private final Map<BedrockBlockState, WaterBehavior> customWater = new IdentityHashMap<>();
     private final Map<BedrockBlockState, CompoundTag> customBlockComponents = new IdentityHashMap<>();
     private final Map<BedrockBlockState, Integer> customBlockItemOwners = new IdentityHashMap<>();
     private final Map<String, Integer> registeredBlockItemIds = new HashMap<>();
@@ -160,6 +161,7 @@ public class BlockStateRewriter implements StorableObject {
                     final CompoundTag components = definition.resolve(state.blockStateTag().getCompoundTag("states"));
                     this.customBlockComponents.put(state, components);
                     if (this.genericCustomStates.contains(state)) {
+                        this.customWater.put(state, WaterBehavior.resolve(components));
                         this.customBlockGeometry.put(state, new NativeBlockGeometry(NativeBlockCollision.decode(components),
                                 CustomBlockOffsets.fromComponent(components.getCompoundTag("minecraft:random_offset"))));
                     }
@@ -417,7 +419,41 @@ public class BlockStateRewriter implements StorableObject {
 
     public boolean displacesWater(final int runtimeId) {
         final BlockState state = this.blockState(runtimeId);
+        final WaterBehavior custom = this.customWater.get(state);
+        if (custom != null) {
+            return custom == WaterBehavior.DISPLACE;
+        }
         return state != null && BedrockProtocol.MAPPINGS.displacesWater(state.namespacedIdentifier());
+    }
+
+    public boolean canContainWater(final int runtimeId) {
+        final WaterBehavior custom = this.customWater.get(this.blockState(runtimeId));
+        if (custom != null) {
+            return custom == WaterBehavior.CONTAIN;
+        }
+        final int javaId = this.javaId(runtimeId);
+        return javaId != -1 && this.waterlog(javaId) != -1;
+    }
+
+    private enum WaterBehavior {
+        DISPLACE, CONTAIN, PASS_THROUGH;
+
+        static WaterBehavior resolve(final CompoundTag components) {
+            final CompoundTag detection = components.getCompoundTag("minecraft:liquid_detection");
+            final ListTag<CompoundTag> rules = detection != null ? detection.getListTag("detectionRules", CompoundTag.class) : null;
+            if (rules != null) {
+                for (CompoundTag rule : rules) {
+                    if (!"water".equals(rule.getString("liquidType"))) {
+                        continue;
+                    }
+                    if (rule.getByte("canContainLiquid") != 0) {
+                        return CONTAIN;
+                    }
+                    return "blocking".equals(rule.getString("onLiquidTouches", "blocking")) ? DISPLACE : PASS_THROUGH;
+                }
+            }
+            return DISPLACE;
+        }
     }
 
     public int waterlog(final int javaBlockStateId) {

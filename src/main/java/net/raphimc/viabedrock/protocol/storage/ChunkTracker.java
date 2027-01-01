@@ -604,8 +604,7 @@ public class ChunkTracker extends StoredObject {
         if (!CustomBlockTags.WATER.equals(rewriter.tag(previous)) || CustomBlockTags.WATER.equals(rewriter.tag(replacement))) {
             return false;
         }
-        final int javaId = rewriter.javaId(replacement);
-        return javaId != -1 && rewriter.waterlog(javaId) != -1;
+        return rewriter.canContainWater(replacement);
     }
 
     static boolean mergeSectionIfPending(final BedrockChunkSection section,
