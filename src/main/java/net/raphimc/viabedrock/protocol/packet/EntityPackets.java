@@ -482,7 +482,7 @@ public final class EntityPackets {
             wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
             wrapper.write(Types.DOUBLE, (double) position.z()); // z
             wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-            wrapper.write(Types.BOOLEAN, false); // Start immediately
+            wrapper.write(Types.BOOLEAN, teleported); // Discard pending steps on teleport
             wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
             wrapper.write(Types.FLOAT, pitch); // pitch
             wrapper.write(Types.FLOAT, entity.javaRotation().z()); // head yaw
@@ -574,7 +574,7 @@ public final class EntityPackets {
             wrapper.write(Types.DOUBLE, (double) entity.javaPosition().y()); // y
             wrapper.write(Types.DOUBLE, (double) entity.position().z()); // z
             wrapper.write(Types.VAR_INT, INTERPOLATION_STEP_TICKS);
-            wrapper.write(Types.BOOLEAN, false); // Start immediately
+            wrapper.write(Types.BOOLEAN, teleported); // Discard pending steps on teleport
             wrapper.write(Types.FLOAT, entity.javaRotation().y()); // yaw
             wrapper.write(Types.FLOAT, entity.javaRotation().x()); // pitch
             wrapper.write(Types.FLOAT, entity.javaRotation().z()); // head yaw

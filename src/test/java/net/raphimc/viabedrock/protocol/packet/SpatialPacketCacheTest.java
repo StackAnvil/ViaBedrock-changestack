@@ -72,6 +72,37 @@ final class SpatialPacketCacheTest {
     }
 
     @Test
+    void actorTeleportsDiscardQueuedKnockbackSteps() throws Exception {
+        final var context = new Context();
+        final Entity actor = new Entity(context.user, 21, RUNTIME_ID, "minecraft:cow", 301,
+                UUID.randomUUID(), EntityTypes26_4.COW);
+        when(context.tracker.getEntityByRid(RUNTIME_ID)).thenReturn(actor);
+        actor.setPosition(new Position3f(1, 2, 3));
+        actor.setRotation(new Position3f(4, 5, 6));
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertFalse(startsImmediately(context.absolute()));
+            assertTrue(startsImmediately(context.delta(7, false, false, 0, true)));
+            assertFalse(startsImmediately(context.delta(2, false)));
+            assertTrue(startsImmediately(context.absolute((short) 2)));
+        }
+    }
+
+    private static boolean startsImmediately(final Translation translated) {
+        final ByteBuf output = Unpooled.wrappedBuffer(translated.bytes());
+        try {
+            assertEquals(ClientboundPackets26_4.ENTITY_POSITION_SYNC.getId(), Types.VAR_INT.read(output));
+            Types.VAR_INT.read(output); // actor
+            assertEquals(1, Types.VAR_INT.read(output)); // stepped path
+            assertEquals(1, Types.VAR_INT.read(output)); // one target
+            output.skipBytes(3 * Double.BYTES);
+            Types.VAR_INT.read(output); // duration
+            return Types.BOOLEAN.read(output);
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
     void remoteSparsePacketsUseReceivedCoordinatesAndAnglesInsteadOfLiveActorWrites() throws Exception {
         final var context = new Context();
         final Entity actor = new Entity(context.user, 21, RUNTIME_ID, "minecraft:player", 301,
@@ -267,6 +298,11 @@ final class SpatialPacketCacheTest {
         }
 
         private Translation delta(final int mask, final boolean onGround, final boolean forceCompletion, final long interpolationTicks) throws Exception {
+            return this.delta(mask, onGround, forceCompletion, interpolationTicks, false);
+        }
+
+        private Translation delta(final int mask, final boolean onGround, final boolean forceCompletion, final long interpolationTicks,
+                                  final boolean teleported) throws Exception {
             return this.translate(ClientboundBedrockPackets.MOVE_ENTITY_DELTA, input -> {
                 BedrockTypes.UNSIGNED_VAR_LONG.write(input, RUNTIME_ID);
                 final float[] positions = {-1.25F, -2.5F, -3.75F};
@@ -286,7 +322,7 @@ final class SpatialPacketCacheTest {
                     }
                 }
                 Types.BOOLEAN.write(input, onGround);
-                Types.BOOLEAN.write(input, false);
+                Types.BOOLEAN.write(input, teleported);
                 Types.BOOLEAN.write(input, false);
                 Types.BOOLEAN.write(input, forceCompletion);
                 BedrockTypes.UNSIGNED_VAR_LONG.write(input, interpolationTicks);
