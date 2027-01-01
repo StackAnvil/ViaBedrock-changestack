@@ -308,6 +308,8 @@ class EntityTrackerTest {
 
         assertEquals(List.of(new Position3f(50.5F, 102.62101F, 52.5F)), requests);
         assertEquals(new Position3f(50.5F, 102.62001F, 52.5F), player.position());
+        assertEquals(requests.getFirst(), player.takeDismountInputPosition());
+        assertEquals(player.position(), player.takeDismountInputPosition());
         assertEquals(-1, player.mountEntityRuntimeId());
     }
 

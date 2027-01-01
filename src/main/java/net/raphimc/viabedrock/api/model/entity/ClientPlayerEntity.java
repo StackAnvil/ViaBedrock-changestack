@@ -148,6 +148,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean requestedDismount = false;
     private boolean dismountSneakHeld;
     private Position3f requestedDismountExit;
+    private Position3f pendingUnlinkExit;
     private NativeVehicleLerp vehicleLerp;
     private boolean groundedAtBoarding;
     private boolean boarding;
@@ -782,6 +783,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setPosition(final Position3f position) {
         this.trackFall(null, true);
         super.setPosition(position);
+        this.pendingUnlinkExit = null;
         this.sleepingInputPosition = null;
         this.prevPosition = position;
         final PlayerPredictionStorage predictions = this.user.get(PlayerPredictionStorage.class);
@@ -1177,6 +1179,9 @@ public class ClientPlayerEntity extends PlayerEntity {
             final Position3f exit = this.dismountExit(vehicle);
             if (exit != null) {
                 this.requestDismount(exit);
+                this.dismountVehicle(vehicle);
+                this.pendingUnlinkExit = exit;
+                return;
             } else if (this.predictedVehicleRuntimeId != vehicle.runtimeId()) {
                 // With no exit, native stays where it is: on its seat, or where a MovePlayer just before the unlink put it.
                 this.setMountEntityRuntimeId(-1);
@@ -1186,9 +1191,20 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.dismountVehicle(vehicle);
     }
 
+    /** The first input after a forced unlink repeats the exit request unless movement has already replaced it. */
+    public Position3f takeDismountInputPosition() {
+        final Position3f exit = this.pendingUnlinkExit;
+        this.pendingUnlinkExit = null;
+        return exit != null && this.position.equals(exit.add(0F, this.eyeOffset(), 0F)) ? this.dismountEye(exit) : this.position;
+    }
+
+    private Position3f dismountEye(final Position3f exit) {
+        return exit.add(0F, this.eyeOffset() + 0.001F, 0F);
+    }
+
     private void requestDismount(final Position3f exit) {
         // The interact and initial input include a small clearance. The unlink places the player on the floor.
-        final Position3f eye = exit == null ? null : exit.add(0F, this.eyeOffset() + 0.001F, 0F);
+        final Position3f eye = exit == null ? null : this.dismountEye(exit);
         this.sendDismountRequest(eye);
         this.requestedDismount = true;
         this.requestedDismountExit = exit;
@@ -1402,6 +1418,7 @@ public class ClientPlayerEntity extends PlayerEntity {
         }
         if (this.mountRuntimeId != runtimeId) {
             this.groundedAtBoarding = this.isOnGround();
+            this.pendingUnlinkExit = null;
             this.boarding = runtimeId != -1;
             this.vehicleLerp = null;
             // A new riding link can replace the old mount before its unlink arrives.

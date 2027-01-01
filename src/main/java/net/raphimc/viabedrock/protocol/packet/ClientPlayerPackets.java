@@ -1310,7 +1310,7 @@ public final class ClientPlayerPackets {
                 positionDelta = Position3f.ZERO;
             } else {
                 clientPlayer.resetPredictedVehicle();
-                inputPosition = clientPlayer.position();
+                inputPosition = clientPlayer.takeDismountInputPosition();
                 // Only entry retains the floor contact. Sleeping does not collide again each tick.
                 if (clientPlayer.hasSleepingInput() && inputPosition.equals(prevPosition)) {
                     clientPlayer.authInputData().remove(PlayerAuthInputData.VerticalCollision);
