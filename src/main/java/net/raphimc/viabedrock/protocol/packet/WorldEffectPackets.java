@@ -784,9 +784,7 @@ public final class WorldEffectPackets {
                     if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
                         // The emitter schedules the sequence. Retain the initial packet for the add-on fallback.
                         PacketFactory.writeJavaLevelParticles(wrapper, position, shriek(0));
-                        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
-                        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, "minecraft:shriek_particle", null);
-                        writeNativeParticle(wrapper, effect, position, null, true);
+                        wrapWorldEmitter(wrapper, position, "minecraft:shriek_particle", null);
                     } else {
                         wrapper.cancel();
                         for (int delay = 0; delay <= 70; delay += 5) {
@@ -827,9 +825,7 @@ public final class WorldEffectPackets {
                         return;
                     }
                     for (final PointCloudParticle point : pointCloudParticles(data)) {
-                        // A zero count makes Java use the offsets as the particle's initial velocity.
-                        PacketFactory.sendJavaLevelParticles(wrapper.user(), point.position(), new BedrockMappingData.JavaParticle(
-                                javaParticle.particle(), point.direction().x(), point.direction().y(), point.direction().z(), 1F, 0));
+                        sendCloudPoint(wrapper.user(), particleType, javaParticle, point);
                     }
                 }
                 case QueueCustomMusic, PlayCustomMusic, StopCustomMusic, SetMusicVolume -> {
@@ -1247,6 +1243,38 @@ public final class WorldEffectPackets {
         }
     }
 
+    private static void sendCloudPoint(final UserConnection user, final ParticleType type, final BedrockMappingData.JavaParticle fallback,
+                                       final PointCloudParticle point) {
+        final Position3f direction = point.direction();
+        final float x = direction.x();
+        final float y = direction.y();
+        final float z = direction.z();
+        final boolean portal = type == ParticleType.Portal || type == ParticleType.PortalReverse;
+        final boolean stationary = portal && !((float) Math.sqrt(x * x + y * y + z * z) > Math.ulp(1F));
+        if (stationary && type == ParticleType.PortalReverse) {
+            return;
+        }
+        final String emitter = switch (type) {
+            case Crit -> "minecraft:basic_crit_particle";
+            case Portal -> stationary ? "minecraft:basic_portal_particle" : "minecraft:portal_directional";
+            case WaterWake -> "minecraft:water_wake_particle";
+            case EnchantingTable -> "minecraft:enchanting_table_particle";
+            case BalloonGas -> "minecraft:balloon_gas_particle";
+            case Soul -> "minecraft:soul_particle";
+            case PortalReverse -> "minecraft:portal_reverse_particle";
+            case SculkSensorRedstone -> "minecraft:sculk_sensor_redstone_particle";
+            case SculkSoul -> "minecraft:sculk_soul_particle";
+            default -> null;
+        };
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        // Count zero makes Java use the offsets as the initial velocity.
+        PacketFactory.writeJavaLevelParticles(packet, point.position(), new BedrockMappingData.JavaParticle(fallback.particle(), x, y, z, 1F, 0));
+        if (emitter != null && NativeParticlePlaybackMessage.supports(user)) {
+            wrapWorldEmitter(packet, point.position(), emitter, stationary ? null : directionVariables(x, y, z));
+        }
+        packet.send(BedrockProtocol.class);
+    }
+
     private static BedrockMappingData.JavaParticle shriek(final int delay) {
         final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:shriek"));
         particle.add(Types.VAR_INT, delay);
@@ -1296,11 +1324,9 @@ public final class WorldEffectPackets {
         particle.add(Types.FLOAT, inverted ? (float) Math.PI : 0F);
         PacketFactory.writeJavaLevelParticles(packet, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0));
         if (NativeParticlePlaybackMessage.supports(user)) {
-            final int dimension = user.get(ChunkTracker.class).getDimension().ordinal();
             final String variables = "[" + directionVariable(0F, 0F, 0F) + """
                     ,{"name":"variable.rotation","value":{"type":"float","value":%d}}]""".formatted(inverted ? 180 : 0);
-            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, "minecraft:sculk_charge_particle", variables);
-            writeNativeParticle(packet, effect, position, null, true);
+            wrapWorldEmitter(packet, position, "minecraft:sculk_charge_particle", variables);
         }
         packet.send(BedrockProtocol.class);
     }
@@ -1357,10 +1383,14 @@ public final class WorldEffectPackets {
         final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(fallback));
         PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, count));
         if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
-            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
-            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, variables);
-            writeNativeParticle(wrapper, effect, position, null, true);
+            wrapWorldEmitter(wrapper, position, emitter, variables);
         }
+    }
+
+    private static void wrapWorldEmitter(final PacketWrapper wrapper, final Position3f position, final String emitter, final String variables) {
+        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, variables);
+        writeNativeParticle(wrapper, effect, position, null, true);
     }
 
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,

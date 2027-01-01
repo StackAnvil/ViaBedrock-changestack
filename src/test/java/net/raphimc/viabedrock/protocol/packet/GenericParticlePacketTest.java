@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.Particle;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -34,7 +35,9 @@ import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.BedrockMappingData;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ParticleType;
 import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
@@ -47,6 +50,7 @@ import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -79,6 +83,64 @@ class GenericParticlePacketTest {
             }).when(next).send(BedrockProtocol.class);
             return next;
         });
+    }
+
+    @Test
+    void pointCloudSeparatesStationaryAndMovingPortalsAndKeepsTheStockVelocity() throws Exception {
+        final PacketHandler handler = this.handler(Dimension.OVERWORLD);
+        final var data = new CompoundTag();
+        data.putInt("size", 3);
+        data.putFloat("d1y", Math.ulp(1F));
+        data.putFloat("p2x", -1.25F);
+        data.putFloat("p2y", 2.5F);
+        data.putFloat("p2z", 3.75F);
+        data.putFloat("d2x", .25F);
+        data.putFloat("d2y", .5F);
+        data.putFloat("d2z", -.75F);
+        final var input = Unpooled.buffer();
+        final var output = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
+            final var fallback = new BedrockMappingData.JavaParticle(new Particle(12), 0F, 0F, 0F, 0F, 1);
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.Portal, fallback, ParticleType.PortalReverse, fallback, ParticleType.SculkSoul, fallback));
+            final var packets = new ArrayList<PacketWrapper>();
+            this.captureParticles(factory, packets);
+            for (int type : new int[]{23, 75, 84}) {
+                data.putInt("particalType", type);
+                BedrockTypes.VAR_INT.writePrimitive(input.clear(), 2024);
+                BedrockTypes.COMPOUND_TAG_VALUE.write(input, data);
+                when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+                packets.clear();
+                handler.handle(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input.duplicate(), this.user));
+                assertEquals(type == 75 ? 1 : 3, packets.size());
+                if (type == 23) {
+                    assertEquals("minecraft:basic_portal_particle", packets.get(1).get(NativeParticlePlaybackMessage.TYPE, 0).effect().identifier());
+                }
+                final var message = packets.getLast().get(NativeParticlePlaybackMessage.TYPE, 0);
+                assertEquals(type == 23 ? "minecraft:portal_directional" : type == 75 ? "minecraft:portal_reverse_particle" : "minecraft:sculk_soul_particle",
+                        message.effect().identifier());
+                assertEquals(new Position3f(-1.25F, 2.5F, 3.75F), message.effect().position());
+                final var variable = MolangVariables.parse(message.effect().molangVariables()).entries().getFirst();
+                assertEquals("variable.direction", variable.name());
+                assertEquals(new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(.25F)),
+                        new MolangVariables.Member("y", new MolangVariables.Scalar(.5F)), new MolangVariables.Member("z", new MolangVariables.Scalar(-.75F)))), variable.value());
+                packets.clear();
+                when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(false);
+                handler.handle(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, this.user));
+                assertEquals(type == 75 ? 1 : 3, packets.size());
+                final var stock = packets.getLast();
+                assertEquals(-.75F, stock.get(Types.FLOAT, 2));
+                assertEquals(0, stock.get(Types.VAR_INT, 0));
+                stock.writeToBuffer(output.clear());
+                Types.VAR_INT.readPrimitive(output);
+                final byte[] body = new byte[output.readableBytes()];
+                output.readBytes(body);
+                assertArrayEquals(body, message.fallback());
+            }
+        } finally {
+            input.release();
+            output.release();
+        }
     }
 
     @Test
