@@ -150,8 +150,8 @@ public final class ActorStepSounds {
     /**
      * CurrentlyStandingOnBlockSystem (REA: 0x1433760c0) asks the block source for the tallest collision shape that meets a flat
      * box at the bottom of the actor's collision box, 0.2 lower. It uses the floored minimum corner of that shape, or the
-     * floored actor position when nothing meets the box. This walks the footprint in x, then z order and keeps the first
-     * shape when two tops tie, which is the documented approximation for the native block-source order.
+     * floored actor position when nothing meets the box. For equal tops, prefer the closer shape center
+     * and retain the first shape at equal distance (REA: 0x144fa4730).
      *
      * @param position the actor position, which is above the feet for players
      * @return the block that the actor stands on
@@ -160,6 +160,9 @@ public final class ActorStepSounds {
                                               final float maxZ, final ShapeLookup shapes) {
         final float plane = feetY - STANDING_QUERY_DEPTH;
         final int y = floor(plane);
+        final float centerX = minX + (maxX - minX) * 0.5F;
+        final float centerZ = minZ + (maxZ - minZ) * 0.5F;
+        float bestDistanceSquared = Float.MAX_VALUE;
         boolean found = false;
         float bestMaxY = 0F;
         float bestMinX = 0F;
@@ -179,7 +182,15 @@ public final class ActorStepSounds {
                     final float boxMaxY = boxes[i + 4] + y;
                     final float boxMaxZ = boxes[i + 5] + z;
                     if (boxMinX < maxX && boxMaxX > minX && boxMinY < plane && boxMaxY > plane
-                            && boxMinZ < maxZ && boxMaxZ > minZ && (!found || boxMaxY > bestMaxY)) {
+                            && boxMinZ < maxZ && boxMaxZ > minZ && (!found || boxMaxY >= bestMaxY)) {
+                        final float dx = centerX - (boxMinX + (boxMaxX - boxMinX) * 0.5F);
+                        final float dy = plane - (boxMinY + (boxMaxY - boxMinY) * 0.5F);
+                        final float dz = centerZ - (boxMinZ + (boxMaxZ - boxMinZ) * 0.5F);
+                        final float distanceSquared = dx * dx + dy * dy + dz * dz;
+                        if (found && boxMaxY == bestMaxY && distanceSquared >= bestDistanceSquared) {
+                            continue;
+                        }
+                        bestDistanceSquared = distanceSquared;
                         found = true;
                         bestMaxY = boxMaxY;
                         bestMinX = boxMinX;

@@ -175,7 +175,14 @@ class ActorStepSoundsTest {
     }
 
     @Test
-    void standingBlockKeepsTheFirstShapeWhenTopsTie() {
+    void standingBlockUsesTheNearerShapeCenterWhenTopsTie() {
+        final ActorStepSounds.ShapeLookup shapes = fullBlocks(Set.of(new BlockPosition(0, 63, 0), new BlockPosition(1, 63, 0)));
+
+        assertEquals(new BlockPosition(1, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.12F, 64F, 0.5F), 0.82F, 64F, 0.2F, 1.42F, 0.8F, shapes));
+    }
+
+    @Test
+    void standingBlockKeepsTheFirstShapeAtEqualHeightAndDistance() {
         final ActorStepSounds.ShapeLookup shapes = fullBlocks(Set.of(new BlockPosition(0, 63, 0), new BlockPosition(1, 63, 0)));
 
         assertEquals(new BlockPosition(0, 63, 0), ActorStepSounds.standingBlock(new Position3f(1.5F, 64F, 0.5F), 0F, 64F, 0F, 2F, 1F, shapes));
