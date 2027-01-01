@@ -391,7 +391,10 @@ public final class WorldEffectPackets {
                 }
                 default -> {
                     // Swim data is a volume, not a block.
-                    configuredSound = tryFindSound(wrapper.user(), soundEvent, "swim".equals(soundEvent) ? -1 : data, entityIdentifier, isBabyMob);
+                    final SoundEvents.Sound variant = !isBabyMob && ("hurt".equals(soundEvent) || "death".equals(soundEvent))
+                            ? actorDamageSound(wrapper.user().get(EntityTracker.class).getEntityByUid(actorUniqueId), Key.namespaced(entityIdentifier), soundEvent)
+                            : null;
+                    configuredSound = variant != null ? variant : tryFindSound(wrapper.user(), soundEvent, "swim".equals(soundEvent) ? -1 : data, entityIdentifier, isBabyMob);
                     if (configuredSound == null) {
                         if (LEVEL_SOUND_DEBUG_LOG) {
                             ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Missing level sound event mapping for " + soundEvent + " with entity identifier '" + entityIdentifier + "' and data " + data);
@@ -1494,6 +1497,48 @@ public final class WorldEffectPackets {
         final PacketWrapper wrapper = PacketWrapper.create(ClientboundPackets26_4.LEVEL_EVENT, user);
         writeJukeboxEvent(wrapper, position, net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.SOUND_STOP_JUKEBOX_SONG.getValue(), 0);
         wrapper.scheduleSend(BedrockProtocol.class);
+    }
+
+    static SoundEvents.Sound actorDamageSound(final Entity actor, final String entity, final String event) {
+        if (actor == null || !entity.equals(actor.type())) {
+            return null;
+        }
+        final Object property = actor.entityProperties().get("minecraft:sound_variant");
+        final String variant = property instanceof String name ? name : "";
+        final boolean death = "death".equals(event);
+        return switch (entity) {
+            case "minecraft:pig" -> switch (variant) {
+                case "mini", "big" -> damageSound("mob." + variant + "_pig." + event, 1F, 1F);
+                case "default" -> death ? damageSound("mob.pig.death", 0.5F, 0.9F) : damageSound("mob.pig.hurt", 1F, 1F);
+                default -> null;
+            };
+            case "minecraft:chicken" -> switch (variant) {
+                case "picky" -> damageSound("mob.picky_chicken." + event, 1F, 1F);
+                case "default" -> death ? damageSound("mob.chicken.death", 0.5F, 0.9F) : damageSound("mob.chicken.hurt", 1F, 1F);
+                default -> null;
+            };
+            case "minecraft:cat" -> switch (variant) {
+                case "royal" -> damageSound("mob.royal_cat." + event, 1F, 1F);
+                case "default" -> damageSound("mob.cat.hit", death ? 0.5F : 0.45F, death ? 0.9F : 1F);
+                default -> null;
+            };
+            case "minecraft:cow" -> switch (variant) {
+                case "moody" -> damageSound("mob.moody_cow." + event, 1F, 1F);
+                case "default" -> death ? damageSound("mob.cow.death", 0.5F, 0.9F) : damageSound("mob.cow.hurt", 1F, 1F);
+                default -> null;
+            };
+            case "minecraft:wolf" -> switch (variant) {
+                case "big", "cute", "grumpy", "mad", "puglin", "sad" ->
+                    new SoundEvents.Sound("mob.wolf." + variant + "." + event, 1F, 1F, 0.8F, 1.2F);
+                default -> null;
+            };
+            case "minecraft:horse" -> death ? damageSound("mob.horse.death", 0.5F, 0.9F) : damageSound("mob.horse.hit", 0.45F, 1F);
+            default -> null;
+        };
+    }
+
+    private static SoundEvents.Sound damageSound(final String name, final float volume, final float pitch) {
+        return new SoundEvents.Sound(name, volume, volume, pitch, pitch);
     }
 
     private static SoundEvents.Sound tryFindSound(final UserConnection user, final String soundEvent, final int data, final String entityIdentifier, final boolean isBabyMob) {
