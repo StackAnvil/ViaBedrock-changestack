@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +40,10 @@ final class LabTableParticlesTest {
         when(random.nextFloat()).thenReturn(0F, 0.75F, 0.5F, 0.25F, 0.5F, 0F);
         final var effects = new ArrayList<SpawnParticleEffect>();
         LabTableParticles.emit(LabTableReactionType.HeatBlock, new Position3f(0.5F, 64F, -0.5F), 1, random, effects::add);
-        assertEquals(100, effects.size());
+        assertEquals(150, effects.size());
+        assertEquals("minecraft:lab_table_heatblock_dust_particle", effects.get(99).identifier());
+        assertEquals("minecraft:basic_smoke_particle", effects.get(100).identifier());
+        assertNull(effects.get(100).molangVariables());
         final SpawnParticleEffect first = effects.getFirst();
         assertEquals("minecraft:lab_table_heatblock_dust_particle", first.identifier());
         assertEquals(SpawnParticleEffect.WORLD, first.actorUniqueId());

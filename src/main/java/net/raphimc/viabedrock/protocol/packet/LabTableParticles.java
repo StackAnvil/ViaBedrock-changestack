@@ -21,24 +21,43 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.LabTableReac
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
 
-record LabTableParticles(String identifier, int count, float radius, float height, float horizontalSpeed, float verticalSpeed, int data) {
+record LabTableParticles(String identifier, int count, float radius, float height, float horizontalSpeed, float verticalSpeed, Integer data) {
+
+    // Numeric events without motion overrides use the emitter's own variables.
+    private LabTableParticles(final String identifier, final int count, final float radius, final float height) {
+        this(identifier, count, radius, height, 0F, 0F, null);
+    }
 
     static void emit(final LabTableReactionType reaction, final Position3f source, final int dimension,
                      final RandomGenerator random, final Consumer<SpawnParticleEffect> send) {
-        final LabTableParticles particles = switch (reaction) {
-            case IceBomb -> new LabTableParticles("minecraft:water_splash_particle", 100, 1F, 1F, 0.05F, 0F, 0);
-            case ElephantToothpaste -> new LabTableParticles("minecraft:elephant_tooth_paste_vapor_particle", 200, 0.5F, 0.5F, 0F, 0F, 0);
-            case HeatBlock -> new LabTableParticles("minecraft:lab_table_heatblock_dust_particle", 100, 0.4F, 0.25F, 2F, 2F, 0);
-            case MagnesiumSalts -> new LabTableParticles("minecraft:magnesium_salts_emitter", 75, 0.5F, 0.25F, 0F, 10F, -1);
-            case MiscFire -> new LabTableParticles("minecraft:misc_fire_vapor_particle", 100, 1F, 0.5F, 0.005F, 0.005F, 0);
-            case MiscExplosion -> new LabTableParticles("minecraft:huge_explosion_lab_misc_emitter", 1, 0.5F, 1F, 0F, 0F, 0);
-            case MiscMystical -> new LabTableParticles("minecraft:lab_table_misc_mystical_particle", 250, 0.5F, 5F, 0F, 0F, 0);
-            default -> null;
+        final List<LabTableParticles> bursts = switch (reaction) {
+            case IceBomb -> List.of(
+                    new LabTableParticles("minecraft:water_splash_particle", 100, 1F, 1F, 0.05F, 0F, 0),
+                    new LabTableParticles("minecraft:rain_splash_particle", 100, 1F, 1F));
+            case Bleach -> List.of(new LabTableParticles("minecraft:bleach", 10, 0.6F, 0.5F));
+            case ElephantToothpaste -> List.of(new LabTableParticles("minecraft:elephant_tooth_paste_vapor_particle", 200, 0.5F, 0.5F, 0F, 0F, 0));
+            case HeatBlock -> List.of(
+                    new LabTableParticles("minecraft:lab_table_heatblock_dust_particle", 100, 0.4F, 0.25F, 2F, 2F, 0),
+                    new LabTableParticles("minecraft:basic_smoke_particle", 50, 0.5F, 0.5F));
+            case MagnesiumSalts -> List.of(new LabTableParticles("minecraft:magnesium_salts_emitter", 75, 0.5F, 0.25F, 0F, 10F, -1));
+            case MiscFire -> List.of(
+                    new LabTableParticles("minecraft:misc_fire_vapor_particle", 100, 1F, 0.5F, 0.005F, 0.005F, 0),
+                    new LabTableParticles("minecraft:basic_flame_particle", 200, 0F, 0.25F));
+            case MiscExplosion -> List.of(
+                    new LabTableParticles("minecraft:huge_explosion_lab_misc_emitter", 1, 0.5F, 1F, 0F, 0F, 0),
+                    new LabTableParticles("minecraft:lava_particle", 100, 0.5F, 1F));
+            case MiscLava -> List.of(
+                    new LabTableParticles("minecraft:lava_drip_particle", 100, 0.65F, 0.2F),
+                    new LabTableParticles("minecraft:basic_flame_particle", 100, 0.7F, 0.2F));
+            case MiscMystical -> List.of(new LabTableParticles("minecraft:lab_table_misc_mystical_particle", 250, 0.5F, 5F, 0F, 0F, 0));
+            case MiscSmoke -> List.of(new LabTableParticles("minecraft:basic_smoke_particle", 75, 0.5F, 0.5F));
+            case Fertilizer, MiscLargeSmoke, None -> List.of();
         };
-        if (particles != null) {
+        for (LabTableParticles particles : bursts) {
             for (int i = 0; i < particles.count; i++) {
                 send.accept(particles.sample(source, dimension, random));
             }
@@ -53,7 +72,7 @@ record LabTableParticles(String identifier, int count, float radius, float heigh
         final float dy = random.nextFloat() * this.verticalSpeed;
         final float z = symmetric(random, this.radius);
         final float dz = symmetric(random, this.horizontalSpeed);
-        final String variables = """
+        final String variables = this.data == null ? null : """
                 [{"name":"variable.direction","value":{"type":"member_array","value":[
                  {"name":"x","value":{"type":"float","value":%s}},
                  {"name":"y","value":{"type":"float","value":%s}},
