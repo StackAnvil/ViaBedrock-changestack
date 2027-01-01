@@ -35,6 +35,15 @@ import static org.mockito.Mockito.when;
 final class LabTableParticlesTest {
 
     @Test
+    void fertilizerSnapsToTheCellAboveTheTableWithoutExtraSpread() throws IOException {
+        final var effect = LabTableParticles.fertilizer(new Position3f(-12.5F, -2F, 5.5F), 0);
+        assertEquals(new Position3f(-12.5F, -1.5F, 5.5F), effect.position());
+        final var entries = MolangVariables.parse(effect.molangVariables()).entries();
+        assertEquals(new MolangVariables.Member("variable.emitter_intensity", new MolangVariables.Scalar(1F)), entries.get(1));
+        assertEquals(new MolangVariables.Member("variable.emitter_radius", new MolangVariables.Scalar(0F)), entries.get(3));
+    }
+
+    @Test
     void heatBlockDustUsesIndependentPositionAndDirectionAndRisesAboveTheTable() throws IOException {
         final Random random = mock(Random.class);
         when(random.nextFloat()).thenReturn(0F, 0.75F, 0.5F, 0.25F, 0.5F, 0F);

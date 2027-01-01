@@ -127,9 +127,37 @@ public final class WorldEffectPackets {
             return;
         }
         chunks.labTableReactions().tick(chunks, user.get(BlockStateRewriter.class),
-                (reaction, source) -> LabTableParticles.emit(reaction, source, chunks.getDimension().ordinal(),
-                        ThreadLocalRandom.current(), effect -> sendLabParticle(user, effect)),
+                (reaction, source) -> sendLabParticles(user, reaction, source, chunks.getDimension().ordinal()),
                 (event, position) -> sendLabSound(user, event, position));
+    }
+
+    private static void sendLabParticles(final UserConnection user, final LabTableReactionType reaction, final Position3f source, final int dimension) {
+        if (reaction != LabTableReactionType.Fertilizer) {
+            LabTableParticles.emit(reaction, source, dimension, ThreadLocalRandom.current(), effect -> sendLabParticle(user, effect));
+            return;
+        }
+
+        final Integer state = BedrockProtocol.MAPPINGS.getJavaBlockStates().get(BlockState.fromString("minecraft:dirt"));
+        if (state == null) {
+            return;
+        }
+        final Particle dirt = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:block"));
+        dirt.add(Types.VAR_INT, state);
+        final SpawnParticleEffect effect = LabTableParticles.fertilizer(source, dimension);
+        if (!NativeParticlePlaybackMessage.supports(user)) {
+            PacketFactory.sendJavaLevelParticles(user, effect.position(),
+                    new BedrockMappingData.JavaParticle(dirt, 0F, 0F, 0F, 0F, LabTableParticles.FERTILIZER_COUNT));
+            return;
+        }
+
+        // Each native terrain emitter sees intensity one. Raising it changes pack expressions.
+        final var fallback = new BedrockMappingData.JavaParticle(dirt, 0F, 0F, 0F, 0F, 1);
+        for (int i = 0; i < LabTableParticles.FERTILIZER_COUNT; i++) {
+            final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+            PacketFactory.writeJavaLevelParticles(packet, effect.position(), fallback);
+            writeNativeParticle(packet, effect, effect.position(), null, true);
+            packet.send(BedrockProtocol.class);
+        }
     }
 
     private static void sendLabParticle(final UserConnection user, final SpawnParticleEffect effect) {

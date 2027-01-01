@@ -27,9 +27,22 @@ import java.util.random.RandomGenerator;
 
 record LabTableParticles(String identifier, int count, float radius, float height, float horizontalSpeed, float verticalSpeed, Integer data) {
 
+    static final int FERTILIZER_COUNT = 500;
+
     // Numeric events without motion overrides use the emitter's own variables.
     private LabTableParticles(final String identifier, final int count, final float radius, final float height) {
         this(identifier, count, radius, height, 0F, 0F, null);
+    }
+
+    static SpawnParticleEffect fertilizer(final Position3f source, final int dimension) {
+        // Terrain snaps every sample within the 0.35 by 0.1 by 0.35 spread to the same cell center.
+        final Position3f center = source.add(0F, 0.5F, 0F);
+        final String variables = """
+                [{"name":"variable.emitter_particles_count","value":{"type":"float","value":1}},
+                 {"name":"variable.emitter_intensity","value":{"type":"float","value":1}},
+                 {"name":"variable.velocity_scalar","value":{"type":"float","value":1}},
+                 {"name":"variable.emitter_radius","value":{"type":"float","value":0}}]""";
+        return new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, center, "minecraft:block_destruct", variables);
     }
 
     static void emit(final LabTableReactionType reaction, final Position3f source, final int dimension,
