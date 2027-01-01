@@ -46,6 +46,12 @@ final class MapTerrain {
     private static final int WATER = -3;
     private static final int GRASS = -4;
     private static final int FOLIAGE = -5;
+    private static final int BED_HEAD = -6;
+    private static final int BED_FOOT = -7;
+    private static final int[] BED_COLORS = {
+        0xFEFFF9, 0x337FD8, 0xD84CB2, 0xD89966, 0x33E5E5, 0x19CC7F, 0xA57FF2, 0x4C4C4C,
+        0x999999, 0x997F4C, 0xCD5A99, 0xB24C33, 0x334C66, 0x337F66, 0x333399, 0x191919
+    };
     private final UserConnection user;
     private final Int2IntOpenHashMap waterColors = new Int2IntOpenHashMap();
     private final Int2IntOpenHashMap grassColors = new Int2IntOpenHashMap();
@@ -125,14 +131,15 @@ final class MapTerrain {
                 if (id == this.air) {
                     continue;
                 }
-                final int color = this.colors.computeIfAbsent(id, this::color);
+                final int surface = section * 16 + y;
+                final int base = this.colors.computeIfAbsent(id, this::color);
+                final int color = base == BED_HEAD || base == BED_FOOT ? this.bedColor(x, surface, z, base == BED_HEAD) : base;
                 if (color == TRANSPARENT) {
                     continue;
                 }
                 if (color == UNKNOWN) {
                     return -1;
                 }
-                final int surface = section * 16 + y;
                 // Bedrock starts two blocks above the column height contributor. Keep
                 // only the nearest cover and any cover immediately above it.
                 if (this.cover.contains(id)) {
@@ -282,12 +289,23 @@ final class MapTerrain {
         return name;
     }
 
+    private int bedColor(final int x, final int surface, final int z, final boolean head) {
+        // Only the bed half belongs to the palette. Adjacent beds can share a state but have different dyes.
+        final var bed = this.chunks.getBlockEntity(new BlockPosition(x, this.chunks.getMinY() + surface, z));
+        if (bed == null || bed.tag() == null || !"Bed".equals(bed.tag().getString("id"))) {
+            return TRANSPARENT;
+        }
+        final int dye = head ? 0 : bed.tag().getByte("color", (byte) -1);
+        return dye >= 0 && dye < BED_COLORS.length ? BED_COLORS[dye] : TRANSPARENT;
+    }
+
     private int color(final int id) {
         final BlockState state = this.states.blockState(id);
         if (state == null || !"minecraft".equals(state.namespace())) {
             return UNKNOWN;
         }
         return switch (state.identifier()) {
+            case "bed" -> "1".equals(state.properties().get("head_piece_bit")) ? BED_HEAD : BED_FOOT;
             case "water", "flowing_water" -> WATER;
             case "acacia_sapling", "allium", "azalea", "azure_bluet", "beetroot", "big_dripleaf", "birch_sapling",
                     "brown_mushroom", "bush", "carrots", "closed_eyeblossom", "crimson_fungus", "crimson_roots",

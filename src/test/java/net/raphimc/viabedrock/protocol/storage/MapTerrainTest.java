@@ -24,6 +24,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.chunk.BedrockBlockEntity;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
@@ -251,6 +252,40 @@ final class MapTerrainTest {
         MapTerrain.paint(user, map, pixels, new BitSet());
         assertEquals(0, pixels[8256]);
         assertEquals(0xFF345234, pixels[8384]);
+    }
+
+    @Test
+    void bedsUseTheDyeAtEachPositionAndWhiteAtTheHead() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("bed", Map.of("head_piece_bit", "0")));
+        when(states.blockState(4)).thenReturn(new BlockState("bed", Map.of("head_piece_bit", "1")));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        when(chunks.getMinY()).thenReturn(-64);
+        for (int x = 0; x < 5; x++) {
+            blocks.setIdAt(x, 4, 0, 1);
+            blocks.setIdAt(x, 5, 0, x == 2 ? 4 : 3);
+            if (x != 3) {
+                final BlockPosition position = new BlockPosition(x, -59, 0);
+                final var tag = new CompoundTag();
+                tag.putString("id", "Bed");
+                tag.putByte("color", (byte) (x == 0 ? 14 : x == 4 ? 16 : 11));
+                when(chunks.getBlockEntity(position)).thenReturn(new BedrockBlockEntity(position, tag));
+            }
+        }
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[128 * 128];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0xFF2C2C84, pixels[8256]);
+        assertEquals(0xFF99412C, pixels[8257]);
+        assertEquals(0xFFDBDCD6, pixels[8258]);
+        assertEquals(0xFF606060, pixels[8259]);
+        assertEquals(0xFF606060, pixels[8260]);
     }
 
     @Test
