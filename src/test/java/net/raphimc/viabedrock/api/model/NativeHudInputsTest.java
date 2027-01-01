@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.api.model;
 
+import com.viaversion.viaversion.libs.gson.JsonParser;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudRootUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
@@ -52,6 +53,26 @@ final class NativeHudInputsTest {
                     NativeHudMessage.ANIMATION_LIFETIME - 1));
         } finally {
             buffer.release();
+        }
+    }
+
+    @Test
+    void rootInputsHideSurvivalControlsInCreativeAndRestoreThemOnReturn() {
+        final var pack = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"food":{"type":"custom","renderer":"hunger_renderer","bindings":[
+                    {"binding_name":"#show_survival_ui","binding_name_override":"#visible"}]}}
+                ]}}
+                """));
+        final var program = new JsonUiProgram(List.of(pack));
+        for (final boolean survival : List.of(true, false, true)) {
+            final var root = NativeHudInputs.root(List.of(), List.of(), "", "", null, null, survival);
+            final var inputs = new NativeHudInputs(2, NativeHudInputs.Kind.ROOT, root.toString(), true, -1);
+            final var scene = inputs.resolve(program).scene();
+            final var control = JsonParser.parseString(scene).getAsJsonObject().getAsJsonObject("root")
+                    .getAsJsonArray("children").get(0).getAsJsonObject();
+            assertEquals("hunger_renderer", control.get("renderer").getAsString());
+            assertEquals(survival, control.get("visible").getAsBoolean());
         }
     }
 

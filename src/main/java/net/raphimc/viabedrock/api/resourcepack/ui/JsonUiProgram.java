@@ -98,6 +98,7 @@ public final class JsonUiProgram {
     private static final List<String> BOUND_PROPERTY_KEYS = BOUND_PROPERTIES.stream().map(property -> "#" + property).toList();
     private static final Set<String> ALWAYS_BOUND_PROPERTIES = Set.of("visible", "enabled", "alpha");
     private static final Pattern BINDING_REFERENCE = Pattern.compile("[#$][A-Za-z_][A-Za-z0-9_]*");
+    private static final Set<String> HUD_VITALS = Set.of("heart_renderer", "horse_heart_renderer", "hunger_renderer", "bubbles_renderer", "armor_renderer");
     private static final String HUD_SIDEBAR = "scoreboard.scoreboard_sidebar";
     private static final Set<String> HOST_FILES = Set.of("ui/server_form.json", "ui/chest_screen.json", "ui/redstone_screen.json", "ui/inventory_screen.json", "ui/npc_interact_screen.json", "ui/hud_screen.json", "ui/ui_common.json", "ui/_global_variables.json");
     private final UiDefinitions library = new UiDefinitions(MAX_NODES, MAX_DEFINITIONS, 128);
@@ -379,7 +380,8 @@ public final class JsonUiProgram {
             return null;
         }
         final String type = control.has("type") ? string(control, "type") : "panel";
-        if (!collectionGrid && !collectionFactory && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
+        final boolean vitals = type.equals("custom") && HUD_VITALS.contains(string(control, "renderer"));
+        if (!collectionGrid && !collectionFactory && !vitals && !Set.of("panel", "stack_panel", "image", "label").contains(type)) {
             return null;
         }
         // A layered scope, since copying every inherited variable at each node dominated HUD resolution.
@@ -443,7 +445,7 @@ public final class JsonUiProgram {
             if (depth > 0 && (type.equals("panel") || type.equals("stack_panel"))
                     && (!selected.isEmpty() || leaf && (control.has("size") || control.has("bindings")))) {
                 supportingControls.add(control);
-            } else if (!collectionGrid && !type.equals("label") && !type.equals("image")
+            } else if (!collectionGrid && !vitals && !type.equals("label") && !type.equals("image")
                     || control.equals(original) && !(collectionGrid && this.authoredTemplate(
                         NativeUiExpressions.text(NativeUiExpressions.BINDINGS.resolveValue(control.get("grid_item_template"), values, 0)), new HashSet<>()))) {
                 return null;

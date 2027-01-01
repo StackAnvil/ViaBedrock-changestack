@@ -172,7 +172,7 @@ public final class HudPackets {
         packet.send(BedrockProtocol.class);
     }
 
-    private static void sendNativeRoot(final UserConnection user, final boolean onlyChanged) {
+    static void sendNativeRoot(final UserConnection user, final boolean onlyChanged) {
         final int context = ResourcePackStorage.nativeUiContext(user, hudChannel(user, NativeHudInputs.Kind.ROOT));
         if (user.getProtocolInfo().getClientState() != State.PLAY || context == 0) {
             return;
@@ -188,8 +188,12 @@ public final class HudPackets {
         // The frontend resolves from the retained state this resolution starts from.
         final HudRootUi.Sidebar sidebar = ResourcePackStorage.nativeUiContext(user, hudChannel(user, NativeHudInputs.Kind.SCOREBOARD)) != 0
                 ? hudSidebar(user) : null;
-        final var inputs = NativeHudInputs.root(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar);
-        final var root = new HudRootUi(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar)
+        final EntityTracker tracker = user.get(EntityTracker.class);
+        final var player = tracker == null ? null : tracker.getClientPlayer();
+        final GameMode mode = player == null ? GameMode.SURVIVAL : player.javaGameMode();
+        final boolean survival = mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE;
+        final var inputs = NativeHudInputs.root(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar, survival);
+        final var root = new HudRootUi(names, progress, title, subtitle, titles == null ? null : titles.rootBindings(), sidebar, survival)
                 .resolve(user.get(ResourcePackStorage.class).getJsonUiProgram());
         final String scene = root == null ? "" : root.toString();
         if (bossBars != null && !bossBars.retainRoot(scene) && onlyChanged) {

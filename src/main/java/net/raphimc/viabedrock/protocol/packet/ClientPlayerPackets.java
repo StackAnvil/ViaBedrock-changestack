@@ -131,6 +131,7 @@ public final class ClientPlayerPackets {
         if (modes != null) {
             modes.send(wrapper.user(), true, tick);
         }
+        HudPackets.sendNativeRoot(wrapper.user(), true);
     }
 
     static boolean mayMine(final UserConnection user, final ClientPlayerEntity player, final BlockPosition position) {

@@ -74,7 +74,12 @@ public sealed class HudRootUi extends HudFactoryUi permits ScoreboardUi {
      */
     public HudRootUi(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                      final UiRetainedBindings retained, final Sidebar sidebar) {
-        super("", "", controller(bossNames, title, subtitle, sidebar));
+        this(bossNames, progress, title, subtitle, retained, sidebar, true);
+    }
+
+    public HudRootUi(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
+                     final UiRetainedBindings retained, final Sidebar sidebar, final boolean survival) {
+        super("", "", controller(bossNames, title, subtitle, sidebar, survival));
         this.retained = retained;
         this.sidebarRows = sidebar == null ? List.of() : sidebar.rows().stream().map(row -> Map.<String, JsonElement>of(
                 "#player_name_sidebar", new JsonPrimitive(row.name()),
@@ -96,7 +101,7 @@ public sealed class HudRootUi extends HudFactoryUi permits ScoreboardUi {
     }
 
     private static Map<String, JsonElement> controller(final List<String> bossNames, final String title, final String subtitle,
-                                                       final Sidebar sidebar) {
+                                                       final Sidebar sidebar, final boolean survival) {
         final JsonArray dimensions = new JsonArray();
         dimensions.add(1);
         dimensions.add(Math.min(bossNames.size(), MAX_BOSS_BARS));
@@ -111,6 +116,11 @@ public sealed class HudRootUi extends HudFactoryUi permits ScoreboardUi {
         values.put("#hud_subtitle_text_string", new JsonPrimitive(subtitle));
         // The Java client keeps the HUD visible whenever these decorations are drawn.
         values.put("#hud_visible", new JsonPrimitive(true));
+        // Classic uses the centered keyboard panel. The other hosts reference the same hotbar.
+        values.put("#hud_visible_centered", new JsonPrimitive(true));
+        values.put("#hud_visible_centered_touch", new JsonPrimitive(false));
+        values.put("#hotbar_visible_not_centered", new JsonPrimitive(false));
+        values.put("#show_survival_ui", new JsonPrimitive(survival));
         // At the default 0.6 text opacity, the 1.26.60.5 sidebar lets 0.52 of the sky through the
         // body, and 0.21 through the title above it. Without both bindings SunRealms draws opaque black.
         values.put("#objective_background_opacity", new JsonPrimitive(0.48));

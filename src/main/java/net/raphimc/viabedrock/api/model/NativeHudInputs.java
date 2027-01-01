@@ -214,13 +214,14 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
     /** Root inputs carry the retained binding state that the backend's resolution started from. */
     public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
                                   final UiRetainedBindings retained) {
-        return root(bossNames, progress, title, subtitle, retained, null);
+        return root(bossNames, progress, title, subtitle, retained, null, true);
     }
 
     public static JsonObject root(final List<String> bossNames, final List<Float> progress, final String title, final String subtitle,
-                                  final UiRetainedBindings retained, final HudRootUi.Sidebar sidebar) {
+                                  final UiRetainedBindings retained, final HudRootUi.Sidebar sidebar, final boolean survival) {
         final JsonObject inputs = new JsonObject();
         writeBossBars(inputs, bossNames, progress);
+        inputs.addProperty("survival", survival);
         inputs.addProperty("title", title);
         inputs.addProperty("subtitle", subtitle);
         if (retained != null) {
@@ -276,7 +277,8 @@ public record NativeHudInputs(int context, Kind kind, String inputs, boolean res
                 final UiRetainedBindings retained = inputs.has("retained") ? UiRetainedBindings.fromJson(inputs.getAsJsonObject("retained")) : null;
                 final HudRootUi.Sidebar sidebar = inputs.has("sidebar") && inputs.get("sidebar").isJsonObject()
                         ? new HudRootUi.Sidebar(string(inputs.getAsJsonObject("sidebar"), "title"), rows(inputs.getAsJsonObject("sidebar"))) : null;
-                yield new HudRootUi(names, progress, string(inputs, "title"), string(inputs, "subtitle"), retained, sidebar).resolve(program);
+                yield new HudRootUi(names, progress, string(inputs, "title"), string(inputs, "subtitle"), retained, sidebar,
+                        !inputs.has("survival") || inputs.get("survival").getAsBoolean()).resolve(program);
             }
         };
         return new NativeHudMessage(scene == null ? "" : scene.toString(), this.restart, this.ticks);

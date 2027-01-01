@@ -52,6 +52,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SetTitlePacket_TitleType;
 import net.raphimc.viabedrock.api.util.TextUtil;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
+import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.raphimc.viabedrock.protocol.storage.ClientSettingsStorage;
 import net.raphimc.viabedrock.protocol.storage.NativeHudChatState;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandOutputType;
@@ -222,6 +223,7 @@ final class NativeHudPacketTest {
         when(resources.getJsonUiProgram()).thenReturn(program);
         doReturn(resources).when(user).get(ResourcePackStorage.class);
         doReturn(null).when(user).get(NativeHudTitleState.class);
+        doReturn(null).when(user).get(EntityTracker.class);
         final var bars = new NativeHudBossBars();
         doReturn(bars).when(user).get(NativeHudBossBars.class);
         final var tracker = new ScoreboardTracker();

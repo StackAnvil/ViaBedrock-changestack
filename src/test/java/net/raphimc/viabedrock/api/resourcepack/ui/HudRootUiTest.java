@@ -52,6 +52,45 @@ class HudRootUiTest {
     }
 
     @Test
+    void addsPackVitalRowsWithoutDuplicatingStockHeartsOrUnsupportedRenderers() {
+        final var stock = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"health":{"type":"custom","renderer":"heart_renderer"}}
+                ]}}
+                """));
+        final var pack = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","root_panel":{"modifications":[
+                  {"array_name":"controls","operation":"insert_back","value":[
+                    {"mount":{"type":"custom","renderer":"horse_heart_renderer"}},
+                    {"unknown":{"type":"custom","renderer":"unsupported"}},
+                    {"food":{"type":"custom","renderer":"hunger_renderer","bindings":[
+                      {"binding_name":"#show_survival_ui","binding_name_override":"#visible"}]}}
+                  ]}
+                ]}}
+                """));
+        final var program = new JsonUiProgram(stock, List.of(pack));
+        final var rows = new HudRootUi().resolve(program).getAsJsonObject("root").getAsJsonArray("children");
+        assertEquals(2, rows.size());
+        assertEquals("mount", rows.get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals("food", rows.get(1).getAsJsonObject().get("name").getAsString());
+    }
+
+    @Test
+    void classicHudFindsPackMountHeartsInsideTheStockHotbarHost() {
+        final var pack = Map.of("ui/hud_screen.json", bytes("""
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","controls":[
+                  {"mount_sample":{"type":"custom","renderer":"horse_heart_renderer","size":[1,1]}}
+                ]}}
+                """));
+        final var program = new JsonUiProgram(JsonUiProgram.builtinFiles(), List.of(pack));
+        final var scene = new HudRootUi().resolve(program);
+        assertNotNull(scene);
+        final var hosts = scene.getAsJsonObject("root").getAsJsonArray("children");
+        assertTrue(hosts.asList().stream().map(child -> child.getAsJsonObject())
+                .anyMatch(host -> host.get("visible").getAsBoolean() && host.toString().contains("mount_sample")));
+    }
+
+    @Test
     void nestedSpacersSizeAnAuthoredHudButNeverCreateOneAlone() {
         final String document = """
                 {"namespace":"hud","root_panel":{"type":"stack_panel","orientation":"horizontal","controls":[
