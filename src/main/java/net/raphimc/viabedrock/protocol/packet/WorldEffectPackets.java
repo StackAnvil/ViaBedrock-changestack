@@ -391,8 +391,8 @@ public final class WorldEffectPackets {
                 }
                 default -> {
                     // Swim data is a volume, not a block.
-                    final SoundEvents.Sound variant = !isBabyMob && ("hurt".equals(soundEvent) || "death".equals(soundEvent))
-                            ? actorDamageSound(wrapper.user().get(EntityTracker.class).getEntityByUid(actorUniqueId), Key.namespaced(entityIdentifier), soundEvent)
+                    final SoundEvents.Sound variant = !isBabyMob && !entityIdentifier.isEmpty()
+                            ? actorVariantSound(wrapper.user().get(EntityTracker.class).getEntityByUid(actorUniqueId), Key.namespaced(entityIdentifier), soundEvent)
                             : null;
                     configuredSound = variant != null ? variant : tryFindSound(wrapper.user(), soundEvent, "swim".equals(soundEvent) ? -1 : data, entityIdentifier, isBabyMob);
                     if (configuredSound == null) {
@@ -1499,45 +1499,88 @@ public final class WorldEffectPackets {
         wrapper.scheduleSend(BedrockProtocol.class);
     }
 
-    static SoundEvents.Sound actorDamageSound(final Entity actor, final String entity, final String event) {
+    static SoundEvents.Sound actorVariantSound(final Entity actor, final String entity, final String event) {
         if (actor == null || !entity.equals(actor.type())) {
             return null;
         }
+        if ("minecraft:horse".equals(entity)) {
+            return switch (event) {
+                case "hurt" -> variantSound("mob.horse.hit", 0.45F, 1F);
+                case "death" -> variantSound("mob.horse.death", 0.5F, 0.9F);
+                case "ambient" -> variantSound("mob.horse.idle", 1F, 1F);
+                default -> null;
+            };
+        }
         final Object property = actor.entityProperties().get("minecraft:sound_variant");
-        final String variant = property instanceof String name ? name : "";
-        final boolean death = "death".equals(event);
+        if (!(property instanceof String variant)) {
+            return null;
+        }
         return switch (entity) {
             case "minecraft:pig" -> switch (variant) {
-                case "mini", "big" -> damageSound("mob." + variant + "_pig." + event, 1F, 1F);
-                case "default" -> death ? damageSound("mob.pig.death", 0.5F, 0.9F) : damageSound("mob.pig.hurt", 1F, 1F);
+                case "mini", "big", "default" -> {
+                    final String prefix = "default".equals(variant) ? "mob.pig." : "mob." + variant + "_pig.";
+                    yield switch (event) {
+                        case "ambient" -> variantSound(prefix + "say", 1F, 1F);
+                        case "hurt", "eat" -> variantSound(prefix + event, 1F, 1F);
+                        case "death" -> "default".equals(variant) ? variantSound("mob.pig.death", 0.5F, 0.9F) : variantSound(prefix + "death", 1F, 1F);
+                        case "step" -> variantSound("mob.pig.step", 1F, 1F);
+                        default -> null;
+                    };
+                }
                 default -> null;
             };
-            case "minecraft:chicken" -> switch (variant) {
-                case "picky" -> damageSound("mob.picky_chicken." + event, 1F, 1F);
-                case "default" -> death ? damageSound("mob.chicken.death", 0.5F, 0.9F) : damageSound("mob.chicken.hurt", 1F, 1F);
-                default -> null;
-            };
+            case "minecraft:chicken" -> farmSound(variant, "picky", "chicken", event);
+            case "minecraft:cow" -> farmSound(variant, "moody", "cow", event);
             case "minecraft:cat" -> switch (variant) {
-                case "royal" -> damageSound("mob.royal_cat." + event, 1F, 1F);
-                case "default" -> damageSound("mob.cat.hit", death ? 0.5F : 0.45F, death ? 0.9F : 1F);
-                default -> null;
-            };
-            case "minecraft:cow" -> switch (variant) {
-                case "moody" -> damageSound("mob.moody_cow." + event, 1F, 1F);
-                case "default" -> death ? damageSound("mob.cow.death", 0.5F, 0.9F) : damageSound("mob.cow.hurt", 1F, 1F);
+                case "royal" -> switch (event) {
+                    case "ambient", "ambient.tame" -> variantSound("mob.royal_cat.ambient", 0.7F, 1F);
+                    case "purreow" -> variantSound("mob.royal_cat.purreow", 0.7F, 1F);
+                    case "hurt", "death" -> variantSound("mob.royal_cat." + event, 1F, 1F);
+                    default -> null;
+                };
+                case "default" -> switch (event) {
+                    case "ambient" -> variantSound("mob.cat.straymeow", 1F, 1F);
+                    case "ambient.tame" -> variantSound("mob.cat.meow", 1F, 1F);
+                    case "hurt" -> variantSound("mob.cat.hit", 0.45F, 1F);
+                    case "death" -> variantSound("mob.cat.hit", 0.5F, 0.9F);
+                    default -> null;
+                };
                 default -> null;
             };
             case "minecraft:wolf" -> switch (variant) {
-                case "big", "cute", "grumpy", "mad", "puglin", "sad" ->
-                    new SoundEvents.Sound("mob.wolf." + variant + "." + event, 1F, 1F, 0.8F, 1.2F);
+                case "big", "cute", "grumpy", "mad", "puglin", "sad" -> {
+                    final String sample = switch (event) {
+                        case "ambient" -> "bark";
+                        case "pant" -> "panting";
+                        case "hurt", "death", "growl", "whine" -> event;
+                        default -> null;
+                    };
+                    yield sample == null ? null : new SoundEvents.Sound("mob.wolf." + variant + "." + sample, 1F, 1F, 0.8F, 1.2F);
+                }
                 default -> null;
             };
-            case "minecraft:horse" -> death ? damageSound("mob.horse.death", 0.5F, 0.9F) : damageSound("mob.horse.hit", 0.45F, 1F);
             default -> null;
         };
     }
 
-    private static SoundEvents.Sound damageSound(final String name, final float volume, final float pitch) {
+    private static SoundEvents.Sound farmSound(final String variant, final String alternate, final String mob, final String event) {
+        final boolean standard = "default".equals(variant);
+        if (!standard && !alternate.equals(variant)) {
+            return null;
+        }
+        final String prefix = "mob." + (standard ? "" : alternate + "_") + mob + ".";
+        final boolean chicken = "chicken".equals(mob);
+        return switch (event) {
+            case "ambient" -> variantSound(prefix + "say", standard && chicken ? 0.8F : 1F, 1F);
+            case "hurt" -> variantSound(prefix + "hurt", 1F, 1F);
+            case "death" -> variantSound(prefix + "death", standard ? 0.5F : 1F, standard ? 0.9F : 1F);
+            case "step" -> chicken ? variantSound("mob.chicken.step", standard ? 0.1F : 1F, 1F)
+                    : new SoundEvents.Sound("mob.cow.step", 0.65F, 0.65F, 0.9F, 1.1F);
+            default -> null;
+        };
+    }
+
+    private static SoundEvents.Sound variantSound(final String name, final float volume, final float pitch) {
         return new SoundEvents.Sound(name, volume, volume, pitch, pitch);
     }
 

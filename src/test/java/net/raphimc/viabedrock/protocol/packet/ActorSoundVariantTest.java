@@ -27,25 +27,35 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class ActorDamageSoundTest {
+class ActorSoundVariantTest {
+
+    @Test
+    void aWolfsVoiceChangesItsBarkAndGrowlButLeavesFootstepsAlone() {
+        final Entity wolf = mock(Entity.class);
+        when(wolf.type()).thenReturn("minecraft:wolf");
+        when(wolf.entityProperties()).thenReturn(Map.of("minecraft:sound_variant", "cute"));
+        assertEquals("mob.wolf.cute.bark", WorldEffectPackets.actorVariantSound(wolf, "minecraft:wolf", "ambient").name());
+        assertEquals("mob.wolf.cute.growl", WorldEffectPackets.actorVariantSound(wolf, "minecraft:wolf", "growl").name());
+        assertNull(WorldEffectPackets.actorVariantSound(wolf, "minecraft:wolf", "step"));
+    }
 
     @Test
     void damageUsesTheCurrentVariantOnlyForTheMatchingActor() {
         final Entity pig = mock(Entity.class);
         when(pig.type()).thenReturn("minecraft:pig");
         when(pig.entityProperties()).thenReturn(Map.of("minecraft:sound_variant", "big"));
-        assertEquals("mob.big_pig.hurt", WorldEffectPackets.actorDamageSound(pig, "minecraft:pig", "hurt").name());
-        assertNull(WorldEffectPackets.actorDamageSound(pig, "minecraft:wolf", "hurt"));
+        assertEquals("mob.big_pig.hurt", WorldEffectPackets.actorVariantSound(pig, "minecraft:pig", "hurt").name());
+        assertNull(WorldEffectPackets.actorVariantSound(pig, "minecraft:wolf", "hurt"));
 
         when(pig.entityProperties()).thenReturn(Map.of("minecraft:sound_variant", "default"));
-        final var death = WorldEffectPackets.actorDamageSound(pig, "minecraft:pig", "death");
+        final var death = WorldEffectPackets.actorVariantSound(pig, "minecraft:pig", "death");
         assertEquals("mob.pig.death", death.name());
         assertEquals(0.5F, death.volume().max());
         assertEquals(0.9F, death.pitch().min());
 
         when(pig.entityProperties()).thenReturn(Map.of("minecraft:sound_variant", "unregistered"));
-        assertNull(WorldEffectPackets.actorDamageSound(pig, "minecraft:pig", "hurt"));
-        assertNull(WorldEffectPackets.actorDamageSound(null, "minecraft:pig", "hurt"));
+        assertNull(WorldEffectPackets.actorVariantSound(pig, "minecraft:pig", "hurt"));
+        assertNull(WorldEffectPackets.actorVariantSound(null, "minecraft:pig", "hurt"));
     }
 
 }
