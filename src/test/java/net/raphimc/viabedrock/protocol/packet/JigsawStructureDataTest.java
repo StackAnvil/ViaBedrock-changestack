@@ -68,6 +68,30 @@ final class JigsawStructureDataTest {
     }
 
     @Test
+    void malformedRulesBlockJoinUntilReplaced() {
+        final CompoundTag rules = new CompoundTag();
+        for (final String name : new String[]{"processors", "template_pools", "jigsaws", "structure_sets"}) {
+            rules.put(name, new ListTag<>());
+        }
+        this.send(rules);
+        final ByteBuf duplicate = Unpooled.buffer();
+        BedrockTypes.NETWORK_TAG.write(duplicate, rules);
+        BedrockTypes.NETWORK_TAG.write(duplicate, rules);
+        this.receive(duplicate);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+
+        this.send(rules);
+        final ByteBuf incomplete = Unpooled.buffer();
+        BedrockTypes.NETWORK_TAG.write(incomplete, rules);
+        incomplete.writerIndex(incomplete.writerIndex() - 1);
+        this.receive(incomplete);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+
+        this.send(rules);
+        assertEquals(rules, this.user.remove(JoinPackets.PendingStructures.class).rules());
+    }
+
+    @Test
     void emptyServerListsPrepareExactlyOneJoin() {
         final ByteBuf buffer = Unpooled.wrappedBuffer(HexFormat.of().parseHex(
                 "0a0009076a6967736177730900090a70726f636573736f72730900090e7374727563747572655f736574730900090e74656d706c6174655f706f6f6c73090000"));

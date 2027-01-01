@@ -830,7 +830,13 @@ public final class JoinPackets {
         wrapper.cancel();
         // A failed replacement must not leave the previous packet available to START_GAME.
         wrapper.user().remove(PendingStructures.class);
-        if (!(wrapper.read(STRUCTURE_TAG) instanceof CompoundTag rules)) {
+        final Tag tag;
+        try {
+            tag = wrapper.read(STRUCTURE_TAG);
+        } catch (final InformativeException malformed) {
+            return;
+        }
+        if (wrapper.read(Types.REMAINING_BYTES).length != 0 || !(tag instanceof CompoundTag rules)) {
             return;
         }
         for (final String name : List.of("processors", "template_pools", "jigsaws", "structure_sets")) {
