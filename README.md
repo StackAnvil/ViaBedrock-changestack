@@ -21,7 +21,7 @@ If you want to talk about ViaBedrock or learn more about it you can join my [Dis
 ### ViaProxy plugin
 
 1. Install the latest [ViaProxy dev build](https://ci.viaversion.com/view/Platforms/job/ViaProxy/).
-2. Download the ViaBedrock plugin from [nightly.link](https://nightly.link/RaphiMC/ViaBedrock/workflows/build.yml/main/ViaBedrock%20ViaProxy.zip) or select **ViaBedrock ViaProxy** from a successful [GitHub Actions build](https://github.com/RaphiMC/ViaBedrock/actions/workflows/build.yml). Extract `ViaBedrock-ViaProxy-<version>.jar` into ViaProxy's `plugins` directory and restart ViaProxy.
+2. Download the **ViaBedrock ViaProxy** plugin from [Jenkins](https://build.lenni0451.net/job/ViaBedrock/lastSuccessfulBuild/) or select **ViaBedrock ViaProxy** from a successful [GitHub Actions build](https://github.com/RaphiMC/ViaBedrock/actions/workflows/build.yml). Move `ViaBedrock-ViaProxy-<version>.jar` into ViaProxy's `plugins` directory and restart ViaProxy.
 3. For authenticated play, click **Bedrock Account** in the **Accounts** tab and follow the Microsoft sign-in prompt. Select the account and choose account authentication in **General**. If you use the CLI, run `bedrocklogin`, then `account list` and `account select <index>`.
    Use `bedrocklogin cancel` to cancel a pending sign-in.
 4. In **General**, select the Bedrock version, enter the server address, start the proxy and connect your Java client to its listening address. For Realms, select a Bedrock account and use the **Bedrock Realms** tab to join a world.
@@ -30,7 +30,18 @@ If you want to talk about ViaBedrock or learn more about it you can join my [Dis
 
 ### Fabric mod (Clientside)
 
-To use ViaBedrock as a Fabric mod, you can download the latest [ViaFabricPlus dev build](https://ci.viaversion.com/view/Platforms/job/ViaFabricPlus/).
+1. Install [ViaFabricPlus](https://modrinth.com/mod/viafabricplus) 5.2.1 or newer and the [ViaFabricPlus Bedrock](https://modrinth.com/mod/viafabricplus-bedrock) addon.
+2. Select the Bedrock version in the ViaFabricPlus screen.
+3. Optionally, log in under `Settings > Bedrock > Account for Bedrock Edition`. This is needed for online mode servers, `Bedrock Realms` and `Bedrock Friends`.
+
+The following server addresses are supported:
+
+| Address                                | Signaling                     |
+|----------------------------------------|-------------------------------|
+| `host[:port]`                          | HTTP, default port 19132      |
+| `nethernet-lan://host[:port]`          | LAN, default port 7551        |
+| `nethernet-xbox://network-id`          | Xbox WebSocket, needs account |
+| `nethernet-xbox-json-rpc://network-id` | Xbox JSON-RPC, needs account  |
 
 ## Features
 

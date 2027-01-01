@@ -1,6 +1,8 @@
 /*
  * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
- * Copyright (C) 2023-2026 RK_01/RaphiMC and contributors
+ * Copyright (C) 2023-2027 RK_01/RaphiMC and contributors
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -13,10 +15,11 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 package net.raphimc.viabedrock.viaproxy;
 
+import net.lenni0451.commons.unchecked.function.ThrowingFunction;
 import net.lenni0451.reflect.stream.RStream;
 import net.raphimc.minecraftauth.msa.model.MsaDeviceCode;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
@@ -24,7 +27,6 @@ import net.raphimc.viaproxy.ViaProxy;
 import net.raphimc.viaproxy.saves.impl.accounts.Account;
 import net.raphimc.viaproxy.ui.I18n;
 import net.raphimc.viaproxy.ui.ViaProxyWindow;
-import net.raphimc.viaproxy.util.TFunction;
 
 import javax.swing.*;
 import java.io.IOException;
@@ -53,8 +55,8 @@ final class BedrockUi {
         bedrock.addActionListener(e -> {
             microsoft.setEnabled(false);
             try {
-                final TFunction<Consumer<MsaDeviceCode>, Account> login = ViaBedrockPlugin::login;
-                accounts.methods().by("handleLogin", TFunction.class).invokeArgs(login);
+                final ThrowingFunction<Consumer<MsaDeviceCode>, Account> login = ViaBedrockPlugin::login;
+                accounts.methods().by("handleLogin", ThrowingFunction.class).invokeArgs(login);
             } catch (final Throwable t) {
                 microsoft.setEnabled(true);
                 ViaProxyWindow.showException(t);
