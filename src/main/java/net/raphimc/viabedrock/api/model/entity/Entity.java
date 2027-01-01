@@ -124,6 +124,7 @@ public class Entity {
     private long admittedInterpolationTicks;
     private SynchedActorEvents synchedEvents;
     private long spatialRevision;
+    private RecordDance recordDance;
     private ActorSpatialCommand publishedSpatialCommand;
     /**
      * pitch, yaw, headYaw
@@ -249,8 +250,45 @@ public class Entity {
         packet.send(BedrockProtocol.class, false);
     }
 
+    public final void startRecordDance(final Position3f center, final long handle) {
+        if (this.javaType != EntityTypes26_4.ALLAY && this.javaType != EntityTypes26_4.PARROT) {
+            return;
+        }
+        final RecordDance dance = new RecordDance(center, this.javaType == EntityTypes26_4.ALLAY ? 10F : 3.4641F, handle);
+        if (dance.inRange(this.position)) {
+            this.recordDance = dance;
+            this.setRecordDancing(true);
+        }
+    }
+
+    public final void stopRecordDance(final long handle) {
+        if (this.recordDance != null && this.recordDance.handle() == handle) {
+            this.recordDance = null;
+            this.setRecordDancing(false);
+        }
+    }
+
+    private void setRecordDancing(final boolean dancing) {
+        final EntityData flags = this.entityData.get(ActorDataIds.RESERVED_0);
+        final long before = flags == null ? 0L : flags.<Long>value();
+        final long mask = 1L << ActorFlags.DANCING.getValue();
+        final long after = dancing ? before | mask : before & ~mask;
+        if (before == after) {
+            return;
+        }
+        this.entityData.put(ActorDataIds.RESERVED_0, new EntityData(ActorDataIds.RESERVED_0.getValue(), EntityDataTypesBedrock.LONG, after));
+        if (this.javaType == EntityTypes26_4.ALLAY) {
+            this.sendEntityData(List.of(new EntityData(this.getJavaEntityDataIndex(EntityDataFields.DANCING),
+                    VersionedTypes.V26_4.entityDataTypes().booleanType, dancing)));
+        }
+        this.sendNativeActorSnapshot();
+    }
+
     public void tick() {
         this.age++;
+        if (this.recordDance != null && !this.recordDance.inRange(this.position)) {
+            this.stopRecordDance(this.recordDance.handle());
+        }
         if (this.synchedEvents != null && this.synchedEvents.tick()) {
             this.synchedEvents = null;
         }
@@ -1137,6 +1175,20 @@ public class Entity {
         final boolean saddleable = horse || this.javaType == EntityTypes26_4.STRIDER || this.javaType == EntityTypes26_4.PIG
                 || this.javaType == EntityTypes26_4.NAUTILUS || this.javaType == EntityTypes26_4.ZOMBIE_NAUTILUS;
         return saddleable && this.entityFlags().contains(ActorFlags.SADDLED);
+    }
+
+    private record RecordDance(Position3f center, float radius, long handle) {
+
+        boolean inRange(final Position3f position) {
+            if (position == null || !position.isFinite()) {
+                return false;
+            }
+            final float x = this.center.x() - position.x();
+            final float y = this.center.y() - position.y();
+            final float z = this.center.z() - position.z();
+            return (float) Math.sqrt(x * x + y * y + z * z) <= this.radius;
+        }
+
     }
 
     public record BoundingBoxDimensions(Optional<Float> width, Optional<Float> height) {

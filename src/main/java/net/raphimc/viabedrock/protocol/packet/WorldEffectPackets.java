@@ -99,8 +99,24 @@ public final class WorldEffectPackets {
     private static final int SMASH_ATTACK_PARTICLE_POWER = 750;
 
     public static void register(final BedrockProtocol protocol) {
+        protocol.registerClientbound(ClientboundBedrockPackets.RECORD_STARTED, null, WorldEffectPackets::recordStarted);
         protocol.registerClientbound(ClientboundBedrockPackets.UPDATE_SOUND_DATA, null, wrapper -> {
-            final SoundUpdate update = wrapper.read(SoundUpdate.TYPE);
+            final SoundUpdate update;
+            try {
+                update = wrapper.read(SoundUpdate.TYPE);
+                if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                    wrapper.cancel();
+                    return;
+                }
+            } catch (final InformativeException | IllegalArgumentException malformed) {
+                wrapper.cancel();
+                return;
+            }
+            if (update.event() instanceof SoundUpdate.Stop) {
+                for (Entity actor : wrapper.user().get(EntityTracker.class).getEntities()) {
+                    actor.stopRecordDance(update.handle());
+                }
+            }
             if (!nativeSound(wrapper, new SoundPlaybackMessage.Update(update.handle(), update.event()))) {
                 // Java's sound packet has no per-instance playback controls.
                 wrapper.cancel();
@@ -1133,6 +1149,27 @@ public final class WorldEffectPackets {
         wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
         wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
         wrapper.write(NativeParticlePlaybackMessage.TYPE, new NativeParticlePlaybackMessage(effect, position, binding, fallback));
+    }
+
+    private static void recordStarted(final PacketWrapper wrapper) {
+        wrapper.cancel();
+        final BlockPosition block;
+        final long handle;
+        try {
+            block = wrapper.read(BedrockTypes.BLOCK_POSITION);
+            handle = wrapper.read(BedrockTypes.LONG_LE);
+            if (wrapper.read(Types.REMAINING_BYTES).length != 0) {
+                return;
+            }
+        } catch (final InformativeException | IllegalArgumentException malformed) {
+            return;
+        }
+
+        // This is a dance notification. The sound itself arrives separately.
+        final Position3f center = new Position3f(block.x() + 0.5F, block.y() + 0.5F, block.z() + 0.5F);
+        for (Entity actor : wrapper.user().get(EntityTracker.class).getEntities()) {
+            actor.startRecordDance(center, handle);
+        }
     }
 
     static int jukeboxSongId(final CompoundTag registry, final String song) {
