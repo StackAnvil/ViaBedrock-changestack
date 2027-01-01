@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import net.raphimc.viabedrock.api.model.PlayerInputPermissions;
 import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
@@ -382,7 +383,7 @@ class EntityTrackerTest {
     }
 
     @Test
-    void horseWithoutJumpStrengthLeavesAfterOneMountedJumpInput() {
+    void horseWithoutJumpStrengthUsesJumpPermissionForJumpExit() {
         final List<Position3f> requests = new ArrayList<>();
         final EntityTracker tracker = dismountTracker(requests);
         final ClientPlayerEntity player = tracker.getClientPlayer();
@@ -390,6 +391,13 @@ class EntityTrackerTest {
         horse.setPosition(new Position3f(50.5F, 101F, 53.5F));
         tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
         player.setInputFlags(EnumSet.of(InputFlag.JUMP));
+        final PlayerInputStorage input = player.user().get(PlayerInputStorage.class);
+        input.setPermissions(new PlayerInputPermissions(PlayerInputPermissions.Control.JUMP.mask()));
+        assertFalse(player.handleHorseJumpExit(horse, () -> fail("Blocked jump sent mounted input")));
+        assertEquals(horse.runtimeId(), player.mountEntityRuntimeId());
+        assertTrue(requests.isEmpty());
+
+        input.setPermissions(new PlayerInputPermissions(PlayerInputPermissions.Control.DISMOUNT.mask()));
         assertTrue(player.handleHorseJumpExit(horse, () -> assertTrue(requests.isEmpty())));
         assertEquals(-1, player.mountEntityRuntimeId());
         assertTrue(horse.passengers().isEmpty());

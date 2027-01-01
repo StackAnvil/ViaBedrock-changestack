@@ -276,7 +276,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     public boolean handleHorseJumpExit(final Entity predictedVehicle, final Runnable sendMountedInput) {
         if (!(predictedVehicle instanceof AbstractHorseEntity horse) || horse.runtimeId() != this.mountRuntimeId
                 || this.requestedDismount || horse.attributes().containsKey("minecraft:horse.jump_strength")
-                || !this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
+                || !this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.JUMP)) {
             return false;
         }
         final Position3f exit = this.dismountExit(horse);
