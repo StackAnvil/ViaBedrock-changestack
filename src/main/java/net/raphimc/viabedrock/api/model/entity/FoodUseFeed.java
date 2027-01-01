@@ -18,14 +18,17 @@
 package net.raphimc.viabedrock.api.model.entity;
 
 /**
- * The native client sends ActorEvent FEED for its own food use on input ticks 8, 12, 16 and so on after the use
- * starts, until the use ends. Servers rebroadcast the event so other clients draw the eating crumbs.
+ * Tracks the local FEED events rebroadcast by the server for eating and drinking.
+ * Bread starts on input tick eight. Drinks use the last seven four-tick intervals.
  */
 public final class FoodUseFeed {
 
     static final int FIRST_TICK = 8;
     static final int INTERVAL = 4;
 
+    private int firstTick = FIRST_TICK;
+    private int lastTick = Integer.MAX_VALUE;
+    private boolean waitForCompletion;
     private int data;
     private int ticks = -1;
     private Runnable restart;
@@ -37,6 +40,18 @@ public final class FoodUseFeed {
      * @param data the eaten item as {@code runtime id << 16 | aux}, the FEED event data
      */
     public void start(final int data) {
+        this.start(data, FIRST_TICK, Integer.MAX_VALUE, true);
+    }
+
+    /** Milk and potions finish locally. Honey is food and can queue a held restart. */
+    public void startDrink(final int data, final int duration, final boolean food) {
+        this.start(data, duration - 6 * INTERVAL, duration, food);
+    }
+
+    private void start(final int data, final int firstTick, final int lastTick, final boolean waitForCompletion) {
+        this.firstTick = firstTick;
+        this.lastTick = lastTick;
+        this.waitForCompletion = waitForCompletion;
         // A new use can arrive between completion and the next input tick.
         this.restart = null;
         this.queuedRestart = null;
@@ -109,8 +124,14 @@ public final class FoodUseFeed {
         if (this.ticks < 0) {
             return null;
         }
+        if (this.ticks == this.lastTick) {
+            if (!this.waitForCompletion) {
+                this.stop();
+            }
+            return null;
+        }
         this.ticks++;
-        return this.ticks >= FIRST_TICK && this.ticks % INTERVAL == 0 ? this.data : null;
+        return this.ticks >= this.firstTick && (this.ticks - this.firstTick) % INTERVAL == 0 ? this.data : null;
     }
 
 }

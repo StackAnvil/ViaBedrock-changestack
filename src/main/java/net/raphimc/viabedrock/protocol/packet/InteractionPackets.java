@@ -514,7 +514,7 @@ public final class InteractionPackets {
                             || isContinuousUseItem(itemIdentifier, itemIdentifier == null ? Set.of()
                                     : BedrockProtocol.MAPPINGS.getBedrockItemTags().getOrDefault(itemIdentifier, Set.of()));
             final int feedData = usedItem.identifier() << 16 | usedItem.data() & 0xFFFF;
-            if (food.food() && startUsingItem && clientPlayer.foodUseFeed().active()) {
+            if (food.food() && startUsingItem && clientPlayer.foodUseFeed().matches(feedData)) {
                 // Java can restart before the server confirms the previous use. Wait for the updated
                 // stack, then recheck admission because eating can fill hunger or difficulty can change.
                 wrapper.cancel();
@@ -554,8 +554,16 @@ public final class InteractionPackets {
                 }
                 return;
             }
-            if (food.food() && startUsingItem) {
-                clientPlayer.foodUseFeed().start(feedData);
+            if (startUsingItem) {
+                if ("minecraft:milk_bucket".equals(itemIdentifier) || "minecraft:potion".equals(itemIdentifier)) {
+                    clientPlayer.foodUseFeed().startDrink(feedData, 32, false);
+                } else if ("minecraft:honey_bottle".equals(itemIdentifier)) {
+                    clientPlayer.foodUseFeed().startDrink(feedData, 40, true);
+                } else if (food.food()) {
+                    clientPlayer.foodUseFeed().start(feedData);
+                } else {
+                    clientPlayer.foodUseFeed().stop();
+                }
             }
             writeItemUse(wrapper, inventoryTransactionRewriter.getInventoryTransactionType(), transaction, inventoryContainer);
             final BlockUseStorage blockUse = wrapper.user().get(BlockUseStorage.class);

@@ -32,7 +32,9 @@ import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthIn
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.ItemAirUseProperties;
 import net.raphimc.viabedrock.protocol.model.ItemFoodProperties;
+import net.raphimc.viabedrock.protocol.model.ItemRegistry;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.InventoryTransactionRewriter;
@@ -49,7 +51,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -193,6 +197,42 @@ class FoodUseAdmissionPacketTest {
             assertFalse(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
             packets.verifyNoInteractions();
         }
+    }
+
+    @Test
+    void milkAndPotionsFinishAfterSevenFeedEventsWithoutServerCompletion() throws Exception {
+        checkDrink("minecraft:milk_bucket", 32, 0);
+        checkDrink("minecraft:potion", 32, 21);
+    }
+
+    @Test
+    void honeyWaitsUntilTheSixteenthInputTickBeforeSendingFeed() throws Exception {
+        checkDrink("minecraft:honey_bottle", 40, 0);
+    }
+
+    private static void checkDrink(final String identifier, final int duration, final int aux) throws Exception {
+        final var fixture = foodFixture();
+        fixture.held.setData(aux);
+        final var registry = mock(ItemRegistry.class);
+        when(fixture.items.getItemRegistry()).thenReturn(registry);
+        when(fixture.items.itemIdentifier(fixture.held)).thenReturn(identifier);
+        when(registry.airUseProperties(fixture.held)).thenReturn(new ItemAirUseProperties(false, true, false, duration, null));
+        when(fixture.items.foodProperties(fixture.held)).thenReturn(duration == 40
+                ? new ItemFoodProperties(true, true, false, 6, 0F, "drink") : ItemFoodProperties.NONE);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertTrue(fixture.use(1));
+        }
+        final var feed = fixture.entities.getClientPlayer().foodUseFeed();
+        final List<Integer> ticks = new ArrayList<>();
+        for (int tick = 1; tick <= duration + 8; tick++) {
+            final Integer event = feed.tick();
+            if (event != null) {
+                assertEquals(fixture.held.identifier() << 16 | aux, event);
+                ticks.add(tick);
+            }
+        }
+        assertEquals(duration == 40, feed.active());
+        assertEquals(duration == 40 ? List.of(16, 20, 24, 28, 32, 36, 40) : List.of(8, 12, 16, 20, 24, 28, 32), ticks);
     }
 
     private static FoodFixture foodFixture() {
