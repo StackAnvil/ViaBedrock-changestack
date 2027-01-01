@@ -809,10 +809,18 @@ public final class WorldEffectPackets {
                     final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge_pop"));
                     PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0.04F, 20));
                 }
-                case SonicExplosion -> {
+                case SonicExplosion, DustPlume -> {
                     final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
-                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sonic_boom"));
-                    PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0));
+                    final boolean plume = levelEvent == LevelEvent.DustPlume;
+                    final String fallback = plume ? "minecraft:dust_plume" : "minecraft:sonic_boom";
+                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(fallback));
+                    PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, plume ? 7 : 0));
+                    if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+                        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+                        final String emitter = plume ? "minecraft:dust_plume" : "minecraft:sonic_explosion";
+                        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, null);
+                        writeNativeParticle(wrapper, effect, position, null, true);
+                    }
                 }
                 case ParticlesPointCloud -> {
                     wrapper.cancel();
@@ -827,11 +835,6 @@ public final class WorldEffectPackets {
                         PacketFactory.sendJavaLevelParticles(wrapper.user(), point.position(), new BedrockMappingData.JavaParticle(
                                 javaParticle.particle(), point.direction().x(), point.direction().y(), point.direction().z(), 1F, 0));
                     }
-                }
-                case DustPlume -> {
-                    final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
-                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:dust_plume"));
-                    PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 7));
                 }
                 case QueueCustomMusic, PlayCustomMusic, StopCustomMusic, SetMusicVolume -> {
                     final CustomMusic.Command command = CustomMusic.Command.read(levelEvent, data);
