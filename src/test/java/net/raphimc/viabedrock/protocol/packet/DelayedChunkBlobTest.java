@@ -39,12 +39,14 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class DelayedChunkBlobTest {
@@ -206,6 +208,28 @@ class DelayedChunkBlobTest {
         this.receive(ClientboundBedrockPackets.LEVEL_CHUNK, packet);
         assertFalse(sections[0].hasPendingBlockUpdates());
         verify(this.tracker).requestSubChunks(3, -2, -3, -1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void invalidCacheListLeavesTheCurrentColumnLoaded(final boolean caching) {
+        when(this.tracker.isInLoadDistance(3, -2)).thenReturn(true);
+        when(this.tracker.getChunk(3, -2)).thenReturn(mock(BedrockChunk.class));
+        when(this.tracker.createChunk(3, -2, 0)).thenReturn(mock(BedrockChunk.class));
+        final ByteBuf packet = Unpooled.buffer();
+        BedrockTypes.VAR_INT.writePrimitive(packet, 3);
+        BedrockTypes.VAR_INT.writePrimitive(packet, -2);
+        BedrockTypes.VAR_INT.writePrimitive(packet, Dimension.OVERWORLD.ordinal());
+        BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, 0);
+        packet.writeBoolean(false);
+        packet.writeBoolean(caching);
+        BedrockTypes.LONG_ARRAY.write(packet, caching ? new Long[0] : new Long[]{42L});
+        BedrockTypes.BYTE_ARRAY.write(packet, new byte[0]);
+        packet.writeBoolean(false);
+
+        assertThrows(IllegalStateException.class, () -> this.receive(ClientboundBedrockPackets.LEVEL_CHUNK, packet));
+        verify(this.tracker, never()).unloadChunk(any());
+        verify(this.tracker, never()).createChunk(anyInt(), anyInt(), anyInt());
     }
 
     @Test

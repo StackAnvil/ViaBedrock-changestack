@@ -272,6 +272,20 @@ public final class WorldPackets {
                 requestSectionCount = requestSectionCount(subChunkLimit, endY - startY);
             }
 
+            // Validate the replacement before unloading the current column or announcing a new one.
+            final boolean cachingEnabled = wrapper.read(Types.BOOLEAN); // caching enabled
+            final Long[] blobs = wrapper.read(BedrockTypes.LONG_ARRAY); // blob ids (always present in 1.26.40)
+            final byte[] data = wrapper.read(BedrockTypes.BYTE_ARRAY); // data
+            wrapper.read(Types.BOOLEAN); // biome update
+            if (cachingEnabled) {
+                final int expectedLength = requestSubChunks ? 1 : sectionCount + 1;
+                if (blobs.length != expectedLength) {
+                    throw new IllegalStateException("Invalid blob count: " + blobs.length + " (expected " + expectedLength + ")");
+                }
+            } else if (blobs.length != 0) {
+                throw new IllegalStateException("Received blob ids while chunk caching is disabled");
+            }
+
             final BedrockChunk previousChunk = chunkTracker.getChunk(chunkX, chunkZ);
             if (previousChunk != null) {
                 chunkTracker.unloadChunk(new ChunkPosition(chunkX, chunkZ));
@@ -353,15 +367,7 @@ public final class WorldPackets {
                 }
             };
 
-            final boolean cachingEnabled = wrapper.read(Types.BOOLEAN); // caching enabled
-            final Long[] blobs = wrapper.read(BedrockTypes.LONG_ARRAY); // blob ids (always present in 1.26.40)
-            final byte[] data = wrapper.read(BedrockTypes.BYTE_ARRAY); // data
-            wrapper.read(Types.BOOLEAN); // biome update
             if (cachingEnabled) {
-                final int expectedLength = requestSubChunks ? 1 : sectionCount + 1;
-                if (blobs.length != expectedLength) {
-                    throw new IllegalStateException("Invalid blob count: " + blobs.length + " (expected " + expectedLength + ")");
-                }
                 final UserConnection user = wrapper.user();
                 user.get(BlobCache.class).getBlob(blobs).thenAccept(blob -> {
                     if (user.get(ChunkTracker.class) != chunkTracker || chunkTracker.getChunk(chunkX, chunkZ) != chunk) {
@@ -373,9 +379,6 @@ public final class WorldPackets {
                     dataConsumer.accept(combinedData);
                 });
             } else {
-                if (blobs.length != 0) {
-                    throw new IllegalStateException("Received blob ids while chunk caching is disabled");
-                }
                 dataConsumer.accept(data);
             }
         });
