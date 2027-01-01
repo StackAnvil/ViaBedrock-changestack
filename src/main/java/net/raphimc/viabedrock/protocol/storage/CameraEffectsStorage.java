@@ -109,12 +109,12 @@ public final class CameraEffectsStorage extends StoredObject {
         if (!this.canSend(CameraAimAssistMessage.CHANNEL) || !this.aimAssistBridge.accepts(control.viewSequence(), camera)) {
             return;
         }
-        this.sendAimRequest(this.aimActivation.update(this.position.epoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView()));
+        this.sendAimRequest(this.aimActivation.update(this.position.aimAssistEpoch(), camera, this.aimAssist.definitions(), control.allowed(), control.frontView()));
     }
 
     public void refreshAimAssist() {
         if (this.canSend(CameraAimAssistMessage.CHANNEL)) {
-            this.sendAimRequest(this.aimActivation.refresh(this.position.epoch(), this.position.aimAssistContext(), this.aimAssist.definitions()));
+            this.sendAimRequest(this.aimActivation.refresh(this.position.aimAssistEpoch(), this.position.aimAssistContext(), this.aimAssist.definitions()));
         }
     }
 

@@ -43,6 +43,34 @@ import java.util.List;
 class CameraPositionControllerTest {
 
     @Test
+    void replacementChangesSelectableSlotsButKeepsRegisteredPerspectives() {
+        final var rear = preset("minecraft:third_person", "", 0);
+        final var front = preset("minecraft:third_person_front", "", 0);
+        final var original = preset("example:front", front.name(), 0);
+        final var controller = new CameraPositionController();
+        controller.resetPresets(new CameraPresetRegistry(List.of(front, rear, original)));
+        final var changed = new CameraPresetRegistry(List.of(rear, preset(original.name(), rear.name(), 0)));
+        controller.resetPresets(changed);
+        controller.apply(set(1, null, null, null), changed);
+        assertEquals(CameraPositionState.Mode.THIRD_PERSON_FRONT, controller.state().mode());
+        final var selected = controller.aimAssistContext();
+
+        final var stock = new CameraPresetRegistry(List.of(rear));
+        controller.resetPresets(stock);
+        assertThrows(IllegalArgumentException.class, () -> controller.apply(set(1, null, null, null), stock));
+        assertEquals(selected, controller.aimAssistContext());
+        controller.apply(set(0, null, null, null), stock);
+        assertEquals(CameraPositionState.Mode.THIRD_PERSON, controller.state().mode());
+        assertEquals(rear.name(), controller.aimAssistContext().preset().name());
+
+        controller.resetPresets(changed);
+        controller.apply(set(1, null, null, null), changed);
+        assertEquals(CameraPositionState.Mode.THIRD_PERSON_FRONT, controller.state().mode());
+        assertEquals(selected.epoch(), controller.aimAssistEpoch());
+        assertEquals(selected.presetIndex(), controller.aimAssistContext().presetIndex());
+    }
+
+    @Test
     void reorderingCameraPresetsCannotRedirectTrackingToAnUnrelatedCamera() {
         final var free = preset("minecraft:free", "", 0);
         final var active = preset("example:active", "minecraft:free", 90);

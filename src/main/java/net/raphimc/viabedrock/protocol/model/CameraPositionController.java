@@ -36,6 +36,8 @@ import java.util.Map;
 /** Preset instances retain instruction overrides independently of the active camera. */
 public final class CameraPositionController {
 
+    private final Map<String, Perspective> perspectives = new HashMap<>();
+    private Perspective activePerspective;
     private final Map<Long, Overrides> overrides = new HashMap<>();
     private final Map<Long, Long> positionSequences = new HashMap<>();
     private final Map<Long, Long> rotationSequences = new HashMap<>();
@@ -96,11 +98,16 @@ public final class CameraPositionController {
                 this.attachment, playerOriginOffset, presets);
     }
 
-    public long epoch() {
-        return this.epoch;
+    public long aimAssistEpoch() {
+        return this.activePerspective == null ? this.epoch : this.activePerspective.epoch();
     }
 
     public CameraAimAssistView.Context aimAssistContext() {
+        if (this.activePerspective != null) {
+            final var camera = this.activePerspective.camera();
+            return new CameraAimAssistView.Context(this.activePerspective.epoch(), this.state.sequence(),
+                    this.activePerspective.index(), camera.base(), camera.preset());
+        }
         final var resolved = this.registry.get(this.activePreset);
         return resolved == null ? null : new CameraAimAssistView.Context(this.epoch, this.state.sequence(), this.activePreset, resolved.base(), resolved.preset());
     }
@@ -131,6 +138,16 @@ public final class CameraPositionController {
         this.attachment = null;
         this.attachmentSequence++;
         this.epoch++;
+        // The current table controls selection. A registered perspective keeps its original parent and aim identity.
+        for (int i = 0; i < registry.presets().size() && this.perspectives.size() < CameraPreset.MAX_PRESETS; i++) {
+            final var camera = registry.get(i);
+            if (camera != null) {
+                switch (camera.base()) {
+                    case FIRST_PERSON, THIRD_PERSON, THIRD_PERSON_FRONT ->
+                        this.perspectives.putIfAbsent(camera.preset().name(), new Perspective(this.epoch, i, camera));
+                }
+            }
+        }
         this.trackingSequence++;
     }
 
@@ -139,11 +156,13 @@ public final class CameraPositionController {
         final var action = instruction.action();
         if (action == CameraInstruction.Action.SET) {
             final CameraInstruction.SetCamera set = instruction.set();
-            final CameraPresetRegistry.Resolved resolved = registry.get(set.preset());
-            if (resolved == null) {
+            final var entry = registry.get(set.preset());
+            if (entry == null) {
                 throw new IllegalArgumentException(
                         "Unresolved camera preset index " + set.preset());
             }
+            final Perspective perspective = this.perspectives.get(entry.preset().name());
+            final var resolved = perspective == null ? entry : perspective.camera();
             final Mode mode =
                 switch (resolved.base()) {
                     case FIRST_PERSON -> Mode.FIRST_PERSON;
@@ -227,7 +246,8 @@ public final class CameraPositionController {
                 this.rotationSequences.merge(set.preset(), 1L, Long::sum);
             }
             this.state = next;
-            this.activePreset = set.preset();
+            this.activePerspective = perspective;
+            this.activePreset = perspective == null ? set.preset() : -1;
             this.trackingSequence++;
             return true;
         }
@@ -257,6 +277,7 @@ public final class CameraPositionController {
             this.attachmentSequence++;
             this.target = null;
             this.targetSequence++;
+            this.activePerspective = null;
             this.activePreset = -1;
             this.trackingSequence++;
             this.state =
@@ -287,6 +308,9 @@ public final class CameraPositionController {
 
     private static CameraInstruction.Vec2 followRotation(final CameraPreset p) {
         return p.startingRotation() != null ? p.startingRotation() : new CameraInstruction.Vec2(45, 45);
+    }
+
+    private record Perspective(long epoch, long index, CameraPresetRegistry.Resolved camera) {
     }
 
     private record Overrides(CameraPose.Vector position, CameraInstruction.Vec2 rotation, CameraInstruction.Vec2 viewOffset, CameraInstruction.Vec3 entityOffset) {
