@@ -272,7 +272,7 @@ final class MapTerrain {
                     "fire_coral_fan", "fire_coral_wall_fan", "grass_block", "horn_coral_fan", "horn_coral_wall_fan",
                     "short_grass", "tube_coral_fan", "tube_coral_wall_fan" -> GRASS;
             case "acacia_leaves", "dark_oak_leaves", "jungle_leaves", "mangrove_leaves", "oak_leaves" -> FOLIAGE;
-            default -> MapPixels.color(state.identifier());
+            default -> MapPixels.color(state.identifier(), state.properties().get("pillar_axis"));
         };
     }
 

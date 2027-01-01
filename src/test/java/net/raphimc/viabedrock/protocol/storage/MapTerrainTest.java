@@ -166,6 +166,33 @@ final class MapTerrainTest {
     }
 
     @Test
+    void fallenSpruceShowsBarkWhileStandingSpruceShowsTheCutEnd() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("spruce_log", Map.of("pillar_axis", "z")));
+        when(states.blockState(4)).thenReturn(new BlockState("spruce_log", Map.of("pillar_axis", "y")));
+        when(states.blockState(5)).thenReturn(new BlockState("birch_log", Map.of("pillar_axis", "x")));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        // Bedrock 1.26.70.3 hill fixture at (-39, -7) drops two blocks onto a fallen log.
+        blocks.setIdAt(0, 5, 0, 1);
+        blocks.setIdAt(0, 3, 1, 3);
+        blocks.setIdAt(0, 5, 2, 4);
+        blocks.setIdAt(0, 7, 3, 5);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        MapTerrain.paint(user, map, pixels, new BitSet());
+        assertEquals(0xFF243548, pixels[65 * 128 + 64]);
+        assertEquals(0xFF315681, pixels[66 * 128 + 64]);
+        assertEquals(0xFFF5FCFF, pixels[67 * 128 + 64]);
+    }
+
+    @Test
     void unpaintedGrassStillSetsTheSlopeOfTheFollowingCanopy() {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);
