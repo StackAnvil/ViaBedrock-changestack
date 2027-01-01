@@ -33,6 +33,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class LocatorBarGeometryTest {
 
     @Test
+    void siblingLocatorsKeepIndependentOpacityAndClipping() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000001",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],"controls":[
+                {"first":{"type":"custom","renderer":"locator_bar","size":[120,5]}},
+                {"mask":{"type":"panel","alpha":0.5,"clips_children":true,"size":[64,5],"controls":[
+                {"second":{"type":"custom","renderer":"locator_bar","size":[160,5],"alpha":0.8}}]}},
+                {"hidden":{"type":"custom","renderer":"locator_bar","size":[100,5],"visible":false}}]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var bars = new LocatorBarGeometry().geometry(program, false, 320, 180).locators();
+        assertEquals(2, bars.size());
+        assertEquals(120, bars.getFirst().bounds().width());
+        assertEquals(1F, bars.getFirst().alpha());
+        assertEquals(160, bars.getLast().bounds().width());
+        assertEquals(.4F, bars.getLast().alpha(), .0001F);
+        assertEquals(127, bars.getLast().scissor(2).pixels().width());
+    }
+
+    @Test
     void nestedDashClipPreservesTheFullChargeRange() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """
@@ -48,7 +72,7 @@ final class LocatorBarGeometryTest {
                 "anchor_from":"top_left","anchor_to":"top_left","offset":[-38,0]}}]}}]}}
                 """);
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
-        final var bar = new LocatorBarGeometry().geometry(program, false, 320, 180).riding().getFirst();
+        final var bar = new LocatorBarGeometry().geometry(program, false, 320, 180).riding().getFirst().bar();
         assertEquals(160, bar.bounds().width());
         final var clip = bar.scissor(2).pixels();
         assertEquals(76, clip.left() - bar.bounds().x() * 2);
@@ -76,10 +100,10 @@ final class LocatorBarGeometryTest {
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
         final var geometry = new LocatorBarGeometry();
         final var visible = geometry.geometry(program, true, 320, 180);
-        assertEquals(new NativeUiLayout.Rect(70.5F, 141, 150, 6), visible.bounds());
-        assertEquals(0.35F, visible.alpha(), 0.0001F);
+        assertEquals(new NativeUiLayout.Rect(70.5F, 141, 150, 6), visible.locators().getFirst().bounds());
+        assertEquals(0.35F, visible.locators().getFirst().alpha(), 0.0001F);
         assertEquals(new LocatorBarGeometry.Borders(3, 2, 4, 1, 160, 12), visible.borders());
-        assertEquals(0, geometry.geometry(program, false, 320, 180).bounds().width());
+        assertEquals(0, geometry.geometry(program, false, 320, 180).locators().size());
         assertTrue(visible.riding().isEmpty());
         // The pack binds the control to spectator mode alone, even without the stock locator slot.
         final var unbound = geometry.geometry(program, true, 320, 180, false, false);
@@ -88,21 +112,21 @@ final class LocatorBarGeometryTest {
         assertFalse(geometry.geometry(program, false, 320, 180, false, false).visible());
         assertFalse(geometry.geometry(null, true, 320, 180, false, false).visible());
         final var riding = geometry.geometry(program, false, 320, 180, false, false).riding().getFirst();
-        assertEquals(123, riding.bounds().width());
-        assertEquals(.4F, riding.alpha(), .0001F);
+        assertEquals(123, riding.bar().bounds().width());
+        assertEquals(.4F, riding.bar().alpha(), .0001F);
         assertTrue(riding.replaced());
         assertTrue(geometry.geometry(program, false, 320, 180, false, true).riding().isEmpty());
         final var fallback = geometry.geometry(null, false, 320, 180);
-        assertEquals(new NativeUiLayout.Rect(69.5F, 150, 182, 5), fallback.bounds());
-        assertEquals(1F, fallback.alpha(), 0F);
+        assertEquals(new NativeUiLayout.Rect(69.5F, 150, 182, 5), fallback.locators().getFirst().bounds());
+        assertEquals(1F, fallback.locators().getFirst().alpha(), 0F);
         assertEquals(new LocatorBarGeometry.Borders(5, 1, 5, 1, 0, 0), fallback.borders());
     }
 
     @Test
     void spectatorNarrowsTheDefaultLocatorWithoutMovingItsCenter() {
         final var geometry = new LocatorBarGeometry();
-        final var survival = geometry.geometry(null, false, 640, 360).bounds();
-        final var spectator = geometry.geometry(null, true, 640, 360).bounds();
+        final var survival = geometry.geometry(null, false, 640, 360).locators().getFirst().bounds();
+        final var spectator = geometry.geometry(null, true, 640, 360).locators().getFirst().bounds();
         assertEquals(2F, survival.width() - spectator.width());
         assertEquals(survival.x() + survival.width() / 2, spectator.x() + spectator.width() / 2);
     }

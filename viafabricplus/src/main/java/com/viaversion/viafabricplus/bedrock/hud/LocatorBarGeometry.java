@@ -70,8 +70,10 @@ final class LocatorBarGeometry {
         // The classic locator keeps its center when spectator mode narrows the bar.
         // Riding controls use their own origin.
         final var locatorBounds = new NativeUiLayout.Rect(fallback.x() + LOCATOR_OFFSET_X, fallback.y(), width, fallback.height());
-        final var defaults = new Geometry(locatorBounds, inputs.locator() ? 1F : 0F, borders, List.of(
-                new Riding(fallback, null, 1F, false, inputs.locator()), new Riding(fallback, null, 1F, true, inputs.locator())), false);
+        final var defaultBar = new Bar(locatorBounds, null, 1F);
+        final var ride = new Bar(fallback, null, 1F);
+        final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
             return defaults;
         }
@@ -100,18 +102,11 @@ final class LocatorBarGeometry {
             final var box = new NativeUiLayout(_ -> new NativeUiLayout.Size(0, 0))
                     .layout(scene.root(), inputs.width(), inputs.height(), Map.of());
             final var riding = new ArrayList<Riding>();
+            final var locators = new ArrayList<Bar>();
             final var hotbars = new ArrayList<NativeUiScene.Node>();
-            collectControls(box, 1F, riding, hotbars);
-            // An empty hotbar can reserve space for a custom HUD. Another visible branch may still draw slots.
-            final var locator = locator(box);
+            collectControls(box, 1F, riding, locators, hotbars);
             final boolean spacer = hotbars.stream().allMatch(LocatorBarGeometry::spacer);
-            if (locator == null) {
-                return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding), spacer);
-            }
-            final var rect = locator.bounds();
-            final float alpha = Math.clamp(locator.node().number("alpha", 1F), 0F, 1F);
-            // Align the authored subtree with the existing Java HUD origin.
-            return new Geometry(new NativeUiLayout.Rect(rect.x() + LOCATOR_OFFSET_X, rect.y() + 1, rect.width(), rect.height()), alpha, borders, List.copyOf(riding), spacer);
+            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), spacer);
         } catch (final RuntimeException _) {
             return defaults;
         }
@@ -202,19 +197,6 @@ final class LocatorBarGeometry {
         }
     }
 
-    private static NativeUiLayout.Box locator(final NativeUiLayout.Box box) {
-        if (box.node().string("renderer", "").equals("locator_bar")) {
-            return box;
-        }
-        for (final var child : box.children()) {
-            final var found = locator(child);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
-    }
-
     private static JsonArray pair(final int first, final int second) {
         final var values = new JsonArray(2);
         values.add(first);
@@ -227,7 +209,7 @@ final class LocatorBarGeometry {
                 && node.children().stream().allMatch(LocatorBarGeometry::spacer);
     }
 
-    private static void collectControls(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars,
+    private static void collectControls(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars, final List<Bar> locators,
                                         final List<NativeUiScene.Node> hotbars) {
         final var node = box.node();
         if (!node.flag("visible", true) || node.flag("ignored", false)) {
@@ -241,20 +223,25 @@ final class LocatorBarGeometry {
         if (node.name().equals("hotbar") || renderer.equals("hotbar_slots_renderer")) {
             hotbars.add(node);
         }
-        if (renderer.equals("horse_jump_renderer") || renderer.equals("dash_renderer")) {
-            final var rect = box.bounds();
-            bars.add(new Riding(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), box.clip(), alpha,
-                    renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
+        final var rect = box.bounds();
+        if (renderer.equals("locator_bar") && rect.width() > 0 && rect.height() > 0) {
+            final var bounds = new NativeUiLayout.Rect(rect.x() + LOCATOR_OFFSET_X, rect.y() + 1, rect.width(), rect.height());
+            locators.add(new Bar(bounds, box.clip(), alpha));
+        } else if (renderer.equals("horse_jump_renderer") || renderer.equals("dash_renderer")) {
+            final var bounds = new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height());
+            bars.add(new Riding(new Bar(bounds, box.clip(), alpha), renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
         }
         for (final var child : box.children()) {
-            collectControls(child, alpha, bars, hotbars);
+            collectControls(child, alpha, bars, locators, hotbars);
         }
     }
 
-    record Riding(NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float alpha, boolean dash, boolean replaced) {
+    record Riding(Bar bar, boolean dash, boolean replaced) {
+    }
+
+    record Bar(NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float alpha) {
         NativeUiScissor scissor(final int scale) {
-            if (this.clip == null || this.clip.contains(this.bounds.x(), this.bounds.y())
-                    && this.clip.contains(this.bounds.x() + this.bounds.width(), this.bounds.y() + this.bounds.height())) {
+            if (this.clip == null) {
                 return null;
             }
             // Clip in the parent frame. Only the bar itself has the one-unit vertical offset.
@@ -264,9 +251,9 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding, boolean hotbarSpacer) {
+    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer) {
         boolean visible() {
-            return this.bounds.width() > 0 && this.bounds.height() > 0 && this.alpha > 0;
+            return !this.locators.isEmpty();
         }
     }
 

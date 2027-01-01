@@ -30,6 +30,7 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -102,12 +103,12 @@ public final class BedrockLocatorBar {
         final var geometry = geometry(graphics, locator);
         boolean drawn = false;
         for (final var control : geometry.riding()) {
-            final var clip = control.scissor(client.getWindow().getGuiScale());
+            final var clip = control.bar().scissor(client.getWindow().getGuiScale());
             if (clip != null) {
                 NativeUiScissor.enablePixels(graphics, clip);
             }
             try {
-                drawn |= NativeUiRidingBar.draw(graphics, control.bounds(), control.alpha(), control.dash(), control.replaced(), texture -> {
+                drawn |= NativeUiRidingBar.draw(graphics, control.bar().bounds(), control.bar().alpha(), control.dash(), control.replaced(), texture -> {
                     final var image = IMAGES.image(texture.path());
                     return image == null ? null : image.id();
                 });
@@ -127,10 +128,24 @@ public final class BedrockLocatorBar {
 
     public static void background(final GuiGraphicsExtractor graphics, final boolean locator) {
         final var geometry = geometry(graphics, locator);
-        final var bounds = geometry.bounds();
-        if (geometry.visible()) {
-            IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(), geometry.alpha(),
-                    geometry.borders());
+        for (final var bar : geometry.locators()) {
+            final var bounds = bar.bounds();
+            clipped(graphics, bar, () -> IMAGES.background(graphics, bounds.x(), bounds.y(), bounds.width(), bounds.height(),
+                    bar.alpha(), geometry.borders()));
+        }
+    }
+
+    private static void clipped(final GuiGraphicsExtractor graphics, final LocatorBarGeometry.Bar bar, final Runnable draw) {
+        final var clip = bar.scissor(Minecraft.getInstance().getWindow().getGuiScale());
+        if (clip == null) {
+            draw.run();
+            return;
+        }
+        NativeUiScissor.enablePixels(graphics, clip);
+        try {
+            draw.run();
+        } finally {
+            graphics.disableScissor();
         }
     }
 
@@ -163,10 +178,7 @@ public final class BedrockLocatorBar {
         previousFrame = now;
         final float arrowOffset = (now - ANIMATION_START) / 1_000_000_000F % 0.7F > 0.45F ? 1.5F : 0.5F;
         final var geometry = geometry(graphics, locator);
-        final var bounds = geometry.bounds();
-        final float alpha = geometry.alpha();
-        final float barHeight = bounds.height();
-        if (bounds.width() <= 0 || barHeight <= 0 || alpha <= 0) {
+        if (geometry.locators().isEmpty()) {
             return;
         }
         final var icons = new ArrayList<Icon>();
@@ -179,6 +191,18 @@ public final class BedrockLocatorBar {
             }
         }
         icons.sort(Comparator.comparingDouble(Icon::distanceSquared).reversed());
+        // Advance motion once, then project the same positions into each authored bar.
+        for (final var bar : geometry.locators()) {
+            clipped(graphics, bar, () -> drawIcons(graphics, bar, icons, observer, arrowOffset));
+        }
+    }
+
+    private static void drawIcons(final GuiGraphicsExtractor graphics, final LocatorBarGeometry.Bar bar, final List<Icon> icons,
+                                  final Vec3 observer, final float arrowOffset) {
+        final var bounds = bar.bounds();
+        final float alpha = bar.alpha();
+        final float barHeight = bounds.height();
+        final var camera = Minecraft.getInstance().gameRenderer.mainCamera();
         for (final Icon icon : icons) {
             final LocatorBarWaypoint waypoint = icon.waypoint();
             if (!LocatorBarProjection.drawableTexture(waypoint.texture())
