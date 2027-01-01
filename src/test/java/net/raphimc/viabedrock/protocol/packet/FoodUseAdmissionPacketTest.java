@@ -157,20 +157,33 @@ class FoodUseAdmissionPacketTest {
     }
 
     @Test
+    void freshFoodUseBeforeTheNextInputTickSupersedesTheQueuedRestart() throws Exception {
+        final var fixture = foodFixture();
+        final var player = fixture.entities.getClientPlayer();
+        fixture.user.get(GameSessionStorage.class).setDifficulty(Difficulty.Peaceful);
+        final var feed = player.foodUseFeed();
+        feed.start(fixture.held.identifier() << 16);
+        try (var packets = mockStatic(PacketFactory.class)) {
+            assertFalse(fixture.use(1));
+            assertFalse(feed.complete(fixture.held.identifier()));
+
+            assertTrue(fixture.use(2));
+            assertTrue(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
+            assertNull(feed.takeQueuedRestart());
+            assertTrue(feed.complete(fixture.held.identifier()));
+            packets.verifyNoInteractions();
+        }
+    }
+
+    @Test
     void queuedUseStopsWhenPeacefulEndsAtFullHunger() throws Exception {
         final var fixture = foodFixture();
         final var player = fixture.entities.getClientPlayer();
         final var session = fixture.user.get(GameSessionStorage.class);
         session.setDifficulty(Difficulty.Peaceful);
         player.foodUseFeed().start(fixture.held.identifier() << 16);
-        final var input = Unpooled.buffer();
         try (var packets = mockStatic(PacketFactory.class)) {
-            Types.VAR_INT.writePrimitive(input, InteractionHand.MAIN_HAND.ordinal());
-            Types.VAR_INT.writePrimitive(input, 2);
-            input.writeFloat(0F).writeFloat(0F);
-            final var packet = new PacketWrapperImpl(ServerboundPackets26_3.USE_ITEM, input, fixture.user);
-            fixture.protocol.translate(packet);
-            assertTrue(packet.isCancelled());
+            assertFalse(fixture.use(2));
             assertFalse(player.foodUseFeed().complete(fixture.held.identifier()));
             session.setDifficulty(Difficulty.Normal);
             final Runnable restart = player.foodUseFeed().takeQueuedRestart();
@@ -179,8 +192,6 @@ class FoodUseAdmissionPacketTest {
             assertFalse(player.foodUseFeed().active());
             assertFalse(player.authInputData().contains(PlayerAuthInputData.StartUsingItem));
             packets.verifyNoInteractions();
-        } finally {
-            input.release();
         }
     }
 
@@ -213,6 +224,19 @@ class FoodUseAdmissionPacketTest {
 
     private record FoodFixture(UserConnection user, EntityTracker entities, BedrockItem held, ItemRewriter items,
                                InventoryTransactionRewriter transactions, TestProtocol protocol) {
+        private boolean use(final int sequence) throws Exception {
+            final var input = Unpooled.buffer();
+            try {
+                Types.VAR_INT.writePrimitive(input, InteractionHand.MAIN_HAND.ordinal());
+                Types.VAR_INT.writePrimitive(input, sequence);
+                input.writeFloat(0F).writeFloat(0F);
+                final var packet = new PacketWrapperImpl(ServerboundPackets26_3.USE_ITEM, input, this.user);
+                this.protocol.translate(packet);
+                return !packet.isCancelled();
+            } finally {
+                input.release();
+            }
+        }
     }
 
     private static final class TestProtocol extends BedrockProtocol {

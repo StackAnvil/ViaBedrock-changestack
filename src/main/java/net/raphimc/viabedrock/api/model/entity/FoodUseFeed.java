@@ -37,6 +37,9 @@ public final class FoodUseFeed {
      * @param data the eaten item as {@code runtime id << 16 | aux}, the FEED event data
      */
     public void start(final int data) {
+        // A new use can arrive between completion and the next input tick.
+        this.restart = null;
+        this.queuedRestart = null;
         this.data = data;
         this.ticks = 0;
     }
