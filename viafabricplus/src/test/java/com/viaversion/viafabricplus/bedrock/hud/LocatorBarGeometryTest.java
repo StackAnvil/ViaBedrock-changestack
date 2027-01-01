@@ -84,6 +84,24 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void vitalRowsCanReplaceBothHotbarAndLocator() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"vitals","uuid":"00000000-0000-0000-0000-000000000004",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","controls":[
+                  {"health":{"type":"custom","renderer":"heart_renderer","size":[1,1]}}
+                ]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var geometry = new LocatorBarGeometry();
+        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbarSpacer());
+        assertTrue(geometry.geometry(program, false, 640, 360, false, true).hotbarSpacer());
+    }
+
+    @Test
     void emptyHotbarKeepsItsSpaceButCreativeSlotsStillDraw() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """

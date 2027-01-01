@@ -103,7 +103,7 @@ final class LocatorBarGeometry {
             collectControls(box, 1F, riding, hotbars);
             // An empty hotbar can reserve space for a custom HUD. Another visible branch may still draw slots.
             final var locator = locator(box);
-            final boolean spacer = hotbars.isEmpty() ? locator != null : hotbars.stream().allMatch(LocatorBarGeometry::spacer);
+            final boolean spacer = hotbars.stream().allMatch(LocatorBarGeometry::spacer);
             if (locator == null) {
                 return new Geometry(new NativeUiLayout.Rect(0, 0, 0, 0), 0F, borders, List.copyOf(riding), spacer);
             }

@@ -57,7 +57,7 @@ final class NativeUiHearts {
     void draw(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final float alpha) {
         final var client = Minecraft.getInstance();
         final var player = client.player;
-        if (player == null || client.gameMode == null || !client.gameMode.getPlayerMode().isSurvival()) {
+        if (player == null) {
             return;
         }
         final long tick = Util.getMillis() / 50;
