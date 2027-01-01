@@ -21,13 +21,63 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 
 import com.mojang.authlib.GameProfile;
 import com.viaversion.viafabricplus.bedrock.features.global.BedrockPlayerNames;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.social.SocialInteractionsPlayerList;
+import net.minecraft.client.gui.screens.social.SocialInteractionsScreen;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(SocialInteractionsPlayerList.class)
 public abstract class MixinSocialInteractionsPlayerList {
+
+    @Shadow
+    @Final
+    private Minecraft minecraft;
+    @Shadow
+    @Final
+    private SocialInteractionsScreen interactionsScreen;
+    @Unique
+    private boolean rosterRefreshPending;
+
+    // Offline Java profiles retain only the invisible UUID after the Bedrock roster entry leaves.
+    @ModifyVariable(method = "updatePlayerList", at = @At("HEAD"), argsOnly = true)
+    private boolean includeOfflineProfiles(final boolean includeOffline) {
+        return includeOffline && !BedrockPlayerNames.isBedrockConnection();
+    }
+
+    @Inject(method = "countAllPlayersExceptMe", at = @At("HEAD"), cancellable = true)
+    private void countConnectedPlayers(final CallbackInfoReturnable<Integer> cir) {
+        final var connection = this.minecraft.getConnection();
+        if (connection != null && BedrockPlayerNames.isBedrockConnection()) {
+            cir.setReturnValue((int) connection.getOnlinePlayerIds().stream().filter(id -> !this.minecraft.isLocalPlayer(id)).count());
+        }
+    }
+
+    // Java announces additions before applying the display name and removals before deleting the profile.
+    @Inject(method = {"addPlayer", "removePlayer"}, at = @At("HEAD"), cancellable = true)
+    private void refreshAfterRosterUpdate(final CallbackInfo ci) {
+        if (!BedrockPlayerNames.isBedrockConnection()) {
+            return;
+        }
+        ci.cancel();
+        if (!this.rosterRefreshPending) {
+            this.rosterRefreshPending = true;
+            this.minecraft.schedule(() -> {
+                this.rosterRefreshPending = false;
+                if (this.minecraft.gui.screen() == this.interactionsScreen) {
+                    this.interactionsScreen.refreshLists();
+                }
+            });
+        }
+    }
 
     /** Rows, the search filter and players known only from the chat log all read the profile name. */
     @Redirect(method = {"makePlayerEntry", "addPlayer", "lambda$updatePlayersFromChatLog$1"}, at = @At(value = "INVOKE", target = "Lcom/mojang/authlib/GameProfile;name()Ljava/lang/String;", remap = false))

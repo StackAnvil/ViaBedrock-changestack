@@ -1,0 +1,1212 @@
+/*
+ * This file is part of ViaBedrock - https://github.com/RaphiMC/ViaBedrock
+ * Copyright (C) 2023-2027 RK_01/RaphiMC and contributors
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.viaversion.viafabricplus.bedrock.screen.form;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.pistonmaster.stackanvil.oreui.OreUiAssets;
+import net.pistonmaster.stackanvil.oreui.OreUiImages;
+import net.pistonmaster.stackanvil.oreui.OreUiTheme;
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Face;
+import com.viaversion.viafabricplus.bedrock.screen.form.BedrockDataDrivenText.Formatted;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiHudPolicy;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
+import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiViewport;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
+import net.raphimc.viabedrock.api.model.DataDrivenScreenMessage;
+import net.raphimc.viabedrock.api.resourcepack.ui.DataDrivenScreenUi;
+import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
+
+/**
+ * A data-driven UI screen drawn like the OreUI {@code /gameplay/data-driven} route: a dimmed layer, a 36rem Form.Panel
+ * themed by its color mode, and the Form components of the 1.26.60.5 gameplay bundle. Every edit goes to ViaBedrock as
+ * it happens, like the native data store setters. Layout runs every frame, so server updates reflow the panel while
+ * text fields keep their focus, caret and unacknowledged input.
+ */
+final class BedrockDataDrivenScreen extends Screen implements NativeUiHudPolicy {
+
+    private static final long SWITCH_ANIMATION = 250;
+
+    private final ClientPacketListener owner;
+    private final BedrockDataDrivenState state;
+    private final BedrockDataDrivenText text;
+    private final Map<DataDrivenScreenUi.TextField, BedrockDataDrivenField> fields = new IdentityHashMap<>();
+    private final Map<DataDrivenScreenUi.Binding, Long> switchChanges = new HashMap<>();
+    private final Map<String, BedrockDataDrivenStyle> styles = new HashMap<>();
+    private final List<Hit> hits = new ArrayList<>();
+    private OreUiTheme theme;
+    private OreUiImages images;
+    private NativeUiImages packImages;
+    private float scroll;
+    private float scrollMaximum;
+    private float scrollShrink;
+    private Slider dragging;
+    private Box openBox;
+    private float menuScroll;
+    private float menuMaximum;
+    private MenuRail menuRail;
+    private boolean draggingMenu;
+    private float grabOffset;
+    private Hit pressed;
+    private boolean closed;
+    // Use the same viewport for OreUI layout, drawing and pointer input.
+    private NativeUiViewport viewport;
+    private float uiWidth;
+    private float uiHeight;
+    private int javaMouseX;
+    private int javaMouseY;
+
+    BedrockDataDrivenScreen(final ClientPacketListener owner, final DataDrivenScreenMessage message) {
+        super(Component.literal(message.form().title()));
+        this.owner = owner;
+        this.state = new BedrockDataDrivenState(message);
+        this.text = new BedrockDataDrivenText(Minecraft.getInstance().font);
+        try {
+            final OreUiAssets assets = OreUiAssets.bundled();
+            final List<String> themes = assets.themes();
+            if (themes.size() != 2) {
+                throw new IOException("The OreUI bundle has no form theme");
+            }
+            this.theme = OreUiTheme.of(themes.toArray(String[]::new));
+            this.images = new OreUiImages(assets);
+        } catch (final IOException failure) {
+            throw new IllegalStateException("The OreUI bundle is unavailable", failure);
+        }
+        this.packImages = new NativeUiImages();
+    }
+
+    ClientPacketListener owner() {
+        return this.owner;
+    }
+
+    int screen() {
+        return this.state.screen();
+    }
+
+    void update(final DataDrivenScreenMessage message) {
+        final var previous = this.state.form();
+        if (!this.state.update(message)) {
+            return;
+        }
+        this.resetTargets();
+        this.syncFields(previous);
+        if (this.dragging != null) {
+            this.dragging = this.currentSlider(this.dragging.slider().binding(), this.dragging.box());
+        }
+    }
+
+    void closeFromBackend() {
+        this.closed = true;
+        this.minecraft.gui.setScreen(null);
+    }
+
+    /** Native hides the HUD, including the hotbar, while a data-driven screen is open. */
+    @Override
+    public boolean renderHud() {
+        return false;
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    protected void init() {
+        this.syncFields(this.state.form());
+    }
+
+    private BedrockDataDrivenStyle style(final String styleId) {
+        final String mode = this.state.form().colorMode();
+        return this.styles.computeIfAbsent(mode + "\0" + styleId, _ -> BedrockDataDrivenStyle.of(this.theme, mode, styleId));
+    }
+
+    private BedrockDataDrivenStyle style() {
+        return this.style("");
+    }
+
+    /** Reuse inputs in reading order within each setter. Separate controls can write to the same path. */
+    private void syncFields(final DataDrivenScreenUi.Form previous) {
+        final Map<DataDrivenScreenUi.Binding, ArrayDeque<BedrockDataDrivenField>> available = new HashMap<>();
+        for (final var element : previous.controls()) {
+            if (!(element instanceof DataDrivenScreenUi.TextField field)) {
+                continue;
+            }
+            final var box = this.fields.get(field);
+            if (box != null) {
+                available.computeIfAbsent(field.binding(), _ -> new ArrayDeque<>()).add(box);
+            }
+        }
+        this.fields.clear();
+        for (final var element : this.state.form().controls()) {
+            if (!(element instanceof DataDrivenScreenUi.TextField field)) {
+                continue;
+            }
+            final var binding = field.binding();
+            final var candidates = available.get(binding);
+            BedrockDataDrivenField box = candidates == null ? null : candidates.poll();
+            final String shown = Objects.toString(this.state.value(binding, field.value()), "");
+            if (box == null) {
+                box = new BedrockDataDrivenField(this.font, this.text, Component.literal(field.label()));
+                box.setBordered(false);
+                box.setMaxLength(5000);
+                box.setValue(shown);
+                // An unfocused native input shows the start of its value; setValue leaves Java's caret and scroll at the end.
+                box.moveCursorToStart(false);
+            } else if (!box.getValue().equals(shown)) {
+                // A server change to this path replaces the text, like the controlled native input.
+                box.setResponder(_ -> {
+                });
+                box.setValue(shown);
+            }
+            box.setResponder(value -> this.set(binding, value));
+            final boolean editable = binding != null && !field.disabled();
+            if (!editable && this.getFocused() == box) {
+                this.setFocused(null);
+            }
+            box.active = editable;
+            box.setEditable(editable);
+            this.fields.put(field, box);
+            if (!this.children().contains(box)) {
+                this.addWidget(box);
+            }
+        }
+        for (final var unused : available.values()) {
+            unused.forEach(this::removeWidget);
+        }
+    }
+
+    private void set(final DataDrivenScreenUi.Binding binding, final Object value) {
+        if (this.closed || binding == null) {
+            return;
+        }
+        final long edit = this.state.edit(binding, value);
+        BedrockDataDrivenScreens.send(this.owner, this.state.screen(), edit, DataDrivenScreenMessage.SET, binding, value);
+    }
+
+    private void press(final DataDrivenScreenUi.Binding binding, final boolean closes) {
+        if (this.closed || binding == null) {
+            return;
+        }
+        final long edit = this.state.edit(binding, null);
+        BedrockDataDrivenScreens.send(this.owner, this.state.screen(), edit, DataDrivenScreenMessage.PRESS, binding, null);
+        if (closes) {
+            this.closeLocally();
+        }
+    }
+
+    private void closeLocally() {
+        this.closed = true;
+        this.minecraft.gui.setScreen(null);
+    }
+
+    @Override
+    public void onClose() {
+        if (this.state.openDropdown() != null) {
+            this.dismissDropdown();
+            return;
+        }
+        // Native Escape presses Form.CloseButton: its closeAction update, then ClientCanceled. A screen without one,
+        // such as a message box, stays open until one of its buttons closes it.
+        final var close = this.state.form().close();
+        if (close != null) {
+            this.press(close, true);
+        }
+    }
+
+    @Override
+    public void removed() {
+        this.text.close();
+        this.images.close();
+        this.packImages.close();
+    }
+
+    @Override
+    public void tick() {
+        if (!BedrockNativeForms.current(this.owner)) {
+            this.closeLocally();
+        }
+    }
+
+    /** The OreUI route draws only its layout color over the level, without Java's menu blur. */
+    @Override
+    public void extractBackground(final GuiGraphicsExtractor graphics) {
+    }
+
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        this.viewport = NativeUiViewport.current();
+        this.uiWidth = this.viewport.width();
+        this.uiHeight = pageHeight(Minecraft.getInstance().getWindow().getHeight(), this.viewport.scale());
+        this.javaMouseX = mouseX;
+        this.javaMouseY = mouseY;
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(this.viewport.renderScale());
+        try {
+            this.draw(graphics, (int) Math.floor(this.viewport.pointerX(mouseX)), (int) Math.floor(this.viewport.pointerY(mouseY)));
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    private void draw(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+        final var style = this.style();
+        final var form = this.state.form();
+        this.hits.clear();
+        this.openBox = null;
+        fill(graphics, 0, 0, this.uiWidth, this.uiHeight, style.layoutBackground());
+        final float panelWidth = Math.min(BedrockDataDrivenStyle.PANEL_WIDTH, this.uiWidth);
+        final float[] padding = style.panelPadding();
+        final float contentWidth = panelWidth - padding[1] - padding[3];
+        final Pass measure = new Pass(null, mouseX, mouseY, null);
+        this.scrollShrink = 0;
+        final float natural = padding[0] + this.title(measure, form, 0, 0, contentWidth)
+            + this.column(measure, form.elements(), 0, 0, contentWidth) + padding[2];
+        final float panelHeight = panelHeight(natural, this.uiHeight);
+        // The scroll view takes the height that the panel loses to its 80% limit.
+        this.scrollShrink = natural - panelHeight;
+        final float panelX = (this.uiWidth - panelWidth) / 2F;
+        final float panelY = (this.uiHeight - panelHeight) / 2F;
+        final var panel = this.images.texture(style.panelImage());
+        OreUiImages.borderImage(graphics, panel != null ? panel : this.images.named("container_default"), panelX, panelY, panelWidth,
+            panelHeight, style.panelSlice(), style.panelBorder(), true, -1);
+        final Pass pass = new Pass(graphics, mouseX, mouseY, null);
+        final float left = panelX + padding[3];
+        float y = panelY + padding[0];
+        y += this.title(pass, form, left, y, contentWidth);
+        scissor(graphics, panelX, panelY, panelX + panelWidth, panelY + panelHeight);
+        try {
+            this.column(pass, form.elements(), left, y, contentWidth);
+        } finally {
+            graphics.disableScissor();
+        }
+        if (form.close() != null) {
+            this.closeButton(pass, form.close(), panelX + panelWidth, panelY);
+        }
+        if (this.state.openDropdown() != null) {
+            this.openDropdown(pass);
+        }
+    }
+
+    /**
+     * The OreUI page height in UI units: the window's exact height, not the viewport rounded up to whole units. At
+     * 1912 x 1047 and scale 4 the page is 261.75 units high, not 262.
+     */
+    static float pageHeight(final int windowHeight, final int scale) {
+        return windowHeight / (float) scale;
+    }
+
+    /**
+     * The panel keeps its natural height up to 80% of the page height, which OreUI lays out in whole UI units: 1047
+     * and 1407 pixel windows at scales 4 and 5 give 209 and 225 units, as native draws them.
+     */
+    static float panelHeight(final float natural, final float pageHeight) {
+        return Math.min(natural, Math.round(pageHeight * BedrockDataDrivenStyle.PANEL_MAXIMUM_HEIGHT));
+    }
+
+    private float title(final Pass pass, final DataDrivenScreenUi.Form form, final float x, final float y, final float width) {
+        if (form.title().isEmpty()) {
+            return 0;
+        }
+        return this.formText(pass, new DataDrivenScreenUi.Text(form.title(), true, ""), x, y, width, false);
+    }
+
+    /** Form.CloseButton: an absolutely placed "x" at the panel's top-right corner, hover-colored; E also closes. */
+    private void closeButton(final Pass pass, final DataDrivenScreenUi.Binding binding, final float panelRight, final float panelTop) {
+        final var style = this.style();
+        final float[] padding = style.closePadding();
+        final float glyph = this.text.width(Face.BODY, "x");
+        final Box box = new Box(panelRight - padding[1] - glyph - padding[3], panelTop + style.closeMarginTop(),
+            padding[3] + glyph + padding[1], padding[0] + Face.BODY.lineHeight());
+        final boolean hovered = pass.hovered(box);
+        this.text.draw(pass.graphics(), Face.BODY, BedrockDataDrivenText.format("x"), box.x() + padding[3], box.y() + padding[0],
+            hovered ? style.textHoverColor() : style.textColor(), style.textShadow());
+        this.hits.add(new Hit(box, null, () -> this.press(binding, true)));
+    }
+
+    private float column(final Pass pass, final List<DataDrivenScreenUi.Element> elements, final float x, final float y, final float width) {
+        float top = y;
+        for (final var element : elements) {
+            top += this.element(pass, element, x, top, width);
+        }
+        return top - y;
+    }
+
+    private float element(final Pass pass, final DataDrivenScreenUi.Element element, final float x, final float y, final float width) {
+        final var style = this.style();
+        return switch (element) {
+            case DataDrivenScreenUi.Spacing _ -> style.spacing();
+            case DataDrivenScreenUi.Divider _ -> this.divider(pass, x, y, width);
+            case DataDrivenScreenUi.Text textElement -> this.formText(pass, textElement, x, y, width, true);
+            case DataDrivenScreenUi.Scroll scrollElement -> this.scrollView(pass, scrollElement, x, y, width);
+            case DataDrivenScreenUi.Row row -> this.row(pass, row, x, y, width);
+            case DataDrivenScreenUi.Button button -> this.verticalButton(pass, button, x, y, width);
+            case DataDrivenScreenUi.Image image -> this.image(pass, image, x, y, width);
+            case DataDrivenScreenUi.Toggle toggle -> this.toggle(pass, toggle, x, y, width);
+            case DataDrivenScreenUi.Slider slider -> this.slider(pass, slider, x, y, width);
+            case DataDrivenScreenUi.Dropdown dropdown -> this.dropdown(pass, dropdown, x, y, width);
+            case DataDrivenScreenUi.TextField field -> this.textField(pass, field, x, y, width);
+        };
+    }
+
+    /**
+     * Form.Text: header text in Minecraft Ten v2, body text in Seven Pixel Perfect, with the panel text margins and
+     * padding. Multiline text keeps 0.2rem between paragraphs and draws an empty paragraph as a blank line.
+     */
+    private float formText(final Pass pass, final DataDrivenScreenUi.Text element, final float x, final float y, final float width,
+                           final boolean multiline) {
+        final var style = this.style(element.styleId());
+        final Face face = element.header() ? Face.HEADER : Face.BODY;
+        final float[] padding = style.textPadding();
+        final float inner = Math.max(1, width - padding[1] - padding[3]);
+        float top = y + style.textMarginTop();
+        final Formatted formatted = BedrockDataDrivenText.format(element.text());
+        final List<Formatted> paragraphs = new ArrayList<>();
+        if (multiline) {
+            int start = 0;
+            final String text = formatted.text();
+            while (true) {
+                final int end = text.indexOf('\n', start);
+                paragraphs.add(formatted.sub(start, end < 0 ? text.length() : end));
+                if (end < 0) {
+                    break;
+                }
+                start = end + 1;
+            }
+        } else {
+            paragraphs.add(formatted);
+        }
+        for (int index = 0; index < paragraphs.size(); index++) {
+            if (index > 0) {
+                top += BedrockDataDrivenStyle.PARAGRAPH_SPACING;
+            }
+            for (final Formatted line : this.text.wrap(face, paragraphs.get(index), inner)) {
+                if (!pass.measure()) {
+                    this.text.draw(pass.graphics(), face, line, x + padding[3], top, style.textColor(), style.textShadow());
+                }
+                top += face.lineHeight();
+            }
+        }
+        return top + style.textMarginBottom() - y;
+    }
+
+    private float divider(final Pass pass, final float x, final float y, final float width) {
+        final var style = this.style();
+        final float top = y + style.dividerMarginTop();
+        if (!pass.measure()) {
+            fill(pass.graphics(), x, top, x + width, top + style.dividerTopWidth(), style.dividerTopColor());
+            final float bottom = top + style.dividerHeight();
+            fill(pass.graphics(), x, bottom - style.dividerBottomWidth(), x + width, bottom, style.dividerBottomColor());
+        }
+        return style.dividerMarginTop() + style.dividerHeight() + style.dividerMarginBottom();
+    }
+
+    /** Form.ScrollView: a floating scrollbar over the content, which keeps its full width. */
+    private float scrollView(final Pass pass, final DataDrivenScreenUi.Scroll scroll, final float x, final float y, final float width) {
+        final float content = this.column(new Pass(null, pass.mouseX(), pass.mouseY(), null), scroll.children(), 0, 0, width)
+            + BedrockDataDrivenStyle.SCROLL_PADDING_BOTTOM;
+        if (pass.measure()) {
+            return content;
+        }
+        final float visible = Math.max(0, content - this.scrollShrink);
+        this.scrollMaximum = content - visible;
+        this.scroll = Math.clamp(this.scroll, 0, this.scrollMaximum);
+        final Box box = new Box(x, y, width, visible);
+        final var graphics = pass.graphics();
+        scissor(graphics, x, y, x + width, y + visible);
+        try {
+            this.column(new Pass(graphics, pass.mouseX(), pass.mouseY(), box), scroll.children(), x, y - this.scroll, width);
+        } finally {
+            graphics.disableScissor();
+        }
+        if (this.scrollMaximum > 0) {
+            this.scrollbar(graphics, x + width, y, visible, content, this.scroll / this.scrollMaximum);
+        }
+        return visible;
+    }
+
+    /**
+     * The mouse scrollbar: a 0.4rem neutral60 rail 0.4rem from the right with 0.8rem vertical margins, and a 1.2rem
+     * thumb with a black border, secondary specular, a 0.4rem bottom bevel and a shadow strip. Its minimum height is 40
+     * screen pixels, or 16 for a rail of 52 or less.
+     */
+    private MenuRail scrollbar(final GuiGraphicsExtractor graphics, final float right, final float top, final float visible,
+                               final float content, final float fraction) {
+        final float scale = this.viewport.scale();
+        final float margin = 4F;
+        final float railX = right - 2F - 2F - 2F;
+        final float railTop = top + margin;
+        final float railHeight = visible - margin * 2;
+        if (railHeight <= 0) {
+            return null;
+        }
+        fill(graphics, railX, railTop, railX + 2, railTop + railHeight, BedrockDataDrivenStyle.SCROLL_RAIL);
+        final float screenRail = visible * scale;
+        final float offset = margin * scale;
+        final float thumbScreen = Math.max(screenRail > 52 ? 40 : 16, screenRail / (content * scale) * screenRail - 2 * offset);
+        final float thumb = Math.min(railHeight, thumbScreen / scale);
+        final float thumbTop = railTop + Math.max(0, fraction * (railHeight - thumb));
+        final float thumbX = railX + 1 - 3;
+        fill(graphics, thumbX, thumbTop, thumbX + 6, thumbTop + thumb, 0xFF000000);
+        fill(graphics, thumbX + 1, thumbTop + 1, thumbX + 5, thumbTop + thumb - 1, BedrockDataDrivenStyle.SCROLL_THUMB);
+        fill(graphics, thumbX + 1, thumbTop + thumb - 3, thumbX + 5, thumbTop + thumb - 1, BedrockDataDrivenStyle.SECONDARY_SHADOW);
+        specular(graphics, thumbX + 1, thumbTop + 1, 4, Math.max(0, thumb - 4), BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP,
+            BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
+        fill(graphics, thumbX, thumbTop + thumb, thumbX + 6, thumbTop + thumb + 1, 0x33000000);
+        return thumb >= railHeight ? null : new MenuRail(new Box(thumbX, railTop, 6, railHeight), thumbTop, thumb);
+    }
+
+    // Buttons ---------------------------------------------------------------------------------------------------------
+
+    private float verticalButton(final Pass pass, final DataDrivenScreenUi.Button button, final float x, final float y, final float width) {
+        final float[] padding = this.style().buttonPadding();
+        if (!pass.measure()) {
+            this.button(pass, button, x + padding[3], y + padding[0], width - padding[1] - padding[3]);
+        }
+        return padding[0] + BedrockDataDrivenStyle.BUTTON_HEIGHT + padding[2];
+    }
+
+    /** Form.HorizontalStack: a centered row whose buttons grow from their content width to share the row. */
+    private float row(final Pass pass, final DataDrivenScreenUi.Row row, final float x, final float y, final float width) {
+        final var style = this.style();
+        final List<DataDrivenScreenUi.Element> children = row.children();
+        if (children.isEmpty()) {
+            return 0;
+        }
+        final float[] basis = new float[children.size()];
+        float total = 0;
+        for (int index = 0; index < children.size(); index++) {
+            final float left = index == 0 ? 0 : style.buttonPaddingBetween();
+            final float right = index == children.size() - 1 ? 0 : style.buttonPaddingBetween();
+            basis[index] = left + right + (children.get(index) instanceof DataDrivenScreenUi.Button button ? this.buttonContentWidth(button) : 0);
+            total += basis[index];
+        }
+        final float free = width - total;
+        float height = 0;
+        float pen = x;
+        for (int index = 0; index < children.size(); index++) {
+            // flex: 1 1 auto grows equally and shrinks by basis.
+            final float size = Math.max(0, free >= 0 ? basis[index] + free / children.size() : basis[index] + free * basis[index] / total);
+            final float left = index == 0 ? 0 : style.buttonPaddingBetween();
+            final float right = index == children.size() - 1 ? 0 : style.buttonPaddingBetween();
+            final var child = children.get(index);
+            final float childHeight;
+            if (child instanceof DataDrivenScreenUi.Button button) {
+                if (!pass.measure()) {
+                    this.button(pass, button, pen + left, y + style.buttonPadding()[0], size - left - right);
+                }
+                childHeight = style.buttonPadding()[0] + BedrockDataDrivenStyle.BUTTON_HEIGHT + style.buttonPadding()[2];
+            } else {
+                childHeight = this.element(pass, child, pen, y, size);
+            }
+            height = Math.max(height, childHeight);
+            pen += size;
+        }
+        return height;
+    }
+
+    private float buttonContentWidth(final DataDrivenScreenUi.Button button) {
+        final float label = this.text.width(Face.LABEL, button.label());
+        final float image = this.buttonImage(button) == null ? 0 : BedrockDataDrivenStyle.BUTTON_IMAGE + (label > 0 ? BedrockDataDrivenStyle.BUTTON_IMAGE_GAP : 0);
+        return 2 + BedrockDataDrivenStyle.BUTTON_LABEL_PADDING * 2 + image + label;
+    }
+
+    /**
+     * The secondary elevated pressable: a 0.2rem dark border around a 4rem face with specular edges and a 0.4rem
+     * shadow strip. Pressing moves it down 0.4rem and hides the strip. The label is single-line with an ellipsis.
+     */
+    private void button(final Pass pass, final DataDrivenScreenUi.Button button, final float x, final float y, final float width) {
+        final var graphics = pass.graphics();
+        final Box box = new Box(x, y, width, BedrockDataDrivenStyle.BUTTON_HEIGHT);
+        final boolean enabled = !button.disabled() && button.action() != null;
+        final boolean hovered = enabled && pass.hovered(box);
+        final boolean down = enabled && this.pressed != null && this.pressed.box().equals(box) && hovered;
+        this.secondaryBox(graphics, x, y, width, BedrockDataDrivenStyle.BUTTON_FACE, hovered || down, down, !button.disabled());
+        final float faceTop = y + 1 + (down ? 2 : 0);
+        final OreUiImages.Texture image = this.buttonImage(button);
+        final float inner = width - 2 - BedrockDataDrivenStyle.BUTTON_LABEL_PADDING * 2;
+        final float imageWidth = image == null ? 0 : BedrockDataDrivenStyle.BUTTON_IMAGE + (button.label().isEmpty() ? 0 : BedrockDataDrivenStyle.BUTTON_IMAGE_GAP);
+        final String label = this.text.ellipsize(Face.LABEL, button.label(), Math.max(0, inner - imageWidth));
+        final float group = imageWidth + this.text.width(Face.LABEL, label);
+        float pen = x + 1 + BedrockDataDrivenStyle.BUTTON_LABEL_PADDING + Math.max(0, (inner - group) / 2);
+        if (image != null) {
+            final float top = faceTop + (BedrockDataDrivenStyle.BUTTON_FACE - BedrockDataDrivenStyle.BUTTON_IMAGE) / 2;
+            OreUiImages.image(graphics, image, pen, top, pen + BedrockDataDrivenStyle.BUTTON_IMAGE, top + BedrockDataDrivenStyle.BUTTON_IMAGE, -1);
+            pen += imageWidth;
+        }
+        this.text.draw(graphics, Face.LABEL, label, pen, faceTop + (BedrockDataDrivenStyle.BUTTON_FACE - Face.LABEL.lineHeight()) / 2,
+            BedrockDataDrivenStyle.SECONDARY_TEXT, 0);
+        if (enabled) {
+            final var binding = button.action();
+            this.hits.add(new Hit(box, pass.clip(), () -> this.press(binding, button.closes())));
+        }
+        if (hovered && !button.tooltip().isEmpty()) {
+            graphics.setTooltipForNextFrame(this.font, Component.literal(button.tooltip()),
+                this.javaMouseX, this.javaMouseY);
+        }
+    }
+
+    /** OreUI draws a button image only when the image path and pack identifier are both set. */
+    private OreUiImages.Texture buttonImage(final DataDrivenScreenUi.Button button) {
+        if (button.imagePack().isEmpty() || !BedrockDataDrivenStyle.packImage(button.imageSrc(), button.imagePack())) {
+            return null;
+        }
+        return this.packTexture(button.imageSrc());
+    }
+
+    private OreUiImages.Texture packTexture(final String path) {
+        try {
+            final int dot = path.lastIndexOf('.');
+            final String texture = dot > path.lastIndexOf('/') ? path.substring(0, dot) : path;
+            final var image = this.packImages.image(JsonUiProgram.textureId(texture));
+            return image == null ? null : new OreUiImages.Texture(image.id(), image.width(), image.height());
+        } catch (final RuntimeException _) {
+            return null;
+        }
+    }
+
+    /** Draws a secondary-role box: border, face, specular and the shadow strip below an unpressed face. */
+    private void secondaryBox(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float face,
+                              final boolean hovered, final boolean down, final boolean specular) {
+        final float top = y + (down ? 2 : 0);
+        final float height = face + 2 + (down ? 0 : 2);
+        fill(graphics, x, top, x + width, top + height, BedrockDataDrivenStyle.SECONDARY_BORDER);
+        fill(graphics, x + 1, top + 1, x + width - 1, top + height - 1, BedrockDataDrivenStyle.SECONDARY_SHADOW);
+        fill(graphics, x + 1, top + 1, x + width - 1, top + 1 + face,
+            hovered ? BedrockDataDrivenStyle.SECONDARY_HOVERED : BedrockDataDrivenStyle.SECONDARY);
+        if (specular) {
+            specular(graphics, x + 1, top + 1, width - 2, face,
+                hovered ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP,
+                hovered ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
+        }
+    }
+
+    // Image -----------------------------------------------------------------------------------------------------------
+
+    /** Form.Image: centered, {@code width} of the row when in (0, 1], scaled with its aspect ratio and pixelated. */
+    private float image(final Pass pass, final DataDrivenScreenUi.Image image, final float x, final float y, final float width) {
+        final float[] padding = this.style().imagePadding();
+        final float available = Math.max(0, width - padding[1] - padding[3]);
+        final OreUiImages.Texture texture = BedrockDataDrivenStyle.packImage(image.src(), image.pack()) ? this.packTexture(image.src()) : null;
+        if (texture == null || texture.width() <= 0) {
+            return padding[0] + padding[2];
+        }
+        final float drawn = available * (image.width() > 0 && image.width() <= 1 ? (float) image.width() : 1F);
+        final float height = drawn * texture.height() / texture.width();
+        if (!pass.measure()) {
+            final Box box = new Box(x + padding[3] + (available - drawn) / 2, y + padding[0], drawn, height);
+            OreUiImages.image(pass.graphics(), texture, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), -1);
+            if (image.clickable() && image.action() != null) {
+                final var binding = image.action();
+                this.hits.add(new Hit(box, pass.clip(), () -> this.press(binding, false)));
+            }
+            if (pass.hovered(box) && !image.tooltip().isEmpty()) {
+                pass.graphics().setTooltipForNextFrame(this.font,
+                    Component.literal(image.tooltip()), this.javaMouseX, this.javaMouseY);
+            }
+        }
+        return padding[0] + height + padding[2];
+    }
+
+    // Control rows ----------------------------------------------------------------------------------------------------
+
+    /** Label (Seven v2 1.6rem) then description (1.4rem, dimmer), both wrapped. Returns their height. */
+    private float labels(final Pass pass, final String label, final String description, final float x, final float y, final float width,
+                         final boolean disabled) {
+        float top = y;
+        if (!label.isEmpty()) {
+            for (final Formatted line : this.text.wrap(Face.LABEL, Formatted.plain(label), width)) {
+                if (!pass.measure()) {
+                    this.text.draw(pass.graphics(), Face.LABEL, line, x, top,
+                        disabled ? BedrockDataDrivenStyle.DIMMER : BedrockDataDrivenStyle.NEUTRAL_TEXT, 0);
+                }
+                top += Face.LABEL.lineHeight();
+            }
+        }
+        if (!description.isEmpty()) {
+            for (final Formatted line : this.text.wrap(Face.DESCRIPTION, Formatted.plain(description), width)) {
+                if (!pass.measure()) {
+                    this.text.draw(pass.graphics(), Face.DESCRIPTION, line, x, top, BedrockDataDrivenStyle.DIMMER, 0);
+                }
+                top += Face.DESCRIPTION.lineHeight();
+            }
+        }
+        return top - y;
+    }
+
+    /**
+     * The neutral row panel: a flat fill with 2.4rem side padding and 1.2rem spacers above and below, under the role's
+     * bevel overlay. The bevel draws over the panel edges without taking layout space.
+     */
+    private void rowPanel(final Pass pass, final float x, final float y, final float width, final float height) {
+        if (pass.measure()) {
+            return;
+        }
+        fill(pass.graphics(), x, y, x + width, y + height, BedrockDataDrivenStyle.NEUTRAL);
+        fill(pass.graphics(), x, y, x + width, y + 1, BedrockDataDrivenStyle.BEVEL_TOP);
+        fill(pass.graphics(), x, y + height - 1, x + width, y + height, BedrockDataDrivenStyle.BEVEL_BOTTOM);
+    }
+
+    /**
+     * Form.Switch: title and description on the left, a 6rem track on the right. The track is half primary with a white
+     * bar and half neutral50 with a ring; the 3.2rem secondary thumb sits over the active side. The whole row toggles.
+     */
+    private float toggle(final Pass pass, final DataDrivenScreenUi.Toggle toggle, final float x, final float y, final float width) {
+        final float inner = width - BedrockDataDrivenStyle.ROW_PADDING * 2;
+        final boolean labeled = !toggle.label().isEmpty() || !toggle.description().isEmpty();
+        final float labelWidth = Math.max(1, inner - BedrockDataDrivenStyle.SWITCH_WIDTH - (labeled ? BedrockDataDrivenStyle.SWITCH_LABEL_RESERVE : 0));
+        final float labels = this.labels(new Pass(null, 0, 0, null), toggle.label(), toggle.description(), 0, 0, labelWidth, toggle.disabled());
+        final float content = Math.max(BedrockDataDrivenStyle.SWITCH_ROW_MIN_HEIGHT, labels);
+        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + content;
+        if (pass.measure()) {
+            return height;
+        }
+        final var graphics = pass.graphics();
+        final Box row = new Box(x, y, width, height);
+        this.rowPanel(pass, x, y, width, height);
+        final float contentTop = y + BedrockDataDrivenStyle.ROW_SPACER;
+        this.labels(pass, toggle.label(), toggle.description(), x + BedrockDataDrivenStyle.ROW_PADDING, contentTop + (content - labels) / 2,
+            labelWidth, toggle.disabled());
+        final boolean value = Boolean.TRUE.equals(this.state.value(toggle.binding(), toggle.value()));
+        final boolean enabled = !toggle.disabled() && toggle.binding() != null;
+        final boolean hovered = enabled && pass.hovered(row);
+        final float trackX = x + width - BedrockDataDrivenStyle.ROW_PADDING - BedrockDataDrivenStyle.SWITCH_WIDTH + 1;
+        final float trackY = contentTop + (content - BedrockDataDrivenStyle.SWITCH_TRACK_HEIGHT) / 2;
+        this.switchTrack(graphics, trackX, trackY, value, toggle.disabled(), hovered, toggle.binding());
+        if (enabled) {
+            final var binding = toggle.binding();
+            this.hits.add(new Hit(row, pass.clip(), () -> {
+                this.switchChanges.put(binding, Util.getMillis());
+                this.set(binding, !value);
+            }));
+        }
+        return height;
+    }
+
+    private void switchTrack(final GuiGraphicsExtractor graphics, final float x, final float y, final boolean value, final boolean disabled,
+                             final boolean hovered, final DataDrivenScreenUi.Binding binding) {
+        final float width = BedrockDataDrivenStyle.SWITCH_WIDTH;
+        final float height = BedrockDataDrivenStyle.SWITCH_TRACK_HEIGHT;
+        fill(graphics, x, y, x + width, y + height, disabled ? BedrockDataDrivenStyle.NEUTRAL50_BORDER_DISABLED : BedrockDataDrivenStyle.NEUTRAL50_BORDER);
+        final float innerX = x + 1;
+        final float innerY = y + 1;
+        final float half = (width - 2) / 2;
+        final float innerHeight = height - 2;
+        fill(graphics, innerX, innerY, innerX + half, innerY + innerHeight, BedrockDataDrivenStyle.PRIMARY);
+        fill(graphics, innerX + half, innerY, innerX + half * 2, innerY + innerHeight, BedrockDataDrivenStyle.NEUTRAL50);
+        if (!disabled) {
+            fill(graphics, innerX, innerY, innerX + half, innerY + 1, BedrockDataDrivenStyle.PRIMARY_SPECULAR_TOP);
+            fill(graphics, innerX, innerY, innerX + 1, innerY + innerHeight, BedrockDataDrivenStyle.PRIMARY_SPECULAR_TOP);
+        }
+        // Disabled images keep their shape; the native invert filter darkens them.
+        final var on = this.images.named(BedrockDataDrivenStyle.SWITCH_ON_IMAGE);
+        final float barX = innerX + half / 2 - .5F;
+        final float barY = innerY + (innerHeight - 6) / 2;
+        OreUiImages.image(graphics, on, barX, barY, barX + 1, barY + 6, disabled ? 0xFF666666 : -1);
+        final var off = this.images.named(BedrockDataDrivenStyle.SWITCH_OFF_IMAGE);
+        final float ringX = innerX + half + (half - 6) / 2;
+        final float ringY = innerY + (innerHeight - 6) / 2;
+        OreUiImages.image(graphics, off, ringX, ringY, ringX + 6, ringY + 6, disabled ? 0xFFFFFFFF : -1);
+        // Thumb: 3.2rem, bottom on the track's outer edge, covering the border on its side; 250ms step-start keyframes.
+        final float[] frame = switchFrame(value, this.switchChanges.getOrDefault(binding, 0L), Util.getMillis());
+        final float thumbX = innerX + frame[0];
+        final float thumbWidth = frame[1];
+        final float thumbY = y + height - BedrockDataDrivenStyle.SWITCH_THUMB;
+        fill(graphics, thumbX, thumbY, thumbX + thumbWidth, thumbY + BedrockDataDrivenStyle.SWITCH_THUMB, BedrockDataDrivenStyle.SECONDARY_BORDER);
+        final float faceHeight = BedrockDataDrivenStyle.SWITCH_THUMB - 2 - 2;
+        fill(graphics, thumbX + 1, thumbY + 1, thumbX + thumbWidth - 1, thumbY + 1 + faceHeight,
+            hovered ? BedrockDataDrivenStyle.SECONDARY_HOVERED : BedrockDataDrivenStyle.SECONDARY);
+        fill(graphics, thumbX + 1, thumbY + 1 + faceHeight, thumbX + thumbWidth - 1, thumbY + BedrockDataDrivenStyle.SWITCH_THUMB - 1,
+            BedrockDataDrivenStyle.SECONDARY_SHADOW);
+        if (!disabled) {
+            specular(graphics, thumbX + 1, thumbY + 1, thumbWidth - 2, faceHeight,
+                hovered ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP,
+                hovered ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
+        }
+    }
+
+    /**
+     * The thumb's left offset from the track's padding edge and its width. Static: on at 2.6rem, off at -0.2rem. A change
+     * steps through left 0, 0.6rem (4rem wide), 2.8rem and 2.6rem; turning off mirrors it from the right.
+     */
+    static float[] switchFrame(final boolean on, final long changed, final long now) {
+        final float inner = BedrockDataDrivenStyle.SWITCH_WIDTH - 2;
+        final float thumb = BedrockDataDrivenStyle.SWITCH_THUMB;
+        final long elapsed = now - changed;
+        final float[] steps = {0F, 3F, 14F, 13F};
+        final float[] widths = {thumb, 20F, thumb, thumb};
+        final float left;
+        float width = thumb;
+        if (changed > 0 && elapsed >= 0 && elapsed < SWITCH_ANIMATION) {
+            final int step = (int) (elapsed * 4 / SWITCH_ANIMATION);
+            width = widths[step];
+            left = on ? steps[step] : inner - steps[step] - width;
+        } else {
+            left = on ? 13F : -1F;
+        }
+        return new float[] {left, width};
+    }
+
+    /**
+     * Form.Slider: title and value text, then a 3.2rem slider box inset 1.6rem whose track spans the row. Values snap
+     * to {@code min + i * step}; the primary fill and the thumb show the nearest stop.
+     */
+    private float slider(final Pass pass, final DataDrivenScreenUi.Slider slider, final float x, final float y, final float width) {
+        final float inner = width - BedrockDataDrivenStyle.ROW_PADDING * 2;
+        final double value = this.sliderValue(slider);
+        final String valueText = BedrockDataDrivenStyle.sliderText(value, slider.fixedFormatDigits());
+        final float valueWidth = this.text.width(Face.LABEL, valueText);
+        final Pass measure = new Pass(null, 0, 0, null);
+        final float title = slider.label().isEmpty() ? Face.LABEL.lineHeight()
+            : this.labels(measure, slider.label(), "", 0, 0, Math.max(1, inner - valueWidth), slider.disabled());
+        final float description = this.labels(measure, "", slider.description(), 0, 0, inner, slider.disabled());
+        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + title + description + BedrockDataDrivenStyle.SLIDER_GAP
+            + BedrockDataDrivenStyle.SLIDER_BOX;
+        if (pass.measure()) {
+            return height;
+        }
+        final var graphics = pass.graphics();
+        this.rowPanel(pass, x, y, width, height);
+        final float left = x + BedrockDataDrivenStyle.ROW_PADDING;
+        final float top = y + BedrockDataDrivenStyle.ROW_SPACER;
+        this.labels(pass, slider.label(), "", left, top, Math.max(1, inner - valueWidth), slider.disabled());
+        this.text.draw(graphics, Face.LABEL, valueText, left + inner - valueWidth, top,
+            slider.disabled() ? BedrockDataDrivenStyle.DIMMER : BedrockDataDrivenStyle.NEUTRAL_TEXT, 0);
+        this.labels(pass, "", slider.description(), left, top + title, inner, slider.disabled());
+        final Box box = new Box(left + BedrockDataDrivenStyle.SLIDER_INSET, top + title + description + BedrockDataDrivenStyle.SLIDER_GAP,
+            inner - BedrockDataDrivenStyle.SLIDER_INSET * 2, BedrockDataDrivenStyle.SLIDER_BOX);
+        final int stops = BedrockDataDrivenStyle.stops(slider.min(), slider.max(), slider.step());
+        final int stop = BedrockDataDrivenStyle.nearestStop(value, slider.min(), slider.step(), stops);
+        final float fraction = stops > 1 ? stop / (float) (stops - 1) : 0;
+        final float trackX = box.x() - BedrockDataDrivenStyle.SLIDER_INSET;
+        final float trackWidth = box.width() + BedrockDataDrivenStyle.SLIDER_INSET * 2;
+        final float trackY = box.y() + (box.height() - BedrockDataDrivenStyle.SLIDER_TRACK) / 2;
+        final int border = slider.disabled() ? BedrockDataDrivenStyle.NEUTRAL50_BORDER_DISABLED : BedrockDataDrivenStyle.NEUTRAL50_BORDER;
+        fill(graphics, trackX, trackY, trackX + trackWidth, trackY + BedrockDataDrivenStyle.SLIDER_TRACK, border);
+        fill(graphics, trackX + 1, trackY + 1, trackX + trackWidth - 1, trackY + BedrockDataDrivenStyle.SLIDER_TRACK - 1, BedrockDataDrivenStyle.NEUTRAL50);
+        // The primary overlay is clipped to the fraction of its own width.
+        final float clip = trackX + trackWidth * fraction;
+        if (clip > trackX) {
+            scissor(graphics, trackX, trackY, clip, trackY + BedrockDataDrivenStyle.SLIDER_TRACK);
+            fill(graphics, trackX, trackY, trackX + trackWidth, trackY + BedrockDataDrivenStyle.SLIDER_TRACK, BedrockDataDrivenStyle.SECONDARY_BORDER);
+            fill(graphics, trackX + 1, trackY + 1, trackX + trackWidth - 1, trackY + BedrockDataDrivenStyle.SLIDER_TRACK - 1, BedrockDataDrivenStyle.PRIMARY);
+            specular(graphics, trackX + 1, trackY + 1, trackWidth - 2, BedrockDataDrivenStyle.SLIDER_TRACK - 2,
+                BedrockDataDrivenStyle.PRIMARY_SPECULAR_TOP, BedrockDataDrivenStyle.PRIMARY_SPECULAR_BOTTOM);
+            graphics.disableScissor();
+        }
+        final boolean enabled = !slider.disabled() && slider.binding() != null && stops > 1;
+        final boolean active = enabled && (pass.hovered(box) || this.dragging != null && Objects.equals(this.dragging.slider().binding(), slider.binding()));
+        final float thumbX = box.x() + box.width() * fraction - BedrockDataDrivenStyle.SLIDER_THUMB / 2;
+        fill(graphics, thumbX, box.y(), thumbX + BedrockDataDrivenStyle.SLIDER_THUMB, box.y() + BedrockDataDrivenStyle.SLIDER_THUMB,
+            BedrockDataDrivenStyle.SECONDARY_BORDER);
+        final float face = BedrockDataDrivenStyle.SLIDER_THUMB - 4;
+        fill(graphics, thumbX + 1, box.y() + 1, thumbX + BedrockDataDrivenStyle.SLIDER_THUMB - 1, box.y() + 1 + face,
+            active ? BedrockDataDrivenStyle.SECONDARY_HOVERED : BedrockDataDrivenStyle.SECONDARY);
+        fill(graphics, thumbX + 1, box.y() + 1 + face, thumbX + BedrockDataDrivenStyle.SLIDER_THUMB - 1, box.y() + BedrockDataDrivenStyle.SLIDER_THUMB - 1,
+            BedrockDataDrivenStyle.SECONDARY_SHADOW);
+        specular(graphics, thumbX + 1, box.y() + 1, BedrockDataDrivenStyle.SLIDER_THUMB - 2, face,
+            active ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_TOP,
+            active ? BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM_HOVERED : BedrockDataDrivenStyle.SECONDARY_SPECULAR_BOTTOM);
+        if (enabled) {
+            final Box target = new Box(trackX, box.y(), trackWidth, box.height());
+            this.hits.add(new Hit(target, pass.clip(), () -> this.dragging = this.currentSlider(slider.binding(), box)));
+            if (this.dragging != null && this.dragging.slider().binding().equals(slider.binding())) {
+                this.dragging = new Slider(slider, box);
+            }
+        }
+        return height;
+    }
+
+    private double sliderValue(final DataDrivenScreenUi.Slider slider) {
+        return this.state.value(slider.binding(), slider.value()) instanceof Number number ? number.doubleValue() : slider.value();
+    }
+
+    // A server update can replace the last rendered controls between pointer events.
+    private Slider currentSlider(final DataDrivenScreenUi.Binding binding, final Box box) {
+        for (final var element : this.state.form().controls()) {
+            if (element instanceof DataDrivenScreenUi.Slider slider && binding.equals(slider.binding())) {
+                return new Slider(slider, box);
+            }
+        }
+        return null;
+    }
+
+    /** Dragging and clicking snap to {@code round(fraction * (stops - 1))}. */
+    private void drag(final double mouseX) {
+        if (this.dragging == null || this.dragging.slider().disabled()) {
+            return;
+        }
+        final var slider = this.dragging.slider();
+        final Box box = this.dragging.box();
+        final int stops = BedrockDataDrivenStyle.stops(slider.min(), slider.max(), slider.step());
+        if (stops < 2 || box.width() <= 0) {
+            return;
+        }
+        final double fraction = Math.clamp((mouseX - box.x()) / box.width(), 0, 1);
+        final int target = (int) Math.round(fraction * (stops - 1));
+        if (target == BedrockDataDrivenStyle.nearestStop(this.sliderValue(slider), slider.min(), slider.step(), stops)) {
+            return;
+        }
+        final double step = slider.step() == 0 ? 1 : slider.step();
+        this.set(slider.binding(), slider.min() + target * step);
+    }
+
+    /**
+     * Form.Dropdown: label, description, then an elevated secondary button (4.2rem face, no press shift) with the
+     * selected label and a chevron. The open list overlays the control with neutral60 items and a check mark.
+     */
+    private float dropdown(final Pass pass, final DataDrivenScreenUi.Dropdown dropdown, final float x, final float y, final float width) {
+        final float inner = width - BedrockDataDrivenStyle.ROW_PADDING * 2;
+        final var selected = this.state.selectedOption(dropdown);
+        final String detail = selected == null ? "" : selected.description();
+        final Pass measure = new Pass(null, 0, 0, null);
+        final float labels = this.labels(measure, dropdown.label(), dropdown.description(), 0, 0, inner, dropdown.disabled());
+        final float extra = detail.isEmpty() ? 0 : BedrockDataDrivenStyle.DROPDOWN_GAP
+            + this.labels(measure, "", detail, 0, 0, inner, dropdown.disabled());
+        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + labels + BedrockDataDrivenStyle.DROPDOWN_GAP
+            + BedrockDataDrivenStyle.DROPDOWN_HEIGHT + extra;
+        if (pass.measure()) {
+            return height;
+        }
+        final var graphics = pass.graphics();
+        this.rowPanel(pass, x, y, width, height);
+        final float left = x + BedrockDataDrivenStyle.ROW_PADDING;
+        final float top = y + BedrockDataDrivenStyle.ROW_SPACER;
+        this.labels(pass, dropdown.label(), dropdown.description(), left, top, inner, dropdown.disabled());
+        final Box control = new Box(left, top + labels + BedrockDataDrivenStyle.DROPDOWN_GAP, inner, BedrockDataDrivenStyle.DROPDOWN_HEIGHT);
+        final boolean enabled = !dropdown.disabled() && dropdown.binding() != null && !dropdown.options().isEmpty();
+        final boolean hovered = enabled && pass.hovered(control);
+        this.secondaryBox(graphics, control.x(), control.y(), control.width(), BedrockDataDrivenStyle.DROPDOWN_FACE, hovered, false, !dropdown.disabled());
+        if (!detail.isEmpty()) {
+            this.labels(pass, "", detail, left, control.y() + control.height() + BedrockDataDrivenStyle.DROPDOWN_GAP, inner, dropdown.disabled());
+        }
+        final float chevronBox = 12F;
+        final float faceTop = control.y() + 1;
+        final float labelWidth = control.width() - 2 - BedrockDataDrivenStyle.DROPDOWN_PADDING * 2 - chevronBox;
+        this.text.draw(graphics, Face.LABEL, this.text.ellipsize(Face.LABEL, selected == null ? "" : selected.label(), Math.max(0, labelWidth)),
+            control.x() + 1 + BedrockDataDrivenStyle.DROPDOWN_PADDING, faceTop + (BedrockDataDrivenStyle.DROPDOWN_FACE - Face.LABEL.lineHeight()) / 2,
+            BedrockDataDrivenStyle.SECONDARY_TEXT, 0);
+        final float chevronX = control.x() + control.width() - 1 - BedrockDataDrivenStyle.DROPDOWN_PADDING - chevronBox + (chevronBox - 7) / 2;
+        final float chevronY = faceTop + (BedrockDataDrivenStyle.DROPDOWN_FACE - chevronBox) / 2 + 2 + (chevronBox - 4) / 2;
+        OreUiImages.image(graphics, this.images.named(BedrockDataDrivenStyle.CHEVRON_IMAGE), chevronX, chevronY, chevronX + 7, chevronY + 4,
+            BedrockDataDrivenStyle.SECONDARY_TEXT);
+        if (enabled) {
+            this.hits.add(new Hit(control, pass.clip(), () -> {
+                this.resetTargets();
+                this.state.openDropdown(dropdown);
+                this.menuScroll = 0;
+            }));
+            if (dropdown == this.state.openDropdown()) {
+                this.openBox = control;
+            }
+        }
+        return height;
+    }
+
+    private void resetTargets() {
+        this.hits.clear();
+        this.pressed = null;
+        this.menuRail = null;
+        this.draggingMenu = false;
+    }
+
+    private void dismissDropdown() {
+        this.state.openDropdown(null);
+        this.resetTargets();
+    }
+
+    private void openDropdown(final Pass pass) {
+        final var dropdown = this.state.openDropdown();
+        this.menuRail = null;
+        if (this.openBox == null) {
+            this.dismissDropdown();
+            return;
+        }
+        final var graphics = pass.graphics();
+        final double value = this.state.value(dropdown.binding(), dropdown.value()) instanceof Number number ? number.doubleValue() : dropdown.value();
+        final float item = BedrockDataDrivenStyle.DROPDOWN_ITEM;
+        final float content = item * dropdown.options().size() + 3;
+        final float listHeight = Math.min(Math.min(BedrockDataDrivenStyle.DROPDOWN_LIST_MAXIMUM, this.uiHeight), content);
+        this.menuMaximum = content - listHeight;
+        this.menuScroll = Math.clamp(this.menuScroll, 0, this.menuMaximum);
+        final float x = this.openBox.x();
+        final float width = this.openBox.width();
+        final float top = Math.max(0, Math.min(this.openBox.y() - 1, this.uiHeight - listHeight));
+        this.hits.clear();
+        graphics.nextStratum();
+        fill(graphics, x, top, x + width, top + listHeight, BedrockDataDrivenStyle.SECONDARY_BORDER);
+        scissor(graphics, x + 1, top + 1, x + width - 1, top + listHeight - 1);
+        try {
+            for (int index = (int) (this.menuScroll / item); index < dropdown.options().size(); index++) {
+                final var option = dropdown.options().get(index);
+                final Box box = new Box(x + 1, top + 1 + item * index - this.menuScroll, width - 2, item);
+                if (box.y() > top + listHeight) {
+                    break;
+                }
+                final boolean hovered = pass.hovered(box);
+                fill(graphics, box.x(), box.y(), box.x() + box.width(), box.y() + box.height(), BedrockDataDrivenStyle.NEUTRAL60_DIMMEST);
+                fill(graphics, box.x() + 1, box.y() + 1, box.x() + box.width() - 1, box.y() + box.height(),
+                    hovered ? BedrockDataDrivenStyle.NEUTRAL60_HOVERED : BedrockDataDrivenStyle.NEUTRAL60);
+                final float checkWidth = 8F;
+                final float labelX = box.x() + 1 + BedrockDataDrivenStyle.DROPDOWN_PADDING;
+                this.text.draw(graphics, Face.LABEL, this.text.ellipsize(Face.LABEL, option.label(),
+                        box.width() - 2 - BedrockDataDrivenStyle.DROPDOWN_PADDING * 2 - checkWidth), labelX,
+                    box.y() + (item - Face.LABEL.lineHeight()) / 2, BedrockDataDrivenStyle.NEUTRAL_TEXT, 0);
+                if (option.value() == value) {
+                    final float checkX = box.x() + box.width() - 1 - BedrockDataDrivenStyle.DROPDOWN_PADDING - checkWidth;
+                    final float checkY = box.y() + (item - 6) / 2;
+                    OreUiImages.image(graphics, this.images.named(BedrockDataDrivenStyle.CHECK_IMAGE), checkX, checkY, checkX + 8, checkY + 6, -1);
+                }
+                final var binding = dropdown.binding();
+                this.hits.add(new Hit(box, new Box(x, top, width, listHeight), () -> {
+                    this.dismissDropdown();
+                    this.set(binding, option.value());
+                }));
+            }
+        } finally {
+            graphics.disableScissor();
+        }
+        fill(graphics, x + 1, top + listHeight - 2, x + width - 1, top + listHeight - 1, BedrockDataDrivenStyle.NEUTRAL60_DIMMEST);
+        if (this.menuMaximum > 0) {
+            this.menuRail = this.scrollbar(graphics, x + width, top, listHeight, content, this.menuScroll / this.menuMaximum);
+        }
+        // Any other click closes the list.
+        this.hits.addFirst(new Hit(new Box(0, 0, this.uiWidth, this.uiHeight), null, this::dismissDropdown));
+    }
+
+    /**
+     * Form.TextField: label, the neutral80 field frame (a stretched border image) with a 4.8rem single-line input, then
+     * the description. Text is white, or neutral60 gray when disabled.
+     */
+    private float textField(final Pass pass, final DataDrivenScreenUi.TextField field, final float x, final float y, final float width) {
+        final float inner = width - BedrockDataDrivenStyle.ROW_PADDING * 2;
+        final Pass measure = new Pass(null, 0, 0, null);
+        final float label = this.labels(measure, field.label(), "", 0, 0, inner, field.disabled());
+        final float description = this.labels(measure, "", field.description(), 0, 0, inner, field.disabled());
+        final float height = BedrockDataDrivenStyle.ROW_SPACER * 2 + label + BedrockDataDrivenStyle.FIELD_GAP + BedrockDataDrivenStyle.FIELD_HEIGHT
+            + BedrockDataDrivenStyle.FIELD_GAP + description;
+        if (pass.measure()) {
+            return height;
+        }
+        final var graphics = pass.graphics();
+        this.rowPanel(pass, x, y, width, height);
+        final float left = x + BedrockDataDrivenStyle.ROW_PADDING;
+        final float top = y + BedrockDataDrivenStyle.ROW_SPACER;
+        this.labels(pass, field.label(), "", left, top, inner, field.disabled());
+        final Box input = new Box(left, top + label + BedrockDataDrivenStyle.FIELD_GAP, inner, BedrockDataDrivenStyle.FIELD_HEIGHT);
+        OreUiImages.borderImage(graphics, this.images.named(field.disabled() ? BedrockDataDrivenStyle.FIELD_DISABLED_IMAGE
+                : BedrockDataDrivenStyle.FIELD_IMAGE), input.x(), input.y(), input.width(), input.height(),
+            BedrockDataDrivenStyle.FIELD_SLICE, BedrockDataDrivenStyle.FIELD_BORDER, false, -1);
+        this.labels(pass, "", field.description(), left, input.y() + input.height() + BedrockDataDrivenStyle.FIELD_GAP, inner, field.disabled());
+        final BedrockDataDrivenField box = this.fields.get(field);
+        if (box != null) {
+            final float[] padding = BedrockDataDrivenStyle.FIELD_PADDING;
+            final float textLeft = input.x() + padding[3];
+            final float textWidth = Math.max(1, input.width() - padding[1] - padding[3]);
+            box.setX(Math.round(input.x()));
+            box.setY(Math.round(input.y()));
+            box.setWidth(Math.round(input.width()));
+            box.setHeight(Math.round(input.height()));
+            scissor(graphics, textLeft, input.y(), textLeft + textWidth, input.y() + input.height());
+            try {
+                box.draw(graphics, textLeft, input.y() + padding[0], textWidth,
+                    field.disabled() ? BedrockDataDrivenStyle.INPUT_DISABLED : BedrockDataDrivenStyle.INPUT_TEXT);
+            } finally {
+                graphics.disableScissor();
+            }
+            if (box.isActive()) {
+                this.hits.add(new Hit(input, pass.clip(), () -> this.setFocused(box)));
+            }
+        }
+        return height;
+    }
+
+    // Drawing helpers ---------------------------------------------------------------------------------------------------
+
+    /** Clips to native UI units; Java's scissor rounds to its own GUI grid. */
+    private static void scissor(final GuiGraphicsExtractor graphics, final float x0, final float y0, final float x1, final float y1) {
+        NativeUiScissor.enable(graphics, new NativeUiLayout.Rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)));
+    }
+
+    private static void fill(final GuiGraphicsExtractor graphics, final float x0, final float y0, final float x1, final float y1, final int color) {
+        if ((color >>> 24) == 0) {
+            return;
+        }
+        final int left = Math.round(x0);
+        final int top = Math.round(y0);
+        final int right = Math.round(x1);
+        final int bottom = Math.round(y1);
+        if (left < right && top < bottom) {
+            graphics.fill(left, top, right, bottom, color);
+        }
+    }
+
+    /** OreUI specular: 0.2rem top and left lines in one color, bottom and right lines in another. */
+    private static void specular(final GuiGraphicsExtractor graphics, final float x, final float y, final float width, final float height,
+                                 final int top, final int bottom) {
+        fill(graphics, x, y, x + width, y + 1, top);
+        fill(graphics, x, y + 1, x + 1, y + height, top);
+        fill(graphics, x + 1, y + height - 1, x + width, y + height, bottom);
+        fill(graphics, x + width - 1, y + 1, x + width, y + height - 1, bottom);
+    }
+
+    // Input ------------------------------------------------------------------------------------------------------------
+
+    /** The event in native UI units, matching the hit boxes and edit boxes laid out by the last frame. */
+    private MouseButtonEvent local(final MouseButtonEvent event) {
+        final var viewport = this.viewport != null ? this.viewport : NativeUiViewport.current();
+        return new MouseButtonEvent(viewport.pointerX(event.x()), viewport.pointerY(event.y()), event.buttonInfo());
+    }
+
+    @Override
+    public boolean mouseClicked(final MouseButtonEvent javaEvent, final boolean doubleClick) {
+        if (javaEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+            return false;
+        }
+        final MouseButtonEvent event = this.local(javaEvent);
+        if (this.state.openDropdown() != null && this.menuRail != null && this.menuRail.track().contains(event.x(), event.y())) {
+            final float offset = (float) event.y() - this.menuRail.thumbTop();
+            final float height = this.menuRail.thumbHeight();
+            this.grabOffset = offset >= 0 && offset < height ? offset : height / 2;
+            this.draggingMenu = true;
+            this.menuScroll = this.menuRail.position(event.y(), this.grabOffset) * this.menuMaximum;
+            return true;
+        }
+        for (int index = this.hits.size() - 1; index >= 0; index--) {
+            final Hit hit = this.hits.get(index);
+            if (!hit.contains(event.x(), event.y())) {
+                continue;
+            }
+            final var previous = this.getFocused();
+            this.pressed = hit;
+            hit.action().run();
+            if (this.getFocused() instanceof EditBox box) {
+                box.mouseClicked(event, doubleClick);
+            } else if (previous != null && this.getFocused() == previous) {
+                this.setFocused(null);
+            }
+            this.drag(event.x());
+            return true;
+        }
+        this.setFocused(null);
+        return false;
+    }
+
+    @Override
+    public boolean mouseDragged(final MouseButtonEvent event, final double dragX, final double dragY) {
+        if (this.draggingMenu && this.state.openDropdown() != null && this.menuRail != null) {
+            this.menuScroll = this.menuRail.position(this.local(event).y(), this.grabOffset) * this.menuMaximum;
+            return true;
+        }
+        if (this.dragging != null) {
+            this.drag(this.local(event).x());
+            return true;
+        }
+        final var viewport = this.viewport != null ? this.viewport : NativeUiViewport.current();
+        return super.mouseDragged(this.local(event), viewport.pointerX(dragX), viewport.pointerY(dragY));
+    }
+
+    @Override
+    public boolean mouseReleased(final MouseButtonEvent event) {
+        this.draggingMenu = false;
+        this.dragging = null;
+        this.pressed = null;
+        return super.mouseReleased(this.local(event));
+    }
+
+    @Override
+    public boolean mouseScrolled(final double x, final double y, final double horizontal, final double vertical) {
+        if (this.state.openDropdown() != null) {
+            this.menuScroll = Math.clamp(this.menuScroll - (float) vertical * 18F, 0, this.menuMaximum);
+        } else {
+            this.scroll = Math.clamp(this.scroll - (float) vertical * 18F, 0, this.scrollMaximum);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(final KeyEvent event) {
+        if (this.getFocused() instanceof EditBox && (event.isEscape() || event.isConfirmation())) {
+            this.setFocused(null);
+            return true;
+        }
+        // OreUI's close button also answers E unless an input has focus.
+        if (event.key() == InputConstants.KEY_E && !(this.getFocused() instanceof EditBox) && this.state.form().close() != null) {
+            this.press(this.state.form().close(), true);
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    // Layout and drawing ----------------------------------------------------------------------------------------------
+
+    private record Box(float x, float y, float width, float height) {
+        boolean contains(final double px, final double py) {
+            return px >= this.x && py >= this.y && px < this.x + this.width && py < this.y + this.height;
+        }
+    }
+
+    /** A click target. {@code clip} is the visible region that accepts the click, or null. */
+    private record Hit(Box box, Box clip, Runnable action) {
+        boolean contains(final double x, final double y) {
+            return this.box.contains(x, y) && (this.clip == null || this.clip.contains(x, y));
+        }
+    }
+
+    private record MenuRail(Box track, float thumbTop, float thumbHeight) {
+        float position(final double y, final float grabOffset) {
+            return Math.clamp(((float) y - grabOffset - this.track.y()) / (this.track.height() - this.thumbHeight), 0F, 1F);
+        }
+    }
+
+    private record Slider(DataDrivenScreenUi.Slider slider, Box box) {
+    }
+
+    /** Drawing state for one pass; a measuring pass has no graphics and records nothing. */
+    private record Pass(GuiGraphicsExtractor graphics, int mouseX, int mouseY, Box clip) {
+        boolean measure() {
+            return this.graphics == null;
+        }
+
+        boolean hovered(final Box box) {
+            return box.contains(this.mouseX, this.mouseY) && (this.clip == null || this.clip.contains(this.mouseX, this.mouseY));
+        }
+    }
+
+}

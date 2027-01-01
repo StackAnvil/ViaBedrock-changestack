@@ -26,48 +26,96 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
 import com.viaversion.viafabricplus.bedrock.features.friends.BedrockFriendsService;
+import com.viaversion.viafabricplus.bedrock.lan.BedrockLanAddress;
+import com.viaversion.viafabricplus.bedrock.lan.BedrockLanSession;
+import net.pistonmaster.stackanvil.nethernet.BedrockLanWorld;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockHttpSession;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetInetSocketAddress;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetJsonRpcAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetLanAddress;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
+import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import io.netty.bootstrap.AbstractBootstrap;
-import io.netty.bootstrap.Bootstrap;
-import io.netty.channel.*;
-import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.server.network.EventLoopGroupHolder;
-import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
-import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.cloudburstmc.netty.channel.nethernet.NetherNetChannelFactory;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherChannelOption;
 import org.cloudburstmc.netty.channel.nethernet.config.NetherNetAddress;
-import org.cloudburstmc.netty.channel.nethernet.signaling.*;
+import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetClientSignaling;
+import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetDiscoverySignaling;
+import net.raphimc.viabedrock.netty.nethernet.BedrockHttpSignaling;
+import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetXboxRpcSignaling;
+import org.cloudburstmc.netty.channel.nethernet.signaling.NetherNetXboxSignaling;
 import org.cloudburstmc.netty.util.nethernet.OperatorIdentity;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.io.IOException;
+import io.netty.bootstrap.AbstractBootstrap;
+import io.netty.bootstrap.Bootstrap;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.SimpleChannelInboundHandler;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.io.IOException;
+import net.minecraft.network.Connection;
+import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.server.network.EventLoopGroupHolder;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.raphimc.viabedrock.protocol.storage.AuthData;
+import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
+import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(value = Connection.class, priority = 1001) // Apply after ViaFabricPlus' own connection mixin
+@Mixin(value = Connection.class, priority = 1001)
+// Apply after ViaFabricPlus' own connection mixin
 public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet<?>> {
+
+    @Unique
+    private BedrockLanSession viaFabricPlusBedrock$pendingLanSession;
+    @Unique
+    private BedrockHttpSignaling viaFabricPlusBedrock$pendingHttpSignaling;
+    @Unique
+    private AuthData viaFabricPlusBedrock$pendingIdentity;
+    @Shadow
+    private DisconnectionDetails disconnectionDetails;
 
     @Inject(method = "channelInactive", at = @At("HEAD"))
     private void leaveFriendWorld(final ChannelHandlerContext context, final CallbackInfo ci) {
         BedrockFriendsService.leaveIfCurrent(context.channel().remoteAddress());
     }
 
+    @Inject(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", at = @At(value = "INVOKE", target = "Lio/netty/channel/Channel;close()Lio/netty/channel/ChannelFuture;", remap = false))
+    private void publishBedrockDisconnectReason(final DisconnectionDetails details, final CallbackInfo ci) {
+        // The render thread can observe a closed channel before disconnect finishes waiting for close().
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) this).viaFabricPlus$getTargetVersion())) {
+            this.disconnectionDetails = details;
+        }
+    }
+
     @Override
     public void channelRegistered(final ChannelHandlerContext ctx) throws Exception {
+        if (this.viaFabricPlusBedrock$pendingLanSession != null) {
+            final UserConnection user = ((IConnection) this).viaFabricPlus$getUserConnection();
+            user.put(this.viaFabricPlusBedrock$pendingLanSession);
+            this.viaFabricPlusBedrock$pendingLanSession = null;
+        } else if (this.viaFabricPlusBedrock$pendingHttpSignaling != null) {
+            ((IConnection) this).viaFabricPlus$getUserConnection().put(new BedrockHttpSession(this.viaFabricPlusBedrock$pendingHttpSignaling));
+            this.viaFabricPlusBedrock$pendingHttpSignaling = null;
+        }
+        if (this.viaFabricPlusBedrock$pendingIdentity != null) {
+            ((IConnection) this).viaFabricPlus$getUserConnection().put(this.viaFabricPlusBedrock$pendingIdentity);
+            this.viaFabricPlusBedrock$pendingIdentity = null;
+        }
         super.channelRegistered(ctx);
-        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) this).viaFabricPlus$getTargetVersion())) { // Call channelActive manually when the channel is registered
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) this).viaFabricPlus$getTargetVersion())) {
+            // Call channelActive manually when the channel is registered
             this.channelActive(ctx);
         }
     }
@@ -80,7 +128,8 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
     @Inject(method = "connect", at = @At("HEAD"))
     private static void useCompatibleEventLoopGroup(final InetSocketAddress inetSocketAddress, final EventLoopGroupHolder eventLoopGroupHolder, final Connection connection, final CallbackInfoReturnable<ChannelFuture> cir, @Local(argsOnly = true) final LocalRef<EventLoopGroupHolder> eventLoopGroupHolderRef) {
         final ProtocolVersion targetVersion = ((IConnection) connection).viaFabricPlus$getTargetVersion();
-        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(targetVersion)) { // NetherNet requires NIO
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(targetVersion)) {
+            // NetherNet requires NIO
             eventLoopGroupHolderRef.set(EventLoopGroupHolder.remote(false));
         }
     }
@@ -91,10 +140,27 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
             return original.call(instance, channelTypeClass);
         }
 
-        final SocketAddress remote = address instanceof final NetherNetInetSocketAddress netherNetAddress ? netherNetAddress.getNetherNetAddress() : address;
+        final SocketAddress remote = address instanceof NetherNetInetSocketAddress netherNetAddress
+            ? netherNetAddress.getNetherNetAddress() : address;
+        final BedrockLanAddress lanAddress = remote instanceof BedrockLanAddress selected ? selected : null;
+        final MixinConnection mixinConnection = (MixinConnection) (Object) clientConnection;
+        if (lanAddress != null) {
+            mixinConnection.viaFabricPlusBedrock$pendingLanSession = new BedrockLanSession(lanAddress);
+            if (lanAddress.authMode() == BedrockLanWorld.AuthMode.SELF_SIGNED) {
+                mixinConnection.viaFabricPlusBedrock$pendingIdentity = AuthData.createSelfSigned(Minecraft.getInstance().getUser().getName());
+            }
+        }
+
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         final NetherNetClientSignaling signaling;
-        if (remote instanceof NetherNetLanAddress) {
+        if (remote instanceof InetSocketAddress || remote instanceof NetherNetHttpAddress) {
+            final BedrockHttpSignaling httpSignaling = new BedrockHttpSignaling();
+            mixinConnection.viaFabricPlusBedrock$pendingHttpSignaling = httpSignaling;
+            signaling = httpSignaling;
+            if (account == null) {
+                mixinConnection.viaFabricPlusBedrock$pendingIdentity = AuthData.createSelfSigned(Minecraft.getInstance().getUser().getName());
+            }
+        } else if (remote instanceof NetherNetLanAddress || remote instanceof BedrockLanAddress) {
             signaling = new NetherNetDiscoverySignaling();
         } else if (remote instanceof NetherNetAddress) {
             if (account == null) {
@@ -110,10 +176,14 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
                 ? new NetherNetXboxRpcSignaling(authorizationHeader)
                 : new NetherNetXboxSignaling(authorizationHeader);
         } else {
-            signaling = new NetherNetHTTPClientSignaling();
+            throw new IllegalArgumentException("Unsupported NetherNet address: " + remote);
         }
 
-        if (account != null) {
+        if (mixinConnection.viaFabricPlusBedrock$pendingIdentity != null) {
+            final AuthData authData = mixinConnection.viaFabricPlusBedrock$pendingIdentity;
+            instance.option(NetherChannelOption.NETHER_CLIENT_IDENTITY,
+                OperatorIdentity.fromToken(authData.getSessionKeyPair(), authData.getMultiplayerToken(), "self"));
+        } else if (account != null) {
             try {
                 final MinecraftMultiplayerToken token = account.getMinecraftMultiplayerToken().refresh();
                 instance.option(NetherChannelOption.NETHER_CLIENT_IDENTITY,
@@ -127,15 +197,20 @@ public abstract class MixinConnection extends SimpleChannelInboundHandler<Packet
 
     @WrapOperation(method = "connect", at = @At(value = "INVOKE", target = "Lio/netty/bootstrap/Bootstrap;connect(Ljava/net/InetAddress;I)Lio/netty/channel/ChannelFuture;", remap = false))
     private static ChannelFuture connectToNetherNetAddress(final Bootstrap instance, final InetAddress inetHost, final int inetPort, final Operation<ChannelFuture> original, @Local(argsOnly = true) final InetSocketAddress address, @Local(argsOnly = true) final Connection clientConnection) {
-        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) clientConnection).viaFabricPlus$getTargetVersion()) && address instanceof final NetherNetInetSocketAddress netherNetAddress) {
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(((IConnection) clientConnection).viaFabricPlus$getTargetVersion())
+            && address instanceof NetherNetInetSocketAddress netherNetAddress) {
             final SocketAddress remote = netherNetAddress.getNetherNetAddress();
             final SocketAddress connectAddress;
-            if (remote instanceof NetherNetLanAddress lanAddress) {
+            if (remote instanceof NetherNetHttpAddress httpAddress) {
+                connectAddress = new InetSocketAddress(httpAddress.host(), httpAddress.port());
+            } else if (remote instanceof NetherNetLanAddress lanAddress) {
                 connectAddress = new InetSocketAddress(lanAddress.host(), lanAddress.port());
+            } else if (remote instanceof BedrockLanAddress lanAddress) {
+                connectAddress = lanAddress.world().responder();
             } else {
                 connectAddress = remote;
             }
-            return instance.connect(connectAddress).addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
+            return instance.connect(connectAddress);
         }
         return original.call(instance, inetHost, inetPort);
     }

@@ -1,0 +1,27 @@
+{
+  "version": "1.26.60.5",
+  "protocol": 2225,
+  "executableSha256": "988f6a61403b4381aa41e6c66d64cce441b14e561a9b10f647c2758ef3f2672a",
+  "placement": "14192edf0",
+  "rangeSha256": "c5435a666c57c34b4881ad6bec7bb03f7fe43277d503a96829911b9cc6b29f64",
+  "scope": "Original type-3 local offset writes. Property validity, downstream propagation and invalidation are supplied boundaries. No live pixel comparison.",
+  "controls": [
+    {"name":"within-parent","flags":24,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[110.0,90.0]},
+    {"name":"exact-right-bottom-fit","flags":24,"anchor":[270.0,160.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[280.0,170.0]},
+    {"name":"past-right-bottom-fit","flags":24,"anchor":[270.25,160.25],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[220.25,120.25]},
+    {"name":"flip-both-axes","flags":24,"anchor":[310.0,190.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[260.0,150.0]},
+    {"name":"flip-x-only","flags":24,"anchor":[310.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[260.0,90.0]},
+    {"name":"flip-y-only","flags":24,"anchor":[100.0,190.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[110.0,150.0]},
+    {"name":"negative-parent-size","flags":24,"anchor":[270.0,160.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[320.0,200.0,-320.0,-200.0],"expected":[280.0,170.0]},
+    {"name":"retained-local-offset","flags":24,"anchor":[100.0,80.0],"origin":[10.0,20.0],"offset":[5.0,7.0],"size":[40,30],"parent":[0,0,320,200],"expected":[105.0,77.0]},
+    {"name":"zero-width-hides","flags":24,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[0.0,30.0],"parent":[0,0,320,200],"expected":[30000.0,30000.0]},
+    {"name":"zero-height-hides","flags":24,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40.0,0.0],"parent":[0,0,320,200],"expected":[30000.0,30000.0]},
+    {"name":"oversize-remains-left-of-parent","flags":24,"anchor":[2.0,2.0],"origin":[0,0],"offset":[0,0],"size":[400.0,30.0],"parent":[0,0,320,200],"expected":[-408.0,12.0]},
+    {"name":"unset-placement-flag","flags":16,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":null},
+    {"name":"follows-cursor-centers","flags":20,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[80.0,65.0]},
+    {"name":"follows-cursor-overrides-inside-parent","flags":28,"anchor":[310.0,190.0],"origin":[0,0],"offset":[0,0],"size":[40,30],"parent":[0,0,320,200],"expected":[290.0,175.0]},
+    {"name":"follows-cursor-retains-local-offset","flags":28,"anchor":[100.0,80.0],"origin":[10.0,20.0],"offset":[5.0,7.0],"size":[40,30],"parent":[0,0,320,200],"expected":[75.0,52.0]},
+    {"name":"follows-cursor-zero-width-does-not-hide","flags":28,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[0.0,30.0],"parent":[0,0,320,200],"expected":[100.0,65.0]},
+    {"name":"follows-cursor-zero-height-does-not-hide","flags":28,"anchor":[100.0,80.0],"origin":[0,0],"offset":[0,0],"size":[40.0,0.0],"parent":[0,0,320,200],"expected":[80.0,80.0]}
+  ]
+}

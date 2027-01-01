@@ -21,11 +21,10 @@ package com.viaversion.viafabricplus.bedrock.settings.base;
 
 import com.google.gson.JsonObject;
 import com.viaversion.viafabricplus.api.settings.base.Setting;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
-import java.util.function.Supplier;
-
-public final class ActionSetting implements Setting {
+public class ActionSetting implements Setting {
 
     private final Component name;
     private final Supplier<Component> value;

@@ -22,13 +22,12 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
-import com.viaversion.viafabricplus.injection.access.core.IServerData;
-import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -37,12 +36,17 @@ public abstract class MixinJoinMultiplayerScreen {
 
     @WrapOperation(method = "join(Lnet/minecraft/client/multiplayer/ServerData;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/resolver/ServerAddress;parseString(Ljava/lang/String;)Lnet/minecraft/client/multiplayer/resolver/ServerAddress;"))
     private ServerAddress replaceDefaultPort(final String input, final Operation<ServerAddress> original, @Local(argsOnly = true) final ServerData data) {
-        final IServerData mixinServerInfo = (IServerData) data;
-
-        final ProtocolVersion version = mixinServerInfo.viaFabricPlus$forcedVersion() != null && !mixinServerInfo.viaFabricPlus$passedDirectConnectScreen()
-            ? mixinServerInfo.viaFabricPlus$forcedVersion()
-            : ViaFabricPlus.api().targetVersion();
-        return original.call(ViaFabricPlusBedrock.impl().settings().replaceDefaultPort(input, version));
+        final var version = BedrockConnectionUtil.connectionVersion(data);
+        final var addon = ViaFabricPlusBedrock.impl();
+        if (BedrockProtocolVersion.BEDROCK_LATEST.equals(version)) {
+            final var accounts = addon.account();
+            final String key = accounts.serverKey(input);
+            final var preferred = key == null ? null : accounts.forServer(key);
+            if (preferred != null) {
+                accounts.select(preferred);
+            }
+        }
+        return original.call(addon.settings().replaceDefaultPort(input, version));
     }
 
 }

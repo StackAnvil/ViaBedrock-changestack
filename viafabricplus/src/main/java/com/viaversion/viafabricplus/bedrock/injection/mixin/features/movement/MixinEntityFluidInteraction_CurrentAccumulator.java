@@ -19,28 +19,77 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
-import com.llamalad7.mixinextras.expression.Definition;
-import com.llamalad7.mixinextras.expression.Expression;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
-import com.viaversion.viafabricplus.ViaFabricPlus;
+import net.pistonmaster.stackanvil.movement.MotionVector;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.movement.replay.FluidPhysicsState;
+import com.viaversion.viafabricplus.bedrock.movement.replay.PhysicalStateAccess;
+import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityFluidInteraction;
-import net.minecraft.world.entity.player.Player;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
+import net.minecraft.world.phys.Vec3;
+import net.pistonmaster.stackanvil.movement.FluidCurrent;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityFluidInteraction.CurrentAccumulator.class)
-public abstract class MixinEntityFluidInteraction_CurrentAccumulator {
+public abstract class MixinEntityFluidInteraction_CurrentAccumulator implements PhysicalStateAccess.FluidAccumulator {
 
-    // Bedrock normalizes the accumulated current for players as well
-    @Definition(id = "entity", local = @Local(type = Entity.class, argsOnly = true))
-    @Definition(id = "Player", type = Player.class)
-    @Expression("entity instanceof Player")
-    @ModifyExpressionValue(method = "getImpulse", at = @At("MIXINEXTRAS:EXPRESSION"))
-    private boolean normalizeInsteadScale(final boolean original) {
-        return !ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) && original;
+    @Shadow
+    private double height;
+    @Shadow
+    private Vec3 accumulatedCurrent;
+    @Shadow
+    private int currentCount;
+    @Unique
+    private final FluidCurrent bedrockCurrent = new FluidCurrent();
+    @Unique
+    private float nativeStrength;
+
+    @Override
+    public FluidPhysicsState.Current captureFluidCurrent() {
+        return new FluidPhysicsState.Current(this.height, this.accumulatedCurrent, this.currentCount, this.bedrockCurrent.snapshot(), this.nativeStrength);
+    }
+
+    @Override
+    public void restoreFluidCurrent(final FluidPhysicsState.Current state) {
+        this.nativeStrength = state.strength();
+        this.height = state.height();
+        this.accumulatedCurrent = state.current();
+        this.currentCount = state.count();
+        this.bedrockCurrent.restore(state.nativeCurrent());
+    }
+
+    @Inject(method = "reset", at = @At("RETURN"))
+    private void resetBedrockCurrent(final CallbackInfo ci) {
+        this.bedrockCurrent.reset();
+    }
+
+    @Inject(method = "accumulate", at = @At("HEAD"), cancellable = true)
+    private void accumulateBedrockCurrent(final Vec3 current, final CallbackInfo ci) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
+            this.bedrockCurrent.accumulate((float) current.x, (float) current.y, (float) current.z);
+            ci.cancel();
+        }
+    }
+
+    @Override
+    public void setNativeStrength(final float strength) {
+        this.nativeStrength = strength;
+    }
+
+    @Inject(method = "getImpulse", at = @At("HEAD"), cancellable = true)
+    private void getBedrockImpulse(final Entity entity, final double strength, final CallbackInfoReturnable<Vec3> ci) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
+            return;
+        }
+        final Vec3 motion = entity.getDeltaMovement();
+        final MotionVector entering = new MotionVector((float) motion.x, (float) motion.y, (float) motion.z);
+        final MotionVector result = this.bedrockCurrent.apply(entering, this.nativeStrength);
+        ci.setReturnValue(result == entering ? Vec3.ZERO : new Vec3(result.x(), result.y(), result.z()).subtract(motion));
     }
 
 }

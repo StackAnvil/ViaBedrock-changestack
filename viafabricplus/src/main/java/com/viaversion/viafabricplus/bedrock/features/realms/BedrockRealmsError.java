@@ -19,17 +19,16 @@
  */
 package com.viaversion.viafabricplus.bedrock.features.realms;
 
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import net.lenni0451.commons.httpclient.exceptions.HttpRequestException;
 import net.minecraft.network.chat.Component;
 import net.raphimc.minecraftauth.extra.realms.exception.RealmsRequestException;
 import org.jetbrains.annotations.Nullable;
 
-import java.net.SocketTimeoutException;
-import java.net.http.HttpTimeoutException;
-
 public final class BedrockRealmsError {
 
-    private static final int TIMELINE_OPT_IN_REQUIRED = 6015;
+    private static final int TIMELINE_OPT_IN_REQUIRED = RealmsRequestException.ERROR_TIMELINE_OPT_IN_REQUIRED;
 
     private BedrockRealmsError() {
     }

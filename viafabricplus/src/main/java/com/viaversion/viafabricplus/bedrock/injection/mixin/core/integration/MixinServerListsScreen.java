@@ -20,8 +20,9 @@
 package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.BedrockServerList;
+import net.minecraft.client.Minecraft;
 import com.viaversion.viafabricplus.bedrock.screen.impl.friends.BedrockFriendsScreen;
-import com.viaversion.viafabricplus.bedrock.screen.impl.realms.BedrockRealmsScreen;
 import com.viaversion.viafabricplus.screen.base.VFPPopup;
 import com.viaversion.viafabricplus.screen.impl.serverlist.ServerListsScreen;
 import net.minecraft.client.gui.components.Button;
@@ -51,8 +52,18 @@ public abstract class MixinServerListsScreen extends VFPPopup {
     private void addBedrockServerLists(final ScreenRectangle body, final CallbackInfo ci) {
         final int x = body.left() + (body.width() - Button.BIG_WIDTH) / 2;
         final int y = body.top() + BUTTON_MARGIN + 2 * (Button.DEFAULT_HEIGHT + BUTTON_MARGIN); // Below ViaFabricPlus' own server lists
-        this.viaFabricPlusBedrock$addServerList(BedrockRealmsScreen.TITLE, () -> new BedrockRealmsScreen().open(this.prevScreen), x, y);
+        this.viaFabricPlusBedrock$addDestination(BedrockServerList.REALMS, x, y);
         this.viaFabricPlusBedrock$addServerList(BedrockFriendsScreen.TITLE, () -> new BedrockFriendsScreen().open(this.prevScreen), x, y + Button.DEFAULT_HEIGHT + BUTTON_MARGIN);
+        this.viaFabricPlusBedrock$addDestination(BedrockServerList.LAN, x, y + 2 * (Button.DEFAULT_HEIGHT + BUTTON_MARGIN));
+        this.viaFabricPlusBedrock$addDestination(BedrockServerList.FEATURED, x, y + 3 * (Button.DEFAULT_HEIGHT + BUTTON_MARGIN));
+    }
+
+    @Unique
+    private void viaFabricPlusBedrock$addDestination(final BedrockServerList destination, final int x, final int y) {
+        final Button button = destination.createButton(this.prevScreen, ViaFabricPlusBedrock.impl().account().get() != null,
+                Minecraft.getInstance().getConnection() != null);
+        button.setRectangle(Button.BIG_WIDTH, Button.DEFAULT_HEIGHT, x, y);
+        this.addRenderableWidget(button);
     }
 
     @Unique

@@ -21,6 +21,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.misc;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.party.BedrockPartyTravel;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -34,9 +36,16 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MixinMinecraft {
+
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void tickBedrockPartyTravel(final CallbackInfo ci) {
+        BedrockPartyTravel.tick((Minecraft) (Object) this);
+    }
 
     @Shadow
     public abstract @Nullable Entity getCameraEntity();

@@ -19,7 +19,12 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.block;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.bedrock.input.BedrockItemUse;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import java.util.Map;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -29,7 +34,6 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.NonNull;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
@@ -38,8 +42,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-
-import java.util.Map;
 
 @Mixin(TrapDoorBlock.class)
 public abstract class MixinTrapDoorBlock extends HorizontalDirectionalBlock {
@@ -72,15 +74,22 @@ public abstract class MixinTrapDoorBlock extends HorizontalDirectionalBlock {
 
     @Redirect(method = "getShape", at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/block/TrapDoorBlock;SHAPES:Ljava/util/Map;", opcode = Opcodes.GETSTATIC))
     private Map<Direction, VoxelShape> changeOutlineShape() {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
             return viaFabricPlusBedrock$shapes;
         }
         return SHAPES;
     }
 
+    @Inject(method = "getStateForPlacement", at = @At("RETURN"), cancellable = true)
+    private void retainHeldPlacement(final BlockPlaceContext context, final CallbackInfoReturnable<BlockState> cir) {
+        if (cir.getReturnValue() != null) {
+            cir.setReturnValue(BedrockItemUse.placement(cir.getReturnValue()));
+        }
+    }
+
     @Override
     public @NonNull VoxelShape getOcclusionShape(final @NonNull BlockState state) {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
             return SHAPES.get(state.getValue(OPEN) ? state.getValue(FACING) : (state.getValue(HALF) == Half.TOP ? Direction.DOWN : Direction.UP));
         } else {
             return super.getOcclusionShape(state);

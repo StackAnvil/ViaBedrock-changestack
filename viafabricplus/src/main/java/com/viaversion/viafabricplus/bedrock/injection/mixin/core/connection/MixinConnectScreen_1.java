@@ -19,29 +19,85 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.core.connection;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.screen.FeelPresetScreen;
+import com.viaversion.viafabricplus.bedrock.servers.BedrockServerConnection;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelPresetJoin;
 import com.viaversion.viafabricplus.injection.access.core.IConnection;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.io.IOException;
+import java.security.KeyPair;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.Connection;
 import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 import net.raphimc.minecraftauth.bedrock.model.MinecraftMultiplayerToken;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.protocol.storage.AuthData;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.io.IOException;
-import java.security.KeyPair;
-import java.util.UUID;
-
 @Mixin(targets = "net.minecraft.client.gui.screens.ConnectScreen$1")
 public abstract class MixinConnectScreen_1 {
+
+    @Shadow
+    @Final
+    private ConnectScreen this$0;
+    @Shadow
+    @Final
+    private ServerData val$server;
+
+    @WrapMethod(method = "run")
+    private void scopeFeelChoice(final Operation<Void> original) {
+        FeelPresetJoin.run(this::viaFabricPlusBedrock$confirm, () -> original.call());
+    }
+
+    // ViaFabricPlus resolves forced, cached and auto-detected versions inside its Optional.get wrapper.
+    @Inject(method = "run", at = @At(value = "INVOKE", target = "Ljava/util/Optional;get()Ljava/lang/Object;",
+            remap = false, shift = At.Shift.AFTER), cancellable = true)
+    private void stopCancelledJoin(final CallbackInfo ci) {
+        if (FeelPresetJoin.cancelled()) {
+            ci.cancel();
+        }
+    }
+
+    @Unique
+    private boolean viaFabricPlusBedrock$confirm(final ProtocolVersion resolved) {
+        final var settings = ViaFabricPlusBedrock.impl().settings();
+        if (!settings.needsFeelChoice(resolved)) {
+            return true;
+        }
+
+        final Minecraft client = Minecraft.getInstance();
+        final ConnectScreen connecting = this.this$0;
+        final var decision = new CompletableFuture<Boolean>();
+        CompletableFuture.runAsync(() -> {
+            if (client.gui.screen() != connecting) {
+                decision.complete(false);
+                return;
+            }
+            client.gui.setScreen(new FeelPresetScreen(((ConnectScreenAccess) connecting).viaFabricPlusBedrock$parent(), preset -> {
+                settings.chooseFeel(preset);
+                decision.complete(true);
+                client.gui.setScreen(connecting);
+            }, () -> decision.complete(false)));
+        }, client).join();
+        return decision.join();
+    }
 
     @WrapOperation(method = "run", at = @At(value = "INVOKE", target = "Ljava/lang/Exception;getMessage()Ljava/lang/String;", remap = false))
     private String handleNullExceptionMessage(final Exception instance, final Operation<String> original) {
@@ -56,6 +112,10 @@ public abstract class MixinConnectScreen_1 {
         }
 
         final UserConnection connection = ((IConnection) clientConnection).viaFabricPlus$getUserConnection();
+        BedrockServerConnection.configureMatchmaking(this.val$server, connection);
+        if (connection.has(AuthData.class)) {
+            return; // Signaling and game login must retain the same identity and session key.
+        }
         final BedrockAuthManager account = ViaFabricPlusBedrock.impl().account().get();
         if (account == null) {
             ViaFabricPlusBedrock.impl().logger().warn("Could not get Bedrock account. Joining online mode servers will not work!");

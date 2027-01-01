@@ -31,7 +31,7 @@ public abstract class MixinVFPPopup {
     @ModifyExpressionValue(method = "init", at = @At(value = "FIELD", target = "Lcom/viaversion/viafabricplus/screen/base/VFPPopup;bodyHeight:I"))
     private int makeRoomForBedrockServerLists(final int bodyHeight) {
         if ((Object) this instanceof ServerListsScreen) {
-            return bodyHeight + 2 * (20 + 3); // Two more rows of ServerListsScreen's button height and margin
+            return bodyHeight + 4 * (20 + 3); // Four more rows of ServerListsScreen's button height and margin
         } else {
             return bodyHeight;
         }

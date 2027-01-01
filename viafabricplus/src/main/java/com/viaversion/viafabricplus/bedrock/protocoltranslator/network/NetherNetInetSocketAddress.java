@@ -27,8 +27,18 @@ public final class NetherNetInetSocketAddress extends InetSocketAddress {
     private final SocketAddress netherNetAddress;
 
     public NetherNetInetSocketAddress(final SocketAddress netherNetAddress) {
-        super("nethernet.viafabricplus.localhost", 0);
+        super(host(netherNetAddress), port(netherNetAddress));
         this.netherNetAddress = netherNetAddress;
+    }
+
+    private static String host(final SocketAddress netherNetAddress) {
+        return netherNetAddress instanceof NetherNetHttpAddress http
+            ? http.host()
+            : "nethernet.viafabricplus.localhost";
+    }
+
+    private static int port(final SocketAddress netherNetAddress) {
+        return netherNetAddress instanceof NetherNetHttpAddress http ? http.port() : 0;
     }
 
     public SocketAddress getNetherNetAddress() {

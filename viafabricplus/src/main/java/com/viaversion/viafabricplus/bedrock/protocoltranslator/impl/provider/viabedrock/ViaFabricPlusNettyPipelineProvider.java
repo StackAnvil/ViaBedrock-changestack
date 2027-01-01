@@ -21,14 +21,19 @@ package com.viaversion.viafabricplus.bedrock.protocoltranslator.impl.provider.vi
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import io.netty.channel.Channel;
+import javax.crypto.SecretKey;
 import net.minecraft.network.HandlerNames;
 import net.raphimc.viabedrock.netty.CompressionCodec;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PacketCompressionAlgorithm;
 import net.raphimc.viabedrock.protocol.provider.NettyPipelineProvider;
 
-import javax.crypto.SecretKey;
-
 public final class ViaFabricPlusNettyPipelineProvider extends NettyPipelineProvider {
+
+    @Override
+    public boolean isJavaOutboundReady(final UserConnection user) {
+        final var pipeline = user.getChannel().pipeline();
+        return pipeline.get(HandlerNames.ENCODER) != null && pipeline.get(HandlerNames.OUTBOUND_CONFIG) == null;
+    }
 
     @Override
     public void enableCompression(final UserConnection user, final PacketCompressionAlgorithm preferredCompressionAlgorithm, final int threshold) {

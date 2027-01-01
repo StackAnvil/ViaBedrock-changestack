@@ -19,7 +19,10 @@
  */
 package com.viaversion.viafabricplus.bedrock.screen.impl.settings;
 
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
+import com.viaversion.viafabricplus.api.settings.base.BooleanSetting;
 import com.viaversion.viafabricplus.bedrock.settings.base.ActionSetting;
+import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import com.viaversion.viafabricplus.screen.base.VFPScreen;
 import com.viaversion.viafabricplus.screen.base.list.VFPListEntry;
 import net.minecraft.ChatFormatting;
@@ -34,9 +37,37 @@ public final class ActionListEntry extends VFPListEntry {
     private static final int VALUE_MARGIN = 2;
 
     private final ActionSetting setting;
+    private final Component hint;
 
     public ActionListEntry(final ActionSetting setting) {
         this.setting = setting;
+        this.hint = null;
+    }
+
+    public ActionListEntry(final BooleanSetting toggle, final FeelFeature feature) {
+        this.setting = new ActionSetting(toggle.name(), () -> {
+            final var state = Component.translatable(toggle.isActive() ? "base.viafabricplus.on" : "base.viafabricplus.off");
+            return feature.enabled() != toggle.isActive() && BedrockInputPermissions.isBedrockConnection()
+                    ? Component.translatable("bedrock_settings.viafabricplus.feel_pending", state) : state;
+        }, () -> toggle.setActive(!toggle.isActive()));
+        final String hintKey = switch (feature) {
+            case NATIVE_HOTBAR, NATIVE_STATUS_EFFECTS, NATIVE_TITLES, NATIVE_TOASTS, NATIVE_CAMERA,
+                    NATIVE_ACTIONBAR, NATIVE_CHAT, NATIVE_SIDEBAR,
+                    NATIVE_DEATH_SCREEN, NATIVE_INVENTORY_SCREENS, NATIVE_WORLD_ACTORS, NATIVE_FOG -> "feel_fallback";
+            case NATIVE_USE_CONTROLS -> "feel_use_controls";
+            case NATIVE_SLEEP_CONTROLS -> "feel_sleep_controls";
+            default -> "feel_missing";
+        };
+        this.hint = Component.translatable("bedrock_settings.viafabricplus." + (feature.reconnect() ? "feel_reconnect" : "feel_now"))
+                .append(" ").append(Component.translatable("bedrock_settings.viafabricplus." + hintKey));
+    }
+
+    @Override
+    public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
+        super.extractContent(graphics, hovered);
+        if (hovered && this.hint != null) {
+            graphics.setTooltipForNextFrame(Minecraft.getInstance().font, this.hint, getContentX(), getContentY() + getContentHeight());
+        }
     }
 
     @Override

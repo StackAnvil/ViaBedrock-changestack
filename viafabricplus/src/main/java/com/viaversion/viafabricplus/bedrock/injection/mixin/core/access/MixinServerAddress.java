@@ -21,6 +21,8 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.core.access;
 
 import com.viaversion.viafabricplus.bedrock.injection.access.IServerAddress;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetAddressParser;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
+import java.net.SocketAddress;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.QueryProperties;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,8 +30,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.net.SocketAddress;
 
 @Mixin(ServerAddress.class)
 public abstract class MixinServerAddress implements IServerAddress {
@@ -44,7 +44,10 @@ public abstract class MixinServerAddress implements IServerAddress {
         }
         final SocketAddress netherNetAddress = NetherNetAddressParser.parse(input);
         if (netherNetAddress != null) {
-            final ServerAddress address = new ServerAddress("nethernet.viafabricplus.localhost", 25565, QueryProperties.EMPTY);
+            // ViaBedrock uses the handshake host and port for the Bedrock login's ServerAddress.
+            final ServerAddress address = netherNetAddress instanceof NetherNetHttpAddress http
+                ? new ServerAddress(http.host(), http.port(), QueryProperties.EMPTY)
+                : new ServerAddress("nethernet.viafabricplus.localhost", 25565, QueryProperties.EMPTY);
             ((IServerAddress) (Object) address).viaFabricPlusBedrock$setNetherNetAddress(netherNetAddress);
             cir.setReturnValue(address);
         }

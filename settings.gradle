@@ -15,4 +15,7 @@ plugins {
 
 rootProject.name = "ViaBedrock"
 
+if (providers.gradleProperty("stackanvilViaFabricPlusVersion").present) {
+    include("viafabricplus")
+}
 include("viaproxy")

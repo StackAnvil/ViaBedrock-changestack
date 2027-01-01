@@ -49,10 +49,10 @@ public abstract class MixinBambooStalkBlock {
     public static IntegerProperty AGE;
 
     @Unique
-    private static final VoxelShape viaFabricPlusBedrock$shape_small = Block.box(8D, 0.0D, 8D, 10D, 16.0D, 10D);
+    private static final VoxelShape viaFabricPlusBedrock$shape_small = Block.box(7D, 0.0D, 7D, 9D, 16.0D, 9D);
 
     @Unique
-    private static final VoxelShape viaFabricPlusBedrock$shape_large = Block.box(8D, 0.0D, 8D, 11D, 16.0D, 11D);
+    private static final VoxelShape viaFabricPlusBedrock$shape_large = Block.box(6.5D, 0.0D, 6.5D, 9.5D, 16.0D, 9.5D);
 
     @Inject(method = {"getShape", "getCollisionShape"}, at = @At("HEAD"), cancellable = true)
     private void fixBambooShape(final BlockState state, final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {

@@ -19,7 +19,7 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.features.movement;
 
-import com.viaversion.viafabricplus.ViaFabricPlus;
+import com.viaversion.viafabricplus.bedrock.input.BedrockInputPermissions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
@@ -32,7 +32,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import org.jspecify.annotations.NonNull;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -60,14 +59,14 @@ public abstract class MixinHoneyBlock extends Block {
 
     @Inject(method = "getCollisionShape", at = @At("RETURN"), cancellable = true)
     private void changeCollisionShape(final BlockState state, final BlockGetter level, final BlockPos pos, final CollisionContext context, final CallbackInfoReturnable<VoxelShape> cir) {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
             cir.setReturnValue(viaFabricPlusBedrock$shape);
         }
     }
 
     @Inject(method = "entityInside", at = @At("HEAD"), cancellable = true)
     private void applyBedrockHoneyCollision(final BlockState state, final Level level, final BlockPos pos, final Entity entity, final InsideBlockEffectApplier effectApplier, final boolean isPrecise, final CallbackInfo ci) {
-        if (!ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (!BedrockInputPermissions.isBedrockConnection()) {
             return;
         }
 
@@ -82,7 +81,7 @@ public abstract class MixinHoneyBlock extends Block {
 
     @Override
     public void stepOn(final @NonNull Level world, final @NonNull BlockPos pos, final @NonNull BlockState state, final @NonNull Entity entity) {
-        if (ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (BedrockInputPermissions.isBedrockConnection()) {
             final double absoluteY = Math.abs(entity.getDeltaMovement().y);
             if (absoluteY < 0.1 && !entity.isSteppingCarefully()) {
                 final double frictionFactor = 0.4 + absoluteY * 0.2;
@@ -95,17 +94,17 @@ public abstract class MixinHoneyBlock extends Block {
 
     @Override
     public float getFriction() {
-        return ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) ? 0.8F : super.getFriction();
+        return BedrockInputPermissions.isBedrockConnection() ? 0.8F : super.getFriction();
     }
 
     @Override
     public float getSpeedFactor() {
-        return ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) ? 1F : super.getSpeedFactor();
+        return BedrockInputPermissions.isBedrockConnection() ? 1F : super.getSpeedFactor();
     }
 
     @Override
     public float getJumpFactor() {
-        return ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST) ? 0.6F : super.getJumpFactor();
+        return BedrockInputPermissions.isBedrockConnection() ? 0.6F : super.getJumpFactor();
     }
 
 }

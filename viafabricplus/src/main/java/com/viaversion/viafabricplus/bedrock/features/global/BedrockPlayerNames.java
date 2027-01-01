@@ -24,13 +24,13 @@ import com.viaversion.viafabricplus.ViaFabricPlus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.PlayerTeam;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 
 /**
- * ViaBedrock names each Bedrock player's Java profile with an invisible encoded UUID and puts the
- * visible name in the prefix of that player's vb_ team. Java screens that print the profile name
- * directly would otherwise show a blank name.
+ * ViaBedrock uses invisible profile names. The roster can arrive before the player entity
+ * and its display name can differ from the name tag on the player's team.
  */
 public final class BedrockPlayerNames {
 
@@ -39,16 +39,30 @@ public final class BedrockPlayerNames {
     private BedrockPlayerNames() {
     }
 
+    public static boolean isBedrockConnection() {
+        return ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST);
+    }
+
     public static String visibleName(final GameProfile profile) {
         final ClientPacketListener connection = Minecraft.getInstance().getConnection();
-        if (connection == null || !ViaFabricPlus.api().targetVersion().equals(BedrockProtocolVersion.BEDROCK_LATEST)) {
+        if (connection == null || !isBedrockConnection()) {
             return profile.name();
         }
         return visibleName(connection.getPlayerInfo(profile.id()), profile.name());
     }
 
     static String visibleName(final PlayerInfo info, final String profileName) {
-        final PlayerTeam team = info == null ? null : info.getTeam();
+        if (info == null) {
+            return profileName;
+        }
+        final Component displayName = info.getTabListDisplayName();
+        if (displayName != null) {
+            final String name = displayName.getString();
+            if (!name.isEmpty()) {
+                return name;
+            }
+        }
+        final PlayerTeam team = info.getTeam();
         if (team == null || !team.getName().startsWith(TEAM_PREFIX)) {
             return profileName;
         }

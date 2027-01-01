@@ -1,0 +1,622 @@
+{
+  "source": "Official Bedrock 1.26.60.5, protocol 2225, 1280x720, native UI scale 2. Static authored labels and nested clipping parents. Expected hashes come from native white glyph pixels.",
+  "glyphRows": [
+    "10001",
+    "10001",
+    "10001",
+    "10001",
+    "10101",
+    "11011",
+    "10001"
+  ],
+  "glyphAdvance": 6,
+  "glyphCount": 8,
+  "controls": [
+    {
+      "name": "reference_0",
+      "origin": [
+        20,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "798930de50b046aee0bbd053901068457515649f391eac1db63f0c2d7639c9e9"
+    },
+    {
+      "name": "reference_1",
+      "origin": [
+        120.125,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "7c5b2b9f59ab69e73824674ee2feb79f05ab92a90933c7a9f0bd8426baefbf2f"
+    },
+    {
+      "name": "reference_2",
+      "origin": [
+        220.25,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "7686350218201f5db4825735f6cfc7913da1a7a49dda3acd2296755fd3009a03"
+    },
+    {
+      "name": "reference_3",
+      "origin": [
+        320.375,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "6404c25aaff9f5147290d2aae4832f8bbe6fa13655f5e2eb711ce027caa52792"
+    },
+    {
+      "name": "reference_4",
+      "origin": [
+        420.5,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "488580e2a46b04e4dcf448bfda99bde4405194df7e4322daa9cb69c8ab2ab639"
+    },
+    {
+      "name": "reference_5",
+      "origin": [
+        520.75,
+        20
+      ],
+      "clips": [],
+      "pixels": 544,
+      "maskSha256": "1e97b60e3749c89140aca23aa3d725b006a375bb4c0a3d37827f7fb6c8735352"
+    },
+    {
+      "name": "left_0",
+      "origin": [
+        18,
+        60
+      ],
+      "clips": [
+        [
+          20,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "b0a27457854512d6d84e8419a634e8c97025e88741e256b5697cd63f64ec774f"
+    },
+    {
+      "name": "left_1",
+      "origin": [
+        118.125,
+        60
+      ],
+      "clips": [
+        [
+          120.125,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "17a22353171bfcfd76b14fa85a03b1ea9fee71e1430ee247e4550e79027001df"
+    },
+    {
+      "name": "left_2",
+      "origin": [
+        218.25,
+        60
+      ],
+      "clips": [
+        [
+          220.25,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "c2d08a20457246b63272ae2da26fb13ca8298dfa712c0a5ed486ce8f620126e0"
+    },
+    {
+      "name": "left_3",
+      "origin": [
+        318.375,
+        60
+      ],
+      "clips": [
+        [
+          320.375,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "1a4f98dc905cac3bb6135926603935557a5b058af9f80dbe2f40a651a352a615"
+    },
+    {
+      "name": "left_4",
+      "origin": [
+        418.5,
+        60
+      ],
+      "clips": [
+        [
+          420.5,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "327c1356494dbe1ec9a5b9eead4439edfa6622e6031abeed7cf920626e296a7c"
+    },
+    {
+      "name": "left_5",
+      "origin": [
+        518.75,
+        60
+      ],
+      "clips": [
+        [
+          520.75,
+          60,
+          70.25,
+          10
+        ]
+      ],
+      "pixels": 512,
+      "maskSha256": "ecc77fe2b8066dbc40163c54b675644b5f367ca79d15dfb174e6d296833e4563"
+    },
+    {
+      "name": "right_0",
+      "origin": [
+        20,
+        110
+      ],
+      "clips": [
+        [
+          20,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "0609d8eb6f07fb5d049be4931785103dec57e0cd4ccb4ae10cc85b2e7e9c25ae"
+    },
+    {
+      "name": "right_1",
+      "origin": [
+        120.125,
+        110
+      ],
+      "clips": [
+        [
+          120.125,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "faea538e1058e602ea279dd158fe5bb615fddc358c3b5fb1f7f69218a38121ff"
+    },
+    {
+      "name": "right_2",
+      "origin": [
+        220.25,
+        110
+      ],
+      "clips": [
+        [
+          220.25,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "266028bebf322ffd5f891204aa373e0a7805070f9136cca9dc73527cea1f4c88"
+    },
+    {
+      "name": "right_3",
+      "origin": [
+        320.375,
+        110
+      ],
+      "clips": [
+        [
+          320.375,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "3858a533db07bcac636d73020e7ef1682092f2f002dbbcb7e1cdd4c909a0df4f"
+    },
+    {
+      "name": "right_4",
+      "origin": [
+        420.5,
+        110
+      ],
+      "clips": [
+        [
+          420.5,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "2787aa39af6ba70aad7886de469ba23da05d5cfbd2ebdeb475be4dbd74f41a6a"
+    },
+    {
+      "name": "right_5",
+      "origin": [
+        520.75,
+        110
+      ],
+      "clips": [
+        [
+          520.75,
+          110,
+          40.25,
+          10
+        ]
+      ],
+      "pixels": 448,
+      "maskSha256": "49981364a37f663aa02d1a3a20ed7726da87c0687247dddf11969c20deac251f"
+    },
+    {
+      "name": "top_0",
+      "origin": [
+        20,
+        157
+      ],
+      "clips": [
+        [
+          20,
+          160,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "78241313eee2fa5a4d7e3a8d2cbbeb26ccb82bc9811897def8dac7dd221d470c"
+    },
+    {
+      "name": "top_1",
+      "origin": [
+        120.125,
+        157.125
+      ],
+      "clips": [
+        [
+          120.125,
+          160.125,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "a566bbc1f4a91cf52c4bf7a4e1df1f08740979425d6c29ca67da9396623b0092"
+    },
+    {
+      "name": "top_2",
+      "origin": [
+        220.25,
+        157.25
+      ],
+      "clips": [
+        [
+          220.25,
+          160.25,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "861755bca3407b0eed11988ad9a6824284f9dd91e8fc8c61400142f936160583"
+    },
+    {
+      "name": "top_3",
+      "origin": [
+        320.375,
+        157.375
+      ],
+      "clips": [
+        [
+          320.375,
+          160.375,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "e4031f1b0c2d10e9296343bf50101b4b07f2a6280ca11f31e87ff02589d98896"
+    },
+    {
+      "name": "top_4",
+      "origin": [
+        420.5,
+        157.5
+      ],
+      "clips": [
+        [
+          420.5,
+          160.5,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "3dbd04fbff30740a43334f67a349f67dae2596ac58fc598e75302d718f6d2083"
+    },
+    {
+      "name": "top_5",
+      "origin": [
+        520.75,
+        157.75
+      ],
+      "clips": [
+        [
+          520.75,
+          160.75,
+          90,
+          6.25
+        ]
+      ],
+      "pixels": 416,
+      "maskSha256": "1a533a0b11731c836f58a29fbab8d714e5ae1a7a133a40d935ca6234e227fb1e"
+    },
+    {
+      "name": "bottom_0",
+      "origin": [
+        20,
+        210
+      ],
+      "clips": [
+        [
+          20,
+          210,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "ed027eac70ad4d8cc173595b64d19b8eae7b053aab8385c5adf2a2e7dd8fef57"
+    },
+    {
+      "name": "bottom_1",
+      "origin": [
+        120.125,
+        210.125
+      ],
+      "clips": [
+        [
+          120.125,
+          210.125,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "a3d3285d3fc418821933708cf37148b860139e114fa9f3e470afc0073c5e315b"
+    },
+    {
+      "name": "bottom_2",
+      "origin": [
+        220.25,
+        210.25
+      ],
+      "clips": [
+        [
+          220.25,
+          210.25,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "2dda09634543cb9a309112ae78180147c9a4e6557c276aef73e130576f1f5448"
+    },
+    {
+      "name": "bottom_3",
+      "origin": [
+        320.375,
+        210.375
+      ],
+      "clips": [
+        [
+          320.375,
+          210.375,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "95539972ff5c95a0a85765b9a16d0e0789911f284bbdcb41554a4fb33740d402"
+    },
+    {
+      "name": "bottom_4",
+      "origin": [
+        420.5,
+        210.5
+      ],
+      "clips": [
+        [
+          420.5,
+          210.5,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "7574d213f3de5382a25ca1fa388dad7466db1b5cd4c24a1c67296c12a24bb67e"
+    },
+    {
+      "name": "bottom_5",
+      "origin": [
+        520.75,
+        210.75
+      ],
+      "clips": [
+        [
+          520.75,
+          210.75,
+          90,
+          4.25
+        ]
+      ],
+      "pixels": 192,
+      "maskSha256": "6ab0f4240ca7ce221201143077824d5bc10e5f8b781f0976c1f4e008c01da9bb"
+    },
+    {
+      "name": "nested_0",
+      "origin": [
+        19.125,
+        258.125
+      ],
+      "clips": [
+        [
+          20,
+          260,
+          40.25,
+          4.25
+        ],
+        [
+          21.125,
+          261.125,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "3991d31ff5c691e94e87dfd5936d2473465e4a219f23ce48cfea9fa678b0872f"
+    },
+    {
+      "name": "nested_1",
+      "origin": [
+        119.25,
+        258.25
+      ],
+      "clips": [
+        [
+          120.125,
+          260.125,
+          40.25,
+          4.25
+        ],
+        [
+          121.25,
+          261.25,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "85f246b340317566494726abb360c2c65b9d5d6aeeb7ebf34bdf280d66cf269d"
+    },
+    {
+      "name": "nested_2",
+      "origin": [
+        219.375,
+        258.375
+      ],
+      "clips": [
+        [
+          220.25,
+          260.25,
+          40.25,
+          4.25
+        ],
+        [
+          221.375,
+          261.375,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "30c70f731e079c3105a80212bd70c71b953a693737633aef1f74412f763b548a"
+    },
+    {
+      "name": "nested_3",
+      "origin": [
+        319.5,
+        258.5
+      ],
+      "clips": [
+        [
+          320.375,
+          260.375,
+          40.25,
+          4.25
+        ],
+        [
+          321.5,
+          261.5,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "6c666abb2ee813eca5e1e37bc52adcf29ab7fa40300f43ce4b90411e93e9475a"
+    },
+    {
+      "name": "nested_4",
+      "origin": [
+        419.625,
+        258.625
+      ],
+      "clips": [
+        [
+          420.5,
+          260.5,
+          40.25,
+          4.25
+        ],
+        [
+          421.625,
+          261.625,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "d3c869546f8eff3f7d83e7855ab41ed5c7f867da2588aedab23b9dcb01c74aa9"
+    },
+    {
+      "name": "nested_5",
+      "origin": [
+        519.875,
+        258.875
+      ],
+      "clips": [
+        [
+          520.75,
+          260.75,
+          40.25,
+          4.25
+        ],
+        [
+          521.875,
+          261.875,
+          40.25,
+          6.25
+        ]
+      ],
+      "pixels": 184,
+      "maskSha256": "0a1acf2dab9107b07d0025d2aadf35c78db1b85b15e5ba688aed6f083eeca1a8"
+    }
+  ]
+}

@@ -19,14 +19,18 @@
  */
 package com.viaversion.viafabricplus.bedrock.injection.mixin.core.integration;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.viaversion.viafabricplus.ViaFabricPlus;
 import com.viaversion.viafabricplus.bedrock.ViaFabricPlusBedrock;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.BedrockConnectionUtil;
 import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetAddressParser;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetHttpAddress;
+import com.viaversion.viafabricplus.bedrock.protocoltranslator.network.NetherNetServerStatus;
 import com.viaversion.viafabricplus.injection.access.core.IServerData;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import net.minecraft.client.Minecraft;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.SocketAddress;
+import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerStatusPinger;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -36,86 +40,61 @@ import net.minecraft.server.network.EventLoopGroupHolder;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
 import net.raphimc.viabedrock.protocol.data.ProtocolConstants;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.util.List;
-
 @Mixin(ServerStatusPinger.class)
 public abstract class MixinServerStatusPinger {
 
-    @Unique
-    private static final HttpClient NETHERNET_HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-
+    /**
+     * Vanilla calls this on its server list ping pool and handles the result in two ways. An exception marks the
+     * entry unreachable. A completed pong runs {@code onPongResponse}, which recomputes the state by comparing
+     * {@link ServerData#protocol} with the Java client protocol. So the request blocks like vanilla's TCP connect,
+     * a failure throws, and a compatible Bedrock server reports the Java protocol.
+     */
     @Inject(method = "pingServer", at = @At("HEAD"), cancellable = true)
     private void pingNetherNet(final ServerData data, final Runnable onPersistentDataChange, final Runnable onPongResponse,
                                final EventLoopGroupHolder eventLoopGroupHolder, final CallbackInfo ci) {
-        final IServerData mixinServerData = (IServerData) data;
-        // Mirrors how ViaFabricPlus picks the version of the ping connection
-        final ProtocolVersion version = mixinServerData.viaFabricPlus$forcedVersion() != null && !mixinServerData.viaFabricPlus$passedDirectConnectScreen()
-            ? mixinServerData.viaFabricPlus$forcedVersion()
-            : ViaFabricPlus.api().targetVersion();
+        final ProtocolVersion version = BedrockConnectionUtil.connectionVersion(data);
         if (!BedrockProtocolVersion.BEDROCK_LATEST.equals(version)) {
             return;
         }
+        SocketAddress address = NetherNetAddressParser.parse(data.ip);
+        if (address == null) {
+            final ServerAddress server = ServerAddress.parseString(ViaFabricPlusBedrock.impl().settings().replaceDefaultPort(data.ip, version));
+            address = new NetherNetHttpAddress(server.getHost(), server.getPort());
+        }
         ci.cancel();
         data.playerList = List.of();
-        if (NetherNetAddressParser.parse(data.ip) != null) {
+        ((IServerData) data).viaFabricPlus$setTranslatingVersion(BedrockProtocolVersion.BEDROCK_LATEST);
+        if (!(address instanceof NetherNetHttpAddress httpAddress)) {
             data.motd = Component.translatable("bedrock_nethernet.viafabricplus.status_unavailable");
             data.status = Component.empty();
-            data.setState(ServerData.State.SUCCESSFUL);
+            data.protocol = SharedConstants.getProtocolVersion();
             onPongResponse.run();
             return;
         }
 
-        final ServerAddress address = ServerAddress.parseString(ViaFabricPlusBedrock.impl().settings().replaceDefaultPort(data.ip, version));
         data.motd = Component.translatable("multiplayer.status.pinging");
-        data.setState(ServerData.State.PINGING);
         final long start = System.nanoTime();
-        final URI uri;
+        final NetherNetServerStatus status;
         try {
-            uri = new URI("http", null, address.getHost(), address.getPort(), "/v1/join", null, null);
-        } catch (final Exception _) {
-            data.setState(ServerData.State.UNREACHABLE);
-            return;
+            status = NetherNetServerStatus.query(httpAddress.host(), httpAddress.port());
+        } catch (final IOException exception) {
+            throw new UncheckedIOException(exception);
+        } catch (final InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while pinging " + data.ip, exception);
         }
-        final HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).GET().build();
-        NETHERNET_HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-            .whenCompleteAsync((response, error) -> {
-                if (error != null || response.statusCode() / 100 != 2) {
-                    data.motd = Component.translatable("multiplayer.status.cannot_connect");
-                    data.status = Component.empty();
-                    data.setState(ServerData.State.UNREACHABLE);
-                    onPongResponse.run();
-                    return;
-                }
-                try {
-                    final JsonObject info = JsonParser.parseString(response.body()).getAsJsonObject();
-                    final int protocol = info.get("protocol").getAsInt();
-                    final int players = info.get("players").getAsInt();
-                    final int maxPlayers = info.get("maxPlayers").getAsInt();
-                    data.motd = Component.literal(info.get("name").getAsString());
-                    data.version = Component.literal(info.get("version").getAsString());
-                    data.protocol = BedrockProtocolVersion.BEDROCK_LATEST.getVersion();
-                    data.players = new ServerStatus.Players(maxPlayers, players, List.of());
-                    data.status = ServerStatusPinger.formatPlayerCount(players, maxPlayers);
-                    data.ping = (System.nanoTime() - start) / 1_000_000L;
-                    data.setState(protocol == ProtocolConstants.BEDROCK_PROTOCOL_VERSION
-                        ? ServerData.State.SUCCESSFUL : ServerData.State.INCOMPATIBLE);
-                } catch (final Exception _) {
-                    data.motd = Component.translatable("multiplayer.status.cannot_connect");
-                    data.status = Component.empty();
-                    data.setState(ServerData.State.UNREACHABLE);
-                }
-                onPongResponse.run();
-            }, Minecraft.getInstance());
+        data.motd = Component.literal(status.name());
+        data.version = Component.literal(status.version());
+        // The server list shows this number as the server version and marks every other number incompatible.
+        data.protocol = status.protocol() == ProtocolConstants.BEDROCK_PROTOCOL_VERSION ? SharedConstants.getProtocolVersion() : status.protocol();
+        data.players = new ServerStatus.Players(status.maxPlayers(), status.players(), List.of());
+        data.status = ServerStatusPinger.formatPlayerCount(status.players(), status.maxPlayers());
+        data.ping = (System.nanoTime() - start) / 1_000_000L;
+        onPongResponse.run();
     }
 
 }
