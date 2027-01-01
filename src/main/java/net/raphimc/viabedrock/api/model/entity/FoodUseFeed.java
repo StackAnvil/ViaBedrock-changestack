@@ -30,6 +30,7 @@ public final class FoodUseFeed {
     private int lastTick = Integer.MAX_VALUE;
     private boolean waitForCompletion;
     private int data;
+    private Integer pendingEcho;
     private int ticks = -1;
     private Runnable restart;
     private Runnable queuedRestart;
@@ -85,6 +86,15 @@ public final class FoodUseFeed {
         return this.active() && this.data == data;
     }
 
+    /** The last predicted event can arrive just after the server completes the use. */
+    public boolean suppressFeedback(final int data) {
+        if (this.pendingEcho != null && this.pendingEcho == data) {
+            this.pendingEcho = null;
+            return true;
+        }
+        return this.matches(data);
+    }
+
     /** Holds a use start until the server completes the current use. */
     public void holdRestart(final Runnable restart) {
         this.restart = restart;
@@ -117,6 +127,7 @@ public final class FoodUseFeed {
 
     /** Advances one input tick and returns the FEED data to send on this tick, or null. */
     public Integer tick() {
+        this.pendingEcho = null;
         if (this.ticks == -2) {
             this.ticks = 0;
             return null;
@@ -131,7 +142,10 @@ public final class FoodUseFeed {
             return null;
         }
         this.ticks++;
-        return this.ticks >= this.firstTick && (this.ticks - this.firstTick) % INTERVAL == 0 ? this.data : null;
+        if (this.ticks >= this.firstTick && (this.ticks - this.firstTick) % INTERVAL == 0) {
+            this.pendingEcho = this.data;
+        }
+        return this.pendingEcho;
     }
 
 }

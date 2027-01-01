@@ -29,6 +29,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class FoodUseFeedTest {
 
     @Test
+    void theLastPredictedFeedCanReturnOnceAfterCompletionBeforeTheNextInputTick() {
+        final FoodUseFeed feed = new FoodUseFeed();
+        final int bread = 261 << 16;
+        feed.start(bread);
+        for (int tick = 1; tick <= 32; tick++) {
+            final Integer sent = feed.tick();
+            if (sent != null && tick < 32) {
+                assertTrue(feed.suppressFeedback(sent));
+            }
+        }
+        feed.holdRestart(() -> feed.restart(bread));
+        assertFalse(feed.complete(261));
+        assertFalse(feed.suppressFeedback(bread + 1));
+        assertTrue(feed.suppressFeedback(bread));
+        assertFalse(feed.suppressFeedback(bread));
+        feed.takeQueuedRestart().run();
+        assertTrue(feed.active());
+    }
+
+    @Test
+    void aMissingEchoDoesNotHideLaterServerFeeding() {
+        final FoodUseFeed feed = new FoodUseFeed();
+        final int bread = 261 << 16;
+        feed.start(bread);
+        for (int tick = 1; tick <= 32; tick++) {
+            feed.tick();
+        }
+        assertTrue(feed.complete(261));
+        feed.tick();
+        assertFalse(feed.suppressFeedback(bread));
+    }
+
+    @Test
     void aBreadUseSendsFeedEveryFourTicksFromTheEighth() {
         // A native 1.26.60.5 client eating bread sent FEED 0.39 s after the use and then every 0.2 s, seven times.
         final FoodUseFeed feed = new FoodUseFeed();

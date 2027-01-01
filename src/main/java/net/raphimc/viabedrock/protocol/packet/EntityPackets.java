@@ -867,7 +867,7 @@ public final class EntityPackets {
                 case FEED -> {
                     wrapper.cancel();
                     // Java predicts the current food use. Other server events still need local feedback.
-                    if (entity instanceof ClientPlayerEntity player && player.foodUseFeed().matches(data)) {
+                    if (entity instanceof ClientPlayerEntity player && player.foodUseFeed().suppressFeedback(data)) {
                         return;
                     }
                     final BedrockItem bedrockItem = new BedrockItem(data >> 16, (short) data, (byte) 1);
