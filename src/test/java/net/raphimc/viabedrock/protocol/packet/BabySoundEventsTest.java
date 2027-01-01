@@ -28,6 +28,27 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class BabySoundEventsTest {
 
     @Test
+    void babyActorsSelectTheirOwnDamageSoundsBeforeThePitchIncrease() {
+        final var adult = new SoundEvents.Sound("mob.wolf.hurt", 1F, 1F, 0.8F, 1.2F);
+        final var events = Map.of(
+                "hurt", Map.of("minecraft:wolf", adult),
+                "death", Map.of("minecraft:wolf", new SoundEvents.Sound("mob.wolf.death", 1F, 1F, 1F, 1F)),
+                "hurt.in.water", Map.of("minecraft:nautilus", new SoundEvents.Sound("mob.nautilus.hurt.in.water", 1F, 1F, 1F, 1F))
+        );
+
+        final var hurt = WorldEffectPackets.entitySound(events, "hurt", "minecraft:wolf", true);
+        assertEquals("mob.baby_wolf.hurt", hurt.name());
+        assertEquals(1.5F, hurt.pitch().min());
+        final var death = WorldEffectPackets.entitySound(events, "death.baby", "minecraft:wolf", true);
+        assertEquals("mob.baby_wolf.death", death.name());
+        assertEquals(1F, death.pitch().max());
+        final var water = WorldEffectPackets.entitySound(events, "hurt.in.water", "minecraft:nautilus", true);
+        assertEquals("mob.baby_nautilus.hurt.in.water", water.name());
+        assertEquals(3F, water.volume().min());
+        assertEquals(adult, WorldEffectPackets.entitySound(events, "hurt", "minecraft:wolf", false));
+    }
+
+    @Test
     void explicitBabyEventsPreferTheirOwnSampleAndRaisePitchOnlyOnce() {
         final var step = new SoundEvents.Sound("mob.pig.step", 0.3F, 0.4F, 0.8F, 1.2F);
         final var events = Map.of(

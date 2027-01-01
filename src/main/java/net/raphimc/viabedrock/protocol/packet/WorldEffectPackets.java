@@ -1586,19 +1586,41 @@ public final class WorldEffectPackets {
         if (sound == null || (!baby && fallback == null)) {
             return sound;
         }
-        if ("minecraft:chicken".equals(entity)) {
-            final String chickenEvent = fallback != null ? fallback : event;
-            switch (chickenEvent) {
-                case "ambient", "death", "hurt", "step" -> {
-                    // The baby variant supplies volume 1 and pitch 0.5 before the native pitch increase.
-                    return new SoundEvents.Sound("mob.baby_chicken." + chickenEvent, 1F, 1F, 1F, 1F);
-                }
+        if (baby || "minecraft:chicken".equals(entity)) {
+            final SoundEvents.Sound variant = babySound(entity, fallback != null ? fallback : event);
+            if (variant != null) {
+                sound = variant;
             }
         }
-        if (!baby && "ambient.baby".equals(event)) {
+        if (!baby && "ambient.baby".equals(event) && !"minecraft:chicken".equals(entity)) {
             return sound;
         }
         return new SoundEvents.Sound(sound.name(), sound.volume().min(), sound.volume().max(), sound.pitch().min() + 0.5F, sound.pitch().max() + 0.5F);
+    }
+
+    // Stock query.is_baby variants use their own ranges before the level event raises pitch.
+    private static SoundEvents.Sound babySound(final String entity, final String event) {
+        final boolean common = "ambient".equals(event) || "hurt".equals(event) || "death".equals(event);
+        final boolean step = "step".equals(event);
+        final boolean supported = switch (entity) {
+            case "minecraft:cat", "minecraft:horse" -> common;
+            case "minecraft:pig", "minecraft:chicken", "minecraft:wolf" -> common || step;
+            case "minecraft:nautilus" -> common || "ambient.in.water".equals(event) || "hurt.in.water".equals(event) || "death.in.water".equals(event);
+            default -> false;
+        };
+        if (!supported) {
+            return null;
+        }
+        final boolean wolf = "minecraft:wolf".equals(entity);
+        final boolean nautilus = "minecraft:nautilus".equals(entity);
+        final String sample = wolf && "ambient".equals(event) ? "bark" : event;
+        final float volume = switch (entity) {
+            case "minecraft:nautilus" -> 3F;
+            case "minecraft:pig" -> step ? 0.3F : "ambient".equals(event) ? 0.5F : 1F;
+            default -> 1F;
+        };
+        final float pitch = nautilus || wolf && (step || "hurt".equals(event)) ? 1F : 0.5F;
+        return new SoundEvents.Sound("mob.baby_" + Key.stripMinecraftNamespace(entity) + "." + sample, volume, volume, pitch, pitch);
     }
 
     private WorldEffectPackets() {
