@@ -775,12 +775,18 @@ public final class WorldEffectPackets {
                     }
                 }
                 case ParticlesSculkShriek -> {
-                    wrapper.cancel();
                     final Position3f position = new Position3f(data.getInt("originX") + 0.5F, data.getInt("originY") + 0.5F, data.getInt("originZ") + 0.5F);
-                    for (int i = 0; i < 15; i++) {
-                        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:shriek"));
-                        particle.add(Types.VAR_INT, i * 5); // delay
-                        PacketFactory.sendJavaLevelParticles(wrapper.user(), position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0));
+                    if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+                        // The emitter schedules the sequence. Retain the initial packet for the add-on fallback.
+                        PacketFactory.writeJavaLevelParticles(wrapper, position, shriek(0));
+                        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+                        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, "minecraft:shriek_particle", null);
+                        writeNativeParticle(wrapper, effect, position, null, true);
+                    } else {
+                        wrapper.cancel();
+                        for (int delay = 0; delay <= 70; delay += 5) {
+                            PacketFactory.sendJavaLevelParticles(wrapper.user(), position, shriek(delay));
+                        }
                     }
                 }
                 case SculkCatalystBloom -> {
@@ -1240,6 +1246,12 @@ public final class WorldEffectPackets {
         if (nativePlayback) {
             writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
         }
+    }
+
+    private static BedrockMappingData.JavaParticle shriek(final int delay) {
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:shriek"));
+        particle.add(Types.VAR_INT, delay);
+        return new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0);
     }
 
     static void writeSculkChargePop(final PacketWrapper wrapper, final CompoundTag data, final RandomGenerator random) {

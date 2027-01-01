@@ -42,6 +42,7 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,63 @@ class GenericParticlePacketTest {
         when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
         when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
         return event.getValue();
+    }
+
+    private void captureParticles(final MockedStatic<PacketWrapper> factory, final List<PacketWrapper> packets) {
+        factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, this.user)).thenAnswer(call -> {
+            final var next = spy(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user));
+            doAnswer(send -> {
+                packets.add(next);
+                return null;
+            }).when(next).send(BedrockProtocol.class);
+            return next;
+        });
+    }
+
+    @Test
+    void shriekUsesOneCenteredEmitterOrFifteenDelayedJavaParticles() throws Exception {
+        final PacketHandler handler = this.handler(Dimension.OVERWORLD);
+        final var input = Unpooled.buffer();
+        final var output = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:shriek", 12));
+            final var data = new CompoundTag();
+            data.putInt("originX", -12);
+            data.putInt("originY", 71);
+            data.putInt("originZ", 3);
+            BedrockTypes.VAR_INT.writePrimitive(input, 2035);
+            BedrockTypes.COMPOUND_TAG_VALUE.write(input, data);
+            final var packets = new ArrayList<PacketWrapper>();
+            this.captureParticles(factory, packets);
+            when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+            final var packet = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input.duplicate(), this.user);
+            handler.handle(packet);
+            assertTrue(packets.isEmpty());
+            final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
+            assertEquals("minecraft:shriek_particle", message.effect().identifier());
+            assertEquals(new Position3f(-11.5F, 71.5F, 3.5F), message.effect().position());
+
+            when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(false);
+            final var stock = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, this.user);
+            handler.handle(stock);
+            assertTrue(stock.isCancelled());
+            assertEquals(15, packets.size());
+            for (int i = 0; i < packets.size(); i++) {
+                packets.get(i).writeToBuffer(output.clear());
+                Types.VAR_INT.readPrimitive(output);
+                if (i == 0) {
+                    final byte[] body = new byte[output.readableBytes()];
+                    output.getBytes(output.readerIndex(), body);
+                    assertArrayEquals(body, message.fallback());
+                }
+                assertEquals(12, Types.VAR_INT.readPrimitive(output));
+                assertEquals(i * 5, Types.VAR_INT.readPrimitive(output));
+            }
+        } finally {
+            input.release();
+            output.release();
+        }
     }
 
     @Test
@@ -97,14 +155,7 @@ class GenericParticlePacketTest {
                 final var last = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
                 final var packets = new ArrayList<PacketWrapper>();
                 try (var factory = mockStatic(PacketWrapper.class)) {
-                    factory.when(() -> PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, this.user)).thenAnswer(call -> {
-                        final var next = spy(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user));
-                        doAnswer(send -> {
-                            packets.add(next);
-                            return null;
-                        }).when(next).send(BedrockProtocol.class);
-                        return next;
-                    });
+                    this.captureParticles(factory, packets);
                     WorldEffectPackets.writeSculkChargePop(last, data, random);
                 }
                 assertEquals(vein ? 19 : 39, packets.size());
