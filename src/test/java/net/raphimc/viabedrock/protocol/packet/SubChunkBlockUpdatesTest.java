@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockChangeRecord;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.blockentity.BlockEntity;
+import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
@@ -32,6 +33,9 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.chunk.datapalette.BedrockDataPalette;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
+import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BlockChangeEntry;
@@ -39,6 +43,8 @@ import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
@@ -88,6 +94,48 @@ class SubChunkBlockUpdatesTest {
             order.verify(tracker).handleBlockChange(pos, 0, 5);
         } finally {
             input.release();
+        }
+    }
+
+    @Test
+    void upperDoorSentFirstUsesTheLowerHalfFromTheSameBatch() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(ChunkTracker.class);
+        final var input = mock(PacketWrapper.class);
+        final var output = mock(PacketWrapper.class);
+        when(input.user()).thenReturn(user);
+        when(input.read(Types.REMAINING_BYTES)).thenReturn(new byte[0]);
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        when(tracker.user()).thenReturn(user);
+        when(input.create(ClientboundPackets26_4.SECTION_BLOCKS_UPDATE)).thenReturn(output);
+
+        final var top = new BlockPosition(2, 65, 3);
+        final var bottom = new BlockPosition(2, 64, 3);
+        final var upper = BlockState.fromString("minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false]");
+        final var lower = upper.withProperty("half", "lower").withProperty("open", "true");
+        final var section = new BedrockChunkSectionImpl();
+        final var palette = new BedrockDataPalette();
+        palette.addId(7);
+        section.addPalette(PaletteType.BLOCKS, palette);
+        when(tracker.getChunkSection(top)).thenReturn(section);
+        when(tracker.getChunkSection(bottom)).thenReturn(section);
+        when(tracker.getJavaBlockState(section, 2, 1, 3)).thenReturn(10);
+        when(tracker.getJavaBlockState(section, 2, 0, 3)).thenReturn(11);
+        when(tracker.getJavaBlockState(top)).thenCallRealMethod();
+        when(tracker.isConnectedBlock(top)).thenCallRealMethod();
+        when(tracker.handleBlockChange(top, 0, 7)).thenReturn(new IntObjectImmutablePair<>(10, null));
+        when(tracker.handleBlockChange(bottom, 0, 8)).thenReturn(new IntObjectImmutablePair<>(11, null));
+        final BlockChangeEntry[] primary = {new BlockChangeEntry(top, 7, 3, -1, 0), new BlockChangeEntry(bottom, 8, 3, -1, 0)};
+        when(input.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY)).thenReturn(primary, new BlockChangeEntry[0]);
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaBlockStates", HashBiMap.create(Map.of(upper, 10, lower, 11, upper.withProperty("open", "true"), 12)));
+            handler().handle(input);
+        }
+        final var records = ArgumentCaptor.forClass(BlockChangeRecord[].class);
+        verify(output).write(eq(Types.VAR_LONG_BLOCK_CHANGE_ARRAY), records.capture());
+        assertEquals(2, records.getValue().length);
+        for (final BlockChangeRecord change : records.getValue()) {
+            assertEquals(change.getSectionY() == 1 ? 12 : 11, change.getBlockId());
         }
     }
 

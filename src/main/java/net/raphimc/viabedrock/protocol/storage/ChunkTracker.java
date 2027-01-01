@@ -359,8 +359,11 @@ public class ChunkTracker extends StoredObject {
     }
 
     public boolean isConnectedBlock(final BlockPosition position) {
-        final BlockState state = this.getUnconnectedJavaBlockStateModel(position);
-        return ConnectedBlockShapes.isConnected(state);
+        return isConnectedBlock(this.getUnconnectedJavaBlockStateModel(position));
+    }
+
+    private static boolean isConnectedBlock(final BlockState state) {
+        return ConnectedBlockShapes.isConnected(state) || isUpperDoor(state);
     }
 
     private int getUnconnectedJavaBlockState(final BlockPosition blockPosition) {
@@ -1022,7 +1025,7 @@ public class ChunkTracker extends StoredObject {
 
     private void sendConnectedUpdate(final BlockPosition position) {
         if (!this.chunkLight.containsKey(ChunkPosition.chunkKey(position.x() >> 4, position.z() >> 4))
-                || !this.isConnectedBlock(position)) {
+                || !ConnectedBlockShapes.isConnected(this.getUnconnectedJavaBlockStateModel(position))) {
             return;
         }
         final PacketWrapper update = PacketWrapper.create(ClientboundPackets26_4.BLOCK_UPDATE, this.user());
@@ -1629,7 +1632,7 @@ public class ChunkTracker extends StoredObject {
                 final int sectionY = this.minY + (idx << 4);
                 ConnectedBlockShapes.forEachCandidate(remappedBlockPalette, id -> {
                     final BlockState state = BedrockProtocol.MAPPINGS.getJavaBlockStates().inverse().get(id);
-                    return ConnectedBlockShapes.isConnected(state) || isUpperDoor(state);
+                    return isConnectedBlock(state);
                 }, 0, 16, 0, 16, local -> {
                     final int x = local & 15;
                     final int y = local >> 8;
