@@ -19,6 +19,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
@@ -30,6 +31,8 @@ import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
+import net.raphimc.viabedrock.api.model.BedrockBlockState;
 import net.pistonmaster.stackanvil.blocks.CustomBlockOffset;
 import net.pistonmaster.stackanvil.blocks.CustomBlockVisual;
 import net.pistonmaster.stackanvil.blocks.NativeBlockGeometry;
@@ -149,6 +152,61 @@ final class PassengerOfBlockPacketsTest {
             assertEquals(new Position3f(1, 2, 3), actor.position());
             packets.verifyNoInteractions();
         }
+    }
+
+    @Test
+    void changedStairOrientationReleasesOnlyTheCurrentSeatAfterItsSectionLoads() {
+        final var context = new Context();
+        final var channels = new ChannelStorage();
+        channels.addChannels(List.of("viabedrock:block_seat_state"));
+        when(context.user.get(ChannelStorage.class)).thenReturn(channels);
+        final var chunks = mock(ChunkTracker.class);
+        final var blocks = mock(BlockStateRewriter.class);
+        when(context.user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(context.user.get(BlockStateRewriter.class)).thenReturn(blocks);
+        final var section = mock(BedrockChunkSection.class);
+        when(chunks.getChunkSection(SEAT.position())).thenReturn(null, section);
+        when(section.hasPendingBlockUpdates()).thenReturn(true, false);
+        when(chunks.getBlockState(SEAT.position())).thenReturn(1, 2, 3);
+        when(blocks.blockState(1)).thenReturn(stairs(1));
+        when(blocks.blockState(2)).thenReturn(stairs(1));
+        when(blocks.blockState(3)).thenReturn(stairs(0));
+        final var actor = mock(ClientPlayerEntity.class);
+        when(actor.user()).thenReturn(context.user);
+        doCallRealMethod().when(actor).trackBlockSeat(any());
+        doCallRealMethod().when(actor).checkBlockSeat();
+        final PacketWrapper payload = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, context.user)).thenReturn(payload);
+            actor.trackBlockSeat(stairSeat(0x3BD246CFE0CEF8FBL));
+            actor.trackBlockSeat(stairSeat(0x06264B46B7D695DDL));
+            for (int tick = 0; tick < 4; tick++) {
+                actor.checkBlockSeat();
+            }
+            verifyNoInteractions(payload);
+            actor.checkBlockSeat();
+            actor.checkBlockSeat();
+            verify(payload).write(Types.BYTE, (byte) -1);
+            verify(payload).send(BedrockProtocol.class);
+            verify(actor).replaceBlockSeatView(null);
+            verify(actor, never()).setPosition(any());
+        }
+    }
+
+    private static PassengerOfBlocks stairSeat(final long identity) {
+        return new PassengerOfBlocks(SEAT.position(), SEAT.offset(), SEAT.rotation(), SEAT.rotationLimit(), SEAT.emote(), identity, new UUID(0, 0));
+    }
+
+    private static BedrockBlockState stairs(final int direction) {
+        final CompoundTag tag = new CompoundTag();
+        tag.putString("name", "minecraft:oak_stairs");
+        tag.putInt("version", 18168865);
+        final CompoundTag states = new CompoundTag();
+        states.putInt("weirdo_direction", direction);
+        states.putByte("upside_down_bit", (byte) 0);
+        states.putString("minecraft:corner", "none");
+        tag.put("states", states);
+        return BedrockBlockState.fromNbt(tag);
     }
 
     @Test

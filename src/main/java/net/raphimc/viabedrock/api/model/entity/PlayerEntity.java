@@ -37,10 +37,13 @@ import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamCollisionRu
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.TeamVisibility;
 import net.raphimc.viabedrock.protocol.data.generated.java.Attributes;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.model.BlockSeatSupport;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.BedrockItem;
+import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
+import net.raphimc.viabedrock.protocol.packet.PassengerOfBlockPackets;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 
@@ -59,6 +62,7 @@ public class PlayerEntity extends LivingEntity {
     private static final float PLAYER_HEIGHT = 1.8F;
 
     protected PlayerAbilities abilities;
+    private BlockSeatSupport blockSeatSupport;
 
     private final BedrockItem[] remoteHotbar = BedrockItem.emptyArray(9);
     private int remoteSelectedSlot;
@@ -80,6 +84,35 @@ public class PlayerEntity extends LivingEntity {
             this.remoteSelectedSlot = selectedSlot;
         }
         return this.remoteHotbar[this.remoteSelectedSlot];
+    }
+
+    public void trackBlockSeat(final PassengerOfBlocks seat) {
+        this.blockSeatSupport = seat == null || seat.blockType() == 0 ? null : new BlockSeatSupport(seat);
+    }
+
+    @Override
+    public void setMountEntityRuntimeId(final long runtimeId) {
+        if (runtimeId != -1) {
+            this.blockSeatSupport = null;
+        }
+        super.setMountEntityRuntimeId(runtimeId);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        this.checkBlockSeat();
+    }
+
+    public void checkBlockSeat() {
+        if (this.blockSeatSupport == null) {
+            return;
+        }
+        final ChunkTracker chunks = this.user().get(ChunkTracker.class);
+        final BlockStateRewriter blocks = this.user().get(BlockStateRewriter.class);
+        if (chunks != null && blocks != null && this.blockSeatSupport.replaced(chunks, blocks)) {
+            PassengerOfBlockPackets.leaveBlockSeat(this);
+        }
     }
 
     public final void createTeam() {

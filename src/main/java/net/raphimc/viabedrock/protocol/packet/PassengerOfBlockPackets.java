@@ -21,6 +21,7 @@ import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.exception.InformativeException;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -69,17 +70,20 @@ public final class PassengerOfBlockPackets {
             }
 
             final Entity entity = entityTracker.getEntityByUid(passengerUniqueId);
-            sendPlayerPose(entity, seat);
             if (entity == null) {
                 wrapper.cancel();
                 return;
             }
-            final boolean local = entity == entityTracker.getClientPlayer();
-            final boolean turn = local && entityTracker.getClientPlayer().replaceBlockSeatView(seat);
             if (seat == null) {
+                if (entity instanceof PlayerEntity player) {
+                    leaveBlockSeat(player);
+                }
                 wrapper.cancel();
                 return;
             }
+            sendPlayerPose(entity, seat);
+            final boolean local = entity == entityTracker.getClientPlayer();
+            final boolean turn = local && entityTracker.getClientPlayer().replaceBlockSeatView(seat);
             seat(entityTracker, entity, seat);
             InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
 
@@ -95,6 +99,14 @@ public final class PassengerOfBlockPackets {
 
             writePassengerSnap(wrapper, entity);
         });
+    }
+
+    public static void leaveBlockSeat(final PlayerEntity player) {
+        player.trackBlockSeat(null);
+        if (player instanceof ClientPlayerEntity local) {
+            local.replaceBlockSeatView(null);
+        }
+        sendPlayerPose(player, null);
     }
 
     static void writePassengerSnap(final PacketWrapper wrapper, final Entity entity) {
@@ -153,6 +165,9 @@ public final class PassengerOfBlockPackets {
     /** Applies the actor state that the native client sets when the actor starts riding the block. */
     public static void seat(final EntityTracker entityTracker, final Entity entity, final PassengerOfBlocks seat) {
         entityTracker.detachForBlockSeat(entity);
+        if (entity instanceof PlayerEntity player) {
+            player.trackBlockSeat(seat);
+        }
         if (entity != entityTracker.getClientPlayer()) {
             entity.setRotation(rotation(entity.rotation(), seat));
         }
