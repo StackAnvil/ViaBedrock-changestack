@@ -19,11 +19,13 @@ package net.raphimc.viabedrock.protocol.storage;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
+import net.raphimc.viabedrock.api.model.entity.AbstractHorseEntity;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.model.entity.PlayerEntity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorLinkType;
 import net.raphimc.viabedrock.protocol.data.enums.java.InputFlag;
+import net.raphimc.viabedrock.protocol.model.EntityAttribute;
 import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -42,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class EntityTrackerTest {
@@ -376,6 +379,36 @@ class EntityTrackerTest {
         };
         tracker.addEntity(player, false);
         return tracker;
+    }
+
+    @Test
+    void horseWithoutJumpStrengthLeavesAfterOneMountedJumpInput() {
+        final List<Position3f> requests = new ArrayList<>();
+        final EntityTracker tracker = dismountTracker(requests);
+        final ClientPlayerEntity player = tracker.getClientPlayer();
+        final AbstractHorseEntity horse = (AbstractHorseEntity) tracker.addEntity(10, 100, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
+        horse.setPosition(new Position3f(50.5F, 101F, 53.5F));
+        tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        player.setInputFlags(EnumSet.of(InputFlag.JUMP));
+        assertTrue(player.handleHorseJumpExit(horse, () -> assertTrue(requests.isEmpty())));
+        assertEquals(-1, player.mountEntityRuntimeId());
+        assertTrue(horse.passengers().isEmpty());
+        tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.None));
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    void serverJumpStrengthKeepsTheRiderMounted() {
+        final List<Position3f> requests = new ArrayList<>();
+        final EntityTracker tracker = dismountTracker(requests);
+        final ClientPlayerEntity player = tracker.getClientPlayer();
+        final AbstractHorseEntity horse = (AbstractHorseEntity) tracker.addEntity(10, 100, EntityTypes26_4.HORSE.identifier(), EntityTypes26_4.HORSE);
+        tracker.applyEntityLink(link(horse.uniqueId(), player.uniqueId(), ActorLinkType.Riding));
+        player.setInputFlags(EnumSet.of(InputFlag.JUMP));
+        horse.attributes().put("minecraft:horse.jump_strength", new EntityAttribute("minecraft:horse.jump_strength", 0.7F, 0F, 2F));
+        assertFalse(player.handleHorseJumpExit(horse, () -> fail("Normal jump must use the mounted input path")));
+        assertTrue(requests.isEmpty());
+        assertFalse(player.isLeavingVehicle());
     }
 
     @Test

@@ -33,6 +33,7 @@ import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
+import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.java.Relative;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
@@ -58,6 +59,8 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.util.UUID;
@@ -463,8 +466,9 @@ class ClientPlayerPacketsTest {
         return new ClientPlayerEntity(user, 1, UUID.randomUUID(), new PlayerAbilities(1, (byte) 0, (byte) 0));
     }
 
-    @Test
-    void flightUsesFollowGlideInputAsStandalonePacketsWithoutReplacingMining() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void flightUsesFollowOneInputEvenWhenDismountAlreadySentIt(final boolean alreadySent) {
         final ClientPlayerEntity player = player();
         player.addAuthInputData(PlayerAuthInputData.StartGliding);
         final BedrockInventoryTransaction mining = new BedrockInventoryTransaction(
@@ -486,6 +490,10 @@ class ClientPlayerPacketsTest {
         }
         final List<SentPacket> emitted = new ArrayList<>();
         final PacketWrapper input = capturedPacket(ServerboundBedrockPackets.PLAYER_AUTH_INPUT, emitted);
+        if (alreadySent) {
+            input.sendToServer(BedrockProtocol.class);
+            input.cancel();
+        }
         ClientPlayerPackets.flushFlightItemUses(input, player,
                 new InventoryTransactionPacketType(() -> null, null));
 
@@ -505,9 +513,14 @@ class ClientPlayerPacketsTest {
 
     private static PacketWrapper capturedPacket(final PacketType type, final List<SentPacket> emitted) {
         final BedrockInventoryTransaction[] transaction = new BedrockInventoryTransaction[1];
+        final boolean[] cancelled = {false};
         return (PacketWrapper) Proxy.newProxyInstance(PacketWrapper.class.getClassLoader(),
                 new Class<?>[]{PacketWrapper.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
+                        case "cancel" -> cancelled[0] = true;
+                        case "isCancelled" -> {
+                            return cancelled[0];
+                        }
                         case "create" -> {
                             return capturedPacket((PacketType) args[0], emitted);
                         }

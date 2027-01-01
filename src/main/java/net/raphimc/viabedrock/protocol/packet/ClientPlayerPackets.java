@@ -477,8 +477,11 @@ public final class ClientPlayerPackets {
         }
         // Establish this frame's glide start and movement before applying item use.
         // Native air-use transactions are separate packets paired with the next input frame.
-        authInput.sendToServer(BedrockProtocol.class);
-        authInput.cancel();
+        // A horse jump exit can already have sent this input before the stop-riding request.
+        if (!authInput.isCancelled()) {
+            authInput.sendToServer(BedrockProtocol.class);
+            authInput.cancel();
+        }
         while (!player.pendingFlightItemUses().isEmpty()) {
             final PacketWrapper itemUse = authInput.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION);
             itemUse.write(transactionType, player.pendingFlightItemUses().removeFirst());
@@ -1424,6 +1427,14 @@ public final class ClientPlayerPackets {
                     : new Position2f(0F, 0F)); // analog move vector
             wrapper.write(BedrockTypes.POSITION_3F, MathUtil.calculateCameraOrientation(view.y(), view.x())); // camera orientation
             wrapper.write(BedrockTypes.POSITION_2F, playerInput.rawInput().movement()); // raw move vector
+
+            if (clientPlayer.inputFlags().contains(InputFlag.JUMP) && !prevInputFlags.contains(InputFlag.JUMP)
+                    && clientPlayer.handleHorseJumpExit(vehicle, () -> {
+                        wrapper.sendToServer(BedrockProtocol.class);
+                        wrapper.cancel();
+                    })) {
+                InteractionPackets.sendPassengerUpdates(wrapper, entityTracker);
+            }
 
             clientPlayer.completeAuthInputFrame();
             flushFlightItemUses(wrapper, clientPlayer,

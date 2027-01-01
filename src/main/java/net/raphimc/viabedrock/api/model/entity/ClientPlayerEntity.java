@@ -47,6 +47,7 @@ import net.raphimc.viabedrock.protocol.data.enums.java.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.GameMode;
 import net.raphimc.viabedrock.protocol.data.enums.java.generated.InteractionHand;
 import net.raphimc.viabedrock.protocol.model.EntityAttribute;
+import net.raphimc.viabedrock.protocol.model.EntityLink;
 import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
 import net.raphimc.viabedrock.protocol.model.PassengerOfBlocks;
 import net.raphimc.viabedrock.api.model.HoveredActor;
@@ -269,6 +270,22 @@ public class ClientPlayerEntity extends PlayerEntity {
             this.dismountSneakHeld = false;
         }
         return held;
+    }
+
+    /** Send the mounted press first, then leave in time for the next input to jump on foot. */
+    public boolean handleHorseJumpExit(final Entity predictedVehicle, final Runnable sendMountedInput) {
+        if (!(predictedVehicle instanceof AbstractHorseEntity horse) || horse.runtimeId() != this.mountRuntimeId
+                || this.requestedDismount || horse.attributes().containsKey("minecraft:horse.jump_strength")
+                || !this.user.get(PlayerInputStorage.class).permissions().allows(PlayerInputPermissions.Control.DISMOUNT)) {
+            return false;
+        }
+        final Position3f exit = this.dismountExit(horse);
+        sendMountedInput.run();
+        this.requestDismount(exit);
+        if (exit != null) {
+            this.user.get(EntityTracker.class).applyEntityLink(new EntityLink(horse.uniqueId(), this.uniqueId(), ActorLinkType.None, false, false, 0F));
+        }
+        return true;
     }
 
     /** Whether the player asked to leave its vehicle and now reports the exit spot until the server unlinks it. */
