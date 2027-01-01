@@ -21,10 +21,13 @@ import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes26_4;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.generated.java.EntityDataFields;
+import net.raphimc.viabedrock.protocol.model.PlayerAbilities;
+import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +38,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -167,6 +171,18 @@ class EntityBodyVisibilityTest {
     }
 
     @Test
+    void keepsLocalCollisionBoxAcrossSparseUpdatesAndPrefersExplicitDimensions() {
+        final var player = new ClientPlayerEntity(connection(), 2L, UUID.randomUUID(), new PlayerAbilities(1L, (byte) 0, (byte) 0));
+        update(player, new EntityData(ActorDataIds.COLLISION_BOX.getValue(), EntityDataTypesBedrock.POSITION_3F, new Position3f(0.6F, 1.8F, 0F)));
+        assertEquals(0.6F, player.boundingBoxDimensions().width().orElseThrow());
+        assertEquals(1.8F, player.nativeActorBounds().height());
+
+        update(player, dimension(ActorDataIds.RESERVED_054, 1.5F));
+        assertEquals(0.6F, player.nativeActorBounds().width());
+        assertEquals(1.5F, player.boundingBoxDimensions().height().orElseThrow());
+    }
+
+    @Test
     void retainsIndependentSparseBoundingBoxDimensionsAndPublishesInteractionMetadata() {
         final Entity actor = actor(EntityTypes26_4.INTERACTION);
         final List<EntityData> initial = update(actor, dimension(ActorDataIds.RESERVED_053, 0F), dimension(ActorDataIds.RESERVED_054, 2F));
@@ -219,14 +235,17 @@ class EntityBodyVisibilityTest {
     }
 
     private static Entity actor(final EntityTypes26_4 type) {
-        final UserConnection user = (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
+        return new Entity(connection(), 1, 2, type.identifier(), 3, null, type);
+    }
+
+    private static UserConnection connection() {
+        return (UserConnection) Proxy.newProxyInstance(UserConnection.class.getClassLoader(),
                 new Class<?>[]{UserConnection.class}, (proxy, method, arguments) -> {
                     if (method.getName().equals("get")) {
                         return null;
                     }
                     throw new AssertionError("Unexpected connection operation: " + method.getName());
                 });
-        return new Entity(user, 1, 2, type.identifier(), 3, null, type);
     }
 
     private static List<EntityData> update(final Entity actor, final EntityData... data) {

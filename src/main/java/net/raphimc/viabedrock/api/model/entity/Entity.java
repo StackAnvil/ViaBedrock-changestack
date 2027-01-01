@@ -178,12 +178,12 @@ public class Entity {
     }
 
     private Optional<Float> boundingBoxDimension(final ActorDataIds id) {
-        final EntityData data = this.entityData.get(id);
-        if (data == null || !(data.value() instanceof Number number)) {
+        final Float dimension = this.nativeDimension(id);
+        if (dimension == null) {
             return Optional.empty();
         }
         try {
-            return Optional.of(NativeActorBoundsMessage.scaledDimension(number.floatValue(), this.scale()));
+            return Optional.of(NativeActorBoundsMessage.scaledDimension(dimension, this.scale()));
         } catch (final IllegalArgumentException unavailableDimensions) {
             return Optional.empty();
         }
@@ -1081,6 +1081,14 @@ public class Entity {
 
     private Float nativeDimension(final ActorDataIds id) {
         final var data = this.entityData.get(id);
+        // A local player can receive a collision vector without the separate width and height sent for other actors.
+        if (data == null && this instanceof ClientPlayerEntity) {
+            final var collision = this.entityData.get(ActorDataIds.COLLISION_BOX);
+            if (collision != null && collision.dataType() == EntityDataTypesBedrock.POSITION_3F && collision.value() instanceof Position3f box) {
+                final float value = id == ActorDataIds.RESERVED_053 ? box.x() : box.y();
+                return Float.isFinite(value) && value >= 0F ? value : null;
+            }
+        }
         return data != null && data.dataType() == EntityDataTypesBedrock.FLOAT && data.value() instanceof Float value ? value : null;
     }
 
