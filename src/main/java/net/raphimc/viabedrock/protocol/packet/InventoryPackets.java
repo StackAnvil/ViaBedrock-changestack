@@ -1276,10 +1276,26 @@ public final class InventoryPackets {
         final var translator = user.get(ResourcePackStorage.class).getTexts().lookup();
         final ClientSettingsStorage settings = user.get(ClientSettingsStorage.class);
         final boolean filtered = settings != null && settings.textFiltering();
+        // Java removes trailing empty strings before saving. Keep the positions of photos
+        // and filtered pages the editor could not show, even when their captions were cleared.
+        int pageCount = pages.size();
+        for (int index = visibleCount - 1; index >= pages.size(); index--) {
+            if (!(original.get(index) instanceof CompoundTag page)) {
+                continue;
+            }
+            final var content = ItemDataRewriter.bookPage(page, translator);
+            final boolean hiddenText = (filtered ? content.get() : content.raw()).isEmpty()
+                    && (!page.getString("text", "").isEmpty() || !page.getString("filteredText", "").isEmpty());
+            if (hiddenText || !page.getString("photoname", "").isEmpty() || !page.getString("filteredPhotoname", "").isEmpty()) {
+                pageCount = index + 1;
+                break;
+            }
+        }
         // A later invalid page must not leave the server with a partially saved book.
         final List<PacketWrapper> edits = new ArrayList<>();
         final ListTag<CompoundTag> updated = new ListTag<>(CompoundTag.class);
-        for (int index = 0; index < pages.size(); index++) {
+        for (int index = 0; index < pageCount; index++) {
+            final String submitted = index < pages.size() ? pages.get(index) : "";
             final boolean replace = index < visibleCount;
             final Tag existing = replace ? original.get(index) : null;
             final CompoundTag page = existing instanceof CompoundTag content ? content : new CompoundTag();
@@ -1287,12 +1303,12 @@ public final class InventoryPackets {
             final var content = ItemDataRewriter.bookPage(page, translator);
             final String text = filtered ? content.get() : content.raw();
             final String visible = ItemDataRewriter.writablePageText(text);
-            if (replace && pages.get(index).equals(visible)) {
+            if (replace && submitted.equals(visible)) {
                 continue;
             }
 
             // The Java editor only returns the visible prefix. Preserve the rest of the page and its photo.
-            final String edited = pages.get(index) + text.substring(visible.length());
+            final String edited = submitted + text.substring(visible.length());
             final String photo = page.getString("photoname", "");
             if (ByteBufUtil.utf8Bytes(edited) > MAX_BOOK_EDIT_STRING_BYTES || ByteBufUtil.utf8Bytes(photo) > MAX_BOOK_EDIT_STRING_BYTES) {
                 PacketFactory.sendJavaSystemChat(user, TextUtil.stringToNbt("Book not saved. Page " + (index + 1)
@@ -1319,7 +1335,7 @@ public final class InventoryPackets {
                 updated.add(page);
             }
         }
-        for (int index = visibleCount - 1; index >= pages.size(); index--) {
+        for (int index = visibleCount - 1; index >= pageCount; index--) {
             final PacketWrapper edit = PacketWrapper.create(ServerboundBedrockPackets.BOOK_EDIT, user);
             edit.write(BedrockTypes.VAR_INT, slot);
             edit.write(Types.UNSIGNED_BYTE, (short) 2); // delete page

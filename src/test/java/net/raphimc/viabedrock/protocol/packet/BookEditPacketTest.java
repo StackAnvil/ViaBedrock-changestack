@@ -53,6 +53,53 @@ import static org.mockito.Mockito.*;
 class BookEditPacketTest {
 
     @Test
+    void savingKeepsTrailingPhotosWithFilteredNamesOnly() throws Exception {
+        final CompoundTag page = new CompoundTag();
+        page.putString("filteredPhotoname", "landmark");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(page)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        assertTrue(save(book, true).isEmpty());
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals("landmark", ((CompoundTag) pages.get(0)).getString("filteredPhotoname"));
+    }
+
+    @Test
+    void trimmingTrailingTextKeepsPhotosInTheirOriginalPositions() throws Exception {
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", "Original");
+        final CompoundTag caption = new CompoundTag();
+        caption.putString("text", "Cleared");
+        caption.putString("photoname", "map");
+        final CompoundTag photo = new CompoundTag();
+        photo.putString("text", "");
+        photo.putString("photoname", "landmark");
+        final CompoundTag tag = new CompoundTag();
+        final CompoundTag removed = new CompoundTag();
+        removed.putString("text", "Remove me");
+        tag.put("pages", new ListTag<>(List.of(first, caption, new CompoundTag(), photo, removed)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        assertEquals(List.of(new Edit(0, "Revised", ""), new Edit(1, "", "map"), new Edit(4, null, null)),
+                save(book, false, "Revised"));
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals("landmark", ((CompoundTag) pages.get(3)).getString("photoname"));
+        assertTrue(save(book, false, "Revised").isEmpty());
+    }
+
+    @Test
+    void savingPreservesTrailingPagesHiddenByTheFilter() throws Exception {
+        final CompoundTag page = new CompoundTag();
+        page.putString("text", "Hidden");
+        page.putString("filteredText", "");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(page)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        assertTrue(save(book, true).isEmpty());
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals("Hidden", ((CompoundTag) pages.get(0)).getString("text"));
+    }
+
+    @Test
     void savingVisiblePagesKeepsHiddenTextAndBedrockPhotosAcrossEdits() throws Exception {
         final String prefix = "A".repeat(1023);
         final CompoundTag first = new CompoundTag();
@@ -150,6 +197,10 @@ class BookEditPacketTest {
                 final var edit = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOOK_EDIT, null, user));
                 doAnswer(send -> {
                     assertEquals(2, edit.get(BedrockTypes.VAR_INT, 0));
+                    if (edit.get(Types.UNSIGNED_BYTE, 0) == 2) {
+                        sent.add(new Edit(edit.get(BedrockTypes.VAR_INT, 1), null, null));
+                        return null;
+                    }
                     assertEquals((short) 0, edit.get(Types.UNSIGNED_BYTE, 0));
                     sent.add(new Edit(edit.get(BedrockTypes.VAR_INT, 1),
                             edit.get(BedrockTypes.STRING, 0), edit.get(BedrockTypes.STRING, 1)));
