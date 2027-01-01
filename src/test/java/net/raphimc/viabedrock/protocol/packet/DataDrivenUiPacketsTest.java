@@ -169,7 +169,7 @@ class DataDrivenUiPacketsTest {
         DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout.length", 3);
         DataStoreFixture.populate(fixture.storage, "minecraft.custom_form_data_7.layout[2]",
                 Map.of("visible", true, "dropdown_visible", true, "label", "Direction", "value", 12D,
-                        "items", List.of(Map.of("label", "North", "value", 12D), Map.of("label", "South", "value", -3D),
+                        "items", List.of(Map.of("label", "North", "value", 12D, "description", "Towards the docks"), Map.of("label", "South", "value", -3D),
                                 Map.of("label", "West", "value", 8D))));
         fixture.user.get(ChannelStorage.class).addChannels(List.of(DataDrivenScreenMessage.CHANNEL));
         fixture.show("minecraft:custom_form", 4, 7L);
@@ -182,8 +182,11 @@ class DataDrivenUiPacketsTest {
         assertTrue(fixture.serverbound.isEmpty());
         final DataDrivenScreenMessage correction = fixture.messages.getLast();
         assertEquals(1L, correction.acknowledged());
-        assertEquals(12D, correction.form().controls().stream().filter(DataDrivenScreenUi.Dropdown.class::isInstance)
-                .map(DataDrivenScreenUi.Dropdown.class::cast).findFirst().orElseThrow().value());
+        final var dropdown = correction.form().controls().stream().filter(DataDrivenScreenUi.Dropdown.class::isInstance)
+                .map(DataDrivenScreenUi.Dropdown.class::cast).findFirst().orElseThrow();
+        assertEquals(12D, dropdown.value());
+        assertEquals("Towards the docks", dropdown.options().getFirst().description());
+        assertEquals("", dropdown.options().getLast().description());
 
         fixture.respond(edit(2, DataDrivenScreenMessage.SET, binding, -3D));
         assertEquals(List.of("332:" + update("layout[2].value", "00" + HexFormat.of().formatHex(doubleLe(-3)), 1)), fixture.serverbound);

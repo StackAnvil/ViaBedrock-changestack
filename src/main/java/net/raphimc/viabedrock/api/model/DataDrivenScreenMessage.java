@@ -159,6 +159,9 @@ public record DataDrivenScreenMessage(int screen, long acknowledged, DataDrivenS
                     for (final DataDrivenScreenUi.Option option : dropdown.options()) {
                         final JsonObject entry = new JsonObject();
                         entry.addProperty("label", option.label());
+                        if (!option.description().isEmpty()) {
+                            entry.addProperty("description", option.description());
+                        }
                         entry.addProperty("value", option.value());
                         options.add(entry);
                     }
@@ -227,7 +230,7 @@ public record DataDrivenScreenMessage(int screen, long acknowledged, DataDrivenS
                         }
                         for (final JsonElement option : entries) {
                             options.add(new DataDrivenScreenUi.Option(string(option.getAsJsonObject(), "label"),
-                                    number(option.getAsJsonObject(), "value")));
+                                    number(option.getAsJsonObject(), "value"), string(option.getAsJsonObject(), "description")));
                         }
                     }
                     yield new DataDrivenScreenUi.Dropdown(string(object, "label"), string(object, "description"),
