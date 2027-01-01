@@ -17,7 +17,6 @@
  */
 package net.raphimc.viabedrock.protocol.model;
 
-import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeModifierOperation;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.AttributeOperands;
 
@@ -39,9 +38,15 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
     }
 
     public float computeClampedValue() {
-        final float minValue = this.computeMinValue();
-        final float maxValue = this.computeMaxValue();
-        return MathUtil.clamp(this.currentValue, minValue, maxValue);
+        // A cap limits the final value, independent of the operand used for arithmetic modifiers.
+        float upper = this.computeMaxValue();
+        for (final Modifier modifier : this.modifiers) {
+            if (modifier.operation == AttributeModifierOperation.OPERATION_CAP) {
+                upper = Math.min(upper, modifier.amount);
+            }
+        }
+        // Bedrock checks the upper limit first, even if a cap falls below the minimum.
+        return this.currentValue > upper ? upper : Math.max(this.currentValue, this.computeMinValue());
     }
 
     public float computeCurrentValue() {
@@ -81,13 +86,6 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
         for (Modifier modifier : this.modifiers) {
             if (modifier.operation == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL && modifier.operand == operand && !applied.contains(modifier.name)) {
                 result *= 1F + modifier.amount;
-                applied.add(modifier.name);
-            }
-        }
-        applied.clear();
-        for (Modifier modifier : this.modifiers) {
-            if (modifier.operation == AttributeModifierOperation.OPERATION_CAP && modifier.operand == operand && !applied.contains(modifier.name)) {
-                result = Math.min(result, modifier.amount);
                 applied.add(modifier.name);
             }
         }

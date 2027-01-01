@@ -163,6 +163,23 @@ class ClientPlayerMovementAttributeTest {
     }
 
     @Test
+    void movementPacketUsesTheLowestCapRegardlessOfOperandOrSprintState() throws Exception {
+        final var cap = new EntityAttribute.Modifier("a", "limit", 0.09F,
+                AttributeModifierOperation.OPERATION_CAP, AttributeOperands.OPERAND_MIN, false);
+        final var lower = new EntityAttribute.Modifier("b", "slow", 0.05F,
+                AttributeModifierOperation.OPERATION_CAP, AttributeOperands.OPERAND_CURRENT, false);
+        final var walking = movement(0.1F, 0.1F, 0F, 1F).withModifiers(new EntityAttribute.Modifier[]{cap});
+        this.player.updateAttributes(new EntityAttribute[]{walking});
+        assertEquals((double) 0.09F, this.lastPacket().get(Types.DOUBLE, 0));
+        this.player.updateAttributes(new EntityAttribute[]{walking.withModifiers(new EntityAttribute.Modifier[]{cap, lower})});
+        assertEquals((double) 0.05F, this.lastPacket().get(Types.DOUBLE, 0));
+        this.player.setSprinting(true);
+        assertSprint(this.lastPacket(), 0.05F);
+        this.player.updateAttributes(new EntityAttribute[]{movement(0.13F, 0.1F, 0F, 1F)});
+        assertSprint(this.lastPacket(), 0.13F);
+    }
+
+    @Test
     void normalizesAfterNativeLimitsAndRetainsOtherNativeModifiers() throws Exception {
         final EntityAttribute.Modifier custom = new EntityAttribute.Modifier("custom", "custom", 0.5F,
                 AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, false);
