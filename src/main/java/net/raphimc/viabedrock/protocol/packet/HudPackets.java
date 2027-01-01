@@ -603,14 +603,25 @@ public final class HudPackets {
                             return;
                         }
                     }
+                } else if (!actionbar) {
+                    wrapper.user().get(NativeHudTitleState.class).update(type, text, fadeInTicks, stayTicks, fadeOutTicks, resources, context);
                 }
 
                 switch (type) {
-                    case Clear, Reset -> {
+                    case Times, Reset -> wrapper.cancel();
+                    case Clear -> {
                         wrapper.setPacketType(ClientboundPackets26_4.CLEAR_TITLES);
-                        wrapper.write(Types.BOOLEAN, type == SetTitlePacket_TitleType.Reset); // reset
+                        wrapper.write(Types.BOOLEAN, false);
                     }
                     case Title, TitleTextObject -> {
+                        final var timing = wrapper.user().get(NativeHudTitleState.class).takeJavaTiming();
+                        if (timing != null) {
+                            final PacketWrapper animation = PacketWrapper.create(ClientboundPackets26_4.SET_TITLES_ANIMATION, wrapper.user());
+                            animation.write(Types.INT, timing.fadeIn());
+                            animation.write(Types.INT, timing.stay());
+                            animation.write(Types.INT, timing.fadeOut());
+                            animation.send(BedrockProtocol.class);
+                        }
                         wrapper.setPacketType(ClientboundPackets26_4.SET_TITLE_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }
@@ -621,12 +632,6 @@ public final class HudPackets {
                     case Actionbar, ActionbarTextObject -> {
                         wrapper.setPacketType(ClientboundPackets26_4.SET_ACTION_BAR_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
-                    }
-                    case Times -> {
-                        wrapper.setPacketType(ClientboundPackets26_4.SET_TITLES_ANIMATION);
-                        wrapper.write(Types.INT, fadeInTicks); // fade in ticks
-                        wrapper.write(Types.INT, stayTicks); // stay ticks
-                        wrapper.write(Types.INT, fadeOutTicks); // fade out ticks
                     }
                     default -> throw new IllegalStateException("Unhandled SetTitlePacketPayload_TitleType: " + type);
                 }

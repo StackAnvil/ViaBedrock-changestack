@@ -79,6 +79,7 @@ final class NativeHudPacketTest {
         final var resources = mock(ResourcePackStorage.class, RETURNS_DEEP_STUBS);
         doReturn(settings).when(user).get(ClientSettingsStorage.class);
         doReturn(resources).when(user).get(ResourcePackStorage.class);
+        doReturn(new NativeHudTitleState()).when(user).get(NativeHudTitleState.class);
         doReturn(new ChannelStorage()).when(user).get(ChannelStorage.class);
         final var protocol = new TestProtocol();
         final String object = """
@@ -432,6 +433,38 @@ final class NativeHudPacketTest {
                     .getAsJsonObject().getAsJsonObject("root"), nodes);
             assertEquals(List.of("§c" + message), nodes.stream().filter(node -> node.get("type").getAsString().equals("label")
                     && node.get("visible").getAsBoolean()).map(node -> node.get("text").getAsString()).toList());
+        }
+    }
+
+    @Test
+    void timingChangesWaitForTheNextJavaTitleInsteadOfRestartingTheCurrentOne() throws Exception {
+        final var user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        final Map<Class<?>, Object> storage = new HashMap<>();
+        storage.put(NativeHudTitleState.class, new NativeHudTitleState());
+        storage.put(ResourcePackStorage.class, mock(ResourcePackStorage.class));
+        storage.put(ChannelStorage.class, new ChannelStorage());
+        ConnectionFixtures.bindStorage(user, storage);
+        final var protocol = new TestProtocol();
+        final var timings = new ArrayList<List<Integer>>();
+        try (var wrappers = mockStatic(PacketWrapper.class)) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_TITLES_ANIMATION, user)).thenAnswer(call -> {
+                final var animation = spy(new PacketWrapperImpl(ClientboundPackets26_4.SET_TITLES_ANIMATION, null, user));
+                doAnswer(send -> {
+                    timings.add(List.of(animation.get(Types.INT, 0), animation.get(Types.INT, 1), animation.get(Types.INT, 2)));
+                    return null;
+                }).when(animation).send(BedrockProtocol.class);
+                return animation;
+            });
+            assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "First").isCancelled());
+            assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Times, "").isCancelled());
+            assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Subtitle, "Late").isCancelled());
+            assertTrue(timings.isEmpty());
+            assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "Second").isCancelled());
+            assertEquals(List.of(List.of(0, 0, 0)), timings);
+            assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Reset, "").isCancelled());
+            assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "Third").isCancelled());
+            assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "Fourth").isCancelled());
+            assertEquals(List.of(List.of(0, 0, 0), List.of(10, 70, 20)), timings);
         }
     }
 

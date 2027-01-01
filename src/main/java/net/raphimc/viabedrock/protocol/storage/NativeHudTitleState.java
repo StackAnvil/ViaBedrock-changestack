@@ -37,6 +37,7 @@ import java.util.function.LongSupplier;
 public final class NativeHudTitleState implements StorableObject {
 
     private final TitleState state;
+    private TitleState.Timing pendingJavaTiming;
     private UiRetainedBindings factoryBindings = new UiRetainedBindings();
     private final UiRetainedBindings rootBindings = new UiRetainedBindings();
 
@@ -63,6 +64,13 @@ public final class NativeHudTitleState implements StorableObject {
         return this.rootBindings;
     }
 
+    /** Java restarts a visible title on a timing update. Apply changes only when the next Java title starts. */
+    public TitleState.Timing takeJavaTiming() {
+        final var pending = this.pendingJavaTiming;
+        this.pendingJavaTiming = null;
+        return pending;
+    }
+
     /** Returns the inputs a frontend resolves, or null when the native title does not change. */
     public NativeHudInputs update(final SetTitlePacket_TitleType type, final String text,
                                   final int in, final int hold, final int out, final ResourcePackStorage resources, final int context) {
@@ -78,7 +86,10 @@ public final class NativeHudTitleState implements StorableObject {
             return null;
         }
         final var change = this.state.update(event, text, in, hold, out);
-        if (change == null) {
+        if (event == TitleState.Event.TIMES || event == TitleState.Event.RESET) {
+            this.pendingJavaTiming = this.state.configuredTiming();
+        }
+        if (change == null || context == 0) {
             return null;
         }
         if (change.restart()) {
