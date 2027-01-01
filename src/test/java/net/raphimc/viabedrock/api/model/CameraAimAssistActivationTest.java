@@ -110,6 +110,18 @@ class CameraAimAssistActivationTest {
     }
 
     @Test
+    void unknownControlPerspectivesCannotActivateRearView() {
+        final var input = Unpooled.buffer();
+        try {
+            CameraAimAssistActivation.Control.TYPE.write(input, new CameraAimAssistActivation.Control(7, false));
+            input.setByte(input.writerIndex() - 1, 3);
+            assertThrows(IllegalArgumentException.class, () -> CameraAimAssistActivation.Control.TYPE.read(input));
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void nativeRequestUsesPacket321AndByteFieldsWithTheNativeNameLimit() {
         assertEquals(321, ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST.getId());
         final var b = Unpooled.buffer();

@@ -98,6 +98,9 @@ public final class CameraAimAssistActivation {
                 }
                 final long sequence = b.readLong();
                 final int perspective = b.readUnsignedByte();
+                if (perspective > 2) {
+                    throw new IllegalArgumentException("Invalid aim-assist control perspective");
+                }
                 final var control = new Control(sequence, perspective != 0, perspective == 2);
                 if (b.isReadable()) {
                     throw new IllegalArgumentException("Unexpected aim-assist control fields");
