@@ -35,6 +35,19 @@ import static org.mockito.Mockito.when;
 final class LabTableParticlesTest {
 
     @Test
+    void largeSmokeDrawsItsOwnMotionAndSizeAfterSamplingThePosition() {
+        final Random random = mock(Random.class);
+        when(random.nextFloat()).thenReturn(0F, 0.75F, 0.5F, 0.25F, 0.5F, 0F);
+        when(random.nextInt(100, 300)).thenReturn(275);
+        final var smoke = LabTableParticles.Smoke.sample(Position3f.ZERO, true, random);
+        assertEquals(new Position3f(-0.75F, 0.125F, 0F), smoke.position());
+        assertEquals(0.05F, smoke.velocity().x(), 0.00001F);
+        assertEquals(0.025F, smoke.velocity().y());
+        assertEquals(-0.1F, smoke.velocity().z());
+        assertEquals(2.75F, smoke.scale());
+    }
+
+    @Test
     void fertilizerSnapsToTheCellAboveTheTableWithoutExtraSpread() throws IOException {
         final var effect = LabTableParticles.fertilizer(new Position3f(-12.5F, -2F, 5.5F), 0);
         assertEquals(new Position3f(-12.5F, -1.5F, 5.5F), effect.position());

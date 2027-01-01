@@ -43,6 +43,7 @@ import net.raphimc.viabedrock.api.model.entity.Entity;
 import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.model.SpawnParticleEffect;
 import net.raphimc.viabedrock.api.util.PacketFactory;
+import net.raphimc.viabedrock.api.model.NativeParticleBurstMessage;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.util.TextUtil;
@@ -134,6 +135,9 @@ public final class WorldEffectPackets {
     private static void sendLabParticles(final UserConnection user, final LabTableReactionType reaction, final Position3f source, final int dimension) {
         if (reaction != LabTableReactionType.Fertilizer) {
             LabTableParticles.emit(reaction, source, dimension, ThreadLocalRandom.current(), effect -> sendLabParticle(user, effect));
+            if (reaction == LabTableReactionType.Bleach || reaction == LabTableReactionType.MiscLargeSmoke) {
+                sendLabSmoke(user, source, dimension, reaction == LabTableReactionType.MiscLargeSmoke);
+            }
             return;
         }
 
@@ -152,12 +156,44 @@ public final class WorldEffectPackets {
 
         // Each native terrain emitter sees intensity one. Raising it changes pack expressions.
         final var fallback = new BedrockMappingData.JavaParticle(dirt, 0F, 0F, 0F, 0F, 1);
+        if (user.get(ChannelStorage.class).hasChannel(NativeParticleBurstMessage.CHANNEL)) {
+            sendParticleBurst(user, effect, fallback, Position3f.ZERO, 1F, LabTableParticles.FERTILIZER_COUNT);
+            return;
+        }
         for (int i = 0; i < LabTableParticles.FERTILIZER_COUNT; i++) {
             final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
             PacketFactory.writeJavaLevelParticles(packet, effect.position(), fallback);
             writeNativeParticle(packet, effect, effect.position(), null, true);
             packet.send(BedrockProtocol.class);
         }
+    }
+
+    private static void sendLabSmoke(final UserConnection user, final Position3f source, final int dimension, final boolean large) {
+        final boolean nativeBurst = user.get(ChannelStorage.class).hasChannel(NativeParticleBurstMessage.CHANNEL);
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(large ? "minecraft:large_smoke" : "minecraft:smoke"));
+        for (int i = 0; i < 75; i++) {
+            final var smoke = LabTableParticles.Smoke.sample(source, large, ThreadLocalRandom.current());
+            final Position3f velocity = smoke.velocity();
+            final var fallback = new BedrockMappingData.JavaParticle(particle, velocity.x(), velocity.y(), velocity.z(), 1F, 0);
+            if (nativeBurst) {
+                final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, smoke.position(), "minecraft:basic_smoke_particle", null);
+                // Numeric particles use blocks per tick. The emitter consumes blocks per second.
+                final Position3f speed = new Position3f(velocity.x() * 20F, velocity.y() * 20F, velocity.z() * 20F);
+                sendParticleBurst(user, effect, fallback, speed, smoke.scale(), 1);
+            } else {
+                PacketFactory.sendJavaLevelParticles(user, smoke.position(), fallback);
+            }
+        }
+    }
+
+    private static void sendParticleBurst(final UserConnection user, final SpawnParticleEffect effect, final BedrockMappingData.JavaParticle fallback,
+                                          final Position3f velocity, final float scale, final int copies) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        PacketFactory.writeJavaLevelParticles(packet, effect.position(), fallback);
+        final var message = nativeParticle(packet, effect, effect.position(), null, true);
+        packet.write(Types.STRING, NativeParticleBurstMessage.CHANNEL);
+        packet.write(NativeParticleBurstMessage.TYPE, new NativeParticleBurstMessage(message, velocity, scale, copies));
+        packet.send(BedrockProtocol.class);
     }
 
     private static void sendLabParticle(final UserConnection user, final SpawnParticleEffect effect) {
@@ -1214,6 +1250,13 @@ public final class WorldEffectPackets {
 
     private static void writeNativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
                                             final Entity actor, final boolean hasFallback) {
+        final var message = nativeParticle(wrapper, effect, position, actor, hasFallback);
+        wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
+        wrapper.write(NativeParticlePlaybackMessage.TYPE, message);
+    }
+
+    private static NativeParticlePlaybackMessage nativeParticle(final PacketWrapper wrapper, final SpawnParticleEffect effect, final Position3f position,
+                                                                final Entity actor, final boolean hasFallback) {
         final byte[] fallback;
         final var buffer = Unpooled.buffer();
         try {
@@ -1231,8 +1274,7 @@ public final class WorldEffectPackets {
         final var binding = actor == null ? null : new NativeParticlePlaybackMessage.Actor(actor.javaId(), actor.javaUuid());
         wrapper.clearPacket();
         wrapper.setPacketType(ClientboundPackets26_4.CUSTOM_PAYLOAD);
-        wrapper.write(Types.STRING, NativeParticlePlaybackMessage.CHANNEL);
-        wrapper.write(NativeParticlePlaybackMessage.TYPE, new NativeParticlePlaybackMessage(effect, position, binding, fallback));
+        return new NativeParticlePlaybackMessage(effect, position, binding, fallback);
     }
 
     private static void recordStarted(final PacketWrapper wrapper) {

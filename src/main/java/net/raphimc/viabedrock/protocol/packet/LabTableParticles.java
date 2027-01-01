@@ -98,4 +98,21 @@ record LabTableParticles(String identifier, int count, float radius, float heigh
         return random.nextFloat() * (extent * 2F) - extent;
     }
 
+    record Smoke(Position3f position, Position3f velocity, float scale) {
+
+        static Smoke sample(final Position3f source, final boolean large, final RandomGenerator random) {
+            final float radius = large ? 0.75F : 1F;
+            final float height = large ? 0.25F : 1F;
+            final float speed = large ? 0.1F : 0.025F;
+            final float x = symmetric(random, radius);
+            final float dx = symmetric(random, speed);
+            final float y = random.nextFloat() * height;
+            final float dy = random.nextFloat() * speed;
+            final float z = symmetric(random, radius);
+            final float dz = symmetric(random, speed);
+            final float scale = large ? random.nextInt(100, 300) * 0.01F : 1F;
+            return new Smoke(source.add(x, y, z), new Position3f(dx, dy, dz), scale);
+        }
+    }
+
 }
