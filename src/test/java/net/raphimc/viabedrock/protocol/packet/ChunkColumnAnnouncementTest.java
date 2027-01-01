@@ -18,6 +18,7 @@
 package net.raphimc.viabedrock.protocol.packet;
 
 import com.vdurmont.semver4j.Semver;
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.ViaManager;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -43,6 +44,7 @@ import net.raphimc.viabedrock.api.model.ChunkColumnState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.storage.BlobCache;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.storage.GameSessionStorage;
@@ -55,6 +57,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -77,6 +80,53 @@ final class ChunkColumnAnnouncementTest {
         assertEquals(7, sections[9].palette(PaletteType.BIOMES).idAt(4, 0, 8));
         assertEquals(7, sections[11].palette(PaletteType.BIOMES).idAt(4, 7, 8));
         assertEquals(29, sections[11].palette(PaletteType.BIOMES).idAt(5, 7, 8));
+    }
+
+    @Test
+    void delayedBiomeBlobPrecedesBorderColumnsAndTheInlineBlockEntity() throws Exception {
+        final var fixture = new Fixture(true);
+        final var cache = mock(BlobCache.class);
+        fixture.storage.put(BlobCache.class, cache);
+        final var biome = new CompletableFuture<byte[]>();
+        final Long[] hashes = {42L};
+        when(cache.getBlob(hashes)).thenReturn(biome);
+
+        final var chest = new CompoundTag();
+        chest.putString("id", "Chest");
+        chest.putInt("x", CHUNK_X * 16 + 2);
+        chest.putInt("y", 71);
+        chest.putInt("z", CHUNK_Z * 16 + 4);
+        final ByteBuf tail = Unpooled.buffer();
+        try {
+            tail.writeByte(128);
+            for (int i = 0; i < 128; i++) {
+                tail.writeByte(i);
+            }
+            BedrockTypes.NETWORK_TAG.write(tail, chest);
+            fixture.levelChunk(9, hashes, tail, true);
+        } finally {
+            tail.release();
+        }
+
+        verify(fixture.tracker, never()).sendChunkInNextTick(CHUNK_X, CHUNK_Z);
+        final ByteBuf data = Unpooled.buffer();
+        try {
+            data.writeByte(1);
+            BedrockTypes.VAR_INT.writePrimitive(data, 29);
+            for (int i = 1; i < 24; i++) {
+                data.writeByte(255);
+            }
+            final byte[] bytes = new byte[data.readableBytes()];
+            data.readBytes(bytes);
+            biome.complete(bytes);
+        } finally {
+            data.release();
+        }
+        verify(fixture.tracker).sendChunkInNextTick(CHUNK_X, CHUNK_Z);
+        final var chunk = fixture.tracker.getChunk(CHUNK_X, CHUNK_Z);
+        assertEquals(29, chunk.getSections()[23].palette(PaletteType.BIOMES).idAt(2, 15, 4));
+        assertEquals(1, chunk.blockEntities().size());
+        assertEquals(chest, chunk.blockEntities().getFirst().tag());
     }
 
     @Test
@@ -169,6 +219,26 @@ final class ChunkColumnAnnouncementTest {
         }
 
         private void levelChunk(final int requestLimit, final BedrockDataPalette surface) throws Exception {
+            final ByteBuf data = Unpooled.buffer();
+            try {
+                for (int i = 0; i < 24; i++) {
+                    if (i == 8 && surface != null) {
+                        BedrockTypes.RUNTIME_DATA_PALETTE.write(data, surface);
+                        continue;
+                    }
+                    data.writeByte(i == 0 ? 1 : 255);
+                    if (i == 0) {
+                        BedrockTypes.VAR_INT.writePrimitive(data, 1);
+                    }
+                }
+                data.writeByte(0); // border block columns
+                this.levelChunk(requestLimit, new Long[0], data, false);
+            } finally {
+                data.release();
+            }
+        }
+
+        private void levelChunk(final int requestLimit, final Long[] hashes, final ByteBuf data, final boolean biomeUpdate) throws Exception {
             final var protocol = mock(BedrockProtocol.class);
             WorldPackets.register(protocol);
             final var handler = ArgumentCaptor.forClass(PacketHandler.class);
@@ -181,25 +251,12 @@ final class ChunkColumnAnnouncementTest {
                 BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(packet, 0); // inline sections
                 Types.BOOLEAN.write(packet, true); // client request limit
                 BedrockTypes.VAR_INT.writePrimitive(packet, requestLimit);
-                Types.BOOLEAN.write(packet, false); // caching
-                BedrockTypes.LONG_ARRAY.write(packet, new Long[0]);
-                final ByteBuf data = Unpooled.buffer();
-                for (int i = 0; i < 24; i++) {
-                    if (i == 8 && surface != null) {
-                        BedrockTypes.RUNTIME_DATA_PALETTE.write(data, surface);
-                        continue;
-                    }
-                    data.writeByte(i == 0 ? 1 : 255);
-                    if (i == 0) {
-                        BedrockTypes.VAR_INT.writePrimitive(data, 1);
-                    }
-                }
-                data.writeByte(0); // border block columns
+                Types.BOOLEAN.write(packet, hashes.length != 0);
+                BedrockTypes.LONG_ARRAY.write(packet, hashes);
                 final byte[] bytes = new byte[data.readableBytes()];
                 data.readBytes(bytes);
-                data.release();
                 BedrockTypes.BYTE_ARRAY.write(packet, bytes);
-                Types.BOOLEAN.write(packet, false); // biome update
+                Types.BOOLEAN.write(packet, biomeUpdate);
                 final ProtocolManager protocolManager = (ProtocolManager) Proxy.newProxyInstance(ProtocolManager.class.getClassLoader(),
                         new Class<?>[]{ProtocolManager.class}, (proxy, method, args) ->
                                 new PacketWrapperImpl((PacketType) args[0], (ByteBuf) args[1], (UserConnection) args[2]));
