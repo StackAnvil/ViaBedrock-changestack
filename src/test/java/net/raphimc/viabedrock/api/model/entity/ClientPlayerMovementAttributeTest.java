@@ -163,6 +163,25 @@ class ClientPlayerMovementAttributeTest {
     }
 
     @Test
+    void movementDoesNotApplyRangeModifiersTwiceAndSprintsFromTheBoundedDefault() throws Exception {
+        final var minimum = new EntityAttribute.Modifier("a", "floor", 0.02F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_MIN, false);
+        final var maximum = new EntityAttribute.Modifier("b", "ceiling", -0.03F,
+                AttributeModifierOperation.OPERATION_ADDITION, AttributeOperands.OPERAND_MAX, false);
+        for (final float speed : new float[]{0.02F, 0.07F}) {
+            final var server = new EntityAttribute("minecraft:movement", speed, 0.02F, 0.07F, 0.05F, 0F, 0.1F,
+                    new EntityAttribute.Modifier[]{minimum, maximum});
+            this.player.updateAttributes(new EntityAttribute[]{server});
+            assertEquals((double) speed, this.lastPacket().get(Types.DOUBLE, 0));
+        }
+
+        final var corrected = new EntityAttribute("minecraft:movement", 0.1F, 0F, 1F, 0.5F, 0F, 0.1F, new EntityAttribute.Modifier[0]);
+        this.player.updateAttributes(new EntityAttribute[]{corrected});
+        this.player.setSprinting(true);
+        assertSprint(this.lastPacket(), 0.13F);
+    }
+
+    @Test
     void movementPacketUsesTheLowestCapRegardlessOfOperandOrSprintState() throws Exception {
         final var cap = new EntityAttribute.Modifier("a", "limit", 0.09F,
                 AttributeModifierOperation.OPERATION_CAP, AttributeOperands.OPERAND_MIN, false);

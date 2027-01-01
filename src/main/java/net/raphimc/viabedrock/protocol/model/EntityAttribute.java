@@ -25,6 +25,12 @@ import java.util.Set;
 
 public record EntityAttribute(String name, float currentValue, float minValue, float maxValue, float defaultValue, float defaultMinValue, float defaultMaxValue, Modifier[] modifiers) {
 
+    public EntityAttribute {
+        minValue = Math.min(minValue, maxValue);
+        defaultMinValue = Math.min(defaultMinValue, defaultMaxValue);
+        defaultValue = Math.max(defaultMinValue, Math.min(defaultValue, defaultMaxValue));
+    }
+
     public EntityAttribute(final String name, final float currentValue, final float minValue, final float maxValue) {
         this(name, currentValue, minValue, maxValue, currentValue, minValue, maxValue, new Modifier[0]);
     }
@@ -39,14 +45,15 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
 
     public float computeClampedValue() {
         // A cap limits the final value, independent of the operand used for arithmetic modifiers.
-        float upper = this.computeMaxValue();
+        // The current bounds already include arithmetic modifiers from the server.
+        float upper = this.maxValue;
         for (final Modifier modifier : this.modifiers) {
             if (modifier.operation == AttributeModifierOperation.OPERATION_CAP) {
                 upper = Math.min(upper, modifier.amount);
             }
         }
         // Bedrock checks the upper limit first, even if a cap falls below the minimum.
-        return this.currentValue > upper ? upper : Math.max(this.currentValue, this.computeMinValue());
+        return this.currentValue > upper ? upper : Math.max(this.currentValue, this.minValue);
     }
 
     public float computeCurrentValue() {
@@ -54,11 +61,11 @@ public record EntityAttribute(String name, float currentValue, float minValue, f
     }
 
     public float computeMinValue() {
-        return Math.max(this.applyModifiers(this.minValue, AttributeOperands.OPERAND_MIN), this.minValue);
+        return Math.max(this.applyModifiers(this.defaultMinValue, AttributeOperands.OPERAND_MIN), this.minValue);
     }
 
     public float computeMaxValue() {
-        return Math.min(this.applyModifiers(this.maxValue, AttributeOperands.OPERAND_MAX), this.maxValue);
+        return Math.min(this.applyModifiers(this.defaultMaxValue, AttributeOperands.OPERAND_MAX), this.maxValue);
     }
 
     private float applyModifiers(final float value, final AttributeOperands operand) {
