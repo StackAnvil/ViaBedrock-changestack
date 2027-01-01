@@ -17,6 +17,7 @@
  */
 package net.raphimc.viabedrock.protocol.packet;
 
+import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
@@ -118,6 +119,30 @@ class DelayedChunkBlobTest {
         this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
         verify(this.tracker).retrySubChunk(3, 4, -2);
         verify(this.tracker, never()).mergeSubChunk(eq(3), anyInt(), anyInt(), any(), anyList());
+        verify(this.tracker).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
+    }
+
+    @Test
+    void truncatedRenderMapRetriesTheKnownSectionWithoutLosingAnEarlierReply() throws Exception {
+        final var info = mock(ProtocolInfo.class, RETURNS_DEEP_STUBS);
+        when(this.user.getProtocolInfo()).thenReturn(info);
+        final ByteBuf packet = subChunks(2);
+        airSection(packet, 1);
+        packet.writeZero(5);
+        airSection(packet, 2);
+        heightMap(packet, 16);
+        heightMap(packet, 16);
+        packet.writerIndex(packet.writerIndex() - 1);
+
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
+        verify(this.tracker).mergeSubChunk(eq(3), eq(4), eq(-2), any(), anyList());
+        verify(this.tracker).retrySubChunk(4, 4, -2);
+        verify(this.tracker, never()).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
+
+        final ByteBuf replacement = subChunks(1);
+        airSection(replacement, 2);
+        replacement.writeZero(5);
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, replacement);
         verify(this.tracker).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
     }
 

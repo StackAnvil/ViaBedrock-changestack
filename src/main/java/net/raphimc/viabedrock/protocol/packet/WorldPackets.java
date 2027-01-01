@@ -394,17 +394,29 @@ public final class WorldPackets {
 
             for (int i = 0; i < count; i++) {
                 final BlockPosition offset = wrapper.read(BedrockTypes.SUB_CHUNK_OFFSET); // offset
-                final SubChunkPacketPayload_SubChunkRequestResult result = SubChunkPacketPayload_SubChunkRequestResult.getByValue(wrapper.read(Types.BYTE), SubChunkPacketPayload_SubChunkRequestResult.Undefined); // result
-                final byte[] data = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.BYTE_ARRAY) : new byte[0]; // optional data
-                final boolean validHeights = readHeightMap(wrapper, false);
-                final boolean validRenderHeights = readHeightMap(wrapper, true);
-                final boolean hasBlob = wrapper.read(Types.BOOLEAN);
-                if (hasBlob && !cachingEnabled) {
-                    throw new IllegalStateException("Received sub chunk blob id while caching is disabled");
-                }
-                final long hash = hasBlob ? wrapper.read(BedrockTypes.LONG_LE) : 0L;
-
                 final BlockPosition absolute = new BlockPosition(center.x() + offset.x(), center.y() + offset.y(), center.z() + offset.z());
+                final SubChunkPacketPayload_SubChunkRequestResult result;
+                final byte[] data;
+                final boolean validHeights;
+                final boolean validRenderHeights;
+                final boolean hasBlob;
+                final long hash;
+                try {
+                    result = SubChunkPacketPayload_SubChunkRequestResult.getByValue(wrapper.read(Types.BYTE), SubChunkPacketPayload_SubChunkRequestResult.Undefined);
+                    data = wrapper.read(Types.BOOLEAN) ? wrapper.read(BedrockTypes.BYTE_ARRAY) : new byte[0];
+                    validHeights = readHeightMap(wrapper, false);
+                    validRenderHeights = readHeightMap(wrapper, true);
+                    hasBlob = wrapper.read(Types.BOOLEAN);
+                    if (hasBlob && !cachingEnabled) {
+                        throw new IllegalStateException("Received sub chunk blob id while caching is disabled");
+                    }
+                    hash = hasBlob ? wrapper.read(BedrockTypes.LONG_LE) : 0L;
+                } catch (final InformativeException malformed) {
+                    // Records have no outer length. Only this offset is known after a truncated field.
+                    wrapper.clearInputBuffer();
+                    chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
+                    return;
+                }
                 if (!validHeights || !validRenderHeights) {
                     ViaBedrock.getPlatform().getLogger().warning("Invalid height map for subchunk " + absolute);
                     chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
