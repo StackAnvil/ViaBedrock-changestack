@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.Mockito.*;
 
 final class MapTerrainTest {
@@ -74,6 +75,7 @@ final class MapTerrainTest {
         when(states.blockState(6)).thenReturn(new BlockState("acacia_leaves", Map.of()));
         when(states.blockState(7)).thenReturn(new BlockState("horn_coral_wall_fan", Map.of()));
         when(states.blockState(8)).thenReturn(new BlockState("brain_coral_fan", Map.of()));
+        when(states.blockState(9)).thenReturn(new BlockState("brain_coral", Map.of()));
         final var section = new BedrockChunkSectionImpl(true);
         final var blocks = new BedrockDataPalette();
         final var biomes = new BedrockDataPalette();
@@ -88,11 +90,14 @@ final class MapTerrainTest {
         blocks.setIdAt(10, 6, 8, 7);
         blocks.setIdAt(11, 2, 7, 1);
         blocks.setIdAt(11, 6, 8, 8);
+        blocks.setIdAt(12, 2, 7, 1);
+        blocks.setIdAt(12, 6, 8, 9);
         blocks.setIdAt(9, 10, 9, 6);
         biomes.setIdAt(8, 6, 8, 7);
         biomes.setIdAt(9, 6, 8, 7);
         biomes.setIdAt(10, 6, 8, 7);
         biomes.setIdAt(11, 6, 8, 7);
+        biomes.setIdAt(12, 6, 8, 7);
         biomes.setIdAt(8, 10, 9, 7);
         biomes.setIdAt(12, 10, 9, 7);
         biomes.setIdAt(13, 10, 9, 7);
@@ -117,6 +122,7 @@ final class MapTerrainTest {
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 73]);
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 74]);
             assertEquals(0xFF5EBD7D, pixels[72 * 128 + 75]);
+            assertEquals(0xFF5EBD7D, pixels[72 * 128 + 76]);
             assertEquals(0xFF1B5D31, pixels[73 * 128 + 72]);
             assertEquals(0xFF1B5D31, pixels[73 * 128 + 73]);
         }
@@ -177,6 +183,7 @@ final class MapTerrainTest {
         when(states.blockState(4)).thenReturn(new BlockState("black_carpet", Map.of()));
         when(states.blockState(5)).thenReturn(new BlockState("azalea", Map.of()));
         when(states.blockState(6)).thenReturn(new BlockState("spruce_leaves", Map.of()));
+        when(states.blockState(7)).thenReturn(new BlockState("cactus_flower", Map.of()));
         final var bottom = new BedrockChunkSectionImpl(true);
         final var top = new BedrockChunkSectionImpl(true);
         final var lower = new BedrockDataPalette();
@@ -194,6 +201,11 @@ final class MapTerrainTest {
         lower.setIdAt(0, 15, 4, 4);
         upper.setIdAt(0, 0, 4, 5);
         upper.setIdAt(0, 1, 4, 4);
+        lower.setIdAt(1, 14, 0, 6);
+        lower.setIdAt(1, 14, 1, 6);
+        lower.setIdAt(1, 14, 2, 6);
+        upper.setIdAt(1, 0, 1, 7);
+        upper.setIdAt(1, 1, 2, 7);
         bottom.addPalette(PaletteType.BLOCKS, lower);
         top.addPalette(PaletteType.BLOCKS, upper);
         when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{bottom, top}));
@@ -205,6 +217,8 @@ final class MapTerrainTest {
         assertEquals(0xFF2D472D, pixels[66 * 128 + 64]);
         assertEquals(0xFF007C00, pixels[67 * 128 + 64]);
         assertEquals(0xFF006A00, pixels[68 * 128 + 64]);
+        assertEquals(0xFFA57FF2, pixels[65 * 128 + 65]);
+        assertEquals(0xFF253A25, pixels[66 * 128 + 65]);
     }
 
     @Test
@@ -232,6 +246,33 @@ final class MapTerrainTest {
         assertEquals(0xFF243548, pixels[65 * 128 + 64]);
         assertEquals(0xFF315681, pixels[66 * 128 + 64]);
         assertEquals(0xFFF5FCFF, pixels[67 * 128 + 64]);
+    }
+
+    @Test
+    void blankElementPixelsStillDarkenTheGoldFloorToTheirSouth() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("gold_block", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("element_0", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        for (int z = 0; z < 4; z++) {
+            blocks.setIdAt(1, 9, z, 3);
+        }
+        blocks.setIdAt(1, 10, 1, 4);
+        blocks.setIdAt(1, 10, 2, 4);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        final BitSet changed = MapTerrain.paint(user, map, pixels, new BitSet());
+        final int first = 65 * 128 + 65;
+        assertFalse(changed.get(first));
+        assertFalse(changed.get(first + 128));
+        assertEquals(0xFF36A8B0, pixels[first + 256]);
     }
 
     @Test
