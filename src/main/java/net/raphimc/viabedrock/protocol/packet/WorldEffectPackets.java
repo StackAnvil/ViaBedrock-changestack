@@ -783,9 +783,14 @@ public final class WorldEffectPackets {
                     }
                 }
                 case SculkCatalystBloom -> {
-                    final Position3f position = new Position3f(data.getFloat("originX"), data.getFloat("originY"), data.getFloat("originZ"));
-                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_soul"));
-                    PacketFactory.writeJavaLevelParticles(wrapper, new Position3f(position.x() + 0.5F, position.y() + 1.15F, position.z() + 0.5F), new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0));
+                    final Position3f position = new Position3f(data.getInt("originX"), data.getInt("originY"), data.getInt("originZ"));
+                    final Position3f origin = new Position3f(position.x() + 0.5F, position.y() + 1.15F, position.z() + 0.5F);
+                    final String variables = """
+                            [{"name":"variable.direction","value":{"type":"member_array","value":[
+                             {"name":"x","value":{"type":"float","value":0.2}},
+                             {"name":"y","value":{"type":"float","value":0.0}},
+                             {"name":"z","value":{"type":"float","value":0.2}}]}}]""";
+                    writeWorldEmitter(wrapper, origin, "minecraft:sculk_soul_particle", variables, "minecraft:sculk_soul", 0);
                     final PacketWrapper sound = PacketWrapper.create(ClientboundPackets26_4.SOUND, wrapper.user());
                     sound.write(Types.SOUND_EVENT, Holder.of((int) BedrockProtocol.MAPPINGS.getJavaSounds().get("minecraft:block.sculk_catalyst.bloom"))); // sound id
                     sound.write(Types.VAR_INT, SoundSource.BLOCKS.ordinal()); // category
@@ -812,15 +817,8 @@ public final class WorldEffectPackets {
                 case SonicExplosion, DustPlume -> {
                     final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
                     final boolean plume = levelEvent == LevelEvent.DustPlume;
-                    final String fallback = plume ? "minecraft:dust_plume" : "minecraft:sonic_boom";
-                    final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(fallback));
-                    PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, plume ? 7 : 0));
-                    if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
-                        final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
-                        final String emitter = plume ? "minecraft:dust_plume" : "minecraft:sonic_explosion";
-                        final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, null);
-                        writeNativeParticle(wrapper, effect, position, null, true);
-                    }
+                    writeWorldEmitter(wrapper, position, plume ? "minecraft:dust_plume" : "minecraft:sonic_explosion", null,
+                            plume ? "minecraft:dust_plume" : "minecraft:sonic_boom", plume ? 7 : 0);
                 }
                 case ParticlesPointCloud -> {
                     wrapper.cancel();
@@ -1248,6 +1246,17 @@ public final class WorldEffectPackets {
         }
         if (nativePlayback) {
             writeNativeParticle(wrapper, actor == null ? effect : effect.relativeToFeet(actor.eyeOffset()), position, actor, javaParticle != null);
+        }
+    }
+
+    private static void writeWorldEmitter(final PacketWrapper wrapper, final Position3f position, final String emitter,
+                                          final String variables, final String fallback, final int count) {
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get(fallback));
+        PacketFactory.writeJavaLevelParticles(wrapper, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, count));
+        if (NativeParticlePlaybackMessage.supports(wrapper.user())) {
+            final int dimension = wrapper.user().get(ChunkTracker.class).getDimension().ordinal();
+            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, emitter, variables);
+            writeNativeParticle(wrapper, effect, position, null, true);
         }
     }
 

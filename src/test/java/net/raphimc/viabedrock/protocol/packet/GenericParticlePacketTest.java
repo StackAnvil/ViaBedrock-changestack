@@ -21,12 +21,14 @@ import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.remapper.PacketHandler;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import com.viaversion.viaversion.protocols.v26_3to26_4.packet.ClientboundPackets26_4;
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
+import net.raphimc.viabedrock.api.model.MolangVariables;
 import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
@@ -38,25 +40,70 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GenericParticlePacketTest {
 
-    @Test
-    void plumeAndSonicExplosionUseWorldEmittersWithTheOriginalJavaFallback() throws Exception {
+    private final UserConnection user = mock(UserConnection.class);
+    private final ChannelStorage channels = mock(ChannelStorage.class);
+
+    private PacketHandler handler(final Dimension dimension) throws Exception {
         Class.forName(StructuredDataKey.class.getName());
         final var protocol = mock(BedrockProtocol.class);
         WorldEffectPackets.register(protocol);
         final var event = ArgumentCaptor.forClass(PacketHandler.class);
         verify(protocol).registerClientbound(eq(ClientboundBedrockPackets.LEVEL_EVENT_GENERIC), eq(ClientboundPackets26_4.LEVEL_PARTICLES), event.capture());
-        final var user = mock(UserConnection.class);
         final var chunks = mock(ChunkTracker.class);
-        when(chunks.getDimension()).thenReturn(Dimension.NETHER);
-        when(user.get(ChunkTracker.class)).thenReturn(chunks);
-        final var channels = mock(ChannelStorage.class);
-        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(chunks.getDimension()).thenReturn(dimension);
+        when(this.user.get(ChunkTracker.class)).thenReturn(chunks);
+        when(this.user.get(ChannelStorage.class)).thenReturn(this.channels);
+        return event.getValue();
+    }
 
+    @Test
+    void catalystLeavesTheSoundAtTheBlockAndEmitsSoulsAboveIt() throws Exception {
+        final PacketHandler handler = this.handler(Dimension.OVERWORLD);
+        when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+        final var input = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides();
+             var packets = mockStatic(PacketWrapper.class)) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:sculk_soul", 8));
+            mappings.set("javaSounds", ImmutableBiMap.of("minecraft:block.sculk_catalyst.bloom", 9));
+            final var sound = mock(PacketWrapper.class);
+            packets.when(() -> PacketWrapper.create(ClientboundPackets26_4.SOUND, this.user)).thenReturn(sound);
+            final var data = new CompoundTag();
+            data.putInt("originX", -12);
+            data.putInt("originY", 71);
+            data.putInt("originZ", 3);
+            BedrockTypes.VAR_INT.writePrimitive(input, 2036);
+            BedrockTypes.COMPOUND_TAG_VALUE.write(input, data);
+            final var packet = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, this.user);
+            handler.handle(packet);
+            verify(sound).write(Types.INT, -96);
+            verify(sound).write(Types.INT, 568);
+            verify(sound).write(Types.INT, 24);
+            verify(sound).send(BedrockProtocol.class);
+            assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
+            final var effect = packet.get(NativeParticlePlaybackMessage.TYPE, 0).effect();
+            assertEquals("minecraft:sculk_soul_particle", effect.identifier());
+            assertEquals(new Position3f(-11.5F, 72.15F, 3.5F), effect.position());
+            final var direction = MolangVariables.parse(effect.molangVariables()).entries().getFirst();
+            assertEquals("variable.direction", direction.name());
+            assertEquals(new MolangVariables.Members(List.of(
+                    new MolangVariables.Member("x", new MolangVariables.Scalar(.2F)),
+                    new MolangVariables.Member("y", new MolangVariables.Scalar(0F)),
+                    new MolangVariables.Member("z", new MolangVariables.Scalar(.2F)))), direction.value());
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
+    void plumeAndSonicExplosionUseWorldEmittersWithTheOriginalJavaFallback() throws Exception {
+        final PacketHandler handler = this.handler(Dimension.NETHER);
         try (MappingOverrides mappings = new MappingOverrides()) {
             mappings.set("javaParticles", ImmutableBiMap.of("minecraft:dust_plume", 12, "minecraft:sonic_boom", 21));
             for (int id : new int[]{2039, 2040}) {
@@ -71,9 +118,9 @@ class GenericParticlePacketTest {
                     data.putFloat("z", 3.75F);
                     BedrockTypes.VAR_INT.writePrimitive(input, id);
                     BedrockTypes.COMPOUND_TAG_VALUE.write(input, data);
-                    when(channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(false);
-                    final var stock = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input.duplicate(), user);
-                    event.getValue().handle(stock);
+                    when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(false);
+                    final var stock = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input.duplicate(), this.user);
+                    handler.handle(stock);
                     assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES, stock.getPacketType());
                     assertEquals(id == 2040 ? 7 : 0, stock.get(Types.VAR_INT, 0));
                     stock.writeToBuffer(output);
@@ -81,9 +128,9 @@ class GenericParticlePacketTest {
                     final byte[] fallback = new byte[output.readableBytes()];
                     output.readBytes(fallback);
 
-                    when(channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
-                    final var packet = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, user);
-                    event.getValue().handle(packet);
+                    when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+                    final var packet = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, this.user);
+                    handler.handle(packet);
                     assertEquals(ClientboundPackets26_4.CUSTOM_PAYLOAD, packet.getPacketType());
                     final var message = packet.get(NativeParticlePlaybackMessage.TYPE, 0);
                     assertEquals(id == 2040 ? "minecraft:dust_plume" : "minecraft:sonic_explosion", message.effect().identifier());
