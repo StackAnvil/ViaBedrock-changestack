@@ -178,7 +178,11 @@ public class ChunkTracker extends StoredObject {
             this.subChunkRequests.reprioritize();
         }
         this.removeOutOfLoadDistanceChunks();
-        for (final byte[] packet : this.chunksAheadOfCenter.takeLoadable(this::isInLoadDistance)) {
+        this.replayChunks(this.chunksAheadOfCenter.takeLoadable(this::isInLoadDistance));
+    }
+
+    private void replayChunks(final List<byte[]> packets) {
+        for (final byte[] packet : packets) {
             PacketFactory.replayClientbound(PacketWrapper.create(ClientboundBedrockPackets.LEVEL_CHUNK, Unpooled.wrappedBuffer(packet), this.user()));
         }
     }
@@ -189,8 +193,12 @@ public class ChunkTracker extends StoredObject {
     }
 
     public void setRadius(final int radius) {
+        final boolean expanded = radius > this.radius;
         this.radius = radius;
         this.removeOutOfLoadDistanceChunks();
+        if (expanded) {
+            this.replayChunks(this.chunksAheadOfCenter.takeNewlyLoadable(this::isInLoadDistance));
+        }
     }
 
     public BedrockChunk createChunk(final int chunkX, final int chunkZ, final int nonNullSectionCount) {
