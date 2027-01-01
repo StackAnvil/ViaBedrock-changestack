@@ -30,6 +30,7 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.MappingOverrides;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,10 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -52,6 +56,10 @@ class SingleBlockUpdateTest {
         when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
         final var tracker = mock(ChunkTracker.class);
         when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        final var payload = mock(PacketWrapperImpl.class);
+        final var channels = mock(ChannelStorage.class);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(channels.hasChannel("viabedrock:block_actor_sync")).thenReturn(true);
         final var position = new BlockPosition(-3, 64, 11);
         final var protocol = new BedrockProtocol() {
             PacketWrapperImpl update(final ClientboundBedrockPackets type, final int... tail) throws Exception {
@@ -63,7 +71,8 @@ class SingleBlockUpdateTest {
                     for (int value : tail) {
                         input.writeByte(value);
                     }
-                    final var packet = new PacketWrapperImpl(type, input, user);
+                    final var packet = spy(new PacketWrapperImpl(type, input, user));
+                    doReturn(payload).when(packet).create(ClientboundPackets26_4.CUSTOM_PAYLOAD);
                     final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
                     mapping.applyType(packet);
                     mapping.handler().handle(packet);
@@ -81,14 +90,21 @@ class SingleBlockUpdateTest {
             assertTrue(protocol.update(synced, 0, 7, 2, 0).isCancelled());
             assertTrue(protocol.update(ClientboundBedrockPackets.UPDATE_BLOCK, 1, 0).isCancelled());
             assertTrue(protocol.update(synced, 2, 7, 1).isCancelled());
-            verifyNoInteractions(tracker);
+            verifyNoInteractions(tracker, payload);
 
             when(tracker.handleBlockChange(position, 0, 123)).thenReturn(new IntObjectImmutablePair<>(456, null));
+            // A full-width unknown mode must not wrap to CREATE.
+            protocol.update(synced, 0, 7, 0x81, 0x80, 0x80, 0x80, 0x10);
+            verifyNoInteractions(payload);
             final var packet = protocol.update(synced, 0, 0x81, 1, 2);
             assertEquals(ClientboundPackets26_4.BLOCK_UPDATE, packet.getPacketType());
             assertEquals(position, packet.get(Types.BLOCK_POSITION1_14, 0));
             assertEquals(456, packet.get(Types.VAR_INT, 0));
-            verify(tracker).observeBlockUpdates(List.of(position));
+            verify(payload).write(Types.BLOCK_POSITION1_14, position);
+            verify(payload).write(Types.LONG, 129L);
+            verify(payload).write(Types.BYTE, (byte) 2);
+            verify(payload).send(BedrockProtocol.class);
+            verify(tracker, times(2)).observeBlockUpdates(List.of(position));
 
             when(tracker.handleBlockChange(position, 1, 123)).thenReturn(new IntObjectImmutablePair<>(457, null));
             final var water = protocol.update(ClientboundBedrockPackets.UPDATE_BLOCK, 1);

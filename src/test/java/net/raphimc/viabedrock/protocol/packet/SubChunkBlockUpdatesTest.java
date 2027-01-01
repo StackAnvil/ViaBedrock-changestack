@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.BlockChangeEntry;
+import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
 import net.raphimc.viabedrock.protocol.storage.ChunkTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,53 @@ class SubChunkBlockUpdatesTest {
         for (final BlockChangeRecord change : records.getValue()) {
             assertEquals(change.getSectionY() == 1 ? 12 : 11, change.getBlockId());
         }
+    }
+
+    @Test
+    void publishesActorChangesInOrderBeforeTheFinalSectionEvenWhenTheActorHasNotSpawned() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var tracker = mock(ChunkTracker.class);
+        final var channels = mock(ChannelStorage.class);
+        final var input = mock(PacketWrapper.class);
+        final var section = mock(PacketWrapper.class);
+        final var create = mock(PacketWrapper.class);
+        final var destroy = mock(PacketWrapper.class);
+        when(input.user()).thenReturn(user);
+        when(input.read(Types.REMAINING_BYTES)).thenReturn(new byte[0]);
+        when(user.get(ChunkTracker.class)).thenReturn(tracker);
+        when(user.get(ChannelStorage.class)).thenReturn(channels);
+        when(channels.hasChannel("viabedrock:block_actor_sync")).thenReturn(true);
+        when(input.create(ClientboundPackets26_4.SECTION_BLOCKS_UPDATE)).thenReturn(section);
+        when(input.create(ClientboundPackets26_4.CUSTOM_PAYLOAD)).thenReturn(create, destroy);
+        final var pos = new BlockPosition(-17, -31, 32);
+        final long actor = -4294967286L;
+        final BlockChangeEntry[] primary = {
+            new BlockChangeEntry(pos, 5, 3, actor, 1),
+            new BlockChangeEntry(pos, 6, 3, actor, 2),
+            new BlockChangeEntry(pos, 7, 3, -1, 1),
+            new BlockChangeEntry(pos, 8, 7, actor, 1),
+            new BlockChangeEntry(pos, 9, 3, actor, 3)
+        };
+        when(input.read(BedrockTypes.BLOCK_CHANGE_ENTRY_ARRAY)).thenReturn(primary, new BlockChangeEntry[]{new BlockChangeEntry(pos, 7, 3, actor, 1)});
+        for (final BlockChangeEntry entry : primary) {
+            when(tracker.handleBlockChange(pos, 0, entry.blockState())).thenReturn(new IntObjectImmutablePair<>(12, null));
+        }
+        when(tracker.handleBlockChange(pos, 1, 7)).thenReturn(new IntObjectImmutablePair<>(13, null));
+        try (var mappings = new MappingOverrides()) {
+            mappings.set("javaBlockStates", HashBiMap.create());
+            handler().handle(input);
+        }
+        final var order = inOrder(create, destroy, section);
+        order.verify(create).write(Types.STRING, "viabedrock:block_actor_sync");
+        order.verify(create).write(Types.BLOCK_POSITION1_14, pos);
+        order.verify(create).write(Types.LONG, actor);
+        order.verify(create).write(Types.BYTE, (byte) 1);
+        order.verify(create).send(BedrockProtocol.class);
+        order.verify(destroy).write(Types.LONG, actor);
+        order.verify(destroy).write(Types.BYTE, (byte) 2);
+        order.verify(destroy).send(BedrockProtocol.class);
+        order.verify(section).send(BedrockProtocol.class);
+        verify(destroy).send(BedrockProtocol.class);
     }
 
     @Test

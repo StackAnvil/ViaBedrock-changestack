@@ -63,6 +63,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.AbilitiesIndex;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ActorBlockSyncMessage_MessageId;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.CommandBlockMode;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SpawnPositionType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.SubChunkPacketPayload_HeightMapDataType;
@@ -93,19 +94,47 @@ import java.util.logging.Level;
 
 public final class WorldPackets {
 
+    private static final String BLOCK_ACTOR_SYNC = "viabedrock:block_actor_sync";
+
+    private static boolean shouldSyncActor(final ChunkTracker tracker, final BlockPosition position, final int blockState,
+                                           final int layer, final int flags, final long actor, final long message) {
+        // Only a primary change that notifies client listeners carries the sync message.
+        return actor != -1 && layer == 0 && (flags & 6) == 2
+                && (message == ActorBlockSyncMessage_MessageId.CREATE.getValue() || message == ActorBlockSyncMessage_MessageId.DESTROY.getValue())
+                && ((flags & 16) != 0 || tracker.getBlockState(position) != blockState);
+    }
+
+    private static void sendActorSync(final PacketWrapper wrapper, final BlockPosition position, final long actor, final int message) {
+        final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
+        if (channels == null || !channels.hasChannel(BLOCK_ACTOR_SYNC)) {
+            return;
+        }
+
+        // Capture the section mesh before publishing the replacement block. The actor can spawn later.
+        final PacketWrapper payload = wrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD);
+        payload.write(Types.STRING, BLOCK_ACTOR_SYNC);
+        payload.write(Types.BLOCK_POSITION1_14, position);
+        payload.write(Types.LONG, actor);
+        payload.write(Types.BYTE, (byte) message);
+        payload.send(BedrockProtocol.class);
+    }
+
     private static void updateBlock(final PacketWrapper wrapper, final boolean synced) {
         final BlockPosition position;
         final int blockState;
         final int layer;
+        final int flags;
+        long actor = -1;
+        long message = 0;
         try {
             position = wrapper.read(BedrockTypes.BLOCK_POSITION);
             blockState = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-            wrapper.read(BedrockTypes.UNSIGNED_VAR_INT); // flags
+            flags = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
             layer = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
             if (synced) {
                 // Both fields belong to the update. A truncated event must not acknowledge a prediction.
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // unique actor id
-                wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG); // actor sync message
+                actor = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
+                message = wrapper.read(BedrockTypes.UNSIGNED_VAR_LONG);
             }
             if (layer < 0 || layer > 1 || wrapper.read(Types.REMAINING_BYTES).length != 0) {
                 wrapper.cancel();
@@ -118,6 +147,7 @@ public final class WorldPackets {
 
         wrapper.write(Types.BLOCK_POSITION1_14, position);
         final ChunkTracker chunkTracker = wrapper.user().get(ChunkTracker.class);
+        final boolean sync = shouldSyncActor(chunkTracker, position, blockState, layer, flags, actor, message);
         final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(position));
         final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(position, layer, blockState);
         if (remappedBlock == null) {
@@ -125,6 +155,9 @@ public final class WorldPackets {
             return;
         }
 
+        if (sync) {
+            sendActorSync(wrapper, position, actor, (int) message);
+        }
         wrapper.write(Types.VAR_INT, remappedBlock.keyInt()); // block state
         if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
             WorldEffectPackets.stopJukeboxSong(wrapper.user(), position);
@@ -517,10 +550,15 @@ public final class WorldPackets {
             final Map<BlockPosition, IntObjectPair<BlockEntity>> updates = new LinkedHashMap<>();
             for (int layer = blockUpdatesArray.length - 1; layer >= 0; layer--) {
                 for (BlockChangeEntry entry : blockUpdatesArray[layer]) {
+                    final boolean sync = shouldSyncActor(chunkTracker, entry.position(), entry.blockState(), layer,
+                            entry.flags(), entry.messageEntityUniqueId(), entry.messageType());
                     final boolean removedJukebox = layer == 0 && isJukebox(chunkTracker.getJavaBlockState(entry.position()));
                     final IntObjectPair<BlockEntity> remappedBlock = chunkTracker.handleBlockChange(entry.position(), layer, entry.blockState());
                     if (remappedBlock == null) {
                         continue;
+                    }
+                    if (sync) {
+                        sendActorSync(wrapper, entry.position(), entry.messageEntityUniqueId(), entry.messageType());
                     }
                     if (removedJukebox && !isJukebox(remappedBlock.keyInt())) {
                         WorldEffectPackets.stopJukeboxSong(wrapper.user(), entry.position());
