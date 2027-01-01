@@ -86,6 +86,9 @@ import java.util.logging.Level;
 public class ClientPlayerEntity extends PlayerEntity {
 
     private static final float SPRINT_SPEED_BOOST = 0.3F;
+    private static final EntityAttribute.Modifier SPRINT_MODIFIER = new EntityAttribute.Modifier(
+            "d208fc00-42aa-4aad-9276-d5446530de43", "Sprinting speed boost", SPRINT_SPEED_BOOST,
+            AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, false);
 
     private final AtomicInteger teleportId = new AtomicInteger(1);
     private final GameSessionStorage gameSession;
@@ -1414,6 +1417,11 @@ public class ClientPlayerEntity extends PlayerEntity {
         return this.sprinting;
     }
 
+    private static boolean isSprintBoost(final EntityAttribute.Modifier modifier) {
+        return modifier.id().equals(SPRINT_MODIFIER.id()) && modifier.name().equals(SPRINT_MODIFIER.name())
+                && modifier.operation() == SPRINT_MODIFIER.operation() && modifier.operand() == SPRINT_MODIFIER.operand();
+    }
+
     /**
      * Returns the sprint edge that the next sent input owes, or null. Native reports only the net change since its
      * previous input, so a player that died sprinting stops in its first input after respawn, also when Java's new
@@ -1440,15 +1448,20 @@ public class ClientPlayerEntity extends PlayerEntity {
     public void setSprinting(final boolean sprinting) {
         this.sprinting = sprinting;
 
-        final EntityAttribute oldMovementAttribute = this.attributes.get("minecraft:movement");
-        final List<EntityAttribute.Modifier> modifiers = new ArrayList<>(Arrays.asList(oldMovementAttribute.modifiers()));
-        modifiers.removeIf(modifier -> modifier.id().equals("d208fc00-42aa-4aad-9276-d5446530de43") && modifier.name().equals("Sprinting speed boost") && modifier.operation() == AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL);
-        if (this.sprinting) {
-            modifiers.add(new EntityAttribute.Modifier("d208fc00-42aa-4aad-9276-d5446530de43", "Sprinting speed boost", SPRINT_SPEED_BOOST, AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, false));
+        final EntityAttribute movement = this.attributes.get("minecraft:movement");
+        if (Arrays.stream(movement.modifiers()).anyMatch(ClientPlayerEntity::isSprintBoost) == sprinting) {
+            // Keep the server value while refreshing the Java sprint modifier.
+            this.updateAttributes(new EntityAttribute[]{movement});
+            return;
         }
-        final EntityAttribute newMovementAttribute = oldMovementAttribute.withModifiers(modifiers.toArray(new EntityAttribute.Modifier[0]));
-        // Compute the current value, as the client only updates it when a modifier is changed by itself
-        this.updateAttributes(new EntityAttribute[]{newMovementAttribute.withValue(newMovementAttribute.computeCurrentValue())});
+        final List<EntityAttribute.Modifier> modifiers = new ArrayList<>(Arrays.asList(movement.modifiers()));
+        if (sprinting) {
+            modifiers.add(SPRINT_MODIFIER);
+        } else {
+            modifiers.removeIf(ClientPlayerEntity::isSprintBoost);
+        }
+        final EntityAttribute updated = movement.withModifiers(modifiers.toArray(new EntityAttribute.Modifier[0]));
+        this.updateAttributes(new EntityAttribute[]{updated.withValue(updated.computeCurrentValue())});
     }
 
     public boolean isGliding() {

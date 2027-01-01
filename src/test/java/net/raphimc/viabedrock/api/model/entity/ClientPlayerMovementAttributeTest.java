@@ -147,6 +147,22 @@ class ClientPlayerMovementAttributeTest {
     }
 
     @Test
+    void sprintEntryRespectsTheServerBoostAndReleaseOnlyRemovesTheCurrentOperand() throws Exception {
+        final String id = "d208fc00-42aa-4aad-9276-d5446530de43";
+        final String name = "Sprinting speed boost";
+        final var boost = new EntityAttribute.Modifier(id, name, 0.6F, AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_CURRENT, true);
+        final var limit = new EntityAttribute.Modifier(id, name, 0.5F, AttributeModifierOperation.OPERATION_MULTIPLY_TOTAL, AttributeOperands.OPERAND_MAX, false);
+        this.player.updateAttributes(new EntityAttribute[]{movement(0.16F, 0.1F, 0F, 1F).withModifiers(new EntityAttribute.Modifier[]{boost, limit})});
+        this.player.setSprinting(true);
+        assertSprint(this.lastPacket(), 0.16D);
+        this.player.setSprinting(false);
+        assertEquals(0.1D, this.lastPacket().get(Types.DOUBLE, 0), 0.000001D);
+        assertArrayEquals(new EntityAttribute.Modifier[]{limit}, this.player.attributes().get("minecraft:movement").modifiers());
+        this.player.setSprinting(true);
+        assertSprint(this.lastPacket(), 0.13D);
+    }
+
+    @Test
     void serverUpdatesPreserveCustomEffectiveSpeedsWithoutMutatingNativeAttributes() throws Exception {
         this.player.setSprinting(true);
         for (final float speed : new float[]{0F, 0.065F, 0.26F}) {
