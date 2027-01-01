@@ -132,6 +132,7 @@ public class Entity {
     protected Position3f rotation = Position3f.ZERO;
     protected boolean onGround;
     private float fallDistance;
+    private Position3f replayFallOrigin;
     protected final Map<ActorDataIds, EntityData> entityData = new EnumMap<>(ActorDataIds.class);
     private final UUID nativeLifetime = UUID.randomUUID();
     private NativeActorMessage.Snapshot publishedNativeState;
@@ -801,12 +802,21 @@ public class Entity {
         return MathUtil.byte2Float((byte) ((wrapped - 180F) / 360F * 256F));
     }
 
+    /** A replayed teleport changes the descent origin before prediction replaces the live position. */
+    public final void resetFallForReplay(final Position3f target) {
+        this.fallDistance = 0F;
+        this.replayFallOrigin = target;
+    }
+
     /** Count only admitted airborne descent. Ground contact, upward travel and teleports end a fall. */
     public final void trackFall(final Position3f next, final boolean reset) {
         if (reset || this.position == null) {
             this.fallDistance = 0F;
+            this.replayFallOrigin = null;
         } else if (next != null) {
-            final float descent = this.position.y() - next.y();
+            final Position3f origin = this.replayFallOrigin != null ? this.replayFallOrigin : this.position;
+            this.replayFallOrigin = null;
+            final float descent = origin.y() - next.y();
             this.fallDistance = descent > 0F && Float.isFinite(descent) ? this.fallDistance + descent : 0F;
         }
     }

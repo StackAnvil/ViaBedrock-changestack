@@ -89,6 +89,25 @@ class NearTeleportReplayPacketTest {
     }
 
     @Test
+    void countsOnlyDescentFromTheReplayedTeleportTarget() throws Exception {
+        final Fixture fixture = new Fixture(true);
+        final var player = fixture.player;
+        player.setInitiallySpawned();
+        player.trackFall(CURRENT.add(0, -4, 0), false);
+        final Position3f target = CURRENT.add(0, -5, 0);
+        final var output = fixture.receive(PositionMode.Teleport, target, 0, 9, false);
+        try {
+            Types.VAR_INT.readPrimitive(output);
+            player.confirmTeleport(Types.VAR_INT.readPrimitive(output));
+            assertEquals(CURRENT, player.position());
+            player.updatePlayerPosition(target.x(), target.y() - player.eyeOffset() - 0.25, target.z(), (short) 0);
+            assertEquals(0.25F, player.fallDistance(), 0.00001F);
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
     void queuesModeTwoBelowSixteenBlocksAsHistoricalTeleport() throws Exception {
         for (float distance : new float[]{0F, 0.8901727199554443F, 15.999999046325684F}) {
             this.sent.clear();

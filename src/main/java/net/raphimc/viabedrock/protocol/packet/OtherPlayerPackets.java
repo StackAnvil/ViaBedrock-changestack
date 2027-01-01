@@ -280,6 +280,7 @@ public final class OtherPlayerPackets {
                         clientPlayer.nativeActorSnapshot().lifetime(), wrapper.get(Types.VAR_INT, 0), timing, position, clientPlayer.movementEyeOffset(),
                         onGround));
                 state.send(BedrockProtocol.class);
+                clientPlayer.resetFallForReplay(position);
                 predictions.discardPending();
                 return;
             }
