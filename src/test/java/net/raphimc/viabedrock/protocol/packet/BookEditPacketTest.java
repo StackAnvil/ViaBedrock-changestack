@@ -100,6 +100,18 @@ class BookEditPacketTest {
     }
 
     @Test
+    void clearingTheLastVisiblePageKeepsItsUnseenSuffix() throws Exception {
+        final CompoundTag page = new CompoundTag();
+        page.putString("text", "A".repeat(1023) + "🐈tail");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(page)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+
+        assertEquals(List.of(new Edit(0, "🐈tail", "")), save(book, false));
+        assertTrue(save(book, false, "🐈tail").isEmpty());
+    }
+
+    @Test
     void savingVisiblePagesKeepsHiddenTextAndBedrockPhotosAcrossEdits() throws Exception {
         final String prefix = "A".repeat(1023);
         final CompoundTag first = new CompoundTag();

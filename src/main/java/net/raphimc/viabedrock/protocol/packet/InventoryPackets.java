@@ -1284,8 +1284,10 @@ public final class InventoryPackets {
                 continue;
             }
             final var content = ItemDataRewriter.bookPage(page, translator);
-            final boolean hiddenText = (filtered ? content.get() : content.raw()).isEmpty()
-                    && (!page.getString("text", "").isEmpty() || !page.getString("filteredText", "").isEmpty());
+            final String text = filtered ? content.get() : content.raw();
+            // The editor also trims a cleared page whose invisible suffix still belongs to the book.
+            final boolean hiddenText = text.length() > ItemDataRewriter.MAX_WRITABLE_PAGE_LENGTH
+                    || text.isEmpty() && (!page.getString("text", "").isEmpty() || !page.getString("filteredText", "").isEmpty());
             if (hiddenText || !page.getString("photoname", "").isEmpty() || !page.getString("filteredPhotoname", "").isEmpty()) {
                 pageCount = index + 1;
                 break;
