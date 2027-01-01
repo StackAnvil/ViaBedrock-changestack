@@ -101,6 +101,11 @@ public final class WorldEffectPackets {
     private static final boolean LEVEL_SOUND_DEBUG_LOG = false;
     // Java's mace sends this power with its smash attack level event; Bedrock's event carries no count.
     private static final int SMASH_ATTACK_PARTICLE_POWER = 750;
+    // The mask uses Bedrock multiface bits. Each face consumes its own random draw in this order.
+    private static final List<SculkFace> SCULK_FACES = List.of(
+            new SculkFace(32, Direction.EAST), new SculkFace(8, Direction.WEST),
+            new SculkFace(4, Direction.SOUTH), new SculkFace(16, Direction.NORTH),
+            new SculkFace(2, Direction.UP), new SculkFace(1, Direction.DOWN));
 
     static void labTable(final PacketWrapper wrapper) {
         wrapper.cancel();
@@ -805,13 +810,7 @@ public final class WorldEffectPackets {
                     sound.write(Types.LONG, ThreadLocalRandom.current().nextLong()); // seed
                     sound.send(BedrockProtocol.class);
                 }
-                case SculkCharge -> {
-                    wrapper.setPacketType(ClientboundPackets26_4.LEVEL_EVENT);
-                    wrapper.write(Types.INT, net.raphimc.viabedrock.protocol.data.enums.java.LevelEvent.PARTICLES_SCULK_CHARGE.getValue()); // event id
-                    wrapper.write(Types.BLOCK_POSITION1_14, new BlockPosition(data.getInt("x"), data.getInt("y"), data.getInt("z"))); // position
-                    wrapper.write(Types.INT, (data.getShort("charge") << 6) | (data.getShort("facing") & 0x3F)); // data
-                    wrapper.write(Types.BOOLEAN, false); // global
-                }
+                case SculkCharge -> writeSculkCharge(wrapper, data, ThreadLocalRandom.current());
                 case SculkChargePop -> writeSculkChargePop(wrapper, data, ThreadLocalRandom.current());
                 case SonicExplosion, DustPlume -> {
                     final Position3f position = new Position3f(data.getFloat("x"), data.getFloat("y"), data.getFloat("z"));
@@ -1254,6 +1253,58 @@ public final class WorldEffectPackets {
         return new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0);
     }
 
+    static void writeSculkCharge(final PacketWrapper wrapper, final CompoundTag data, final RandomGenerator random) {
+        wrapper.cancel();
+        final int charge = data.getShort("charge");
+        if (charge <= 0) {
+            return;
+        }
+        final int facing = data.getShort("facing");
+        final boolean outer = facing == -1 || facing == -2;
+        final int strength = 1 + (int) Math.log10(charge);
+        final Position3f origin = new Position3f(data.getInt("x"), data.getInt("y"), data.getInt("z"));
+        final Position3f center = origin.add(0.5F, 0.5F, 0.5F);
+        for (final SculkFace entry : SCULK_FACES) {
+            if (!outer && (facing & entry.bit()) == 0) {
+                continue;
+            }
+            final Direction direction = entry.direction();
+            final var face = direction.blockFace();
+            final float radius = outer ? 0.6F : 0.4F;
+            final boolean inverted = direction == (outer ? Direction.DOWN : Direction.UP);
+            final int count = random.nextInt(strength + 1);
+            for (int i = 0; i < count; i++) {
+                final float x = face.modX() == 0 ? random.nextFloat() - 0.5F : face.modX() * radius;
+                final float y = face.modY() == 0 ? random.nextFloat() * 0.9F - 0.4F : face.modY() * (outer ? 0.75F : 0.25F);
+                final float z = face.modZ() == 0 ? random.nextFloat() - 0.5F : face.modZ() * radius;
+                sendSculkCharge(wrapper.user(), center.add(x, y, z), inverted);
+            }
+        }
+        if (random.nextInt(7) < strength) {
+            final float volume = 0.15F + 0.02F * strength * strength * random.nextFloat();
+            final float pitch = 0.4F + 0.3F * strength * random.nextFloat();
+            final BlockPosition position = new BlockPosition(data.getInt("x") * 8, data.getInt("y") * 8, data.getInt("z") * 8);
+            final PacketWrapper sound = PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, wrapper.user());
+            sound.write(PlaySound.TYPE, new PlaySound("charge.sculk", position, volume, pitch, 0, false, null, null, null, null));
+            sound.send(BedrockProtocol.class, false);
+        }
+    }
+
+    private static void sendSculkCharge(final UserConnection user, final Position3f position, final boolean inverted) {
+        final PacketWrapper packet = PacketWrapper.create(ClientboundPackets26_4.LEVEL_PARTICLES, user);
+        final Particle particle = new Particle(BedrockProtocol.MAPPINGS.getJavaParticles().get("minecraft:sculk_charge"));
+        particle.add(Types.FLOAT, inverted ? (float) Math.PI : 0F);
+        PacketFactory.writeJavaLevelParticles(packet, position, new BedrockMappingData.JavaParticle(particle, 0F, 0F, 0F, 0F, 0));
+        if (NativeParticlePlaybackMessage.supports(user)) {
+            final int dimension = user.get(ChunkTracker.class).getDimension().ordinal();
+            final String variables = "[" + directionVariable(0F, 0F, 0F) + """
+                    ,{"name":"variable.rotation","value":{"type":"float","value":%d}}]""".formatted(inverted ? 180 : 0);
+            final var effect = new SpawnParticleEffect(dimension, SpawnParticleEffect.WORLD, position, "minecraft:sculk_charge_particle", variables);
+            writeNativeParticle(packet, effect, position, null, true);
+        }
+        packet.send(BedrockProtocol.class);
+    }
+
     static void writeSculkChargePop(final PacketWrapper wrapper, final CompoundTag data, final RandomGenerator random) {
         final BlockPosition block = new BlockPosition(data.getInt("x"), data.getInt("y"), data.getInt("z"));
         final Position3f origin = new Position3f(block.x(), block.y(), block.z());
@@ -1290,11 +1341,15 @@ public final class WorldEffectPackets {
     }
 
     private static String directionVariables(final float x, final float y, final float z) {
+        return "[" + directionVariable(x, y, z) + "]";
+    }
+
+    private static String directionVariable(final float x, final float y, final float z) {
         return """
-                [{"name":"variable.direction","value":{"type":"member_array","value":[
+                {"name":"variable.direction","value":{"type":"member_array","value":[
                  {"name":"x","value":{"type":"float","value":%s}},
                  {"name":"y","value":{"type":"float","value":%s}},
-                 {"name":"z","value":{"type":"float","value":%s}}]}}]""".formatted(x, y, z);
+                 {"name":"z","value":{"type":"float","value":%s}}]}}""".formatted(x, y, z);
     }
 
     private static void writeWorldEmitter(final PacketWrapper wrapper, final Position3f position, final String emitter,
@@ -1614,6 +1669,9 @@ public final class WorldEffectPackets {
             wrapper.write(Types.TAG, TextUtil.stringToNbt(message));
             wrapper.write(Types.BOOLEAN, true);
         }
+    }
+
+    private record SculkFace(int bit, Direction direction) {
     }
 
     record PointCloudParticle(Position3f position, Position3f direction) {

@@ -35,6 +35,7 @@ import net.raphimc.viabedrock.api.model.NativeParticlePlaybackMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
+import net.raphimc.viabedrock.protocol.model.PlaySound;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.storage.ChannelStorage;
@@ -78,6 +79,113 @@ class GenericParticlePacketTest {
             }).when(next).send(BedrockProtocol.class);
             return next;
         });
+    }
+
+    @Test
+    void largestChargeSendsAtMostFiveStockParticlesPerFaceWithRadianRotation() throws Exception {
+        this.handler(Dimension.OVERWORLD);
+        final var data = new CompoundTag();
+        data.putShort("facing", (short) 2);
+        final var random = mock(RandomGenerator.class);
+        when(random.nextInt(6)).thenReturn(5);
+        when(random.nextInt(7)).thenReturn(6);
+        final var output = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:sculk_charge", 12));
+            final var packets = new ArrayList<PacketWrapper>();
+            this.captureParticles(factory, packets);
+            final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+            for (short charge : new short[]{0, -1, Short.MIN_VALUE}) {
+                data.putShort("charge", charge);
+                WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+            }
+            assertTrue(packets.isEmpty());
+            verifyNoInteractions(random);
+            data.putShort("charge", Short.MAX_VALUE);
+            WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+            assertEquals(5, packets.size());
+            final var particle = packets.getFirst();
+            assertEquals(ClientboundPackets26_4.LEVEL_PARTICLES, particle.getPacketType());
+            particle.writeToBuffer(output);
+            Types.VAR_INT.readPrimitive(output);
+            assertEquals(12, Types.VAR_INT.readPrimitive(output));
+            assertEquals((float) Math.PI, output.readFloat());
+        } finally {
+            output.release();
+        }
+    }
+
+    @Test
+    void chargeUsesBedrockFacesAndInvertsTheLowerFaceOnlyForOuterBursts() throws Exception {
+        this.handler(Dimension.OVERWORLD);
+        when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+        final var data = new CompoundTag();
+        data.putInt("x", -12);
+        data.putInt("y", 71);
+        data.putInt("z", 3);
+        data.putShort("charge", (short) 100);
+        final var random = mock(RandomGenerator.class);
+        when(random.nextInt(4)).thenReturn(1);
+        when(random.nextInt(7)).thenReturn(3);
+        when(random.nextFloat()).thenReturn(.25F, .75F, .25F, .75F, .25F, .75F, .5F);
+        try (MappingOverrides mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
+            mappings.set("javaParticles", ImmutableBiMap.of("minecraft:sculk_charge", 12));
+            final var packets = new ArrayList<PacketWrapper>();
+            this.captureParticles(factory, packets);
+            final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+            data.putShort("facing", (short) (4 | 8 | 16 | 2));
+            WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+            assertTrue(wrapper.isCancelled());
+            assertEquals(4, packets.size());
+            final var effects = packets.stream().map(p -> p.get(NativeParticlePlaybackMessage.TYPE, 0).effect()).toList();
+            assertEquals("minecraft:sculk_charge_particle", effects.getFirst().identifier());
+            assertEquals(new Position3f(-11.9F, 71.325F, 3.75F), effects.get(0).position());
+            assertEquals(new Position3f(-11.75F, 71.775F, 3.9F), effects.get(1).position());
+            assertEquals(new Position3f(-11.75F, 71.775F, 3.1F), effects.get(2).position());
+            assertEquals(new Position3f(-11.5F, 71.75F, 3.5F), effects.get(3).position());
+            assertEquals(new MolangVariables.Member("variable.rotation", new MolangVariables.Scalar(180F)),
+                    MolangVariables.parse(effects.get(3).molangVariables()).entries().getLast());
+
+            for (short mask : new short[]{-1, -2}) {
+                packets.clear();
+                data.putShort("facing", mask);
+                WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+                assertEquals(6, packets.size());
+                final var down = packets.getLast().get(NativeParticlePlaybackMessage.TYPE, 0).effect();
+                assertEquals(new Position3f(-11.5F, 70.75F, 3.5F), down.position());
+                assertEquals(new MolangVariables.Scalar(180F), MolangVariables.parse(down.molangVariables()).entries().getLast().value());
+            }
+        }
+    }
+
+    @Test
+    void emptyChargeMaskCanPlaySoundWithoutInventingFaces() throws Exception {
+        this.handler(Dimension.OVERWORLD);
+        final var random = mock(RandomGenerator.class);
+        when(random.nextInt(7)).thenReturn(2, 3);
+        when(random.nextFloat()).thenReturn(.25F, .75F);
+        final var data = new CompoundTag();
+        data.putInt("x", -12);
+        data.putInt("y", 71);
+        data.putInt("z", 3);
+        data.putShort("charge", (short) 100);
+        final var wrapper = new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, null, this.user);
+        try (var factory = mockStatic(PacketWrapper.class)) {
+            final var sound = mock(PacketWrapper.class);
+            factory.when(() -> PacketWrapper.create(ClientboundBedrockPackets.PLAY_SOUND, this.user)).thenReturn(sound);
+            WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+            WorldEffectPackets.writeSculkCharge(wrapper, data, random);
+            verify(sound).send(BedrockProtocol.class, false);
+            final var captured = ArgumentCaptor.forClass(PlaySound.class);
+            verify(sound).write(eq(PlaySound.TYPE), captured.capture());
+            final var result = captured.getValue();
+            assertEquals("charge.sculk", result.name());
+            assertEquals(new BlockPosition(-96, 568, 24), result.positionEighths());
+            assertEquals(.195F, result.volume(), .00001F);
+            assertEquals(1.075F, result.pitch(), .00001F);
+        }
     }
 
     @Test
