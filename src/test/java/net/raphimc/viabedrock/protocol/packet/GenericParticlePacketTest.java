@@ -86,6 +86,50 @@ class GenericParticlePacketTest {
     }
 
     @Test
+    void sparksSelectActiveAxesWhileWaxKeepsDirectionAndReceivesZeroColor() throws Exception {
+        final PacketHandler handler = this.handler(Dimension.OVERWORLD);
+        when(this.channels.hasChannel(NativeParticlePlaybackMessage.CHANNEL)).thenReturn(true);
+        final var data = new CompoundTag();
+        data.putInt("size", 1);
+        data.putFloat("d0x", -0.75F);
+        data.putFloat("d0y", -0F);
+        data.putFloat("d0z", 0.01F);
+        final var input = Unpooled.buffer();
+        try (MappingOverrides mappings = new MappingOverrides();
+             var factory = mockStatic(PacketWrapper.class)) {
+            final var fallback = new BedrockMappingData.JavaParticle(new Particle(12), 0F, 0F, 0F, 0F, 1);
+            mappings.set("bedrockToJavaLevelEventParticles", Map.of(ParticleType.ElectricSpark, fallback, ParticleType.Wax, fallback));
+            final var packets = new ArrayList<PacketWrapper>();
+            this.captureParticles(factory, packets);
+            for (int type : new int[]{82, 81}) {
+                data.putInt("particalType", type);
+                BedrockTypes.VAR_INT.writePrimitive(input.clear(), 2024);
+                BedrockTypes.COMPOUND_TAG_VALUE.write(input, data);
+                handler.handle(new PacketWrapperImpl(ClientboundPackets26_4.LEVEL_PARTICLES, input, this.user));
+            }
+            assertEquals(2, packets.size());
+            final var spark = packets.getFirst().get(NativeParticlePlaybackMessage.TYPE, 0).effect();
+            assertEquals("minecraft:electric_spark_particle", spark.identifier());
+            final var axes = MolangVariables.parse(spark.molangVariables()).entries().getFirst();
+            assertEquals(new MolangVariables.Members(List.of(new MolangVariables.Member("x", new MolangVariables.Scalar(.25F)),
+                    new MolangVariables.Member("y", new MolangVariables.Scalar(.05F)), new MolangVariables.Member("z", new MolangVariables.Scalar(.25F)))), axes.value());
+
+            final var wax = packets.getLast().get(NativeParticlePlaybackMessage.TYPE, 0).effect();
+            assertEquals("minecraft:wax_particle", wax.identifier());
+            final var variables = MolangVariables.parse(wax.molangVariables()).entries();
+            assertEquals(new MolangVariables.Scalar(-.75F), ((MolangVariables.Members) variables.getFirst().value()).entries().getFirst().value());
+            assertEquals("variable.color", variables.getLast().name());
+            final var color = ((MolangVariables.Members) variables.getLast().value()).entries();
+            assertEquals(List.of("r", "g", "b", "a"), color.stream().map(MolangVariables.Member::name).toList());
+            for (final var component : color) {
+                assertEquals(new MolangVariables.Scalar(0F), component.value());
+            }
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void pointCloudSeparatesStationaryAndMovingPortalsAndKeepsTheStockVelocity() throws Exception {
         final PacketHandler handler = this.handler(Dimension.OVERWORLD);
         final var data = new CompoundTag();

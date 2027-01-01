@@ -1263,6 +1263,8 @@ public final class WorldEffectPackets {
             case Soul -> "minecraft:soul_particle";
             case PortalReverse -> "minecraft:portal_reverse_particle";
             case SculkSensorRedstone -> "minecraft:sculk_sensor_redstone_particle";
+            case Wax -> "minecraft:wax_particle";
+            case ElectricSpark -> "minecraft:electric_spark_particle";
             case SculkSoul -> "minecraft:sculk_soul_particle";
             default -> null;
         };
@@ -1270,7 +1272,18 @@ public final class WorldEffectPackets {
         // Count zero makes Java use the offsets as the initial velocity.
         PacketFactory.writeJavaLevelParticles(packet, point.position(), new BedrockMappingData.JavaParticle(fallback.particle(), x, y, z, 1F, 0));
         if (emitter != null && NativeParticlePlaybackMessage.supports(user)) {
-            wrapWorldEmitter(packet, point.position(), emitter, stationary ? null : directionVariables(x, y, z));
+            final String variables = switch (type) {
+                case ElectricSpark -> directionVariables(x == 0F ? 0.05F : 0.25F, y == 0F ? 0.05F : 0.25F, z == 0F ? 0.05F : 0.25F);
+                // Point clouds pass zero as the legacy particle data word, including its alpha byte.
+                case Wax -> "[" + directionVariable(x, y, z) + """
+                        ,{"name":"variable.color","value":{"type":"member_array","value":[
+                         {"name":"r","value":{"type":"float","value":0}},
+                         {"name":"g","value":{"type":"float","value":0}},
+                         {"name":"b","value":{"type":"float","value":0}},
+                         {"name":"a","value":{"type":"float","value":0}}]}}]""";
+                default -> stationary ? null : directionVariables(x, y, z);
+            };
+            wrapWorldEmitter(packet, point.position(), emitter, variables);
         }
         packet.send(BedrockProtocol.class);
     }
