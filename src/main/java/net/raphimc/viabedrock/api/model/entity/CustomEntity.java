@@ -93,7 +93,7 @@ public class CustomEntity extends Entity {
         }
         for (final EntityAttribute attribute : attributes) {
             if ("minecraft:movement".equals(attribute.name())) {
-                final float scale = attribute.defaultValue() == 0F ? 1F : attribute.currentValue() / attribute.defaultValue();
+                final float scale = attribute.defaultValue() == 0F ? 1F : attribute.computeClampedValue() / attribute.defaultValue();
                 this.agentSwingTicks = scale > 0F && Float.isFinite(scale) ? (int) (6F / scale) : 0;
             }
         }

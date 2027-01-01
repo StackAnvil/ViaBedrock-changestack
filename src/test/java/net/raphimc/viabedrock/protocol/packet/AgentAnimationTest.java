@@ -100,6 +100,10 @@ class AgentAnimationTest {
         } finally {
             payload.release();
         }
+        final EntityAttribute[] limited = {new EntityAttribute("minecraft:movement", 0.6F, 0, 0.3F, 0.25F, 0, 1, new EntityAttribute.Modifier[0])};
+        doCallRealMethod().when(agent).updateAgentMovement(limited);
+        agent.updateAgentMovement(limited);
+        assertEquals(5, protocol.cue(0, 7).get(NativeAgentAnimation.TYPE, 0).duration());
         assertEquals(30, protocol.cue(1, 7).get(NativeAgentAnimation.TYPE, 0).duration());
         when(agent.type()).thenReturn("sample:robot");
         assertTrue(protocol.cue(1, 7).isCancelled());
