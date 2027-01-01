@@ -447,6 +447,9 @@ final class NativeHudPacketTest {
         final var protocol = new TestProtocol();
         final var timings = new ArrayList<List<Integer>>();
         try (var wrappers = mockStatic(PacketWrapper.class)) {
+            final var clear = spy(new PacketWrapperImpl(ClientboundPackets26_4.CLEAR_TITLES, null, user));
+            doNothing().when(clear).send(BedrockProtocol.class);
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.CLEAR_TITLES, user)).thenReturn(clear);
             wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.SET_TITLES_ANIMATION, user)).thenAnswer(call -> {
                 final var animation = spy(new PacketWrapperImpl(ClientboundPackets26_4.SET_TITLES_ANIMATION, null, user));
                 doAnswer(send -> {
@@ -459,7 +462,10 @@ final class NativeHudPacketTest {
             assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Times, "").isCancelled());
             assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Subtitle, "Late").isCancelled());
             assertTrue(timings.isEmpty());
+            verify(clear, never()).send(BedrockProtocol.class);
             assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "Second").isCancelled());
+            verify(clear).send(BedrockProtocol.class);
+            assertFalse(clear.get(Types.BOOLEAN, 0), "Remove the previous subtitle without resetting the new timing");
             assertEquals(List.of(List.of(0, 0, 0)), timings);
             assertTrue(translate(protocol, user, SetTitlePacket_TitleType.Reset, "").isCancelled());
             assertFalse(translate(protocol, user, SetTitlePacket_TitleType.Title, "Third").isCancelled());

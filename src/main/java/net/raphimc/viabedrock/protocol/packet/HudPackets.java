@@ -610,11 +610,25 @@ public final class HudPackets {
                 switch (type) {
                     case Times, Reset -> wrapper.cancel();
                     case Clear -> {
+                        wrapper.user().get(NativeHudTitleState.class).setJavaSubtitle("");
                         wrapper.setPacketType(ClientboundPackets26_4.CLEAR_TITLES);
                         wrapper.write(Types.BOOLEAN, false);
                     }
                     case Title, TitleTextObject -> {
-                        final var timing = wrapper.user().get(NativeHudTitleState.class).takeJavaTiming();
+                        final var titles = wrapper.user().get(NativeHudTitleState.class);
+                        // Java preserves its subtitle across titles. Bedrock consumes the staged subtitle once.
+                        if (titles.setJavaSubtitle(titles.subtitle())) {
+                            final PacketWrapper subtitle;
+                            if (titles.subtitle().isEmpty()) {
+                                subtitle = PacketWrapper.create(ClientboundPackets26_4.CLEAR_TITLES, wrapper.user());
+                                subtitle.write(Types.BOOLEAN, false);
+                            } else {
+                                subtitle = PacketWrapper.create(ClientboundPackets26_4.SET_SUBTITLE_TEXT, wrapper.user());
+                                subtitle.write(Types.TAG, TextUtil.stringToNbt(titles.subtitle()));
+                            }
+                            subtitle.send(BedrockProtocol.class);
+                        }
+                        final var timing = titles.takeJavaTiming();
                         if (timing != null) {
                             final PacketWrapper animation = PacketWrapper.create(ClientboundPackets26_4.SET_TITLES_ANIMATION, wrapper.user());
                             animation.write(Types.INT, timing.fadeIn());
@@ -626,6 +640,7 @@ public final class HudPackets {
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }
                     case Subtitle, SubtitleTextObject -> {
+                        wrapper.user().get(NativeHudTitleState.class).setJavaSubtitle(text);
                         wrapper.setPacketType(ClientboundPackets26_4.SET_SUBTITLE_TEXT);
                         wrapper.write(Types.TAG, TextUtil.stringToNbt(text)); // text
                     }

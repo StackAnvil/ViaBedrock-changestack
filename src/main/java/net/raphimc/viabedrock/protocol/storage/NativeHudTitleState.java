@@ -38,6 +38,7 @@ public final class NativeHudTitleState implements StorableObject {
 
     private final TitleState state;
     private TitleState.Timing pendingJavaTiming;
+    private String javaSubtitle = "";
     private UiRetainedBindings factoryBindings = new UiRetainedBindings();
     private final UiRetainedBindings rootBindings = new UiRetainedBindings();
 
@@ -62,6 +63,13 @@ public final class NativeHudTitleState implements StorableObject {
     /** Persistent HUD controls keep visibility_changed and once binding values across the connection's title updates. */
     public UiRetainedBindings rootBindings() {
         return this.rootBindings;
+    }
+
+    /** Returns whether the subtitle sent to the Java HUD differs from the requested value. */
+    public boolean setJavaSubtitle(final String text) {
+        final boolean changed = !this.javaSubtitle.equals(text);
+        this.javaSubtitle = text;
+        return changed;
     }
 
     /** Java restarts a visible title on a timing update. Apply changes only when the next Java title starts. */
