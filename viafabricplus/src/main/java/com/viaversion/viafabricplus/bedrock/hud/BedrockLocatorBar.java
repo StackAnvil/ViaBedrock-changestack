@@ -26,6 +26,7 @@ import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -101,10 +102,20 @@ public final class BedrockLocatorBar {
         final var geometry = geometry(graphics, locator);
         boolean drawn = false;
         for (final var control : geometry.riding()) {
-            drawn |= NativeUiRidingBar.draw(graphics, control.bounds(), control.alpha(), control.dash(), control.replaced(), texture -> {
-                final var image = IMAGES.image(texture.path());
-                return image == null ? null : image.id();
-            });
+            final var clip = control.scissor(client.getWindow().getGuiScale());
+            if (clip != null) {
+                NativeUiScissor.enablePixels(graphics, clip);
+            }
+            try {
+                drawn |= NativeUiRidingBar.draw(graphics, control.bounds(), control.alpha(), control.dash(), control.replaced(), texture -> {
+                    final var image = IMAGES.image(texture.path());
+                    return image == null ? null : image.id();
+                });
+            } finally {
+                if (clip != null) {
+                    graphics.disableScissor();
+                }
+            }
         }
         return drawn;
     }

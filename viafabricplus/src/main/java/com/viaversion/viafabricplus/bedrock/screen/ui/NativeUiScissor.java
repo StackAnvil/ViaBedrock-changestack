@@ -81,11 +81,15 @@ public final class NativeUiScissor {
 
     /** The supplied rectangle is in absolute native layout units, before the Java pose scale. */
     public static void enable(final GuiGraphicsExtractor graphics, final NativeUiLayout.Rect bounds) {
-        final var window = Minecraft.getInstance().getWindow();
-        final int javaScale = window.getGuiScale();
         final var viewport = graphics instanceof NativeUiGraphics nativeGraphics
             ? nativeGraphics.viewport() : NativeUiViewport.current();
-        NativeUiScissor clip = scaled(bounds, viewport.scale());
+        enablePixels(graphics, scaled(bounds, viewport.scale()));
+    }
+
+    public static void enablePixels(final GuiGraphicsExtractor graphics, final NativeUiScissor requested) {
+        final var window = Minecraft.getInstance().getWindow();
+        final int javaScale = window.getGuiScale();
+        NativeUiScissor clip = requested;
         final var stack = graphics.scissorStack;
         final var parent = stack.peek();
         if (parent != null) {

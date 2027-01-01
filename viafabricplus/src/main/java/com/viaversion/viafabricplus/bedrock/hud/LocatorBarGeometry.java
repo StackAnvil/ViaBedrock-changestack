@@ -23,6 +23,7 @@ import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
 
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import com.viaversion.viaversion.libs.gson.JsonArray;
 import com.viaversion.viaversion.libs.gson.JsonElement;
 import com.viaversion.viaversion.libs.gson.JsonObject;
@@ -70,7 +71,7 @@ final class LocatorBarGeometry {
         // Riding controls use their own origin.
         final var locatorBounds = new NativeUiLayout.Rect(fallback.x() + LOCATOR_OFFSET_X, fallback.y(), width, fallback.height());
         final var defaults = new Geometry(locatorBounds, inputs.locator() ? 1F : 0F, borders, List.of(
-                new Riding(fallback, 1F, false, inputs.locator()), new Riding(fallback, 1F, true, inputs.locator())), false);
+                new Riding(fallback, null, 1F, false, inputs.locator()), new Riding(fallback, null, 1F, true, inputs.locator())), false);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
             return defaults;
         }
@@ -242,7 +243,7 @@ final class LocatorBarGeometry {
         }
         if (renderer.equals("horse_jump_renderer") || renderer.equals("dash_renderer")) {
             final var rect = box.bounds();
-            bars.add(new Riding(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), alpha,
+            bars.add(new Riding(new NativeUiLayout.Rect(rect.x(), rect.y() + 1, rect.width(), rect.height()), box.clip(), alpha,
                     renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
         }
         for (final var child : box.children()) {
@@ -250,7 +251,17 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Riding(NativeUiLayout.Rect bounds, float alpha, boolean dash, boolean replaced) {
+    record Riding(NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float alpha, boolean dash, boolean replaced) {
+        NativeUiScissor scissor(final int scale) {
+            if (this.clip == null || this.clip.contains(this.bounds.x(), this.bounds.y())
+                    && this.clip.contains(this.bounds.x() + this.bounds.width(), this.bounds.y() + this.bounds.height())) {
+                return null;
+            }
+            // Clip in the parent frame. Only the bar itself has the one-unit vertical offset.
+            final var pixels = new NativeUiLayout.Rect(this.clip.x() * scale, this.clip.y() * scale,
+                    Math.max(0, this.clip.width() * scale - 1), Math.max(0, this.clip.height() * scale - 1));
+            return new NativeUiScissor(pixels);
+        }
     }
 
     record Geometry(NativeUiLayout.Rect bounds, float alpha, Borders borders, List<Riding> riding, boolean hotbarSpacer) {

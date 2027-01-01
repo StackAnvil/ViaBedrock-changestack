@@ -33,6 +33,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class LocatorBarGeometryTest {
 
     @Test
+    void nestedDashClipPreservesTheFullChargeRange() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000001",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],
+                "anchor_from":"bottom_middle","anchor_to":"bottom_middle","controls":[
+                {"mask":{"type":"panel","clips_children":true,"size":[64,5],
+                "anchor_from":"top_left","anchor_to":"top_left","offset":[58,-92],"controls":[
+                {"bar":{"type":"custom","renderer":"dash_renderer","size":[160,5],
+                "anchor_from":"top_left","anchor_to":"top_left","offset":[-38,0]}}]}}]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var bar = new LocatorBarGeometry().geometry(program, false, 320, 180).riding().getFirst();
+        assertEquals(160, bar.bounds().width());
+        final var clip = bar.scissor(2).pixels();
+        assertEquals(76, clip.left() - bar.bounds().x() * 2);
+        assertEquals(127, clip.width());
+        assertEquals(7, clip.bottom() - bar.bounds().y() * 2);
+    }
+
+    @Test
     void acceptedHudControlsMoveResizeAndHideTheLocator() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """
