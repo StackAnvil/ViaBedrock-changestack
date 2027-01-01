@@ -413,6 +413,16 @@ public final class MultiStatePackets {
             }
             return;
         }
+        if (channel.equals(InventoryPackets.BOOK_MOVES_CHANNEL)) {
+            if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
+                try {
+                    InventoryPackets.handleBookMoves(wrapper);
+                } catch (final IllegalArgumentException | IndexOutOfBoundsException malformed) {
+                    // Ignore incomplete saves without applying their moves.
+                }
+            }
+            return;
+        }
         if (channel.equals(StructureBlockSettings.CHANNEL)) {
             if (wrapper.user().getProtocolInfo().getClientState() == State.PLAY) {
                 try {

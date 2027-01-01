@@ -53,6 +53,42 @@ import static org.mockito.Mockito.*;
 class BookEditPacketTest {
 
     @Test
+    void explicitMovesCarryPhotosEvenWhenTheCaptionsMatch() throws Exception {
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", "same");
+        first.putString("photoname", "lake");
+        first.putString("filteredPhotoname", "safe");
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "same");
+        second.putString("photoname", "mountain");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+
+        assertEquals(List.of(new Edit(0, 1)), save(book, true, false, new byte[]{0}, "same", "same"));
+        final ListTag<?> pages = (ListTag<?>) book.tag().get("pages");
+        assertEquals(second, pages.get(0));
+        assertEquals(first, pages.get(1));
+        assertTrue(save(book, true, "same", "same").isEmpty());
+    }
+
+    @Test
+    void invalidMoveOrOversizedCaptionCannotPartiallyReorderTheBook() throws Exception {
+        final CompoundTag first = new CompoundTag();
+        first.putString("text", "one");
+        final CompoundTag second = new CompoundTag();
+        second.putString("text", "two");
+        final CompoundTag tag = new CompoundTag();
+        tag.put("pages", new ListTag<>(List.of(first, second)));
+        final BedrockItem book = new BedrockItem(521, (short) 0, (byte) 1, tag);
+        final CompoundTag original = tag.copy();
+
+        assertTrue(save(book, false, false, new byte[]{0, 1}, "two", "one").isEmpty());
+        assertTrue(save(book, false, true, new byte[]{0}, "two", "界".repeat(257)).isEmpty());
+        assertEquals(original, book.tag());
+    }
+
+    @Test
     void savingKeepsTrailingPhotosWithFilteredNamesOnly() throws Exception {
         final CompoundTag page = new CompoundTag();
         page.putString("filteredPhotoname", "landmark");
@@ -179,7 +215,13 @@ class BookEditPacketTest {
     }
 
     private static List<Edit> save(final BedrockItem book, final boolean filtered, final boolean rejected, final String... pages) throws Exception {
-        final UserConnection user = mock(UserConnection.class);
+        return save(book, filtered, rejected, null, pages);
+    }
+
+    private static List<Edit> save(final BedrockItem book, final boolean filtered, final boolean rejected, final byte[] moves,
+                                   final String... pages) throws Exception {
+        final UserConnection user = mock(UserConnection.class, RETURNS_DEEP_STUBS);
+        when(user.getProtocolInfo().getClientState()).thenReturn(State.PLAY);
         final var stores = new HashMap<Class<?>, Object>();
         ConnectionFixtures.bindStorage(user, stores);
         final ResourcePackStorage packs = mock(ResourcePackStorage.class);
@@ -209,6 +251,10 @@ class BookEditPacketTest {
                 final var edit = spy(new PacketWrapperImpl(ServerboundBedrockPackets.BOOK_EDIT, null, user));
                 doAnswer(send -> {
                     assertEquals(2, edit.get(BedrockTypes.VAR_INT, 0));
+                    if (edit.get(Types.UNSIGNED_BYTE, 0) == 3) {
+                        sent.add(new Edit(edit.get(BedrockTypes.VAR_INT, 1), edit.get(BedrockTypes.VAR_INT, 2)));
+                        return null;
+                    }
                     if (edit.get(Types.UNSIGNED_BYTE, 0) == 2) {
                         sent.add(new Edit(edit.get(BedrockTypes.VAR_INT, 1), null, null));
                         return null;
@@ -221,7 +267,7 @@ class BookEditPacketTest {
                 return edit;
             });
 
-            protocol.save(user, pages);
+            protocol.save(user, moves, pages);
             factory.verify(() -> PacketFactory.sendJavaContainerSetContent(user, container), times(rejected ? 1 : 0));
             factory.verify(() -> PacketFactory.sendJavaSystemChat(user, TextUtil.stringToNbt(
                     "Book not saved. Page 2 exceeds the Bedrock limit of 768 bytes.")), times(rejected ? 1 : 0));
@@ -229,7 +275,14 @@ class BookEditPacketTest {
         return sent;
     }
 
-    private record Edit(int page, String text, String photo) {
+    private record Edit(int page, String text, String photo, int swapWith) {
+        private Edit(final int page, final String text, final String photo) {
+            this(page, text, photo, -1);
+        }
+
+        private Edit(final int page, final int swapWith) {
+            this(page, null, null, swapWith);
+        }
     }
 
     private static final class TestProtocol extends BedrockProtocol {
@@ -238,15 +291,27 @@ class BookEditPacketTest {
             InventoryPackets.register(this);
         }
 
-        private void save(final UserConnection user, final String... pages) throws Exception {
+        private void save(final UserConnection user, final byte[] moves, final String... pages) throws Exception {
             final var input = Unpooled.buffer();
             try {
+                if (moves != null) {
+                    Types.STRING.write(input, InventoryPackets.BOOK_MOVES_CHANNEL);
+                    Types.VAR_INT.writePrimitive(input, 2);
+                    Types.VAR_INT.writePrimitive(input, moves.length);
+                    input.writeBytes(moves);
+                }
                 Types.VAR_INT.writePrimitive(input, 2);
                 Types.VAR_INT.writePrimitive(input, pages.length);
                 for (String page : pages) {
                     Types.STRING.write(input, page);
                 }
                 input.writeBoolean(false);
+                if (moves != null) {
+                    final var payload = new PacketWrapperImpl(ServerboundPackets26_3.CUSTOM_PAYLOAD, input, user);
+                    MultiStatePackets.CUSTOM_PAYLOAD_HANDLER.handle(payload);
+                    assertTrue(payload.isCancelled());
+                    return;
+                }
                 final var packet = new PacketWrapperImpl(ServerboundPackets26_3.EDIT_BOOK, input, user);
                 final var mapping = this.serverboundMappings.mappedPacket(State.PLAY, packet.getId());
                 mapping.applyType(packet);
