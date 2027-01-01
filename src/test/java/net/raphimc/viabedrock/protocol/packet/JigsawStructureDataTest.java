@@ -101,15 +101,35 @@ final class JigsawStructureDataTest {
     }
 
     @Test
-    void populatedServerCollectionsPrepareWorldJoin() {
+    void missingRequiredFieldsInLaterEntriesInvalidateTheWholeReplacement() {
         final CompoundTag rules = new CompoundTag();
-        for (final String name : new String[]{"processors", "template_pools", "jigsaws", "structure_sets"}) {
-            final CompoundTag entry = new CompoundTag();
-            entry.put("description", new CompoundTag());
-            final ListTag<CompoundTag> entries = new ListTag<>();
-            entries.add(entry);
-            rules.put(name, entries);
-        }
+        rules.put("processors", new ListTag<>());
+        rules.put("template_pools", new ListTag<>());
+        rules.put("structure_sets", new ListTag<>());
+        final CompoundTag jigsaw = new CompoundTag();
+        final CompoundTag description = new CompoundTag();
+        description.putString("identifier", "test:camp");
+        jigsaw.put("description", description);
+        jigsaw.putString("step", "surface_structures");
+        jigsaw.putString("start_pool", "test:pool");
+        jigsaw.putInt("max_depth", 3);
+        final CompoundTag height = new CompoundTag();
+        height.putString("type", "constant");
+        height.putInt("value", 64);
+        jigsaw.put("start_height", height);
+        final ListTag<CompoundTag> jigsaws = new ListTag<>();
+        jigsaws.add(jigsaw);
+        rules.put("jigsaws", jigsaws);
+        this.send(rules);
+        assertEquals(rules, this.user.get(JoinPackets.PendingStructures.class).rules());
+
+        final CompoundTag incomplete = jigsaw.copy();
+        incomplete.remove("start_pool");
+        jigsaws.add(incomplete);
+        this.send(rules);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+
+        incomplete.putString("start_pool", "test:second_pool");
         this.send(rules);
         assertEquals(rules, this.user.remove(JoinPackets.PendingStructures.class).rules());
     }
@@ -121,7 +141,9 @@ final class JigsawStructureDataTest {
         rules.put("jigsaws", new ListTag<>());
         rules.put("structure_sets", new ListTag<>());
         final CompoundTag pool = new CompoundTag();
-        pool.put("description", new CompoundTag());
+        final CompoundTag description = new CompoundTag();
+        description.putString("identifier", "test:pool");
+        pool.put("description", description);
         pool.put("elements", new ListTag<>());
         final ListTag<CompoundTag> pools = new ListTag<>();
         pools.add(pool);
@@ -130,6 +152,13 @@ final class JigsawStructureDataTest {
         assertEquals(pools, this.user.get(JoinPackets.PendingStructures.class).rules().get("template_pools"));
 
         this.user.getProtocolInfo().setServerState(State.PLAY);
+        description.remove("identifier");
+        this.send(rules);
+        assertNull(this.user.get(JoinPackets.PendingStructures.class));
+        description.putString("identifier", "test:pool");
+        this.send(rules);
+        assertNotNull(this.user.get(JoinPackets.PendingStructures.class));
+
         final ListTag<ListTag<CompoundTag>> nested = new ListTag<>();
         nested.add(pools);
         rules.put("template_pools", nested);

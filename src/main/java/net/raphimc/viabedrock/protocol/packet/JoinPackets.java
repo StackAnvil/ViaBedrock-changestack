@@ -839,12 +839,31 @@ public final class JoinPackets {
         if (wrapper.read(Types.REMAINING_BYTES).length != 0 || !(tag instanceof CompoundTag rules)) {
             return;
         }
-        for (final String name : List.of("processors", "template_pools", "jigsaws", "structure_sets")) {
-            if (!(rules.get(name) instanceof ListTag<?> entries) || !entries.isEmpty() && entries.getElementType() != CompoundTag.class) {
-                return;
+        if (hasStructureEntries(rules, "processors", "processors")
+                && hasStructureEntries(rules, "template_pools", "elements")
+                && hasStructureEntries(rules, "jigsaws", "step", "start_pool", "max_depth", "start_height")
+                && hasStructureEntries(rules, "structure_sets", "placement", "structures")) {
+            wrapper.user().put(new PendingStructures(rules));
+        }
+    }
+
+    private static boolean hasStructureEntries(final CompoundTag rules, final String collection, final String... requiredFields) {
+        if (!(rules.get(collection) instanceof ListTag<?> entries)) {
+            return false;
+        }
+        // Empty server lists can declare a different element type.
+        for (final Tag tag : entries) {
+            if (!(tag instanceof CompoundTag entry) || !(entry.get("description") instanceof CompoundTag description)
+                    || description.get("identifier") == null) {
+                return false;
+            }
+            for (final String field : requiredFields) {
+                if (entry.get(field) == null) {
+                    return false;
+                }
             }
         }
-        wrapper.user().put(new PendingStructures(rules));
+        return true;
     }
 
     private JoinPackets() {
