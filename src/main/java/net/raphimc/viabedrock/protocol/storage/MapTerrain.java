@@ -85,7 +85,7 @@ final class MapTerrain {
     private float sample(final int x, final int z, final int step, final MapPixels.Surfaces samples) {
         final BedrockChunk chunk = this.chunks.getChunk(x >> 4, z >> 4);
         if (chunk == null) {
-            return Float.NaN;
+            return samples.missingChunk();
         }
         int height = 0;
         int count = 0;
