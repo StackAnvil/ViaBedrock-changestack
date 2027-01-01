@@ -29,6 +29,7 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.container.player.InventoryContainer;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
+import net.raphimc.viabedrock.api.model.entity.FoodUseFeed;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
@@ -52,6 +53,17 @@ import static org.mockito.Mockito.*;
 class HotbarSelectionPacketTest {
 
     @Test
+    void serverSelectionEndsFoodUseBeforeTheJavaEquipmentReply() throws Exception {
+        final Fixture fixture = new Fixture();
+        final FoodUseFeed feed = fixture.startEating();
+        fixture.serverSelection(2, false, false);
+        fixture.serverSelection(0, true, true);
+        assertTrue(feed.active());
+        fixture.serverSelection(2, true, true);
+        assertFalse(feed.active());
+    }
+
+    @Test
     void onlyTheFinalItemReportedByJavaRefreshesTheHoveredActor() throws Exception {
         final Fixture fixture = new Fixture();
         final BedrockItem[] items = fixture.inventory.getItems();
@@ -72,6 +84,7 @@ class HotbarSelectionPacketTest {
         final EntityTracker entities = mock(EntityTracker.class);
         final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
         when(entities.getClientPlayer()).thenReturn(player);
+        when(player.foodUseFeed()).thenReturn(new FoodUseFeed());
         when(player.hoveredActorRuntimeId()).thenReturn(174L);
         fixture.stores.put(EntityTracker.class, entities);
         fixture.stores.put(ItemRewriter.class, mock(ItemRewriter.class));
@@ -149,6 +162,7 @@ class HotbarSelectionPacketTest {
     void javaSlotsAreRejectedBeforeByteNarrowing(final int slot) throws Exception {
         final Fixture fixture = new Fixture();
         assertTrue(fixture.inventory.setSelectedHotbarSlot(4));
+        final FoodUseFeed feed = fixture.startEating();
         final var input = Unpooled.buffer();
         try {
             input.writeShort(slot);
@@ -156,6 +170,7 @@ class HotbarSelectionPacketTest {
             fixture.protocol.serverbound(packet);
             assertTrue(packet.isCancelled());
             assertFalse(input.isReadable());
+            assertTrue(feed.active());
             assertEquals(4, fixture.inventory.getSelectedHotbarSlot());
         } finally {
             input.release();
@@ -187,6 +202,17 @@ class HotbarSelectionPacketTest {
             final InventoryTracker tracker = new InventoryTracker(this.user);
             this.stores.put(InventoryTracker.class, tracker);
             this.inventory = tracker.getInventoryContainer();
+        }
+
+        private FoodUseFeed startEating() {
+            final EntityTracker entities = mock(EntityTracker.class);
+            final ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+            final FoodUseFeed feed = new FoodUseFeed();
+            when(entities.getClientPlayer()).thenReturn(player);
+            when(player.foodUseFeed()).thenReturn(feed);
+            this.stores.put(EntityTracker.class, entities);
+            feed.start(5 << 16);
+            return feed;
         }
 
         private void serverSelection(final int slot, final boolean select, final boolean accepted) throws Exception {

@@ -275,6 +275,12 @@ public class InventoryContainer extends Container {
         if (slot < 0 || slot >= 9) {
             return false;
         }
+        if (slot != this.selectedHotbarSlot) {
+            final EntityTracker entities = this.user.get(EntityTracker.class);
+            if (entities != null && entities.getClientPlayer() != null) {
+                entities.getClientPlayer().foodUseFeed().stop();
+            }
+        }
         // A server burst may select several slots before Java reports one equipment change.
         // Returning to the original slot can leave Java with nothing to report.
         if (this.pendingSelection != null && slot == this.pendingSelection.previousSlot()) {
