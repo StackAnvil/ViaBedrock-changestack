@@ -438,7 +438,7 @@ public final class WorldPackets {
                         } else if (result == SubChunkPacketPayload_SubChunkRequestResult.Success) {
                             final ByteBuf dataBuf = Unpooled.wrappedBuffer(combinedData);
 
-                            BedrockChunkSection section = new BedrockChunkSectionImpl();
+                            BedrockChunkSection section = null;
                             final List<BedrockBlockEntity> blockEntities = new ArrayList<>();
                             try {
                                 section = BedrockTypes.CHUNK_SECTION.read(dataBuf); // chunk section
@@ -452,6 +452,12 @@ public final class WorldPackets {
                                 // Bedrock client stops reading at whatever point and loads whatever it has read successfully
                             } catch (final Throwable e) {
                                 ViaBedrock.getPlatform().getLogger().log(Level.WARNING, "Error reading sub chunk data", e);
+                            }
+                            // Only SuccessAllAir can omit the section. A short block entity after a
+                            // complete section still leaves the decoded terrain usable.
+                            if (section == null) {
+                                chunkTracker.retrySubChunk(absolute.x(), absolute.y(), absolute.z());
+                                return;
                             }
                             if (chunkTracker.mergeSubChunk(absolute.x(), absolute.y(), absolute.z(), section, blockEntities)) {
                                 chunkTracker.sendChunkInNextTick(absolute.x(), absolute.z());

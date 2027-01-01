@@ -151,6 +151,23 @@ class DelayedChunkBlobTest {
     }
 
     @Test
+    void incompleteSectionRetriesWithoutPublishingAirOrLosingTheNextReply() throws Exception {
+        final ByteBuf packet = subChunks(2);
+        BedrockTypes.SUB_CHUNK_OFFSET.write(packet, new BlockPosition(1, 0, 0));
+        packet.writeByte(SubChunkPacketPayload_SubChunkRequestResult.Success.getValue());
+        packet.writeBoolean(true);
+        BedrockTypes.BYTE_ARRAY.write(packet, new byte[]{9, 1, 4});
+        packet.writeZero(5);
+        airSection(packet, 2);
+        packet.writeZero(5);
+
+        this.receive(ClientboundBedrockPackets.SUB_CHUNK, packet);
+        verify(this.tracker).retrySubChunk(3, 4, -2);
+        verify(this.tracker, never()).mergeSubChunk(eq(3), eq(4), eq(-2), any(), anyList());
+        verify(this.tracker).mergeSubChunk(eq(4), eq(4), eq(-2), any(), anyList());
+    }
+
+    @Test
     void primaryMapCannotCopyItself() throws Exception {
         final ByteBuf packet = subChunks(1);
         airSection(packet, 1);
