@@ -715,7 +715,11 @@ public final class EntityPackets {
                 return;
             }
             final ChannelStorage channels = wrapper.user().get(ChannelStorage.class);
-            if (entity == entityTracker.getClientPlayer() && NativeUiHurtEvent.isHurt(rawEvent)
+            final var rider = entityTracker.getClientPlayer();
+            // The mount HUD also flashes on event 81, which has no Java damage packet.
+            final boolean mountHurt = event == ActorEvent.HURT_WITHOUT_RECEIVING_DAMAGE && entity instanceof LivingEntity
+                    && rider != null && rider.mountEntityRuntimeId() != -1 && rider.mountEntityRuntimeId() == entityRuntimeId;
+            if ((entity == rider || mountHurt) && NativeUiHurtEvent.isHurt(rawEvent)
                     && channels.hasChannel(NativeUiHurtEvent.CHANNEL) && NativeActorMessage.hasStateChannel(channels::hasChannel)) {
                 final PacketWrapper hurt = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                 hurt.write(Types.STRING, NativeUiHurtEvent.CHANNEL);
