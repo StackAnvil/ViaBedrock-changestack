@@ -274,7 +274,7 @@ public class ChunkTracker extends StoredObject {
             return null;
         }
 
-        final int sectionIndex = subChunkY + Math.abs(this.minY >> 4);
+        final int sectionIndex = this.sectionIndex(subChunkY);
         if (sectionIndex < 0 || sectionIndex >= chunk.getSections().length) {
             return null;
         }
@@ -534,7 +534,7 @@ public class ChunkTracker extends StoredObject {
             return;
         }
         final BedrockChunk chunk = this.getChunk(chunkX, chunkZ);
-        final int sectionIndex = subChunkY - (this.minY >> 4);
+        final int sectionIndex = this.sectionIndex(subChunkY);
         if (chunk == null || sectionIndex < 0 || sectionIndex >= chunk.getSections().length
             || !chunk.getSections()[sectionIndex].hasPendingBlockUpdates()) {
             return;
@@ -567,7 +567,7 @@ public class ChunkTracker extends StoredObject {
             return false;
         }
 
-        final int sectionIndex = subChunkY - (this.minY >> 4);
+        final int sectionIndex = this.sectionIndex(subChunkY);
         if (sectionIndex < 0 || sectionIndex >= chunk.getSections().length) {
             return false;
         }
@@ -1335,7 +1335,7 @@ public class ChunkTracker extends StoredObject {
             return;
         }
 
-        final int sectionIndex = subChunkY + Math.abs(this.minY >> 4);
+        final int sectionIndex = this.sectionIndex(subChunkY);
         if (sectionIndex >= 0 && sectionIndex < chunkStates.length) {
             chunkStates[sectionIndex] = null;
             final BitSet[] water = this.secondaryWaterCache.get(ChunkPosition.chunkKey(chunkX, chunkZ));
@@ -1354,12 +1354,16 @@ public class ChunkTracker extends StoredObject {
         return this.dimension;
     }
 
+    private int sectionIndex(final int subChunkY) {
+        return subChunkY - (this.minY >> 4);
+    }
+
     public int getMinY() {
         return this.minY;
     }
 
     public int getMaxY() {
-        return this.worldHeight - Math.abs(this.minY);
+        return this.minY + this.worldHeight;
     }
 
     public int getWorldHeight() {
