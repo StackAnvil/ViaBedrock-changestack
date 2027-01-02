@@ -27,6 +27,7 @@ import com.viaversion.viafabricplus.bedrock.appearance.BedrockGuiActorAppearance
 import com.viaversion.viafabricplus.bedrock.injection.access.IBedrockGuiActorRenderer;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
+import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAnimationState;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
@@ -251,6 +252,11 @@ public final class NativeUiActorPortraits {
         state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
     }
 
+    static Vector3f previewTranslation(final NativeUiPlayerCamera camera, final AvatarRenderState state) {
+        // Java rotates the flying model around its root. The upright feet offset would move it below the control.
+        return state.isFallFlying ? camera.translation() : camera.translation(state.scale);
+    }
+
     private void player(final GuiGraphicsExtractor graphics, final NativeUiLayout.Box box, final Avatar player,
                         final NativeActorMessage.Snapshot snapshot,
                         final BedrockGuiActorContext context, final float mouseX, final float mouseY, final float partialTick) {
@@ -276,7 +282,12 @@ public final class NativeUiActorPortraits {
             throw new IllegalArgumentException("Invalid native player preview state");
         }
         preparePortrait(state);
-        graphics.entity(state, camera.scale(), camera.translation(state.scale), new Quaternionf(), null,
+        // The extracted Bedrock pose already includes the swimming rotation.
+        if (state.isVisuallySwimming && state instanceof BedrockPlayerAnimationState animated && !animated.bedrockAnimationPose().isEmpty()) {
+            context.swimmingWings(state.swimAmount, state.isInWater ? state.xRot : 0);
+            state.swimAmount = 0;
+        }
+        graphics.entity(state, camera.scale(), previewTranslation(camera, state), new Quaternionf(), null,
                 (int) viewport.x(), (int) viewport.y(), (int) (viewport.x() + viewport.width()),
                 (int) (viewport.y() + viewport.height()));
     }

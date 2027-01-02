@@ -22,6 +22,7 @@ package com.viaversion.viafabricplus.bedrock.injection.mixin.features.render;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.viaversion.viafabricplus.bedrock.render.BedrockGuiActorContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerAttachables;
 import com.viaversion.viafabricplus.bedrock.render.BedrockPlayerSkins;
 
@@ -69,6 +70,19 @@ public abstract class MixinLivingEntitySkinLayers {
             if ((layer instanceof HumanoidArmorLayer<?, ?, ?> || layer instanceof WingsLayer<?, ?>)
                     && (!attachables || flags.getOrDefault("hide_armor", false))) {
                 return;
+            }
+            if (layer instanceof WingsLayer<?, ?>) {
+                final var gui = BedrockGuiActorContext.frame(avatar);
+                if (gui != null && gui.wingTransform() != null) {
+                    poses.pushPose();
+                    try {
+                        poses.mulPose(gui.wingTransform());
+                        original.call(layer, poses, collector, itemLight, state, yaw, pitch);
+                    } finally {
+                        poses.popPose();
+                    }
+                    return;
+                }
             }
             if (layer instanceof ItemInHandLayer<?, ?>) {
                 if (!attachables) {

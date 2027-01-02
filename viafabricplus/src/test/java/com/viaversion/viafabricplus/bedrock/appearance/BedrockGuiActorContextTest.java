@@ -36,6 +36,22 @@ import static org.junit.jupiter.api.Assertions.*;
 final class BedrockGuiActorContextTest {
 
     @Test
+    void foldedWingsStayNearTheTorsoWhenEnteringWaterAndResetOnTheNextStandingFrame() {
+        try (var context = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {
+            context.swimmingWings(.01F, 0);
+            assertEquals(0, context.wingTransform().m31(), .02F);
+            context.swimmingWings(1, 0);
+            final var pose = new PoseStack();
+            pose.scale(-.9375F, -.9375F, .9375F);
+            pose.translate(0, -1.501F, 0);
+            pose.mulPose(context.wingTransform());
+            assertEquals(.3F, pose.last().pose().m31(), .001F);
+            context.camera(0, 0);
+            assertNull(context.wingTransform());
+        }
+    }
+
+    @Test
     void portraitFadeModulatesTheFinishedPremultipliedTextureWithoutChangingAnotherPerspective() {
         try (var fading = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID());
                 var ordinary = new BedrockGuiActorContext(UUID.randomUUID(), UUID.randomUUID())) {

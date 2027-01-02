@@ -42,6 +42,19 @@ final class NativeUiPlayerCameraTest {
     private static final NativeUiPlayerCamera.Rotation ROTATION = new NativeUiPlayerCamera.Rotation(37, 41, 7, 11, 23, 29);
 
     @Test
+    void glidingPreviewKeepsTheFlyingRootAtTheNativeControlOffset() {
+        final var viewport = new NativeUiLayout.Rect(0, 0, 640, 360);
+        final var camera = NativeUiPlayerCamera.resolve(new NativeUiLayout.Rect(64, 87, 48, 90), viewport, 10,
+                properties(false), null, ROTATION, true, false, false);
+        final var state = new AvatarRenderState();
+        state.isFallFlying = true;
+        state.scale = 1;
+        final var offset = NativeUiActorPortraits.previewTranslation(camera, state);
+        assertEquals(88, 320 + camera.scale() * offset.x, .001F);
+        assertEquals(147, 180 - camera.scale() * offset.y, .001F);
+    }
+
+    @Test
     void projectsTheOriginalStandingAndGlidingMatricesAcrossClipsAndGuiScales() {
         final var control = new NativeUiLayout.Rect(10, 20, 30, 30);
         final float[][] matrices = {

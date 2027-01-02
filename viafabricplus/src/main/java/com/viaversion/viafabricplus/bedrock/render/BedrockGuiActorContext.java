@@ -57,6 +57,7 @@ public final class BedrockGuiActorContext implements AutoCloseable {
     private float headYaw;
     private float opacity = 1;
     private Matrix4f modelTransform;
+    private Matrix4f wingTransform;
     private long started = System.nanoTime();
 
     public BedrockGuiActorContext(final UUID actor, final UUID lifetime) {
@@ -159,10 +160,27 @@ public final class BedrockGuiActorContext implements AutoCloseable {
         this.pitch = pitch;
         this.bodyYaw = bodyYaw;
         this.headYaw = headYaw;
+        this.wingTransform = null;
         this.modelTransform = modelTransform == null ? null : new Matrix4f(modelTransform);
         this.selection = null;
         this.sounds.clear();
         this.particles.clear();
+    }
+
+    public void swimmingWings(final float amount, final float pitch) {
+        // WingsLayer does not use the animated body bone. Move Java's swimming rotation and translation
+        // through the reflected .9375 avatar scale and the -1.501 model origin into layer space.
+        if (amount > 0) {
+            // Blend the offset with the turn so the wings stay on the back while the torso is still upright.
+            final float offset = amount / .9375F;
+            this.wingTransform = new Matrix4f().translation(0, 1.501F, 0)
+                    .rotateX((float) Math.toRadians(amount * (90 + pitch)))
+                    .translate(0, offset - 1.501F, .3F * offset);
+        }
+    }
+
+    public Matrix4fc wingTransform() {
+        return this.wingTransform;
     }
 
     public void transform(final PoseStack pose) {
