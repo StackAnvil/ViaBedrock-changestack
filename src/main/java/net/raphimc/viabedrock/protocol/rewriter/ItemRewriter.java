@@ -1167,6 +1167,15 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         return this.newItemType;
     }
 
+    // Server inventory updates can precede assignment of the map UUID. Recipe previews
+    // also contain uninitialized maps, so keep this out of general item conversion.
+    public void requestUninitializedMap(final BedrockItem item) {
+        if (!item.isEmpty() && item.identifier() == this.items.getOrDefault("minecraft:filled_map", 0)
+                && (item.tag() == null || !item.tag().contains("map_uuid"))) {
+            this.user().get(MapTracker.class).requestMap(-1L);
+        }
+    }
+
     public Type<BedrockItem> optionalNewItemType() {
         return this.optionalNewItemType;
     }

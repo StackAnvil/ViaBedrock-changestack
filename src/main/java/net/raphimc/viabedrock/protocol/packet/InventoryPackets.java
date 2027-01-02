@@ -562,6 +562,11 @@ public final class InventoryPackets {
                         container.retainStackIdentities(items);
                     }
                     if (container != null && container.setItems(items)) {
+                        if (container == inventoryTracker.getInventoryContainer()) {
+                            for (BedrockItem item : items) {
+                                itemRewriter.requestUninitializedMap(item);
+                            }
+                        }
                         container.markServerUpdate();
                         if (container == inventoryTracker.getHudContainer()
                                 && inventoryTracker.getCurrentContainer() instanceof CartographyContainer cartography
@@ -625,6 +630,9 @@ public final class InventoryPackets {
                         container.retainStackIdentity(slot, item);
                     }
                     if (container != null && container.setServerItem(slot, item)) {
+                        if (container == inventoryTracker.getInventoryContainer()) {
+                            itemRewriter.requestUninitializedMap(item);
+                        }
                         wrapper.user().get(InventoryRequestTracker.class)
                                 .handleAuthoritativeSlot(container, slot);
                         if (wrapper.user().get(InventoryRequestTracker.class)
