@@ -39,6 +39,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 
 final class LocatorBarGeometry {
 
+    private static final float CLASSIC_HOTBAR_Y = -1.5F;
     private static final float LOCATOR_OFFSET_X = 0.5F;
     private static final Set<String> EXPERIENCE_TEXTURES = Set.of(
             JsonUiProgram.textureId("textures/ui/experiencebarempty.png"), JsonUiProgram.textureId("textures/ui/experiencebarempty.jpg"),
@@ -77,7 +78,7 @@ final class LocatorBarGeometry {
         final var defaultBar = new Bar(locatorBounds, null, 1F);
         final var ride = new Bar(fallback, null, 1F);
         final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
-                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, 0);
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, CLASSIC_HOTBAR_Y);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
             return defaults;
         }
@@ -110,9 +111,9 @@ final class LocatorBarGeometry {
             final var hotbar = new HotbarControls();
             collectControls(box, 1F, riding, locators, hotbar);
             // Classic 1.26.70.3 centers a 182x22 chooser with offset [4,16] inside the 31-high panel at [0,-13].
-            // Translate from that stock origin so the Java HUD keeps its own screen margins.
+            // Java places its hotbar 22 units above the bottom of the viewport.
             final float x = hotbar.bounds == null ? 0 : hotbar.bounds.x() - ((inputs.width() - 182) / 2F + 4);
-            final float y = hotbar.bounds == null ? 0 : hotbar.bounds.y() - (inputs.height() - 23.5F);
+            final float y = hotbar.bounds == null ? CLASSIC_HOTBAR_Y : hotbar.bounds.y() - (inputs.height() - 22);
             return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, hotbar.experience, hotbar.level, x, y);
         } catch (final RuntimeException _) {
             return defaults;

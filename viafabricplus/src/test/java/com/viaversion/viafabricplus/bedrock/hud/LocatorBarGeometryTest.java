@@ -205,6 +205,9 @@ final class LocatorBarGeometryTest {
         final var geometry = new LocatorBarGeometry();
         final var survival = geometry.geometry(program, false, 640, 360, false, false);
         final var creative = geometry.geometry(program, false, 640, 360, false, true);
+        final var stock = geometry.geometry(null, false, 640, 360, false, false);
+        assertEquals(-1.5F, stock.hotbarY());
+        assertEquals(-30F, survival.hotbarY());
         assertEquals(-60F, creative.hotbarX() - survival.hotbarX());
         assertEquals(-28F, creative.hotbarY() - survival.hotbarY());
         assertEquals(survival, geometry.geometry(program, false, 640, 360, false, false));
