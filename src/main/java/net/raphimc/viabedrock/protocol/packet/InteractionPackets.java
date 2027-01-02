@@ -192,6 +192,22 @@ public final class InteractionPackets {
         return ShooterRelease.plain(release);
     }
 
+    static Integer tickFoodUse(final ClientPlayerEntity player) {
+        final var feed = player.foodUseFeed();
+        final Runnable restart = feed.takeQueuedRestart();
+        if (restart != null) {
+            restart.run();
+        }
+        if (feed.active()) {
+            // Held input can start another drink before the server replaces it with an empty container.
+            final BedrockItem held = itemInHand(player.user().get(InventoryTracker.class), player.itemUseHand());
+            if (held.isEmpty() || !feed.matches(held.identifier() << 16 | held.data() & 0xFFFF)) {
+                feed.stop();
+            }
+        }
+        return feed.tick();
+    }
+
     private static BedrockItem itemInHand(final InventoryTracker inventory, final InteractionHand hand) {
         return hand == InteractionHand.OFF_HAND ? inventory.getOffhandContainer().getItem(0)
                 : inventory.getInventoryContainer().getSelectedHotbarItem();

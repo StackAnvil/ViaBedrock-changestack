@@ -229,6 +229,29 @@ class FoodUseAdmissionPacketTest {
         checkDrink("minecraft:honey_bottle", 40, 0);
     }
 
+    @Test
+    void replacingTheDrinkStopsFeedingEvenIfTheOriginalReturnsBeforeTheNextEvent() {
+        final var fixture = foodFixture();
+        final var player = fixture.entities.getClientPlayer();
+        final var inventory = fixture.user.get(InventoryTracker.class).getInventoryContainer();
+        final int data = fixture.held.identifier() << 16;
+        final var otherVariant = fixture.held.copy();
+        otherVariant.setData(21);
+        for (final var replacement : List.of(new BedrockItem(2), otherVariant, BedrockItem.empty())) {
+            player.foodUseFeed().startDrink(data, 32, false);
+            for (int tick = 1; tick < 8; tick++) {
+                InteractionPackets.tickFoodUse(player);
+            }
+            assertEquals(data, InteractionPackets.tickFoodUse(player));
+            inventory.setItem(0, replacement);
+            InteractionPackets.tickFoodUse(player);
+            inventory.setItem(0, fixture.held);
+            for (int tick = 10; tick <= 16; tick++) {
+                assertNull(InteractionPackets.tickFoodUse(player));
+            }
+        }
+    }
+
     private static void checkDrink(final String identifier, final int duration, final int aux) throws Exception {
         final var fixture = foodFixture();
         fixture.held.setData(aux);
@@ -244,7 +267,7 @@ class FoodUseAdmissionPacketTest {
         final var feed = fixture.entities.getClientPlayer().foodUseFeed();
         final List<Integer> ticks = new ArrayList<>();
         for (int tick = 1; tick <= duration + 8; tick++) {
-            final Integer event = feed.tick();
+            final Integer event = InteractionPackets.tickFoodUse(fixture.entities.getClientPlayer());
             if (event != null) {
                 assertEquals(fixture.held.identifier() << 16 | aux, event);
                 ticks.add(tick);

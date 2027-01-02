@@ -1193,11 +1193,7 @@ public final class ClientPlayerPackets {
                     animateBorderBlocks(wrapper.user(), clientPlayer);
                 }
             }
-            final Runnable restart = clientPlayer.foodUseFeed().takeQueuedRestart();
-            if (restart != null) {
-                restart.run();
-            }
-            final Integer feed = clientPlayer.foodUseFeed().tick();
+            final Integer feed = InteractionPackets.tickFoodUse(clientPlayer);
             if (feed != null) {
                 final PacketWrapper actorEvent = PacketWrapper.create(ServerboundBedrockPackets.ENTITY_EVENT, wrapper.user());
                 writeFeedEvent(actorEvent, clientPlayer.runtimeId(), feed);
