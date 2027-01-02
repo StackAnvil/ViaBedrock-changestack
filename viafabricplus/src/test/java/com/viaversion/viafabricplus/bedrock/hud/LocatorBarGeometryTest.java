@@ -53,11 +53,19 @@ final class LocatorBarGeometryTest {
         assertEquals(1F, bars.getFirst().alpha());
         assertEquals(160, bars.getLast().bounds().width());
         assertEquals(.4F, bars.getLast().alpha(), .0001F);
-        assertEquals(127, bars.getLast().scissor(2).pixels().width());
+        assertEquals(127, bars.getLast().scissor(2, 320, 180).pixels().width());
     }
 
     @Test
     void nestedDashClipPreservesTheFullChargeRange() {
+        checkDashClip("64,5", 127, 9);
+        checkDashClip("49.25,5.125", 98, 10);
+        checkDashClip("65.5,3.25", 130, 6);
+        checkDashClip("48.125,5", 96, 9);
+        checkDashClip("96.125,5", 191, 9);
+    }
+
+    private static void checkDashClip(final String size, final int width, final int height) {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """
                 {"format_version":2,"header":{"name":"test","uuid":"00000000-0000-0000-0000-000000000001",
@@ -66,18 +74,18 @@ final class LocatorBarGeometryTest {
         pack.putString("ui/hud_screen.json", """
                 {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],
                 "anchor_from":"bottom_middle","anchor_to":"bottom_middle","controls":[
-                {"mask":{"type":"panel","clips_children":true,"size":[64,5],
+                {"mask":{"type":"panel","clips_children":true,"size":[%s],
                 "anchor_from":"top_left","anchor_to":"top_left","offset":[58,-92],"controls":[
                 {"bar":{"type":"custom","renderer":"dash_renderer","size":[160,5],
                 "anchor_from":"top_left","anchor_to":"top_left","offset":[-38,0]}}]}}]}}
-                """);
+                """.formatted(size));
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
-        final var bar = new LocatorBarGeometry().geometry(program, false, 320, 180).riding().getFirst().bar();
+        final var bar = new LocatorBarGeometry().geometry(program, false, 640, 360).riding().getFirst().bar();
         assertEquals(160, bar.bounds().width());
-        final var clip = bar.scissor(2).pixels();
+        final var clip = bar.scissor(2, 640, 360).pixels();
         assertEquals(76, clip.left() - bar.bounds().x() * 2);
-        assertEquals(127, clip.width());
-        assertEquals(7, clip.bottom() - bar.bounds().y() * 2);
+        assertEquals(width, clip.width());
+        assertEquals(height - 2, clip.bottom() - bar.bounds().y() * 2);
     }
 
     @Test

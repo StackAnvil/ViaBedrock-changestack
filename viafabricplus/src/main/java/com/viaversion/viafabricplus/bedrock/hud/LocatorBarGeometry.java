@@ -240,14 +240,16 @@ final class LocatorBarGeometry {
     }
 
     record Bar(NativeUiLayout.Rect bounds, NativeUiLayout.Rect clip, float alpha) {
-        NativeUiScissor scissor(final int scale) {
+        NativeUiScissor scissor(final int scale, final int width, final int height) {
             if (this.clip == null) {
                 return null;
             }
-            // Clip in the parent frame. Only the bar itself has the one-unit vertical offset.
-            final var pixels = new NativeUiLayout.Rect(this.clip.x() * scale, this.clip.y() * scale,
-                    Math.max(0, this.clip.width() * scale - 1), Math.max(0, this.clip.height() * scale - 1));
-            return new NativeUiScissor(pixels);
+            // The HUD parent is bottom-centered in a viewport one GUI unit larger on each axis.
+            // Project the mask separately so clipping never rescales the charge texture.
+            final float scaleX = scale * width / (width + 1F);
+            final float scaleY = scale * height / (height + 1F);
+            return new NativeUiScissor(new NativeUiLayout.Rect((this.clip.x() + 0.5F) * scaleX, (this.clip.y() + 1F) * scaleY,
+                    this.clip.width() * scaleX, this.clip.height() * scaleY));
         }
     }
 

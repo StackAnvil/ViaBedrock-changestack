@@ -103,7 +103,7 @@ public final class BedrockLocatorBar {
         final var geometry = geometry(graphics, locator);
         boolean drawn = false;
         for (final var control : geometry.riding()) {
-            final var clip = control.bar().scissor(client.getWindow().getGuiScale());
+            final var clip = control.bar().scissor(client.getWindow().getGuiScale(), graphics.guiWidth(), graphics.guiHeight());
             if (clip != null) {
                 NativeUiScissor.enablePixels(graphics, clip);
             }
@@ -136,7 +136,7 @@ public final class BedrockLocatorBar {
     }
 
     private static void clipped(final GuiGraphicsExtractor graphics, final LocatorBarGeometry.Bar bar, final Runnable draw) {
-        final var clip = bar.scissor(Minecraft.getInstance().getWindow().getGuiScale());
+        final var clip = bar.scissor(Minecraft.getInstance().getWindow().getGuiScale(), graphics.guiWidth(), graphics.guiHeight());
         if (clip == null) {
             draw.run();
             return;
