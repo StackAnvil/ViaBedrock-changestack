@@ -51,7 +51,9 @@ public abstract class MixinNativeHudOverlays {
     private int bedrockPreviousSlot = -1;
 
     @Inject(method = "tick()V", at = @At("HEAD"))
-    private void refreshSelectedItemName(final CallbackInfo ci) {
+    private void tickNativeOverlays(final CallbackInfo ci) {
+        // Advance existing overlays before starting the new slot label at time zero.
+        BedrockHudOverlays.tick();
         final var player = Minecraft.getInstance().player;
         if (player == null || !BedrockInputPermissions.isBedrockConnection()) {
             this.bedrockPreviousSlot = -1;
@@ -129,8 +131,7 @@ public abstract class MixinNativeHudOverlays {
     }
 
     @Inject(method = "tick()V", at = @At("TAIL"))
-    private void tickNativeOverlays(final CallbackInfo ci) {
-        BedrockHudOverlays.tick();
+    private void tickScreenEffects(final CallbackInfo ci) {
         BedrockScreenEffects.HUD.tick();
     }
 

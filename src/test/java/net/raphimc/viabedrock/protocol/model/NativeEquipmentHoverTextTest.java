@@ -55,7 +55,8 @@ final class NativeEquipmentHoverTextTest {
                     case "enchantment.curse.vanishing" -> "Curse of Vanishing";
                     default -> TEXT.getOrDefault(key, key);
                 }));
-        assertEquals("§o§bSun", NativeEquipmentHoverText.selected("minecraft:nether_star", "Sun", true, null, Function.identity()));
+        assertEquals("§fApple§r\n", NativeEquipmentHoverText.selected("minecraft:apple", "Apple", false, null, Function.identity()));
+        assertEquals("§o§bSun§r\n", NativeEquipmentHoverText.selected("minecraft:nether_star", "Sun", true, null, Function.identity()));
         assertEquals("§dElytra§r\n§7Protection II",
                 NativeEquipmentHoverText.selected("minecraft:elytra", "Elytra", false, stack(0, 2), TEXT::get));
     }

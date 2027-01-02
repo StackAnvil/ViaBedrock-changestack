@@ -68,7 +68,9 @@ final class BuiltinItemDescriptions {
             case 3 -> "§d";
             default -> "§f";
         };
-        return (custom ? "§o" : "") + color + name + enchantments(data, translate, true);
+        final String effects = enchantments(data, translate, true);
+        // The HUD counts the reset and line break in its wait even without a second line.
+        return (custom ? "§o" : "") + color + name + (effects.isEmpty() ? "§r\n" : effects);
     }
 
     static String enchantments(final CompoundTag data, final Function<String, String> translate) {
