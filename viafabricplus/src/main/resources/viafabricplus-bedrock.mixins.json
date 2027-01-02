@@ -371,6 +371,7 @@
     "features.entities.MixinMinecraftProjectileOwners",
     "features.entities.MixinFishingHookOwner",
     "features.input.MixinNativeUiInput",
+    "features.render.MixinBedrockCameraHurt",
     "features.input.MixinNativeFormConnection",
     "features.render.MixinNativeUiExtraction",
     "features.render.MixinNativeUiScissorArea",

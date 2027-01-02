@@ -29,6 +29,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
@@ -38,6 +39,47 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 final class BedrockNativeUiHurtTest {
+
+    @Test
+    void localHurtTiltsOnlyTheCameraAndExpiresOnTimeoutOrRespawn() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        final var client = mock(Minecraft.class);
+        final var player = mock(LocalPlayer.class);
+        client.player = player;
+        client.level = mock(ClientLevel.class);
+        final var listener = mock(ClientPacketListener.class);
+        final var connection = mock(Connection.class);
+        when(listener.getConnection()).thenReturn(connection);
+        when(connection.isConnected()).thenReturn(true);
+        when(client.getConnection()).thenReturn(listener);
+        final UUID id = UUID.randomUUID();
+        final UUID lifetime = UUID.randomUUID();
+        when(player.getUUID()).thenReturn(id);
+        when(client.getCameraEntity()).thenReturn(player);
+        final var camera = new CameraRenderState();
+        camera.entityRenderState.isLiving = true;
+        camera.cameraEntityPartialTicks = .25F;
+        try (var actors = mockStatic(BedrockActorState.class)) {
+            actors.when(() -> BedrockActorState.lifetime(id)).thenReturn(lifetime);
+            player.tickCount = 100;
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(lifetime, 81, 0), client);
+            player.tickCount = 102;
+            BedrockNativeUiHurt.applyCameraHurt(client, camera);
+            assertEquals(7.75F, camera.entityRenderState.hurtTime);
+            assertEquals(10, camera.entityRenderState.hurtDuration);
+            assertEquals(0, player.hurtTime);
+
+            camera.entityRenderState.hurtTime = 0;
+            player.tickCount = 110;
+            BedrockNativeUiHurt.applyCameraHurt(client, camera);
+            assertEquals(0F, camera.entityRenderState.hurtTime);
+            BedrockNativeUiHurt.apply(connection, new NativeUiHurtEvent(lifetime, 81, 0), client);
+            actors.when(() -> BedrockActorState.lifetime(id)).thenReturn(UUID.randomUUID());
+            BedrockNativeUiHurt.applyCameraHurt(client, camera);
+            assertEquals(0F, camera.entityRenderState.hurtTime);
+        }
+    }
 
     @Test
     void checksTheSceneAtConsumptionAndRejectsRetiredConnectionsAndActorLifetimes() throws Exception {

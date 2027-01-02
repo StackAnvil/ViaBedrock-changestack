@@ -27,6 +27,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.network.Connection;
 import net.minecraft.world.entity.LivingEntity;
 import net.raphimc.viabedrock.api.model.NativeUiHurtEvent;
@@ -39,6 +40,7 @@ public final class BedrockNativeUiHurt {
     private static final NativeUiHurtState STATE = new NativeUiHurtState();
     private static Connection owner;
     private static UUID lifetime;
+    private static int cameraHurtTick = -1;
     private static UUID mountLifetime;
     private static int mountTick;
     private static boolean mountCuePending;
@@ -55,6 +57,7 @@ public final class BedrockNativeUiHurt {
             if (listener.getConnection() == owner) {
                 STATE.clear();
                 mountLifetime = null;
+                cameraHurtTick = -1;
                 owner = null;
                 lifetime = null;
             }
@@ -70,6 +73,7 @@ public final class BedrockNativeUiHurt {
         if (current != owner || !Objects.equals(currentLifetime, lifetime)) {
             STATE.clear();
             mountLifetime = null;
+            cameraHurtTick = -1;
             owner = current;
             lifetime = currentLifetime;
         }
@@ -82,6 +86,7 @@ public final class BedrockNativeUiHurt {
         }
         if (event.lifetime().equals(lifetime)) {
             STATE.accept(event);
+            cameraHurtTick = event.event() == ActorEvent.HURT_WITHOUT_RECEIVING_DAMAGE.getValue() ? client.player.tickCount : -1;
         } else if (event.event() == ActorEvent.HURT_WITHOUT_RECEIVING_DAMAGE.getValue()
                 && client.player.getVehicle() instanceof LivingEntity mount
                 && event.lifetime().equals(BedrockActorState.lifetime(mount.getUUID()))) {
@@ -89,6 +94,29 @@ public final class BedrockNativeUiHurt {
             mountLifetime = event.lifetime();
             mountTick = mount.tickCount;
             mountCuePending = true;
+        }
+    }
+
+    /** Tilt the local camera without setting the model flash or playing a second damage sound. */
+    public static void applyCameraHurt(final Minecraft client, final CameraRenderState camera) {
+        if (cameraHurtTick == -1) {
+            return;
+        }
+        synchronize(client);
+        if (cameraHurtTick == -1 || client.player == null || client.getCameraEntity() != client.player) {
+            return;
+        }
+        final int elapsed = client.player.tickCount - cameraHurtTick;
+        if (elapsed < 0 || elapsed >= 10) {
+            cameraHurtTick = -1;
+            return;
+        }
+        final var view = camera.entityRenderState;
+        final float remaining = 10 - elapsed - camera.cameraEntityPartialTicks;
+        if (view.isLiving && !view.isDeadOrDying && remaining > view.hurtTime) {
+            view.hurtDuration = 10;
+            view.hurtTime = remaining;
+            view.hurtDir = 0F;
         }
     }
 
