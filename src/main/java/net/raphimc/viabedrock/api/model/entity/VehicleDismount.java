@@ -91,6 +91,10 @@ public final class VehicleDismount {
         return seat == null ? null : turned(vehicle, yaw, seat.x(), seat.y() + RIDER_EYE_ABOVE_SEAT, seat.z());
     }
 
+    static boolean hasSeats(final String type) {
+        return SEATS.containsKey(type);
+    }
+
     private static Seat seatFor(final String type, final int riderIndex, final int riderCount) {
         final List<Seat> seats = SEATS.get(type);
         if (seats == null || riderIndex < 0) {

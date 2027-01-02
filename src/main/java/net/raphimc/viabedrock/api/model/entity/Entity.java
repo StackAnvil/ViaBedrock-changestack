@@ -126,6 +126,7 @@ public class Entity {
     private long admittedInterpolationTicks;
     private SynchedActorEvents synchedEvents;
     private long spatialRevision;
+    private NativeVehicleLerp vehicleLerp;
     private RecordDance recordDance;
     private ActorSpatialCommand publishedSpatialCommand;
     /**
@@ -289,6 +290,9 @@ public class Entity {
 
     public void tick() {
         this.age++;
+        if (this.vehicleLerp != null && !this.vehicleLerp.tick(this.position, this.rotation.y())) {
+            this.vehicleLerp = null;
+        }
         if (this.recordDance != null && !this.recordDance.inRange(this.position)) {
             this.stopRecordDance(this.recordDance.handle());
         }
@@ -711,13 +715,23 @@ public class Entity {
         this.lastReceivedInterpolationTicks = interpolationTicks;
     }
 
-    /** Counts admitted network movement and interpolation resets, so a reader can tell when a new update arrived. */
-    public long spatialRevision() {
-        return this.spatialRevision;
+    final Position3f riderVehiclePosition() {
+        return this.vehicleLerp == null ? this.position() : this.vehicleLerp.position();
+    }
+
+    final float riderVehicleYaw() {
+        return this.vehicleLerp == null ? this.rotation().y() : this.vehicleLerp.yaw();
     }
 
     /** Retain admitted network movement independently of ignored updates and live simulation. */
     public void admitSpatialUpdate(final Position3f position, final short flags, final long interpolationTicks) {
+        if (this.vehicleLerp == null && this.position != null
+                && (!this.passengers.isEmpty() || this.type != null && VehicleDismount.hasSeats(Key.namespaced(this.type)))) {
+            this.vehicleLerp = new NativeVehicleLerp(this.position, this.rotation.y());
+        }
+        if (this.vehicleLerp != null) {
+            this.vehicleLerp.restart();
+        }
         this.trackFall(position, (flags & 3) != 0);
         this.spatialAction = ActorSpatialCommand.Action.MOVE;
         if (!this.passengers.isEmpty()) {
@@ -737,6 +751,7 @@ public class Entity {
 
     /** Retire interpolation independently of the absolute/delta receive cache and admitted history. */
     public final void clearSpatialInterpolation() {
+        this.vehicleLerp = null;
         this.passengerExitMotion = Position3f.ZERO;
         this.spatialAction = ActorSpatialCommand.Action.CLEAR_INTERPOLATION;
         if (this.synchedEvents != null) {
@@ -756,6 +771,8 @@ public class Entity {
 
     /** Local vehicle movement must not invalidate authority-owned mount epochs. */
     public void setPredictedJavaPosition(final Position3f position) {
+        // Resume at the driven position when the server takes over again.
+        this.vehicleLerp = null;
         this.updatePosition(position.add(0F, this.eyeOffset(), 0F));
     }
 

@@ -19,46 +19,43 @@
  */
 package net.raphimc.viabedrock.api.model.entity;
 
+import net.raphimc.viabedrock.api.util.MathUtil;
 import net.raphimc.viabedrock.protocol.model.Position3f;
 
-/**
- * The position at which the native client holds a vehicle that the server moves. Each move packet for the vehicle, even one
- * that only turns it, restarts a three-tick approach to its newest position, and each tick covers 1/steps of the remaining
- * distance. Native glides this way even when the packet carries the teleport flag, as BDS sets it for /tp.
- */
+/** Server movement advances even with an empty seat. A turn-only packet restarts the same three-tick approach. */
 final class NativeVehicleLerp {
 
-    static final int STEPS = 3;
-
-    private long vehicle = -1;
-    private long revision;
     private Position3f position;
-    private Position3f target;
+    private float yaw;
     private int steps;
 
-    /**
-     * Returns the position for this tick and then advances one step. Native reports its seat before the tick's movement, so a
-     * new target first shows one tick later.
-     */
-    Position3f tick(final Entity vehicle) {
-        final long revision = vehicle.spatialRevision();
-        if (this.vehicle != vehicle.runtimeId() || this.position == null) {
-            this.vehicle = vehicle.runtimeId();
-            this.position = vehicle.position();
-            this.steps = 0;
-        } else if (this.revision != revision) {
-            this.target = vehicle.position();
-            this.steps = STEPS;
+    NativeVehicleLerp(final Position3f position, final float yaw) {
+        this.position = position;
+        this.yaw = yaw;
+    }
+
+    void restart() {
+        this.steps = 3;
+    }
+
+    boolean tick(final Position3f target, final float targetYaw) {
+        if (this.steps == 1) {
+            return false;
         }
-        this.revision = revision;
-        final Position3f reported = this.position;
-        if (this.steps > 0) {
-            final float fraction = 1F / this.steps--;
-            this.position = new Position3f(reported.x() + (this.target.x() - reported.x()) * fraction,
-                    reported.y() + (this.target.y() - reported.y()) * fraction,
-                    reported.z() + (this.target.z() - reported.z()) * fraction);
-        }
-        return reported;
+        final float fraction = 1F / this.steps--;
+        this.position = new Position3f(this.position.x() + (target.x() - this.position.x()) * fraction,
+                this.position.y() + (target.y() - this.position.y()) * fraction,
+                this.position.z() + (target.z() - this.position.z()) * fraction);
+        this.yaw += MathUtil.wrapDegrees(targetYaw - this.yaw) * fraction;
+        return true;
+    }
+
+    Position3f position() {
+        return this.position;
+    }
+
+    float yaw() {
+        return this.yaw;
     }
 
 }
