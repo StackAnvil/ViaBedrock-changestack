@@ -186,6 +186,31 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void theVisibleHotbarMovesWithItsParentAndReturnsAfterCreative() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"offset","uuid":"00000000-0000-0000-0000-000000000009",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],"offset":[-12,-18],
+                "anchor_from":"bottom_middle","anchor_to":"bottom_middle","controls":[
+                  {"survival":{"type":"panel","bindings":[{"binding_name":"#hotbar_with_xp_bar","binding_name_override":"#visible"}],
+                    "controls":[{"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[28,-12]}}]}},
+                  {"creative":{"type":"panel","bindings":[{"binding_name":"#hotbar_no_xp_bar","binding_name_override":"#visible"}],
+                    "controls":[{"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[-32,-40]}}]}}
+                ]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var geometry = new LocatorBarGeometry();
+        final var survival = geometry.geometry(program, false, 640, 360, false, false);
+        final var creative = geometry.geometry(program, false, 640, 360, false, true);
+        assertEquals(-60F, creative.hotbarX() - survival.hotbarX());
+        assertEquals(-28F, creative.hotbarY() - survival.hotbarY());
+        assertEquals(survival, geometry.geometry(program, false, 640, 360, false, false));
+    }
+
+    @Test
     void emptyHotbarKeepsItsSpaceButCreativeSlotsStillDraw() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """

@@ -25,6 +25,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.GuiPipeline;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.viaversion.viafabricplus.bedrock.hud.BedrockHotbar;
@@ -126,12 +127,15 @@ public abstract class MixinBedrockHudVisibility {
         }
     }
 
-    @Inject(method = "extractItemHotbar", at = @At("HEAD"), cancellable = true)
-    private void hideHotbar(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
-        if (BedrockHudVisibility.hidden(HudElement.HotBar)
-                || BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_HOTBAR.enabled()
-                && BedrockLocatorBar.hotbarSpacer(graphics, this.locatorSelected())) {
-            ci.cancel();
+    @WrapMethod(method = "extractItemHotbar")
+    private void placeHotbar(final GuiGraphicsExtractor graphics, final Operation<Void> original) {
+        if (BedrockHudVisibility.hidden(HudElement.HotBar)) {
+            return;
+        }
+        if (this.nativeHotbarControls()) {
+            BedrockLocatorBar.drawHotbar(graphics, this.locatorSelected(), () -> original.call(graphics));
+        } else {
+            original.call(graphics);
         }
     }
 

@@ -149,8 +149,22 @@ public final class BedrockLocatorBar {
         }
     }
 
-    public static boolean hotbarSpacer(final GuiGraphicsExtractor graphics, final boolean locator) {
-        return BedrockUiContext.currentProgram() != null && geometry(graphics, locator).hotbarSpacer();
+    public static void drawHotbar(final GuiGraphicsExtractor graphics, final boolean locator, final Runnable draw) {
+        final var layout = geometry(graphics, locator);
+        if (layout.hotbarSpacer()) {
+            return;
+        }
+        if (layout.hotbarX() == 0 && layout.hotbarY() == 0) {
+            draw.run();
+            return;
+        }
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(layout.hotbarX(), layout.hotbarY());
+            draw.run();
+        } finally {
+            graphics.pose().popMatrix();
+        }
     }
 
     public static boolean showsExperience(final GuiGraphicsExtractor graphics, final boolean locator) {

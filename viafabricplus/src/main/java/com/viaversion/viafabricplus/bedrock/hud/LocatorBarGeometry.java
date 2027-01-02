@@ -77,7 +77,7 @@ final class LocatorBarGeometry {
         final var defaultBar = new Bar(locatorBounds, null, 1F);
         final var ride = new Bar(fallback, null, 1F);
         final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
-                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true);
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, 0);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
             return defaults;
         }
@@ -109,7 +109,11 @@ final class LocatorBarGeometry {
             final var locators = new ArrayList<Bar>();
             final var hotbar = new HotbarControls();
             collectControls(box, 1F, riding, locators, hotbar);
-            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, hotbar.experience, hotbar.level);
+            // Classic 1.26.70.3 centers a 182x22 chooser with offset [4,16] inside the 31-high panel at [0,-13].
+            // Translate from that stock origin so the Java HUD keeps its own screen margins.
+            final float x = hotbar.bounds == null ? 0 : hotbar.bounds.x() - ((inputs.width() - 182) / 2F + 4);
+            final float y = hotbar.bounds == null ? 0 : hotbar.bounds.y() - (inputs.height() - 23.5F);
+            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, hotbar.experience, hotbar.level, x, y);
         } catch (final RuntimeException _) {
             return defaults;
         }
@@ -224,7 +228,12 @@ final class LocatorBarGeometry {
         }
         final String renderer = node.string("renderer", "");
         if (node.name().equals("hotbar") || renderer.equals("hotbar_slots_renderer")) {
-            hotbar.slots |= !spacer(node);
+            if (!spacer(node)) {
+                hotbar.slots = true;
+                if (hotbar.bounds == null && node.name().equals("hotbar")) {
+                    hotbar.bounds = box.bounds();
+                }
+            }
         }
         if (node.type().equals("image")) {
             hotbar.experience |= EXPERIENCE_TEXTURES.contains(node.string("texture", ""))
@@ -246,6 +255,7 @@ final class LocatorBarGeometry {
     }
 
     private static final class HotbarControls {
+        private NativeUiLayout.Rect bounds;
         private boolean slots;
         private boolean experience;
         private boolean level;
@@ -268,7 +278,8 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer, boolean experience, boolean level) {
+    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer, boolean experience, boolean level,
+                    float hotbarX, float hotbarY) {
         boolean visible() {
             return !this.locators.isEmpty();
         }
