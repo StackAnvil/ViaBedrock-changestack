@@ -63,6 +63,13 @@ class HotbarSelectionPacketTest {
         assertTrue(feed.active());
         fixture.serverSelection(2, true, true);
         assertFalse(feed.active());
+        fixture.serverSelection(0, true, true);
+        assertFalse(feed.release());
+
+        feed.start(5 << 16);
+        fixture.serverSelection(2, true, true);
+        feed.start(6 << 16);
+        assertTrue(feed.release());
     }
 
     @Test

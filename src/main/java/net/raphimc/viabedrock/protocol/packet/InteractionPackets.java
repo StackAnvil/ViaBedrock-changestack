@@ -109,9 +109,13 @@ public final class InteractionPackets {
 
         if (action == PlayerActionAction.RELEASE_USE_ITEM) {
             final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
-            clientPlayer.foodUseFeed().stop();
+            final boolean release = clientPlayer.foodUseFeed().release();
             if (clientPlayer.isShieldBlocking()) {
                 clientPlayer.setShieldBlockingHand(null);
+                return true;
+            }
+            if (!release) {
+                clientPlayer.setItemUseHand(InteractionHand.MAIN_HAND);
                 return true;
             }
             final var tracker = wrapper.user().get(InventoryTracker.class);
@@ -128,7 +132,9 @@ public final class InteractionPackets {
 
         if (action == PlayerActionAction.CANCEL_USE_ITEM) {
             // Bedrock has no transaction for this, and a release would fire bows and tridents
-            wrapper.user().get(EntityTracker.class).getClientPlayer().setItemUseHand(InteractionHand.MAIN_HAND);
+            final ClientPlayerEntity clientPlayer = wrapper.user().get(EntityTracker.class).getClientPlayer();
+            clientPlayer.foodUseFeed().stop();
+            clientPlayer.setItemUseHand(InteractionHand.MAIN_HAND);
             return true;
         }
 

@@ -280,7 +280,7 @@ public class InventoryContainer extends Container {
         if (slot != this.selectedHotbarSlot) {
             final EntityTracker entities = this.user.get(EntityTracker.class);
             if (entities != null && entities.getClientPlayer() != null) {
-                entities.getClientPlayer().foodUseFeed().stop();
+                entities.getClientPlayer().foodUseFeed().interrupt();
             }
         }
         // A server burst may select several slots before Java reports one equipment change.
