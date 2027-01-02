@@ -476,6 +476,8 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
         final int uiScale = NativeUiViewport.current().scale();
         float y = box.bounds().y();
         final boolean msdf = !node.flag("font_origin_snap", true);
+        final int color = color(node, alpha);
+        final boolean shadow = node.flag("shadow", false);
         for (final var line : lines) {
             final int lineWidth = this.font.width(line);
             final float x;
@@ -490,7 +492,11 @@ public final class NativeUiRenderer implements NativeUiLayout.Metrics {
             try {
                 graphics.pose().translate(origin.x(), origin.y());
                 graphics.pose().scale(scale, scale);
-                graphics.text(this.font, line, 0, 0, color(node, alpha), node.flag("shadow", false));
+                graphics.text(this.font, line, 0, 0, color, shadow);
+                // Shadowed Bedrock labels composite the foreground twice over a single shadow.
+                if (shadow && (color >>> 24) < 255) {
+                    graphics.text(this.font, line, 0, 0, color, false);
+                }
             } finally {
                 graphics.pose().popMatrix();
             }
