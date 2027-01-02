@@ -28,6 +28,7 @@ import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
 import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.resources.Identifier;
@@ -36,6 +37,8 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.util.ARGB;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.Connection;
 import net.minecraft.util.Util;
@@ -205,16 +208,45 @@ public final class BedrockLocatorBar {
         return !layers.isEmpty();
     }
 
-    public static boolean showsLevel(final GuiGraphicsExtractor graphics, final boolean locator) {
-        return BedrockUiContext.currentProgram() == null || geometry(graphics, locator).level();
+    public static boolean drawLevel(final GuiGraphicsExtractor graphics, final Font font, final int level, final boolean locator) {
+        final var layout = geometry(graphics, locator);
+        final var label = layout.label();
+        if (label == null) {
+            return !layout.level();
+        }
+        final var node = label.box().node();
+        final var bounds = label.box().bounds();
+        final var color = NativeUiColor.parse(node.get("color"));
+        final int x = Math.round(bounds.x());
+        final int y = Math.round(bounds.y());
+        final String text = Integer.toString(level);
+        final float alpha = color.alpha() * label.alpha();
+        final var clip = label.box().clip();
+        if (clip != null) {
+            NativeUiScissor.enablePixels(graphics, NativeUiScissor.scaled(clip, Minecraft.getInstance().getWindow().getGuiScale()));
+        }
+        try {
+            if (node.flag("shadow", false)) {
+                final var shadow = new NativeUiColor(color.red() / 4, color.green() / 4, color.blue() / 4, color.alpha());
+                graphics.text(font, text, x + 1, y + 1, shadow.argb(label.alpha()), false);
+            }
+            graphics.text(font, text, x, y, ARGB.colorFromFloat(alpha, color.red(), color.green(), color.blue()), false);
+        } finally {
+            if (clip != null) {
+                graphics.disableScissor();
+            }
+        }
+        return true;
     }
 
     private static LocatorBarGeometry.Geometry geometry(final GuiGraphicsExtractor graphics, final boolean locator) {
         final var client = Minecraft.getInstance();
         final boolean creative = !locator && client.gameMode != null && client.gameMode.getPlayerMode().isCreative();
+        final int level = client.player == null ? 0 : client.player.experienceLevel;
         return GEOMETRY.geometry(BedrockUiContext.currentProgram(), client.player != null && client.player.isSpectator(),
                 graphics.guiWidth(), graphics.guiHeight(), locator, creative,
-                client.player == null || locator || creative ? 0 : client.player.experienceProgress);
+                client.player == null || locator || creative ? 0 : client.player.experienceProgress, level,
+                level > 0 ? client.font.width(Integer.toString(level)) : 0);
     }
 
     public static void icons(final GuiGraphicsExtractor graphics, final boolean locator) {

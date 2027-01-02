@@ -326,7 +326,8 @@ public abstract class MixinBedrockHudVisibility {
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;I)V"))
     private boolean showLevel(final GuiGraphicsExtractor graphics, final Font font, final int level) {
-        return !BedrockHudVisibility.hiddenLevel() && (!this.nativeHotbarControls() || BedrockLocatorBar.showsLevel(graphics, this.locatorSelected()));
+        return !BedrockHudVisibility.hiddenLevel() && (!this.nativeHotbarControls()
+                || !BedrockLocatorBar.drawLevel(graphics, font, level, this.locatorSelected()));
     }
 
 }

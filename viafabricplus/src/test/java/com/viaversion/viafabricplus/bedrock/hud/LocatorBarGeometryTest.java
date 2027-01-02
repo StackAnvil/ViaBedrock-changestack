@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -188,14 +189,25 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void classicLevelReturnsAboveTheBarAfterCreative() {
+        final var geometry = new LocatorBarGeometry();
+        final var survival = geometry.geometry(null, false, 640, 360, false, false, 0, 12, 12);
+        final var bounds = survival.label().box().bounds();
+        assertEquals(314F, bounds.x());
+        assertEquals(320F, bounds.y());
+        assertNull(geometry.geometry(null, false, 640, 360, false, true, 0, 15, 12).label());
+        assertEquals(bounds, geometry.geometry(null, false, 640, 360, false, false, 0, 18, 12).label().box().bounds());
+    }
+
+    @Test
     void classicExperienceFillsInsideTheEndCapsAndClearsAfterLevelUp() {
         final var geometry = new LocatorBarGeometry();
-        final var partial = geometry.geometry(null, false, 640, 360, false, false, 3F / 7);
+        final var partial = geometry.geometry(null, false, 640, 360, false, false, 3F / 7, 0, 0);
         final var fill = partial.layers().get(1).box();
         final var regions = NativeUiImageRegions.regions(fill.node(), fill.bounds(), 13, 5);
         final double edge = regions.stream().mapToDouble(NativeUiImageRegions.Region::x1).max().orElseThrow();
         assertEquals(156, Math.round((edge - fill.bounds().x()) * 2));
-        final var empty = geometry.geometry(null, false, 640, 360, false, false, 0).layers().get(1).box();
+        final var empty = geometry.geometry(null, false, 640, 360, false, false).layers().get(1).box();
         assertTrue(NativeUiImageRegions.regions(empty.node(), empty.bounds(), 13, 5).isEmpty());
     }
 
