@@ -25,6 +25,7 @@ import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.libs.fastutil.longs.LongOpenHashSet;
 import com.viaversion.viaversion.libs.fastutil.longs.LongSet;
+import net.pistonmaster.stackanvil.maps.MapPixels;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -79,40 +80,55 @@ public class MapTracker extends StoredObject {
         }
     }
 
-    public void paintMissingPixels(final long bedrockId, final MapData map, final int[] pixels) {
-        if (!this.clientSideGeneration || map.locked()) {
-            return;
+    // Return the original rectangle unless client terrain also changes the displayed map.
+    public int[] applyPixels(final long bedrockId, final MapData map, final int startX, final int startY, final int width, final int[] pixels) {
+        if (!this.clientSideGeneration || map.locked() || width <= 0 || pixels.length == 0) {
+            return pixels;
         }
         final ClientPixels client = this.clientPixels.computeIfAbsent(bedrockId, id -> new ClientPixels());
         if (client.complete) {
-            return;
+            return pixels;
         }
 
-        final BitSet changed = MapTerrain.paint(this.user(), map, pixels, client.merged);
-        client.complete = true;
-        for (final int color : pixels) {
-            if (color == 0) {
-                client.complete = false;
-                break;
+        final int[] texture = client.applyRectangle(startX, startY, width, pixels);
+        boolean changed = false;
+        if (containsBlank(pixels, true)) {
+            // Bedrock paints a separate full-sized layer. A fresh client pixel wins once,
+            // even over an opaque server color. Later server updates to that cell win.
+            final int[] colors = client.colors != null ? client.colors : new int[texture.length];
+            final BitSet fresh = MapTerrain.paint(this.user(), map, colors, client.merged);
+            for (int i = fresh.nextSetBit(0); i >= 0; i = fresh.nextSetBit(i + 1)) {
+                if (colors[i] == 0 || colors[i] == 0xFF000000) {
+                    continue;
+                }
+                changed |= texture[i] != colors[i];
+                texture[i] = colors[i];
+                client.merged.set(i);
+                client.unsent.set(i);
+                client.colors = colors;
             }
-        }
-        // Each merge replaces the pending flag. A repeat before the next tick can suppress
-        // the upload, but its unsent pixels still belong to the next successful merge.
-        if (changed.isEmpty()) {
-            if (!client.complete) {
+            // A repeat may clear the pending flag without discarding unsent pixels.
+            if (changed) {
+                this.pendingUploads.add(bedrockId);
+            } else {
                 this.pendingUploads.remove(bedrockId);
             }
-            return;
         }
-        client.merged.or(changed);
-        if (client.colors == null) {
-            client.colors = new int[pixels.length];
+        // Opaque black triggers painting but only zero keeps the texture incomplete.
+        client.complete = !containsBlank(texture, false);
+        if (client.complete) {
+            client.texture = null;
         }
-        for (int i = changed.nextSetBit(0); i >= 0; i = changed.nextSetBit(i + 1)) {
-            client.colors[i] = pixels[i];
+        return changed ? texture : pixels;
+    }
+
+    private static boolean containsBlank(final int[] pixels, final boolean includeBlack) {
+        for (int color : pixels) {
+            if (color == 0 || includeBlack && color == 0xFF000000) {
+                return true;
+            }
         }
-        client.unsent.or(changed);
-        this.pendingUploads.add(bedrockId);
+        return false;
     }
 
     public void sendPendingPixels() {
@@ -184,6 +200,21 @@ public class MapTracker extends StoredObject {
         private final BitSet unsent = new BitSet();
         private int[] colors;
         private boolean complete;
+        private int[] texture;
+
+        private int[] applyRectangle(final int startX, final int startY, final int width, final int[] pixels) {
+            if (pixels.length == MapPixels.SIDE * MapPixels.SIDE) {
+                this.texture = pixels;
+            } else {
+                if (this.texture == null) {
+                    this.texture = new int[MapPixels.SIDE * MapPixels.SIDE];
+                }
+                for (int i = 0, row = startY; i < pixels.length; i += width, row++) {
+                    System.arraycopy(pixels, i, this.texture, row * MapPixels.SIDE + startX, width);
+                }
+            }
+            return this.texture;
+        }
     }
 
     public record MapData(byte dimension, boolean locked, BlockPosition origin, Byte scale, List<Long> creationMapIds) {

@@ -207,9 +207,8 @@ public final class MapPackets {
                 return;
             }
             final MapTracker.MapData mapData = maps.updateData(this.bedrockId, this.dimension, this.locked, this.origin, this.scale, this.creationMapIds);
-            if (this.width == MAP_SIZE && this.height == MAP_SIZE) {
-                maps.paintMissingPixels(this.bedrockId, mapData, this.bedrockColors);
-            }
+            final int[] pixels = maps.applyPixels(this.bedrockId, mapData, this.startX, this.startY, this.width, this.bedrockColors);
+            final boolean full = pixels.length == MAP_SIZE * MAP_SIZE;
             if (this.nativeIcons && this.hasDecorations) {
                 final PacketWrapper icons = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, wrapper.user());
                 icons.write(Types.STRING, MapDecorationsMessage.CHANNEL);
@@ -233,12 +232,12 @@ public final class MapPackets {
                     wrapper.write(Types.OPTIONAL_TAG, decoration.label().isEmpty() ? null : TextUtil.stringToNbt(decoration.label()));
                 }
             }
-            wrapper.write(Types.UNSIGNED_BYTE, (short) this.width);
+            wrapper.write(Types.UNSIGNED_BYTE, (short) (full ? MAP_SIZE : this.width));
             if (this.width > 0) {
-                wrapper.write(Types.UNSIGNED_BYTE, (short) this.height);
-                wrapper.write(Types.UNSIGNED_BYTE, (short) this.startX);
-                wrapper.write(Types.UNSIGNED_BYTE, (short) this.startY);
-                final short[] colors = JavaMapPaletteUtil.convertToJavaPalette(this.bedrockColors);
+                wrapper.write(Types.UNSIGNED_BYTE, (short) (full ? MAP_SIZE : this.height));
+                wrapper.write(Types.UNSIGNED_BYTE, (short) (full ? 0 : this.startX));
+                wrapper.write(Types.UNSIGNED_BYTE, (short) (full ? 0 : this.startY));
+                final short[] colors = JavaMapPaletteUtil.convertToJavaPalette(pixels);
                 wrapper.write(Types.VAR_INT, colors.length);
                 for (short color : colors) {
                     wrapper.write(Types.UNSIGNED_BYTE, color);
