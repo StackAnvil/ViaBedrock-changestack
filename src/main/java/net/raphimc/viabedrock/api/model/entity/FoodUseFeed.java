@@ -31,7 +31,7 @@ public final class FoodUseFeed {
     private int firstTick = FIRST_TICK;
     private int lastTick = Integer.MAX_VALUE;
     private boolean waitForCompletion;
-    private boolean interrupted;
+    private boolean releaseHandled;
     private DrinkPhase drinkPhase = DrinkPhase.FRESH;
     private int data;
     private Integer pendingEcho;
@@ -67,7 +67,7 @@ public final class FoodUseFeed {
         this.firstTick = firstTick;
         this.lastTick = lastTick;
         this.waitForCompletion = waitForCompletion;
-        this.interrupted = false;
+        this.releaseHandled = false;
         this.drinkPhase = DrinkPhase.FRESH;
         // A new use can arrive between completion and the next input tick.
         this.restart = null;
@@ -85,23 +85,23 @@ public final class FoodUseFeed {
         this.ticks = -2;
     }
 
-    /** A slot change ends a held use before Java can release it, even across a burst of selections. */
+    /** End a use on release or slot change. A late server flag can make Java release the same use again. */
     public void interrupt() {
-        final boolean pending = this.interrupted || this.active() || this.queuedRestart != null;
+        final boolean handled = this.releaseHandled || this.active() || this.queuedRestart != null;
         this.stop();
-        this.interrupted = pending;
+        this.releaseHandled = handled;
     }
 
     /** Returns whether the release still belongs to the selected item. */
     public boolean release() {
-        final boolean send = !this.interrupted;
-        this.stop();
+        final boolean send = !this.releaseHandled;
+        this.interrupt();
         return send;
     }
 
     /** Ends the use without a server completion, dropping a held restart. */
     public void stop() {
-        this.interrupted = false;
+        this.releaseHandled = false;
         this.ticks = -1;
         this.drinkPhase = DrinkPhase.FRESH;
         this.restart = null;

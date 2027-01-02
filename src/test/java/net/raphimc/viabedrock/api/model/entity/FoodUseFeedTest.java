@@ -169,14 +169,21 @@ final class FoodUseFeedTest {
     }
 
     @Test
-    void releasingTheUseStopsFeed() {
+    void aLateUseFlagCannotReleaseTheSameDrinkTwice() {
         final FoodUseFeed feed = new FoodUseFeed();
-        feed.start(0x1050000);
+        final int potion = 430 << 16;
+        feed.startTimedUse(potion, 32, false);
         for (int tick = 1; tick < 8; tick++) {
             feed.tick();
         }
-        feed.stop();
+        assertTrue(feed.release());
         assertNull(feed.tick());
+        assertNull(feed.tick());
+        assertNull(feed.tick());
+        assertFalse(feed.release());
+
+        feed.startTimedUse(potion, 32, false);
+        assertTrue(feed.release());
     }
 
 }
