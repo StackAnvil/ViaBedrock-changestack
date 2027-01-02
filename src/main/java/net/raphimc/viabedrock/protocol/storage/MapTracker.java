@@ -31,15 +31,18 @@ import net.raphimc.viabedrock.protocol.types.BedrockTypes;
 
 import java.util.BitSet;
 import java.util.HashMap;
-import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class MapTracker extends StoredObject {
 
     private final Map<Long, Integer> javaIds = new HashMap<>();
     private final Map<Long, MapData> maps = new HashMap<>();
     private final LongSet requestedMaps = new LongOpenHashSet();
-    private final Map<Long, BitSet> sentPixels = new HashMap<>();
+    private final Map<Long, ClientPixels> clientPixels = new HashMap<>();
+    private final Set<Long> pendingUploads = new LinkedHashSet<>();
     private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
@@ -56,29 +59,63 @@ public class MapTracker extends StoredObject {
                 creationMapIds != null ? creationMapIds : previous != null ? previous.creationMapIds() : List.of());
         if (previous != null && (previous.dimension() != dimension || !previous.origin().equals(origin)
                 || previous.javaScale() != data.javaScale() || data.locked())) {
-            this.sentPixels.remove(bedrockId);
+            this.clientPixels.remove(bedrockId);
+            this.pendingUploads.remove(bedrockId);
         }
         this.maps.put(bedrockId, data);
         return data;
     }
 
     public void paintMissingPixels(final long bedrockId, final MapData map, final int[] pixels) {
-        final BitSet sent = this.sentPixels.getOrDefault(bedrockId, new BitSet());
-        final BitSet changed = MapTerrain.paint(this.user(), map, pixels, sent);
+        if (map.locked()) return;
+        final ClientPixels client = this.clientPixels.computeIfAbsent(bedrockId, id -> new ClientPixels());
+        if (client.complete) return;
+
+        final BitSet changed = MapTerrain.paint(this.user(), map, pixels, client.merged);
+        client.complete = true;
+        for (final int color : pixels) {
+            if (color == 0) {
+                client.complete = false;
+                break;
+            }
+        }
+        // Each merge replaces the pending flag. A repeat before the next tick can suppress
+        // the upload, but its unsent pixels still belong to the next successful merge.
         if (changed.isEmpty()) {
+            if (!client.complete) this.pendingUploads.remove(bedrockId);
             return;
         }
-
-        final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
-        request.write(BedrockTypes.VAR_LONG, bedrockId);
-        request.write(BedrockTypes.UNSIGNED_INT_LE, (long) changed.cardinality());
+        client.merged.or(changed);
+        if (client.colors == null) client.colors = new int[pixels.length];
         for (int i = changed.nextSetBit(0); i >= 0; i = changed.nextSetBit(i + 1)) {
-            request.write(BedrockTypes.INT_LE, pixels[i]);
-            request.write(BedrockTypes.UNSIGNED_SHORT_LE, i);
+            client.colors[i] = pixels[i];
         }
-        request.sendToServer(BedrockProtocol.class);
-        sent.or(changed);
-        this.sentPixels.put(bedrockId, sent);
+        client.unsent.or(changed);
+        this.pendingUploads.add(bedrockId);
+    }
+
+    public void sendPendingPixels() {
+        for (final long id : this.pendingUploads) {
+            final ClientPixels client = this.clientPixels.get(id);
+            final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
+            request.write(BedrockTypes.VAR_LONG, id);
+            request.write(BedrockTypes.UNSIGNED_INT_LE, (long) client.unsent.cardinality());
+            for (int i = client.unsent.nextSetBit(0); i >= 0; i = client.unsent.nextSetBit(i + 1)) {
+                request.write(BedrockTypes.INT_LE, client.colors[i]);
+                request.write(BedrockTypes.UNSIGNED_SHORT_LE, i);
+            }
+            request.sendToServer(BedrockProtocol.class);
+            client.unsent.clear();
+            client.colors = null;
+        }
+        this.pendingUploads.clear();
+    }
+
+    private static final class ClientPixels {
+        private final BitSet merged = new BitSet();
+        private final BitSet unsent = new BitSet();
+        private int[] colors;
+        private boolean complete;
     }
 
     public MapData mapData(final long bedrockId) {

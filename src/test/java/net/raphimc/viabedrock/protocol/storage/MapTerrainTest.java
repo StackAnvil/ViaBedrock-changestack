@@ -376,10 +376,12 @@ final class MapTerrainTest {
         try (var packets = mockStatic(PacketWrapper.class)) {
             packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
             maps.paintMissingPixels(9L, map, pixels);
+            verifyNoInteractions(request);
             assertEquals(0xFF606060, pixels[8256]);
             assertEquals(0xFF112233, pixels[8257]);
             assertEquals(0, pixels[8258]);
             assertEquals(0xFF4D6D97, pixels[8384]);
+            maps.sendPendingPixels();
             final var order = inOrder(request);
             order.verify(request).write(BedrockTypes.VAR_LONG, 9L);
             order.verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 2L);
@@ -392,7 +394,42 @@ final class MapTerrainTest {
             maps.paintMissingPixels(9L, map, pixels);
             final var locked = maps.updateData(9L, (byte) 0, true, origin, null, null);
             maps.paintMissingPixels(9L, locked, new int[16384]);
+            maps.sendPendingPixels();
             verifyNoMoreInteractions(request);
+        }
+    }
+
+    @Test
+    void repeatedBlankBeforeTheTickDefersUnsentPixelsUntilMoreTerrainArrives() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(1, 4, 0, 1);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final MapTracker maps = new MapTracker(user);
+        final var origin = new BlockPosition(0, 0, 0);
+        final var map = maps.updateData(9L, (byte) 0, false, origin, (byte) 0, null);
+        final var request = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
+            maps.paintMissingPixels(9L, map, new int[16384]);
+            maps.paintMissingPixels(9L, map, new int[16384]);
+            maps.sendPendingPixels();
+            verifyNoInteractions(request);
+
+            blocks.setIdAt(0, 4, 0, 1);
+            maps.paintMissingPixels(9L, map, new int[16384]);
+            maps.sendPendingPixels();
+            maps.sendPendingPixels();
+            final var order = inOrder(request);
+            order.verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 2L);
+            order.verify(request).write(BedrockTypes.UNSIGNED_SHORT_LE, 8256);
+            order.verify(request).write(BedrockTypes.UNSIGNED_SHORT_LE, 8257);
+            verify(request).sendToServer(BedrockProtocol.class);
         }
     }
 

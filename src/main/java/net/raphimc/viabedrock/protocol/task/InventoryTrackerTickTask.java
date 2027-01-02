@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
+import net.raphimc.viabedrock.protocol.storage.MapTracker;
 
 public class InventoryTrackerTickTask implements Runnable {
 
@@ -38,6 +39,10 @@ public class InventoryTrackerTickTask implements Runnable {
 
                     try {
                         inventoryTracker.tick();
+                        final MapTracker maps = info.get(MapTracker.class);
+                        if (maps != null) {
+                            maps.sendPendingPixels();
+                        }
                     } catch (final Throwable e) {
                         BedrockProtocol.kickForIllegalState(info, "Error ticking inventory tracker. See console for details.", e);
                     }
