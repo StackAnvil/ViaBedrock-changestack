@@ -118,7 +118,14 @@ public abstract class MixinNativeHudOverlays {
     @Inject(method = "extractSelectedItemName", at = @At("HEAD"), cancellable = true)
     private void pickedItemName(final CallbackInfo ci) {
         final var player = Minecraft.getInstance().player;
-        if (player != null && BedrockHudOverlays.replacesItemName(player.getInventory().getSelectedSlot())) {
+        if (player == null) {
+            return;
+        }
+        final int slot = player.getInventory().getSelectedSlot();
+        // Keep the current popup until the HUD tick can replace it and update Java's highlight together.
+        final boolean pending = this.bedrockPreviousSlot >= 0 && this.bedrockPreviousSlot != slot
+                && BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_ACTIONBAR.enabled();
+        if (pending || BedrockHudOverlays.replacesItemName(slot)) {
             ci.cancel();
         }
     }
