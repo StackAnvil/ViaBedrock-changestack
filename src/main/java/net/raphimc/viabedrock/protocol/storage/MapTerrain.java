@@ -32,7 +32,6 @@ import com.viaversion.viaversion.util.Key;
 import net.raphimc.viabedrock.api.chunk.BedrockChunk;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.model.BlockState;
-import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
 import net.raphimc.viabedrock.protocol.model.Position3f;
@@ -259,13 +258,24 @@ final class MapTerrain {
     }
 
     private int biomeWaterColor(final int id) {
-        final ResourcePackStorage packs = this.user.get(ResourcePackStorage.class);
-        if (packs == null || packs.getBiomes() == null) {
+        final GameSessionStorage session = this.user.get(GameSessionStorage.class);
+        final String name = this.biomeName(id);
+        if (session == null || name == null) {
             return UNKNOWN;
         }
-        final String name = this.biomeName(id);
-        final BiomeDefinitions.BiomeDefinition biome = name == null ? null : packs.getBiomes().get(name);
-        return biome == null || biome.waterSurfaceColor() == null ? UNKNOWN : biome.waterSurfaceColor() & 0xFFFFFF;
+        // The biome registry supplies a map tint distinct from the resource pack's water surface.
+        final CompoundTag biome = session.getBedrockBiomeDefinitions().getCompoundTag(Key.namespaced(name));
+        final CompoundTag color = biome == null ? null : biome.getCompoundTag("mapWaterColor");
+        if (color == null) {
+            return UNKNOWN;
+        }
+        final int red = color.getInt("red", -1);
+        final int green = color.getInt("green", -1);
+        final int blue = color.getInt("blue", -1);
+        if (((red | green | blue) & ~255) != 0) {
+            return UNKNOWN;
+        }
+        return red << 16 | green << 8 | blue;
     }
 
     private int biomeVegetationColor(final int id, final MapPixels.Vegetation vegetation) {

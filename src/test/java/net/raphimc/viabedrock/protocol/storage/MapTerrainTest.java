@@ -33,7 +33,6 @@ import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSection;
 import net.raphimc.viabedrock.api.chunk.section.BedrockChunkSectionImpl;
 import net.raphimc.viabedrock.api.model.BlockState;
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
-import net.raphimc.viabedrock.api.resourcepack.definition.BiomeDefinitions;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Dimension;
@@ -174,13 +173,12 @@ final class MapTerrainTest {
     void paintsWaterAcrossSectionAndChunkBoundariesOnlyWithCompleteBiomes() throws Exception {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);
-        final var packs = mock(ResourcePackStorage.class);
-        final var definitions = mock(BiomeDefinitions.class);
-        final var ocean = mock(BiomeDefinitions.BiomeDefinition.class);
-        when(user.get(ResourcePackStorage.class)).thenReturn(packs);
-        when(packs.getBiomes()).thenReturn(definitions);
-        when(definitions.get("ocean")).thenReturn(ocean);
-        when(ocean.waterSurfaceColor()).thenReturn(0x1787D4);
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final CompoundTag definitions = new CompoundTag();
+        definitions.put("minecraft:roofed_forest", waterBiome(59, 108, 209));
+        definitions.put("minecraft:lush_caves", waterBiome(96, 183, 255));
+        when(session.getBedrockBiomeDefinitions()).thenReturn(definitions);
         when(user.get(BlockStateRewriter.class).blockState(3)).thenReturn(new BlockState("water", Map.of()));
         final var bottom = new BedrockChunkSectionImpl(true);
         final var top = new BedrockChunkSectionImpl(true);
@@ -204,16 +202,30 @@ final class MapTerrainTest {
         final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
         final int[] pixels = new int[16384];
         try (MappingOverrides mappings = new MappingOverrides()) {
-            mappings.set("bedrockBiomes", ImmutableBiMap.of("ocean", 5));
+            mappings.set("bedrockBiomes", ImmutableBiMap.of("roofed_forest", 5, "lush_caves", 6));
             MapTerrain.paint(user, map, pixels, new BitSet());
-            assertEquals(0xFFD4450A, pixels[68 * 128 + 78]);
+            assertEquals(0xFFD1371A, pixels[68 * 128 + 78]);
             assertEquals(0, pixels[68 * 128 + 79]);
             final var east = new BedrockChunkSectionImpl(true);
-            east.addPalette(PaletteType.BIOMES, biomes);
+            final var eastBiomes = new BedrockDataPalette();
+            eastBiomes.addId(5);
+            eastBiomes.setIdAt(0, 1, 3, 6);
+            eastBiomes.setIdAt(0, 1, 4, 6);
+            east.addPalette(PaletteType.BIOMES, eastBiomes);
             when(chunks.getChunk(1, 0)).thenReturn(new BedrockChunk(1, 0, new BedrockChunkSection[]{bottom, east}));
             MapTerrain.paint(user, map, pixels, new BitSet());
-            assertEquals(0xFF953107, pixels[68 * 128 + 79]);
+            assertEquals(0xFF9A2D15, pixels[68 * 128 + 79]);
         }
+    }
+
+    private static CompoundTag waterBiome(final int red, final int green, final int blue) {
+        final CompoundTag color = new CompoundTag();
+        color.putInt("red", red);
+        color.putInt("green", green);
+        color.putInt("blue", blue);
+        final CompoundTag biome = new CompoundTag();
+        biome.put("mapWaterColor", color);
+        return biome;
     }
 
     @Test
