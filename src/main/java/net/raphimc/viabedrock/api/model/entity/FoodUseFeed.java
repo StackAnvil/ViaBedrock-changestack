@@ -21,7 +21,7 @@ package net.raphimc.viabedrock.api.model.entity;
 
 /**
  * Tracks the local FEED events rebroadcast by the server for eating and drinking.
- * Bread starts on input tick eight. Drinks use the last seven four-tick intervals.
+ * Bread starts on input tick eight. Timed items use up to seven events counted back from completion.
  */
 public final class FoodUseFeed {
 
@@ -47,8 +47,8 @@ public final class FoodUseFeed {
         this.start(data, FIRST_TICK, Integer.MAX_VALUE, true);
     }
 
-    /** Milk and potions finish locally. Honey is food and can queue a held restart. */
-    public void startDrink(final int data, final int duration, final boolean food) {
+    /** Milk and potions finish locally. Food waits for the server and can queue a held restart. */
+    public void startTimedUse(final int data, final int duration, final boolean food) {
         // A held use can reach us just before the final input of the previous drink.
         if (!food && !this.waitForCompletion && this.lastTick == duration && this.matches(data) && this.ticks >= duration - 1) {
             if (this.drinkPhase == DrinkPhase.REPEATED) {

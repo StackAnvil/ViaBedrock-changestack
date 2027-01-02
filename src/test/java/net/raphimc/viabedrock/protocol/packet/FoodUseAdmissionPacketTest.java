@@ -238,7 +238,7 @@ class FoodUseAdmissionPacketTest {
         final var otherVariant = fixture.held.copy();
         otherVariant.setData(21);
         for (final var replacement : List.of(new BedrockItem(2), otherVariant, BedrockItem.empty())) {
-            player.foodUseFeed().startDrink(data, 32, false);
+            player.foodUseFeed().startTimedUse(data, 32, false);
             for (int tick = 1; tick < 8; tick++) {
                 InteractionPackets.tickFoodUse(player);
             }
@@ -249,6 +249,28 @@ class FoodUseAdmissionPacketTest {
             for (int tick = 10; tick <= 16; tick++) {
                 assertNull(InteractionPackets.tickFoodUse(player));
             }
+        }
+    }
+
+    @Test
+    void componentFoodCountsBackFromItsFinalInputEvenForShortOrUnevenDurations() throws Exception {
+        final var fixture = foodFixture();
+        when(fixture.items.itemIdentifier(fixture.held)).thenReturn("sample:tea");
+        when(fixture.items.foodProperties(fixture.held)).thenReturn(new ItemFoodProperties(true, true, true, 1, .1F, "drink"));
+        for (final int duration : List.of(5, 43)) {
+            when(fixture.items.useDurationTicks("sample:tea")).thenReturn(duration);
+            final var player = fixture.entities.getClientPlayer();
+            try (var packets = mockStatic(PacketFactory.class)) {
+                assertTrue(fixture.use(1));
+            }
+            final List<Integer> ticks = new ArrayList<>();
+            for (int tick = 1; tick <= duration + 8; tick++) {
+                if (InteractionPackets.tickFoodUse(player) != null) {
+                    ticks.add(tick);
+                }
+            }
+            assertEquals(duration == 5 ? List.of(1, 5) : List.of(19, 23, 27, 31, 35, 39, 43), ticks);
+            player.foodUseFeed().stop();
         }
     }
 

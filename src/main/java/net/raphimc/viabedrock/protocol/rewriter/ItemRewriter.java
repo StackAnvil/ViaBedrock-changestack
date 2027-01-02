@@ -178,6 +178,10 @@ public class ItemRewriter extends StoredObject implements NetworkItemStackContex
         return this.armorData.getOrDefault(identifier, ItemArmorData.vanilla(identifier));
     }
 
+    public Integer useDurationTicks(final String identifier) {
+        return this.animationData.getOrDefault(identifier, ItemAnimationData.EMPTY).useDurationTicks();
+    }
+
     public ItemFoodProperties foodProperties(final BedrockItem item) {
         if (item == null || item.isEmpty()) {
             return ItemFoodProperties.NONE;

@@ -35,11 +35,11 @@ final class FoodUseFeedTest {
         for (final int delay : List.of(0, 1)) {
             final FoodUseFeed feed = new FoodUseFeed();
             final int potion = 430 << 16;
-            feed.startDrink(potion, 32, false);
+            feed.startTimedUse(potion, 32, false);
             for (int tick = 1; tick <= 32; tick++) {
                 feed.tick();
             }
-            feed.startDrink(potion, 32, false);
+            feed.startTimedUse(potion, 32, false);
             if (delay == 1) {
                 assertNull(feed.tick());
             }
@@ -58,11 +58,11 @@ final class FoodUseFeedTest {
         for (final int restartAfter : List.of(31, 32)) {
             final FoodUseFeed feed = new FoodUseFeed();
             final int milk = 364 << 16;
-            feed.startDrink(milk, 32, false);
+            feed.startTimedUse(milk, 32, false);
             final List<Integer> events = new ArrayList<>();
             for (int tick = 1; tick <= 98; tick++) {
                 if (tick == restartAfter + 1 || tick == 65) {
-                    feed.startDrink(milk, 32, false);
+                    feed.startTimedUse(milk, 32, false);
                 }
                 if (feed.tick() != null) {
                     events.add(tick);

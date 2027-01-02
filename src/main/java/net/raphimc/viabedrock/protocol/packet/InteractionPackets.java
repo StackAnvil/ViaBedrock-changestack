@@ -628,11 +628,16 @@ public final class InteractionPackets {
             }
             if (startUsingItem) {
                 if ("minecraft:milk_bucket".equals(itemIdentifier) || "minecraft:potion".equals(itemIdentifier)) {
-                    clientPlayer.foodUseFeed().startDrink(feedData, 32, false);
+                    clientPlayer.foodUseFeed().startTimedUse(feedData, 32, false);
                 } else if ("minecraft:honey_bottle".equals(itemIdentifier)) {
-                    clientPlayer.foodUseFeed().startDrink(feedData, 40, true);
+                    clientPlayer.foodUseFeed().startTimedUse(feedData, 40, true);
                 } else if (food.food()) {
-                    clientPlayer.foodUseFeed().start(feedData);
+                    final Integer duration = itemRewriter.useDurationTicks(itemIdentifier);
+                    if (duration != null && duration > 0) {
+                        clientPlayer.foodUseFeed().startTimedUse(feedData, duration, true);
+                    } else {
+                        clientPlayer.foodUseFeed().start(feedData);
+                    }
                 } else {
                     clientPlayer.foodUseFeed().stop();
                 }
