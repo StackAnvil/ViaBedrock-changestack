@@ -31,6 +31,7 @@ public final class FoodUseFeed {
     private int firstTick = FIRST_TICK;
     private int lastTick = Integer.MAX_VALUE;
     private boolean waitForCompletion;
+    private DrinkPhase drinkPhase = DrinkPhase.FRESH;
     private int data;
     private Integer pendingEcho;
     private int ticks = -1;
@@ -48,6 +49,16 @@ public final class FoodUseFeed {
 
     /** Milk and potions finish locally. Honey is food and can queue a held restart. */
     public void startDrink(final int data, final int duration, final boolean food) {
+        // A held use can reach us just before the final input of the previous drink.
+        if (!food && !this.waitForCompletion && this.lastTick == duration && this.matches(data) && this.ticks >= duration - 1) {
+            if (this.drinkPhase == DrinkPhase.REPEATED) {
+                // A new use supersedes the delayed last event of a held repeat.
+                this.ticks = -2;
+            } else {
+                this.drinkPhase = DrinkPhase.RESTART_PENDING;
+            }
+            return;
+        }
         this.start(data, duration - 6 * INTERVAL, duration, food);
     }
 
@@ -55,6 +66,7 @@ public final class FoodUseFeed {
         this.firstTick = firstTick;
         this.lastTick = lastTick;
         this.waitForCompletion = waitForCompletion;
+        this.drinkPhase = DrinkPhase.FRESH;
         // A new use can arrive between completion and the next input tick.
         this.restart = null;
         this.queuedRestart = null;
@@ -74,6 +86,7 @@ public final class FoodUseFeed {
     /** Ends the use without a server completion, dropping a held restart. */
     public void stop() {
         this.ticks = -1;
+        this.drinkPhase = DrinkPhase.FRESH;
         this.restart = null;
         this.queuedRestart = null;
     }
@@ -138,7 +151,10 @@ public final class FoodUseFeed {
             return null;
         }
         if (this.ticks == this.lastTick) {
-            if (!this.waitForCompletion) {
+            if (this.drinkPhase == DrinkPhase.RESTART_PENDING) {
+                this.drinkPhase = DrinkPhase.REPEATED;
+                this.ticks = 0;
+            } else if (!this.waitForCompletion) {
                 this.stop();
             }
             return null;
@@ -148,6 +164,12 @@ public final class FoodUseFeed {
             this.pendingEcho = this.data;
         }
         return this.pendingEcho;
+    }
+
+    private enum DrinkPhase {
+        FRESH,
+        RESTART_PENDING,
+        REPEATED
     }
 
 }

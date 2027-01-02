@@ -31,6 +31,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class FoodUseFeedTest {
 
     @Test
+    void heldMilkFinishesTheFirstDrinkWithoutCarryingDelayAcrossSubsequentUses() {
+        for (final int restartAfter : List.of(31, 32)) {
+            final FoodUseFeed feed = new FoodUseFeed();
+            final int milk = 364 << 16;
+            feed.startDrink(milk, 32, false);
+            final List<Integer> events = new ArrayList<>();
+            for (int tick = 1; tick <= 98; tick++) {
+                if (tick == restartAfter + 1 || tick == 65) {
+                    feed.startDrink(milk, 32, false);
+                }
+                if (feed.tick() != null) {
+                    events.add(tick);
+                }
+            }
+            assertEquals(List.of(8, 12, 16, 20, 24, 28, 32, 41, 45, 49, 53, 57, 61, 73, 77, 81, 85, 89, 93, 97), events);
+            assertFalse(feed.active());
+        }
+    }
+
+    @Test
     void theLastPredictedFeedCanReturnOnceAfterCompletionBeforeTheNextInputTick() {
         final FoodUseFeed feed = new FoodUseFeed();
         final int bread = 261 << 16;
