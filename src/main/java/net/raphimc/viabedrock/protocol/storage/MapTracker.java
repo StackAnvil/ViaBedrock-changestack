@@ -67,9 +67,13 @@ public class MapTracker extends StoredObject {
     }
 
     public void paintMissingPixels(final long bedrockId, final MapData map, final int[] pixels) {
-        if (map.locked()) return;
+        if (map.locked()) {
+            return;
+        }
         final ClientPixels client = this.clientPixels.computeIfAbsent(bedrockId, id -> new ClientPixels());
-        if (client.complete) return;
+        if (client.complete) {
+            return;
+        }
 
         final BitSet changed = MapTerrain.paint(this.user(), map, pixels, client.merged);
         client.complete = true;
@@ -82,11 +86,15 @@ public class MapTracker extends StoredObject {
         // Each merge replaces the pending flag. A repeat before the next tick can suppress
         // the upload, but its unsent pixels still belong to the next successful merge.
         if (changed.isEmpty()) {
-            if (!client.complete) this.pendingUploads.remove(bedrockId);
+            if (!client.complete) {
+                this.pendingUploads.remove(bedrockId);
+            }
             return;
         }
         client.merged.or(changed);
-        if (client.colors == null) client.colors = new int[pixels.length];
+        if (client.colors == null) {
+            client.colors = new int[pixels.length];
+        }
         for (int i = changed.nextSetBit(0); i >= 0; i = changed.nextSetBit(i + 1)) {
             client.colors[i] = pixels[i];
         }
@@ -109,13 +117,6 @@ public class MapTracker extends StoredObject {
             client.colors = null;
         }
         this.pendingUploads.clear();
-    }
-
-    private static final class ClientPixels {
-        private final BitSet merged = new BitSet();
-        private final BitSet unsent = new BitSet();
-        private int[] colors;
-        private boolean complete;
     }
 
     public MapData mapData(final long bedrockId) {
@@ -157,6 +158,13 @@ public class MapTracker extends StoredObject {
             this.requestedMaps.add(bedrockId);
         }
         return javaId;
+    }
+
+    private static final class ClientPixels {
+        private final BitSet merged = new BitSet();
+        private final BitSet unsent = new BitSet();
+        private int[] colors;
+        private boolean complete;
     }
 
     public record MapData(byte dimension, boolean locked, BlockPosition origin, Byte scale, List<Long> creationMapIds) {
