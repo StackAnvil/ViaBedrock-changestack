@@ -79,7 +79,7 @@ public final class BedrockCameraControls {
         final var view = BedrockCameraAimAssist.view();
         final boolean pointer = usesPointer();
         if (!pointer) {
-            POINTER.reset();
+            POINTER.suspend();
         }
         if (view == null || view.controlScheme() == null || player.isPassenger()) {
             return keys;
@@ -163,19 +163,28 @@ public final class BedrockCameraControls {
 
     // A grabbed mouse reports unbounded coordinates. Discard excess motion at each edge.
     static final class Pointer {
-        private double x;
-        private double y;
+        private double x = .5;
+        private double y = .5;
         private double previousX;
         private double previousY;
         private boolean active;
 
         void reset() {
+            this.x = .5;
+            this.y = .5;
+            this.suspend();
+        }
+
+        // Rebase the grabbed mouse on return without moving the visible pointer.
+        void suspend() {
             this.active = false;
         }
 
         void update(final double mouseX, final double mouseY) {
-            this.x = this.active ? Math.clamp(this.x + (mouseX - this.previousX), 0D, 1D) : .5;
-            this.y = this.active ? Math.clamp(this.y + (mouseY - this.previousY), 0D, 1D) : .5;
+            if (this.active) {
+                this.x = Math.clamp(this.x + (mouseX - this.previousX), 0D, 1D);
+                this.y = Math.clamp(this.y + (mouseY - this.previousY), 0D, 1D);
+            }
             this.previousX = mouseX;
             this.previousY = mouseY;
             this.active = true;

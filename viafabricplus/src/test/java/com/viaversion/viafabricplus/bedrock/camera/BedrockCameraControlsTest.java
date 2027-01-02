@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class BedrockCameraControlsTest {
 
     @Test
-    void pointerLeavesTheEdgeImmediatelyAndReentersAtCenter() {
+    void pointerReentersAtItsLastPositionAndCentersOnDisconnect() {
         final var pointer = new BedrockCameraControls.Pointer();
         pointer.update(4, -3);
         pointer.update(6, -4);
@@ -39,6 +39,13 @@ final class BedrockCameraControlsTest {
         pointer.update(5.75, -3.875);
         assertEquals(.75, pointer.x());
         assertEquals(.125, pointer.y());
+        pointer.suspend();
+        pointer.update(10, -5);
+        assertEquals(.75, pointer.x());
+        assertEquals(.125, pointer.y());
+        pointer.update(9.75, -4.5);
+        assertEquals(.5, pointer.x());
+        assertEquals(.625, pointer.y());
         pointer.reset();
         pointer.update(-8, 3);
         assertEquals(.5, pointer.x());
