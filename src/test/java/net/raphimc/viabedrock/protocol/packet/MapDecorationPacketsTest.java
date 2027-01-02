@@ -22,6 +22,7 @@ package net.raphimc.viabedrock.protocol.packet;
 import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -30,6 +31,7 @@ import io.netty.buffer.Unpooled;
 import net.raphimc.viabedrock.api.model.MapDecorationsMessage;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.storage.InventoryTracker;
 import net.raphimc.viabedrock.protocol.storage.MapTracker;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -39,11 +41,14 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 final class MapDecorationPacketsTest {
@@ -126,6 +131,41 @@ final class MapDecorationPacketsTest {
     }
 
     @Test
+    void texturesBeforeCreationRequestTheMapOnceAndDoNotLockItsLaterUpdates() throws Exception {
+        final UserConnection user = mapUser();
+        final MapTracker maps = user.get(MapTracker.class);
+        final var request = mock(PacketWrapper.class);
+        final ByteBuf input = Unpooled.buffer();
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
+            BedrockTypes.VAR_LONG.write(input, 7L);
+            input.writeByte(0).writeBoolean(true);
+            BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(-128, 0, 256));
+            input.writeBoolean(false).writeBoolean(true).writeByte(0);
+            input.writeZero(2); // no tracked actors or decorations
+            input.writeBoolean(true).writeByte(2).writeBoolean(true).writeByte(2); // one pixel
+            input.writeBoolean(true).writeByte(0).writeBoolean(true).writeByte(0);
+            input.writeBoolean(true).writeByte(1).writeIntLE(0xFF112233);
+
+            assertTrue(applyUpdate(user, input.duplicate()).isCancelled());
+            final int javaId = maps.itemJavaId(7L);
+            assertTrue(applyUpdate(user, input.duplicate()).isCancelled());
+            assertNull(maps.mapData(7L));
+            assertTrue(createMap(user, List.of()));
+            assertFalse(maps.mapData(7L).locked());
+            final var texture = applyUpdate(user, input);
+            assertFalse(texture.isCancelled());
+            assertEquals(javaId, texture.get(Types.VAR_INT, 0));
+            assertTrue(texture.get(Types.BOOLEAN, 0));
+            verify(request).write(BedrockTypes.VAR_LONG, 7L);
+            verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 0L);
+            verify(request).sendToServer(BedrockProtocol.class);
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void creationUpdatesUseThePacketIdByDefaultAndRejectFamiliesLargerThanFive() throws Exception {
         final UserConnection user = mapUser();
         final MapTracker maps = user.get(MapTracker.class);
@@ -178,6 +218,7 @@ final class MapDecorationPacketsTest {
     void laterDecorationUpdatesCannotUnlockAnExistingMap() throws Exception {
         final UserConnection user = mapUser();
         final MapTracker maps = user.get(MapTracker.class);
+        assertTrue(createMap(user, List.of(7L, 8L)));
         assertFalse(updateDecorations(user, 7L, false));
         assertTrue(updateDecorations(user, 7L, true));
         assertTrue(updateDecorations(user, 7L, false));

@@ -201,6 +201,11 @@ public final class MapPackets {
 
         private void apply(final PacketWrapper wrapper) {
             final MapTracker maps = wrapper.user().get(MapTracker.class);
+            if (this.creationMapIds == null && !maps.isCreated(this.bedrockId)) {
+                maps.requestMap(this.bedrockId);
+                wrapper.cancel();
+                return;
+            }
             final MapTracker.MapData mapData = maps.updateData(this.bedrockId, this.dimension, this.locked, this.origin, this.scale, this.creationMapIds);
             if (this.width == MAP_SIZE && this.height == MAP_SIZE) {
                 maps.paintMissingPixels(this.bedrockId, mapData, this.bedrockColors);

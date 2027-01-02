@@ -40,6 +40,7 @@ public class MapTracker extends StoredObject {
 
     private final Map<Long, Integer> javaIds = new HashMap<>();
     private final Map<Long, MapData> maps = new HashMap<>();
+    private final LongSet createdMaps = new LongOpenHashSet();
     private final LongSet requestedMaps = new LongOpenHashSet();
     private final Map<Long, ClientPixels> clientPixels = new HashMap<>();
     private final Set<Long> pendingUploads = new LinkedHashSet<>();
@@ -51,6 +52,9 @@ public class MapTracker extends StoredObject {
 
     public MapData updateData(final long bedrockId, final byte dimension, final boolean locked,
                               final BlockPosition origin, final Byte scale, final List<Long> creationMapIds) {
+        if (creationMapIds != null) {
+            this.createdMaps.addAll(creationMapIds);
+        }
         final MapData previous = this.maps.get(bedrockId);
         // A false lock bit on a later update does not unlock that map ID.
         final boolean keepLocked = locked || previous != null && previous.locked();
@@ -147,9 +151,16 @@ public class MapTracker extends StoredObject {
         return javaId;
     }
 
+    public boolean isCreated(final long bedrockId) {
+        return this.createdMaps.contains(bedrockId);
+    }
+
     public int itemJavaId(final long bedrockId) {
-        final int javaId = this.javaId(bedrockId);
-        // Decorations and texture updates can allocate the Java ID before the item arrives.
+        this.requestMap(bedrockId);
+        return this.javaId(bedrockId);
+    }
+
+    public void requestMap(final long bedrockId) {
         if (!this.requestedMaps.contains(bedrockId)) {
             final PacketWrapper request = PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, this.user());
             request.write(BedrockTypes.VAR_LONG, bedrockId);
@@ -157,7 +168,6 @@ public class MapTracker extends StoredObject {
             request.sendToServer(BedrockProtocol.class);
             this.requestedMaps.add(bedrockId);
         }
-        return javaId;
     }
 
     private static final class ClientPixels {
