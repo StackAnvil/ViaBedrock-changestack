@@ -40,7 +40,7 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 
 final class LocatorBarGeometry {
 
-    private static final float CLASSIC_HOTBAR_Y = -1.5F;
+    private static final List<Hotbar> CLASSIC_HOTBAR = List.of(new Hotbar(0, -1.5F));
     private static final float LOCATOR_OFFSET_X = 0.5F;
     private static final Set<String> EXPERIENCE_TEXTURES = Set.of(
             JsonUiProgram.textureId("textures/ui/experiencebarempty.png"), JsonUiProgram.textureId("textures/ui/experiencebarempty.jpg"),
@@ -84,7 +84,7 @@ final class LocatorBarGeometry {
         final var defaultBar = new Bar(locatorBounds, null, 1F);
         final var ride = new Bar(fallback, null, 1F);
         final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
-                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, CLASSIC_HOTBAR_Y, List.of(), null);
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), CLASSIC_HOTBAR, true, true, List.of(), null);
         final boolean custom = inputs.program() != null && inputs.program().customizes("ui/hud_screen.json");
         if (!custom && (inputs.locator() || inputs.creative() || inputs.spectator())) {
             return defaults;
@@ -124,14 +124,15 @@ final class LocatorBarGeometry {
             collectControls(box, 1F, riding, locators, hotbar);
             final var experience = List.copyOf(hotbar.experience);
             if (!custom) {
-                return new Geometry(defaults.locators(), borders, defaults.riding(), false, true, true, 0, CLASSIC_HOTBAR_Y, experience, hotbar.label);
+                return new Geometry(defaults.locators(), borders, defaults.riding(), CLASSIC_HOTBAR, true, true, experience, hotbar.label);
             }
             // Classic 1.26.70.3 centers a 182x22 chooser with offset [4,16] inside the 31-high panel at [0,-13].
             // Java places its hotbar 22 units above the bottom of the viewport.
-            final float x = hotbar.bounds == null ? 0 : hotbar.bounds.x() - ((inputs.width() - 182) / 2F + 4);
-            final float y = hotbar.bounds == null ? CLASSIC_HOTBAR_Y : hotbar.bounds.y() - (inputs.height() - 22);
-            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots,
-                    !experience.isEmpty(), hotbar.label != null, x, y, experience, hotbar.label);
+            final var slots = hotbar.bounds.isEmpty() && hotbar.slots ? CLASSIC_HOTBAR : hotbar.bounds.stream()
+                    .map(rect -> new Hotbar(rect.x() - ((inputs.width() - 182) / 2F + 4), rect.y() - (inputs.height() - 22)))
+                    .toList();
+            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), slots,
+                    !experience.isEmpty(), hotbar.label != null, experience, hotbar.label);
         } catch (final RuntimeException _) {
             return defaults;
         }
@@ -248,8 +249,8 @@ final class LocatorBarGeometry {
         if (node.name().equals("hotbar") || renderer.equals("hotbar_slots_renderer")) {
             if (!spacer(node)) {
                 hotbar.slots = true;
-                if (hotbar.bounds == null && node.name().equals("hotbar")) {
-                    hotbar.bounds = box.bounds();
+                if (node.name().equals("hotbar")) {
+                    hotbar.bounds.add(box.bounds());
                 }
             }
         }
@@ -277,7 +278,7 @@ final class LocatorBarGeometry {
     }
 
     private static final class HotbarControls {
-        private NativeUiLayout.Rect bounds;
+        private final List<NativeUiLayout.Rect> bounds = new ArrayList<>();
         private boolean slots;
         private final List<ExperienceLayer> experience = new ArrayList<>();
         private ExperienceLayer label;
@@ -318,8 +319,11 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer, boolean experience, boolean level,
-                    float hotbarX, float hotbarY, List<ExperienceLayer> layers, ExperienceLayer label) {
+    record Hotbar(float x, float y) {
+    }
+
+    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, List<Hotbar> hotbars,
+                    boolean experience, boolean level, List<ExperienceLayer> layers, ExperienceLayer label) {
         boolean visible() {
             return !this.locators.isEmpty();
         }

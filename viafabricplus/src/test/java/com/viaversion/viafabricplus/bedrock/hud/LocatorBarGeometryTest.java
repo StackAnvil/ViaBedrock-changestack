@@ -119,7 +119,7 @@ final class LocatorBarGeometryTest {
         // The pack binds the control to spectator mode alone, even without the stock locator slot.
         final var unbound = geometry.geometry(program, true, 320, 180, false, false);
         assertTrue(unbound.visible());
-        assertTrue(unbound.hotbarSpacer());
+        assertTrue(unbound.hotbars().isEmpty());
         assertFalse(geometry.geometry(program, false, 320, 180, false, false).visible());
         assertFalse(geometry.geometry(null, true, 320, 180, false, false).visible());
         final var riding = geometry.geometry(program, false, 320, 180, false, false).riding().getFirst();
@@ -156,8 +156,8 @@ final class LocatorBarGeometryTest {
                 """);
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
         final var geometry = new LocatorBarGeometry();
-        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbarSpacer());
-        assertTrue(geometry.geometry(program, false, 640, 360, false, true).hotbarSpacer());
+        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbars().isEmpty());
+        assertTrue(geometry.geometry(program, false, 640, 360, false, true).hotbars().isEmpty());
     }
 
     @Test
@@ -213,7 +213,7 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
-    void theVisibleHotbarMovesWithItsParentAndReturnsAfterCreative() {
+    void onlyTheModeBoundHotbarMovesWhenTwoChoosersAreVisible() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """
                 {"format_version":2,"header":{"name":"offset","uuid":"00000000-0000-0000-0000-000000000009",
@@ -225,7 +225,9 @@ final class LocatorBarGeometryTest {
                   {"survival":{"type":"panel","bindings":[{"binding_name":"#hotbar_with_xp_bar","binding_name_override":"#visible"}],
                     "controls":[{"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[28,-12]}}]}},
                   {"creative":{"type":"panel","bindings":[{"binding_name":"#hotbar_no_xp_bar","binding_name_override":"#visible"}],
-                    "controls":[{"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[-32,-40]}}]}}
+                    "controls":[{"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[-32,-40]}}]}},
+                  {"second":{"type":"panel","controls":[
+                    {"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[4,-88]}}]}}
                 ]}}
                 """);
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
@@ -233,10 +235,10 @@ final class LocatorBarGeometryTest {
         final var survival = geometry.geometry(program, false, 640, 360, false, false);
         final var creative = geometry.geometry(program, false, 640, 360, false, true);
         final var stock = geometry.geometry(null, false, 640, 360, false, false);
-        assertEquals(-1.5F, stock.hotbarY());
-        assertEquals(-30F, survival.hotbarY());
-        assertEquals(-60F, creative.hotbarX() - survival.hotbarX());
-        assertEquals(-28F, creative.hotbarY() - survival.hotbarY());
+        assertEquals(List.of(new LocatorBarGeometry.Hotbar(0, -1.5F)), stock.hotbars());
+        final var fixed = new LocatorBarGeometry.Hotbar(-12, -106);
+        assertEquals(List.of(new LocatorBarGeometry.Hotbar(12, -30), fixed), survival.hotbars());
+        assertEquals(List.of(new LocatorBarGeometry.Hotbar(-48, -58), fixed), creative.hotbars());
         assertEquals(survival, geometry.geometry(program, false, 640, 360, false, false));
     }
 
@@ -255,10 +257,10 @@ final class LocatorBarGeometryTest {
                 """);
         final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
         final var geometry = new LocatorBarGeometry();
-        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbarSpacer());
-        assertTrue(geometry.geometry(program, false, 640, 360, true, false).hotbarSpacer());
-        assertFalse(geometry.geometry(program, false, 640, 360, false, true).hotbarSpacer());
-        assertFalse(geometry.geometry(null, false, 640, 360).hotbarSpacer());
+        assertTrue(geometry.geometry(program, false, 640, 360, false, false).hotbars().isEmpty());
+        assertTrue(geometry.geometry(program, false, 640, 360, true, false).hotbars().isEmpty());
+        assertFalse(geometry.geometry(program, false, 640, 360, false, true).hotbars().isEmpty());
+        assertFalse(geometry.geometry(null, false, 640, 360).hotbars().isEmpty());
     }
 
     @Test

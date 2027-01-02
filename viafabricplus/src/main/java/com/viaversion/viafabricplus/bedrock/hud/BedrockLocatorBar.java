@@ -155,20 +155,14 @@ public final class BedrockLocatorBar {
     }
 
     public static void drawHotbar(final GuiGraphicsExtractor graphics, final boolean locator, final Runnable draw) {
-        final var layout = geometry(graphics, locator);
-        if (layout.hotbarSpacer()) {
-            return;
-        }
-        if (layout.hotbarX() == 0 && layout.hotbarY() == 0) {
-            draw.run();
-            return;
-        }
-        graphics.pose().pushMatrix();
-        try {
-            graphics.pose().translate(layout.hotbarX(), layout.hotbarY());
-            draw.run();
-        } finally {
-            graphics.pose().popMatrix();
+        for (final var hotbar : geometry(graphics, locator).hotbars()) {
+            graphics.pose().pushMatrix();
+            try {
+                graphics.pose().translate(hotbar.x(), hotbar.y());
+                draw.run();
+            } finally {
+                graphics.pose().popMatrix();
+            }
         }
     }
 
