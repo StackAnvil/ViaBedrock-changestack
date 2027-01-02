@@ -87,7 +87,7 @@ public final class FoodUseFeed {
 
     /** End a use on release or slot change. A late server flag can make Java release the same use again. */
     public void interrupt() {
-        final boolean handled = this.releaseHandled || this.active() || this.queuedRestart != null;
+        final boolean handled = this.releaseHandled || this.active() || this.awaitingDrink() || this.queuedRestart != null;
         this.stop();
         this.releaseHandled = handled;
     }
@@ -149,10 +149,29 @@ public final class FoodUseFeed {
         if (this.drinkPhase == DrinkPhase.RESTART_PENDING || this.drinkPhase == DrinkPhase.REPEATED && this.ticks <= 0) {
             return false;
         }
+        final boolean repeatedDrink = this.drinkPhase == DrinkPhase.REPEATED;
         final Runnable held = this.restart;
         this.stop();
+        if (repeatedDrink) {
+            this.drinkPhase = DrinkPhase.AWAITING_RESET;
+        }
         this.queuedRestart = held;
         return held == null;
+    }
+
+    public boolean awaitingDrink() {
+        return this.drinkPhase == DrinkPhase.AWAITING_RESET || this.drinkPhase == DrinkPhase.AWAITING_RESUME;
+    }
+
+    /** A late completion can clear and restore USINGITEM without another local use transaction. */
+    public void reconcileDrink(final int heldData, final boolean usingItem) {
+        if (heldData != this.data) {
+            this.stop();
+        } else if (this.drinkPhase == DrinkPhase.AWAITING_RESET) {
+            this.drinkPhase = usingItem ? DrinkPhase.FRESH : DrinkPhase.AWAITING_RESUME;
+        } else if (this.drinkPhase == DrinkPhase.AWAITING_RESUME && usingItem) {
+            this.startTimedUse(heldData, this.lastTick, false);
+        }
     }
 
     /** Returns the restart queued by the last completion once, or null. */
@@ -191,7 +210,9 @@ public final class FoodUseFeed {
     private enum DrinkPhase {
         FRESH,
         RESTART_PENDING,
-        REPEATED
+        REPEATED,
+        AWAITING_RESET,
+        AWAITING_RESUME
     }
 
 }

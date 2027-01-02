@@ -21,6 +21,7 @@ package net.raphimc.viabedrock.protocol.packet;
 
 import com.google.common.collect.ImmutableBiMap;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.type.Types;
@@ -29,6 +30,8 @@ import com.viaversion.viaversion.protocols.v26_2to26_3.packet.ServerboundPackets
 import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorDataIds;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Difficulty;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputData;
 import net.raphimc.viabedrock.api.util.PacketFactory;
@@ -51,6 +54,7 @@ import net.raphimc.viabedrock.protocol.storage.PlayerInputStorage;
 import io.netty.buffer.Unpooled;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import net.raphimc.viabedrock.protocol.types.entitydata.EntityDataTypesBedrock;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -227,6 +231,37 @@ class FoodUseAdmissionPacketTest {
     @Test
     void honeyWaitsUntilTheSixteenthInputTickBeforeSendingFeed() throws Exception {
         checkDrink("minecraft:honey_bottle", 40, 0);
+    }
+
+    @Test
+    void aLatePotionCompletionResumesFeedingOnlyAfterTheServerRestartsUse() {
+        final var fixture = foodFixture();
+        final var player = fixture.entities.getClientPlayer();
+        final var feed = player.foodUseFeed();
+        final int data = fixture.held.identifier() << 16;
+        final var using = new EntityData(0, EntityDataTypesBedrock.LONG, 1L << ActorFlags.USINGITEM.getValue());
+        for (final boolean release : new boolean[]{false, true}) {
+            player.entityData().put(ActorDataIds.RESERVED_0, using);
+            feed.startTimedUse(data, 32, false);
+            for (int tick = 0; tick < 32; tick++) {
+                InteractionPackets.tickFoodUse(player);
+            }
+            feed.startTimedUse(data, 32, false);
+            InteractionPackets.tickFoodUse(player);
+            InteractionPackets.tickFoodUse(player);
+            assertTrue(feed.complete(fixture.held.identifier()));
+            player.entityData().put(ActorDataIds.RESERVED_0, new EntityData(0, EntityDataTypesBedrock.LONG, 0L));
+            assertNull(InteractionPackets.tickFoodUse(player));
+            if (release) {
+                feed.release();
+            }
+            player.entityData().put(ActorDataIds.RESERVED_0, using);
+            for (int tick = 1; tick < 8; tick++) {
+                assertNull(InteractionPackets.tickFoodUse(player));
+            }
+            assertEquals(release ? null : Integer.valueOf(data), InteractionPackets.tickFoodUse(player));
+            feed.stop();
+        }
     }
 
     @Test

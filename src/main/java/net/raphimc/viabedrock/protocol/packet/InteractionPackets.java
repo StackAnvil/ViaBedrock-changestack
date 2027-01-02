@@ -55,6 +55,7 @@ import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.PlayerActionPacketFactory;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.Direction;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.ActorFlags;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.*;
 import net.raphimc.viabedrock.protocol.data.enums.java.EntityEvent;
@@ -204,10 +205,15 @@ public final class InteractionPackets {
         if (restart != null) {
             restart.run();
         }
-        if (feed.active()) {
+        if (feed.active() || feed.awaitingDrink()) {
             // Held input can start another drink before the server replaces it with an empty container.
             final BedrockItem held = itemInHand(player.user().get(InventoryTracker.class), player.itemUseHand());
-            if (held.isEmpty() || !feed.matches(held.identifier() << 16 | held.data() & 0xFFFF)) {
+            final int data = held.identifier() << 16 | held.data() & 0xFFFF;
+            if (held.isEmpty()) {
+                feed.stop();
+            } else if (feed.awaitingDrink()) {
+                feed.reconcileDrink(data, player.entityFlags().contains(ActorFlags.USINGITEM));
+            } else if (!feed.matches(data)) {
                 feed.stop();
             }
         }
