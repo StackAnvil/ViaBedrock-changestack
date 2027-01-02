@@ -115,6 +115,9 @@ public final class InteractionPackets {
             }
             final var tracker = wrapper.user().get(InventoryTracker.class);
             final ShooterRelease prediction = releaseItemUse(clientPlayer, tracker);
+            if (prediction == null) {
+                return true;
+            }
             final PacketWrapper transactionPacket = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, wrapper.user());
             transactionPacket.write(transactionRewriter.getInventoryTransactionType(), prediction.transaction());
             transactionPacket.sendToServer(BedrockProtocol.class);
@@ -124,6 +127,7 @@ public final class InteractionPackets {
 
         if (action == PlayerActionAction.CANCEL_USE_ITEM) {
             // Bedrock has no transaction for this, and a release would fire bows and tridents
+            wrapper.user().get(EntityTracker.class).getClientPlayer().setItemUseHand(InteractionHand.MAIN_HAND);
             return true;
         }
 
@@ -159,6 +163,7 @@ public final class InteractionPackets {
     static ShooterRelease releaseItemUse(final ClientPlayerEntity player, final InventoryTracker inventory) {
         // Java releases the current use without sending the hand again.
         final InteractionHand hand = player.itemUseHand();
+        final int bowTicks = player.bowDrawTicks(inventory.getInventoryContainer().getSelectedHotbarSlot());
         final boolean fired = player.firedChargedItem();
         player.setItemUseHand(InteractionHand.MAIN_HAND);
         final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
@@ -167,13 +172,23 @@ public final class InteractionPackets {
         if (!fired && hand == InteractionHand.MAIN_HAND) {
             final ItemRewriter items = player.user().get(ItemRewriter.class);
             if (items != null) {
-                final var predicted = ShooterRelease.predict(items.getItemRegistry(), inventory, release, player.javaGameMode());
+                final var registry = items.getItemRegistry();
+                if (registry != null && "minecraft:bow".equals(registry.identifier(release.itemInHand()))) {
+                    // A second Java release can follow the server echo of an already finished short draw.
+                    if (bowTicks < 0) {
+                        return null;
+                    }
+                    if (bowTicks < 3) {
+                        return ShooterRelease.plain(release);
+                    }
+                }
+                final var predicted = ShooterRelease.predict(registry, inventory, release, player.javaGameMode());
                 if (predicted != null) {
                     return predicted;
                 }
             }
         }
-        return new ShooterRelease(new BedrockInventoryTransaction(0, null, null, ComplexInventoryTransaction_Type.ItemReleaseTransaction, release), null);
+        return ShooterRelease.plain(release);
     }
 
     private static BedrockItem itemInHand(final InventoryTracker inventory, final InteractionHand hand) {
@@ -791,6 +806,9 @@ public final class InteractionPackets {
         final boolean firing = hand == InteractionHand.MAIN_HAND && ItemDataRewriter.chargedProjectile(heldItem.tag()) != null
                 && ("minecraft:crossbow".equals(identifier) || chargesOnDraw(player, heldItem));
         player.setItemUseHand(startUsingItem ? hand : InteractionHand.MAIN_HAND, firing);
+        if (startUsingItem && hand == InteractionHand.MAIN_HAND && "minecraft:bow".equals(identifier)) {
+            player.startBowDraw(hotbarSlot);
+        }
         if (consumingAirUse || firing) {
             heldItem.setNetId(null);
         }

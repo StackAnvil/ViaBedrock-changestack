@@ -53,6 +53,83 @@ import static org.mockito.Mockito.*;
 final class ShooterReleaseTest {
 
     @Test
+    void infinitySpendsInventoryTippedArrowsButKeepsTheOffhandStack() {
+        final var inventory = mock(InventoryTracker.class);
+        final var main = mock(InventoryContainer.class);
+        final var offhand = mock(OffhandContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(main);
+        when(inventory.getOffhandContainer()).thenReturn(offhand);
+        when(main.size()).thenReturn(2);
+        final var tipped = new BedrockItem(301, (short) 22, (byte) 4);
+        when(offhand.getItem(0)).thenReturn(tipped);
+        when(main.getItem(1)).thenReturn(BedrockItem.empty());
+        final var enchantment = new CompoundTag();
+        enchantment.putShort("id", (short) 22);
+        enchantment.putShort("lvl", (short) 1);
+        final var bow = new BedrockItem(303);
+        bow.setTag(new CompoundTag());
+        bow.tag().put("ench", new ListTag<>(List.of(enchantment)));
+        final var release = new InventoryTransactionData.ReleaseItemTransactionData(ItemReleaseActionType.Release,
+                0, bow, Position3f.ZERO, HandSlot.Mainhand);
+        final var registry = registry(false);
+        final var free = ShooterRelease.predict(registry, inventory, release, GameMode.SURVIVAL);
+        assertNull(free.offhandRemaining());
+        assertEquals(1, free.transaction().actions().size());
+        assertEquals(1, free.transaction().actions().getFirst().toItem().tag().getInt("Damage"));
+
+        when(offhand.getItem(0)).thenReturn(new BedrockItem(301));
+        when(main.getItem(1)).thenReturn(tipped);
+        final var shot = ShooterRelease.predict(registry, inventory, release, GameMode.SURVIVAL);
+        assertNull(shot.offhandRemaining());
+        assertArrayEquals(new byte[]{1, 0}, shot.transaction().legacySlots().getFirst().slots());
+        assertEquals(3, shot.transaction().actions().getFirst().toItem().amount());
+    }
+
+    @Test
+    void shortBowDrawReleasesOnceAndSuccessfulDrawDebitsTheLastArrowBeforeBreakingTheBow() {
+        final var player = mock(ClientPlayerEntity.class, CALLS_REAL_METHODS);
+        final var user = mock(UserConnection.class);
+        final var items = mock(ItemRewriter.class);
+        doReturn(user).when(player).user();
+        doReturn(GameMode.SURVIVAL).when(player).javaGameMode();
+        when(user.get(ItemRewriter.class)).thenReturn(items);
+        when(items.getItemRegistry()).thenReturn(new ItemRegistry(new ItemEntry[]{
+            new ItemEntry("minecraft:arrow", 301, false, ItemVersion.None, new CompoundTag()),
+            new ItemEntry("minecraft:bow", 302, false, ItemVersion.None, new CompoundTag())}));
+        final var inventory = mock(InventoryTracker.class);
+        final var main = mock(InventoryContainer.class);
+        final var offhand = mock(OffhandContainer.class);
+        when(inventory.getInventoryContainer()).thenReturn(main);
+        when(inventory.getOffhandContainer()).thenReturn(offhand);
+        when(offhand.getItem(0)).thenReturn(BedrockItem.empty());
+        when(main.size()).thenReturn(9);
+        final var bow = new BedrockItem(302);
+        bow.setTag(new CompoundTag());
+        bow.tag().putInt("Damage", 384);
+        when(main.getSelectedHotbarItem()).thenReturn(bow);
+        final var arrow = new BedrockItem(301, (short) 0, (byte) 1);
+        when(main.getItem(1)).thenReturn(arrow);
+        when(player.age()).thenReturn(10, 12);
+        player.setItemUseHand(InteractionHand.MAIN_HAND);
+        player.startBowDraw(0);
+        assertNull(InteractionPackets.releaseItemUse(player, inventory).transaction().actions());
+        assertNull(InteractionPackets.releaseItemUse(player, inventory));
+
+        when(player.age()).thenReturn(20, 23);
+        player.startBowDraw(0);
+        final var shot = InteractionPackets.releaseItemUse(player, inventory).transaction();
+        assertEquals(2, shot.actions().size());
+        assertEquals(1, shot.actions().getFirst().slot());
+        assertTrue(shot.actions().getFirst().toItem().isEmpty());
+        assertEquals(0, shot.actions().getLast().slot());
+        assertTrue(shot.actions().getLast().toItem().isEmpty());
+        assertEquals(0, shot.legacyRequestId());
+        verify(inventory, never()).nextLegacyRequestId();
+        assertEquals(1, arrow.amount());
+        assertEquals(384, bow.tag().getInt("Damage"));
+    }
+
+    @Test
     void chargeStoresOneArrowAndDebitsTheSourceBeforeTheWeaponWithoutChangingLiveStacks() {
         final InventoryTracker inventory = mock(InventoryTracker.class);
         final var main = mock(InventoryContainer.class);
@@ -201,6 +278,7 @@ final class ShooterReleaseTest {
         data.put("components", components);
         return new ItemRegistry(new ItemEntry[]{
             new ItemEntry("minecraft:arrow", 301, false, ItemVersion.None, new CompoundTag()),
+            new ItemEntry("minecraft:bow", 303, false, ItemVersion.None, new CompoundTag()),
             new ItemEntry("test:shooter", 302, true, ItemVersion.DataDriven, data)});
     }
 

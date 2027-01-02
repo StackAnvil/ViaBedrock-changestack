@@ -141,6 +141,8 @@ public class ClientPlayerEntity extends PlayerEntity {
     private boolean bedrockSneaking;
     private InteractionHand shieldBlockingHand;
     private InteractionHand itemUseHand = InteractionHand.MAIN_HAND;
+    private int bowSlot = -1;
+    private int bowStart;
     private boolean firedChargedItem;
     private boolean sprinting;
     private boolean reportedSprinting;
@@ -1140,6 +1142,15 @@ public class ClientPlayerEntity extends PlayerEntity {
         this.horizontalCollision = horizontalCollision;
     }
 
+    public void startBowDraw(final int slot) {
+        this.bowSlot = slot;
+        this.bowStart = this.age();
+    }
+
+    public int bowDrawTicks(final int slot) {
+        return this.bowSlot == slot ? this.age() - this.bowStart : -1;
+    }
+
     public InteractionHand itemUseHand() {
         return this.itemUseHand;
     }
@@ -1149,6 +1160,7 @@ public class ClientPlayerEntity extends PlayerEntity {
     }
 
     public void setItemUseHand(final InteractionHand hand, final boolean firedChargedItem) {
+        this.bowSlot = -1;
         this.itemUseHand = hand;
         this.firedChargedItem = firedChargedItem;
     }
