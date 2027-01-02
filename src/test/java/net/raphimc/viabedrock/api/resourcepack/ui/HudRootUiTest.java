@@ -54,9 +54,10 @@ class HudRootUiTest {
     }
 
     @Test
-    void addsPackVitalRowsWithoutDuplicatingStockHeartsOrUnsupportedRenderers() {
+    void retainsAuthoredHudRenderersWithoutDuplicatingStockControls() {
         final var stock = Map.of("ui/hud_screen.json", bytes("""
                 {"namespace":"hud","root_panel":{"type":"panel","controls":[
+                  {"paper_doll":{"type":"custom","renderer":"live_player_renderer"}},
                   {"health":{"type":"custom","renderer":"heart_renderer"}}
                 ]}}
                 """));
@@ -64,6 +65,7 @@ class HudRootUiTest {
                 {"namespace":"hud","root_panel":{"modifications":[
                   {"array_name":"controls","operation":"insert_back","value":[
                     {"mount":{"type":"custom","renderer":"horse_heart_renderer"}},
+                    {"preview":{"type":"custom","renderer":"live_player_renderer","size":[48,90]}},
                     {"unknown":{"type":"custom","renderer":"unsupported"}},
                     {"food":{"type":"custom","renderer":"hunger_renderer","bindings":[
                       {"binding_name":"#show_survival_ui","binding_name_override":"#visible"}]}}
@@ -72,9 +74,10 @@ class HudRootUiTest {
                 """));
         final var program = new JsonUiProgram(stock, List.of(pack));
         final var rows = new HudRootUi().resolve(program).getAsJsonObject("root").getAsJsonArray("children");
-        assertEquals(2, rows.size());
+        assertEquals(3, rows.size());
         assertEquals("mount", rows.get(0).getAsJsonObject().get("name").getAsString());
-        assertEquals("food", rows.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("preview", rows.get(1).getAsJsonObject().get("name").getAsString());
+        assertEquals("food", rows.get(2).getAsJsonObject().get("name").getAsString());
     }
 
     @Test
