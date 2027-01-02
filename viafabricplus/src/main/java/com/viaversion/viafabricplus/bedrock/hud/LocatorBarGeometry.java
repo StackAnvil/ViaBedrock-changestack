@@ -128,8 +128,8 @@ final class LocatorBarGeometry {
             }
             // Classic 1.26.70.3 centers a 182x22 chooser with offset [4,16] inside the 31-high panel at [0,-13].
             // Java places its hotbar 22 units above the bottom of the viewport.
-            final var slots = hotbar.bounds.isEmpty() && hotbar.slots ? CLASSIC_HOTBAR : hotbar.bounds.stream()
-                    .map(rect -> new Hotbar(rect.x() - ((inputs.width() - 182) / 2F + 4), rect.y() - (inputs.height() - 22)))
+            final var slots = hotbar.choosers.isEmpty() && hotbar.slots ? CLASSIC_HOTBAR : hotbar.choosers.stream()
+                    .map(chooser -> Hotbar.at(chooser, inputs.width(), inputs.height()))
                     .toList();
             return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), slots,
                     !experience.isEmpty(), hotbar.label != null, experience, hotbar.label);
@@ -250,7 +250,7 @@ final class LocatorBarGeometry {
             if (!spacer(node)) {
                 hotbar.slots = true;
                 if (node.name().equals("hotbar")) {
-                    hotbar.bounds.add(box.bounds());
+                    hotbar.choosers.add(box);
                 }
             }
         }
@@ -278,7 +278,7 @@ final class LocatorBarGeometry {
     }
 
     private static final class HotbarControls {
-        private final List<NativeUiLayout.Rect> bounds = new ArrayList<>();
+        private final List<NativeUiLayout.Box> choosers = new ArrayList<>();
         private boolean slots;
         private final List<ExperienceLayer> experience = new ArrayList<>();
         private ExperienceLayer label;
@@ -319,7 +319,33 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Hotbar(float x, float y) {
+    record Hotbar(float x, float y, NativeUiLayout.Rect clip) {
+        Hotbar(final float x, final float y) {
+            this(x, y, null);
+        }
+
+        static Hotbar at(final NativeUiLayout.Box box, final int width, final int height) {
+            final var rect = box.bounds();
+            final var clip = box.clip();
+            final boolean full = clip == null || clip.x() == 0 && clip.y() == 0 && clip.width() == width && clip.height() == height;
+            return new Hotbar(rect.x() - ((width - 182) / 2F + 4), rect.y() - (height - 22), full ? null : clip);
+        }
+
+        boolean showsFrame(final int width) {
+            // The zero-width hotbar_slots_renderer starts one unit after the left cap.
+            final float origin = (width - 182) / 2F + this.x + 1;
+            return this.clip == null || origin >= this.clip.x() && origin < this.clip.x() + this.clip.width();
+        }
+
+        NativeUiScissor scissor(final int scale, final int width, final int height) {
+            if (this.clip == null) {
+                return null;
+            }
+            final float scaleX = scale * width / (width + 1F);
+            final float scaleY = scale * height / (height + 1F);
+            return new NativeUiScissor(new NativeUiLayout.Rect(this.clip.x() * scaleX, this.clip.y() * scaleY,
+                    this.clip.width() * scaleX, this.clip.height() * scaleY));
+        }
     }
 
     record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, List<Hotbar> hotbars,

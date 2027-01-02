@@ -213,6 +213,31 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void aClippedChooserKeepsItsItemsWhenTheSlotFrameOriginFallsOutside() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"clip","uuid":"00000000-0000-0000-0000-000000000010",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","size":[200,30],"offset":[-12,-18],
+                "anchor_from":"bottom_middle","anchor_to":"bottom_middle","controls":[
+                  {"mask":{"type":"panel","clips_children":true,"size":[126,30],"controls":[
+                    {"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[28,-12]}}]}},
+                  {"shift":{"type":"panel","clips_children":true,"size":[126,30],"offset":[-12,0],"controls":[
+                    {"hotbar@hud.hotbar_chooser":{"anchor_from":"bottom_middle","anchor_to":"bottom_middle","offset":[40,-12]}}]}}
+                ]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var rows = new LocatorBarGeometry().geometry(program, false, 640, 360, false, false).hotbars();
+        assertEquals(2, rows.size());
+        assertFalse(rows.getFirst().showsFrame(640));
+        assertTrue(rows.getLast().showsFrame(640));
+        assertEquals(rows.getFirst().x(), rows.getLast().x());
+        assertEquals(622, rows.getFirst().scissor(2, 640, 360).pixels().top());
+    }
+
+    @Test
     void onlyTheModeBoundHotbarMovesWhenTwoChoosersAreVisible() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """

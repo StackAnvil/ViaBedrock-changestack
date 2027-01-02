@@ -34,6 +34,7 @@ import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -154,12 +155,25 @@ public final class BedrockLocatorBar {
         }
     }
 
-    public static void drawHotbar(final GuiGraphicsExtractor graphics, final boolean locator, final Runnable draw) {
+    public static void drawHotbar(final GuiGraphicsExtractor graphics, final boolean locator, final Consumer<Boolean> draw) {
         for (final var hotbar : geometry(graphics, locator).hotbars()) {
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(hotbar.x(), hotbar.y());
-                draw.run();
+                final var clip = hotbar.scissor(Minecraft.getInstance().getWindow().getGuiScale(), graphics.guiWidth(), graphics.guiHeight());
+                if (clip == null) {
+                    draw.accept(false);
+                    continue;
+                }
+                // Classic clips the slot contents and selection, but an admitted frame spans all nine slots.
+                final boolean skipFrame = !hotbar.showsFrame(graphics.guiWidth())
+                        || BedrockHotbar.drawFrame(graphics, graphics.guiWidth() / 2 - 91, graphics.guiHeight() - 22);
+                NativeUiScissor.enablePixels(graphics, clip);
+                try {
+                    draw.accept(skipFrame);
+                } finally {
+                    graphics.disableScissor();
+                }
             } finally {
                 graphics.pose().popMatrix();
             }

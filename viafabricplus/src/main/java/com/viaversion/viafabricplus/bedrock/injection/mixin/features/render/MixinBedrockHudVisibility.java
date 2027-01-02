@@ -76,6 +76,8 @@ public abstract class MixinBedrockHudVisibility {
     @Unique
     private boolean bedrockRidingBar;
     @Unique
+    private boolean skipHotbarFrame;
+    @Unique
     private final BedrockHudPlayer bedrockHudPlayer = new BedrockHudPlayer();
 
     @Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
@@ -123,7 +125,7 @@ public abstract class MixinBedrockHudVisibility {
     private void bedrockHotbar(final GuiGraphicsExtractor graphics, final GuiPipeline pipeline, final Identifier sprite,
                                 final int x, final int y, final int width, final int height, final Operation<Void> original) {
         if (!BedrockInputPermissions.isBedrockConnection() || !FeelFeature.NATIVE_HOTBAR.enabled()
-                || !BedrockHotbar.draw(graphics, sprite, x, y)) {
+                || !BedrockHotbar.draw(graphics, sprite, x, y, this.skipHotbarFrame)) {
             original.call(graphics, pipeline, sprite, x, y, width, height);
         }
     }
@@ -146,7 +148,14 @@ public abstract class MixinBedrockHudVisibility {
             return;
         }
         if (this.nativeHotbarControls()) {
-            BedrockLocatorBar.drawHotbar(graphics, this.locatorSelected(), () -> original.call(graphics));
+            BedrockLocatorBar.drawHotbar(graphics, this.locatorSelected(), skipFrame -> {
+                this.skipHotbarFrame = skipFrame;
+                try {
+                    original.call(graphics);
+                } finally {
+                    this.skipHotbarFrame = false;
+                }
+            });
         } else {
             original.call(graphics);
         }

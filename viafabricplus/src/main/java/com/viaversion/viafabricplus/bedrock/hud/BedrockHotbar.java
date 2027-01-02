@@ -41,7 +41,7 @@ public final class BedrockHotbar {
     private BedrockHotbar() {
     }
 
-    public static boolean draw(final GuiGraphicsExtractor graphics, final Identifier sprite, final int x, final int y) {
+    public static boolean draw(final GuiGraphicsExtractor graphics, final Identifier sprite, final int x, final int y, final boolean skipFrame) {
         if (SELECTION.equals(sprite)) {
             final var image = IMAGES.image("textures/ui/selected_hotbar_slot");
             if (image == null) {
@@ -53,6 +53,10 @@ public final class BedrockHotbar {
         if (!BAR.equals(sprite)) {
             return false;
         }
+        return skipFrame || drawFrame(graphics, x, y);
+    }
+
+    static boolean drawFrame(final GuiGraphicsExtractor graphics, final int x, final int y) {
         final var start = IMAGES.image("textures/ui/hotbar_start_cap");
         final var end = IMAGES.image("textures/ui/hotbar_end_cap");
         if (start == null || end == null) {
