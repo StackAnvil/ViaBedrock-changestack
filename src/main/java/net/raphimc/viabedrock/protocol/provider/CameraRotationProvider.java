@@ -71,4 +71,15 @@ public class CameraRotationProvider implements Provider {
         return new Position2f(angles.pitch(), angles.yaw());
     }
 
+    /** The local camera option before the first rendered frame, if the platform owns the client. */
+    public Perspective localPerspective() {
+        return null;
+    }
+
+    public enum Perspective {
+        FIRST_PERSON,
+        THIRD_PERSON_BACK,
+        THIRD_PERSON_FRONT
+    }
+
 }

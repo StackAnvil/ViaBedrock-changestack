@@ -24,6 +24,7 @@ import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraControls;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
@@ -42,6 +43,7 @@ import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
  */
 public final class BedrockRenderedRotation extends CameraRotationProvider {
 
+    private static volatile Perspective perspective;
     private static LocalPlayer tickPlayer;
     private static float tickPitch;
     private static float tickYaw;
@@ -49,6 +51,9 @@ public final class BedrockRenderedRotation extends CameraRotationProvider {
 
     /** Records the rotation that this client tick sends, on the render thread. */
     public static void tick(final Minecraft minecraft) {
+        final CameraType camera = minecraft.options.getCameraType();
+        perspective = camera.isFirstPerson() ? Perspective.FIRST_PERSON
+                : camera == CameraType.THIRD_PERSON_FRONT ? Perspective.THIRD_PERSON_FRONT : Perspective.THIRD_PERSON_BACK;
         tickPlayer = minecraft.player;
         if (tickPlayer != null) {
             tickPitch = tickPlayer.getXRot();
@@ -68,6 +73,11 @@ public final class BedrockRenderedRotation extends CameraRotationProvider {
         lastFrame = new Position2f(
                 Mth.lerp(partialTick, tickPitch, player.getXRot()),
                 Mth.lerp(partialTick, tickYaw, player.getYRot()));
+    }
+
+    @Override
+    public Perspective localPerspective() {
+        return perspective;
     }
 
     @Override

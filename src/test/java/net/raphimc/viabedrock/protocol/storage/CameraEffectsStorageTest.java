@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraMovement;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider.Perspective;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import java.util.Map;
 import java.util.UUID;
@@ -188,6 +189,33 @@ class CameraEffectsStorageTest {
                 order.verify(rotation).send(any());
             }
             verify(payload, times(3)).write(Types.STRING, CameraMovement.STRAFE_CHANNEL);
+        }
+    }
+
+    @Test
+    void directJoinReportsThePerspectiveBeforeSpawnAndDeduplicatesTheFirstFrame() throws Exception {
+        final var user = mock(UserConnection.class);
+        final var storage = aimStorage(user);
+        final var requests = mock(PacketWrapper.class);
+        try (var wrappers = PacketFixtures.customPayload(user, mock(PacketWrapper.class))) {
+            wrappers.when(() -> PacketWrapper.create(ServerboundBedrockPackets.CLIENT_CAMERA_AIM_ASSIST, user)).thenReturn(requests);
+            storage.initializeAimAssist(Perspective.FIRST_PERSON);
+            storage.markJoined();
+            storage.initializeAimAssist(null);
+            verifyNoInteractions(requests);
+            storage.initializeAimAssist(Perspective.THIRD_PERSON_FRONT);
+            storage.setPresets(CameraPresetRegistry.EMPTY);
+            verify(requests).write(CameraAimAssistActivation.Request.TYPE, new CameraAimAssistActivation.Request("", 1, true));
+            storage.tickAimAssist();
+            storage.activateAimAssist(new CameraAimAssistActivation.Control(1, true, true));
+            verify(requests).sendToServer(any());
+            storage.refreshAimAssist();
+            verify(requests, times(2)).sendToServer(any());
+            storage.activateAimAssist(new CameraAimAssistActivation.Control(1, false));
+            verify(requests).write(CameraAimAssistActivation.Request.TYPE, new CameraAimAssistActivation.Request("", 1, false));
+            storage.setPresets(CameraPresetRegistry.EMPTY);
+            storage.refreshAimAssist();
+            verify(requests, times(3)).sendToServer(any());
         }
     }
 

@@ -67,6 +67,7 @@ import net.raphimc.viabedrock.protocol.model.*;
 import net.raphimc.viabedrock.protocol.rewriter.BlockStateRewriter;
 import net.raphimc.viabedrock.protocol.rewriter.ItemRewriter;
 import net.raphimc.viabedrock.protocol.provider.AudioContentProvider;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider;
 import net.raphimc.viabedrock.protocol.provider.PurchaseReceiptProvider;
 import net.raphimc.viabedrock.protocol.storage.*;
 import net.raphimc.viabedrock.protocol.types.BedrockTypes;
@@ -577,6 +578,7 @@ public final class JoinPackets {
         }
         user.get(ChunkRadiusNegotiation.class).start(settings.viewDistance());
         PacketFactory.sendBedrockLoadingScreen(user, ServerboundLoadingScreenPacketType.StartLoadingScreen, null);
+        user.get(CameraEffectsStorage.class).initializeAimAssist(Via.getManager().getProviders().get(CameraRotationProvider.class).localPerspective());
         PacketFactory.sendJavaGameEvent(user, GameEventType.LEVEL_CHUNKS_LOAD_START, 0F);
     }
 

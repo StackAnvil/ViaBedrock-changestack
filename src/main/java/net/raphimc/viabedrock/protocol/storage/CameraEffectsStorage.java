@@ -37,6 +37,7 @@ import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Control_Scheme;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
+import net.raphimc.viabedrock.protocol.provider.CameraRotationProvider.Perspective;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistBridge;
 import net.pistonmaster.stackanvil.camera.CameraEase;
 import net.raphimc.viabedrock.api.model.CameraMovement;
@@ -104,6 +105,15 @@ public final class CameraEffectsStorage extends StoredObject {
 
     public CameraAimAssistRegistry aimAssist() {
         return this.aimAssist;
+    }
+
+    /** A direct client can supply its selected perspective before it renders the world. */
+    public void initializeAimAssist(final Perspective perspective) {
+        if (perspective == null || !this.joined || this.position.aimAssistContext() != null) {
+            return;
+        }
+        this.sendAimRequest(this.aimActivation.update(this.position.aimAssistEpoch(), null, this.aimAssist.definitions(),
+                perspective != Perspective.FIRST_PERSON, perspective == Perspective.THIRD_PERSON_FRONT));
     }
 
     public void activateAimAssist(final CameraAimAssistActivation.Control control) {
@@ -214,6 +224,7 @@ public final class CameraEffectsStorage extends StoredObject {
     public void setPresets(final CameraPresetRegistry presets) {
         this.presets = presets;
         this.position.resetPresets(presets);
+        this.aimActivation.registerPresets(this.position.aimAssistEpoch());
         this.spline = null;
         this.splineSequence++;
         this.sendTracking();

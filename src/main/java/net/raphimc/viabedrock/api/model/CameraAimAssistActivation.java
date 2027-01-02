@@ -56,6 +56,13 @@ public final class CameraAimAssistActivation {
         return request(camera, definitions, allowed);
     }
 
+    /** The first preset table does not replace a local camera selected before registration. */
+    public void registerPresets(final long epoch) {
+        if (this.epoch == 0 && this.preset == -1) {
+            this.epoch = epoch;
+        }
+    }
+
     public Request refresh(final long epoch, final CameraAimAssistView.Context camera, final CameraAimAssistData.Definitions definitions) {
         if (this.allowed == null || this.epoch != epoch || this.preset != (camera == null ? -1 : camera.presetIndex())) {
             return null;
