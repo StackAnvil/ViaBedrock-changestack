@@ -172,15 +172,13 @@ public final class JavaRegistries {
             }
 
             final List<String> tags = bedrockBiome.getListTag("tags").stream().map(StringTag.class::cast).map(StringTag::getValue).toList();
+            applyGrassModifier(effects, BedrockProtocol.MAPPINGS.getBedrockBiomeDefinitions().getCompoundTag(javaIdentifier), tags, grassColorModifier);
             for (String tag : tags) {
                 if (foliageColor.containsKey(tag)) {
                     effects.putInt("foliage_color", (Integer) foliageColor.get(tag));
                 }
                 if (grassColor.containsKey(tag)) {
                     effects.putInt("grass_color", (Integer) grassColor.get(tag));
-                }
-                if (grassColorModifier.containsKey(tag)) {
-                    effects.putString("grass_color_modifier", (String) grassColorModifier.get(tag));
                 }
                 /*if (moodSound.containsKey(tag)) {
                  *     effects.put("mood_sound", createMoodSound((String) moodSound.get(tag)));
@@ -198,6 +196,19 @@ public final class JavaRegistries {
         }
 
         return javaBiomes;
+    }
+
+    static void applyGrassModifier(final CompoundTag effects, final CompoundTag stock, final List<String> tags, final Map<String, Object> modifiers) {
+        // A server can replace the tags without changing the built-in roofed forest tint.
+        final ListTag<StringTag> stockTags = stock != null ? stock.getListTag("tags", StringTag.class) : null;
+        if (stockTags != null && stockTags.getValue().contains(new StringTag("roofed")) && modifiers.get("roofed") instanceof String modifier) {
+            effects.putString("grass_color_modifier", modifier);
+        }
+        for (String tag : tags) {
+            if (modifiers.get(tag) instanceof String modifier) {
+                effects.putString("grass_color_modifier", modifier);
+            }
+        }
     }
 
     static void applyStockFog(final CompoundTag attributes, final FogDefinitions.FogDefinition biome, final FogDefinitions.FogDefinition pack,
