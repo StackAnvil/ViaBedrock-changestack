@@ -29,7 +29,6 @@ import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
 import net.pistonmaster.stackanvil.jsonui.NativeUiColor;
-import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
 import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
@@ -193,7 +192,7 @@ public final class BedrockLocatorBar {
             final var layer = layers.get(index);
             final var box = layer.box();
             final var image = images.get(index);
-            final var regions = NativeUiImageRegions.regions(box.node(), box.bounds(), image.width(), image.height());
+            final var regions = layer.regions(image.width(), image.height());
             if (box.clip() != null) {
                 NativeUiScissor.enablePixels(graphics, NativeUiScissor.scaled(box.clip(), scale));
             }

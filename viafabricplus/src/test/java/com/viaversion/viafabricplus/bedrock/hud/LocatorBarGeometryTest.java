@@ -202,13 +202,14 @@ final class LocatorBarGeometryTest {
     @Test
     void classicExperienceFillsInsideTheEndCapsAndClearsAfterLevelUp() {
         final var geometry = new LocatorBarGeometry();
-        final var partial = geometry.geometry(null, false, 640, 360, false, false, 3F / 7, 0, 0);
-        final var fill = partial.layers().get(1).box();
-        final var regions = NativeUiImageRegions.regions(fill.node(), fill.bounds(), 13, 5);
-        final double edge = regions.stream().mapToDouble(NativeUiImageRegions.Region::x1).max().orElseThrow();
-        assertEquals(156, Math.round((edge - fill.bounds().x()) * 2));
-        final var empty = geometry.geometry(null, false, 640, 360, false, false).layers().get(1).box();
-        assertTrue(NativeUiImageRegions.regions(empty.node(), empty.bounds(), 13, 5).isEmpty());
+        final int[] edges = {0, 53, 105, 156, 207, 259, 310, 0};
+        for (int points = 0; points < edges.length; points++) {
+            final var layout = geometry.geometry(null, false, 640, 360, false, false, points % 7 / 7F, points / 7, 6);
+            final var fill = layout.layers().get(1);
+            final float left = fill.box().bounds().x();
+            final double edge = fill.regions(13, 5).stream().mapToDouble(NativeUiImageRegions.Region::x1).max().orElse(left);
+            assertEquals(edges[points], (int) Math.ceil((edge - left) * 2 - 0.5D), "XP points " + points);
+        }
     }
 
     @Test

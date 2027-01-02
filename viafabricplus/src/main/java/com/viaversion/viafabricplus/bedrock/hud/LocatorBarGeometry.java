@@ -21,6 +21,7 @@ package com.viaversion.viafabricplus.bedrock.hud;
 
 import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
 
+import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
 import net.pistonmaster.stackanvil.jsonui.NativeUiLayout;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScene;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
@@ -287,6 +288,17 @@ final class LocatorBarGeometry {
     }
 
     record ExperienceLayer(NativeUiLayout.Box box, float alpha) {
+        List<NativeUiImageRegions.Region> regions(final int width, final int height) {
+            final var regions = NativeUiImageRegions.regions(this.box.node(), this.box.bounds(), width, height);
+            if (this.box.node().number("clip_ratio", 0) <= 0) {
+                return regions;
+            }
+            // Native quantizes the clipped vertex before resolving half-pixel ties on the physical grid.
+            return regions.stream().map(region -> new NativeUiImageRegions.Region(
+                    LocatorBarImages.Image.markerEdge(region.x0()), LocatorBarImages.Image.markerEdge(region.y0()),
+                    LocatorBarImages.Image.markerEdge(region.x1()), LocatorBarImages.Image.markerEdge(region.y1()),
+                    region.u0(), region.v0(), region.u1(), region.v1())).toList();
+        }
     }
 
     record Riding(Bar bar, boolean dash, boolean replaced) {
