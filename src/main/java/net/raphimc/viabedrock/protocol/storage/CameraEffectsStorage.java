@@ -34,6 +34,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.rewriter.CameraFadeEffects;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.Control_Scheme;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
 import net.raphimc.viabedrock.api.model.CameraAimAssistView;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistBridge;
@@ -151,6 +152,17 @@ public final class CameraEffectsStorage extends StoredObject {
         }
         this.controlScheme = scheme;
         this.heading.reset();
+        final Control_Scheme control = Control_Scheme.getByValue(scheme);
+        if ((control == Control_Scheme.camera_relative_strafe || control == Control_Scheme.player_relative_strafe)
+                && this.canSend(CameraAimAssistMessage.CHANNEL)) {
+            // Level pitch on each strafe command, even when the pointer ray misses the player plane.
+            final PacketWrapper rotation = PacketWrapper.create(ClientboundPackets26_4.PLAYER_ROTATION, this.user());
+            rotation.write(Types.FLOAT, 0F);
+            rotation.write(Types.BOOLEAN, true); // Relative yaw
+            rotation.write(Types.FLOAT, 0F);
+            rotation.write(Types.BOOLEAN, false); // Absolute pitch
+            rotation.send(BedrockProtocol.class);
+        }
         this.sendAimAssist(false);
     }
 

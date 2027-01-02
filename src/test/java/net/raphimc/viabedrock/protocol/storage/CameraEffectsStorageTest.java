@@ -161,6 +161,32 @@ class CameraEffectsStorageTest {
     }
 
     @Test
+    void strafePacketsLevelPitchWithoutChangingYawEvenWhenTheSchemeRepeats() {
+        final var user = mock(UserConnection.class);
+        final var storage = aimStorage(user);
+        final var rotation = mock(PacketWrapper.class);
+        try (var wrappers = PacketFixtures.customPayload(user, mock(PacketWrapper.class))) {
+            wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.PLAYER_ROTATION, user)).thenReturn(rotation);
+            storage.setControlScheme(2);
+            storage.markJoined();
+            for (final int scheme : new int[]{0, 1, 3, 255}) {
+                storage.setControlScheme(scheme);
+            }
+            verifyNoInteractions(rotation);
+
+            final var order = inOrder(rotation);
+            for (final int scheme : new int[]{2, 4, 4}) {
+                storage.setControlScheme(scheme);
+                order.verify(rotation).write(Types.FLOAT, 0F);
+                order.verify(rotation).write(Types.BOOLEAN, true);
+                order.verify(rotation).write(Types.FLOAT, 0F);
+                order.verify(rotation).write(Types.BOOLEAN, false);
+                order.verify(rotation).send(any());
+            }
+        }
+    }
+
+    @Test
     void initialPositionRefreshesOnlyAnAcceptedViewAndSharesTheSpawnTick() throws Exception {
         final var user = mock(UserConnection.class);
         final var storage = aimStorage(user);
