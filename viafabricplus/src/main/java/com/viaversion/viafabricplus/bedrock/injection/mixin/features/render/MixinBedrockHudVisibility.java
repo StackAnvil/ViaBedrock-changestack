@@ -306,7 +306,8 @@ public abstract class MixinBedrockHudVisibility {
             BedrockLocatorBar.background(graphics, true);
             return false;
         }
-        return this.showContextualBar(bar, graphics);
+        return this.showContextualBar(bar, graphics) && (!(bar instanceof ExperienceBar) || !this.nativeHotbarControls()
+                || !BedrockLocatorBar.drawExperience(graphics, this.locatorSelected()));
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",

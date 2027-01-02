@@ -74,6 +74,10 @@ final class LocatorBarImages {
         } catch (final IllegalArgumentException _) {
             return null;
         }
+        return this.resolvedImage(id);
+    }
+
+    Image resolvedImage(final Identifier id) {
         final var resources = Minecraft.getInstance().getResourceManager();
         final var resource = resources.getResource(id).orElse(null);
         if (resource != null) {

@@ -26,8 +26,11 @@ import net.pistonmaster.stackanvil.hud.LocatorBarProjection;
 import com.viaversion.viafabricplus.bedrock.screen.ui.BedrockUiContext;
 import com.viaversion.viafabricplus.bedrock.render.BedrockActorState;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiRidingBar;
+import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiImages;
 import com.viaversion.viafabricplus.bedrock.screen.ui.NativeUiScissor;
+import net.pistonmaster.stackanvil.jsonui.NativeUiImageRegions;
 import com.viaversion.viafabricplus.bedrock.settings.base.FeelFeature;
+import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -171,6 +174,37 @@ public final class BedrockLocatorBar {
         return BedrockUiContext.currentProgram() == null || geometry(graphics, locator).experience();
     }
 
+    public static boolean drawExperience(final GuiGraphicsExtractor graphics, final boolean locator) {
+        final var layers = geometry(graphics, locator).layers();
+        final var images = new ArrayList<NativeUiImages.Image>(layers.size());
+        for (final var layer : layers) {
+            final Identifier id = Identifier.tryParse(layer.box().node().string("texture", ""));
+            final var image = id == null ? null : IMAGES.resolvedImage(id);
+            if (image == null) {
+                return false;
+            }
+            images.add(new NativeUiImages.Image(image.id(), image.width(), image.height(), image.source()));
+        }
+        final int scale = Minecraft.getInstance().getWindow().getGuiScale();
+        for (int index = 0; index < layers.size(); index++) {
+            final var layer = layers.get(index);
+            final var box = layer.box();
+            final var image = images.get(index);
+            final var regions = NativeUiImageRegions.regions(box.node(), box.bounds(), image.width(), image.height());
+            if (box.clip() != null) {
+                NativeUiScissor.enablePixels(graphics, NativeUiScissor.scaled(box.clip(), scale));
+            }
+            try {
+                NativeUiImages.drawRegions(graphics, LocatorBarProjection.alpha(-1, layer.alpha()), image, regions, scale);
+            } finally {
+                if (box.clip() != null) {
+                    graphics.disableScissor();
+                }
+            }
+        }
+        return !layers.isEmpty();
+    }
+
     public static boolean showsLevel(final GuiGraphicsExtractor graphics, final boolean locator) {
         return BedrockUiContext.currentProgram() == null || geometry(graphics, locator).level();
     }
@@ -179,7 +213,8 @@ public final class BedrockLocatorBar {
         final var client = Minecraft.getInstance();
         final boolean creative = !locator && client.gameMode != null && client.gameMode.getPlayerMode().isCreative();
         return GEOMETRY.geometry(BedrockUiContext.currentProgram(), client.player != null && client.player.isSpectator(),
-                graphics.guiWidth(), graphics.guiHeight(), locator, creative);
+                graphics.guiWidth(), graphics.guiHeight(), locator, creative,
+                client.player == null || locator || creative ? 0 : client.player.experienceProgress);
     }
 
     public static void icons(final GuiGraphicsExtractor graphics, final boolean locator) {

@@ -28,6 +28,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.List;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -317,12 +318,16 @@ public final class NativeUiImages implements AutoCloseable {
         }
         final var crop = panorama == null ? null : panorama.source(node, box.bounds(), image.width, image.height);
         final var source = crop != null ? crop : animations.source(node, image.width, image.height);
+        drawRegions(graphics, color, image, NativeUiImageRegions.regions(node, box.bounds(), source), NativeUiViewport.current().scale());
+    }
+
+    public static void drawRegions(final GuiGraphicsExtractor graphics, final int color, final Image image,
+                                   final List<NativeUiImageRegions.Region> regions, final int pixels) {
         // Edges round on the physical pixel grid: native draws a background whose left edge is 294.5 units at UI
         // scale 2 from pixel 589, where whole-unit rounding started it a pixel later.
-        final int pixels = NativeUiViewport.current().scale();
         boolean scaled = false;
         try {
-            for (final var region : NativeUiImageRegions.regions(node, box.bounds(), source)) {
+            for (final var region : regions) {
                 final int x0 = pixelEdge(Math.min(region.x0(), region.x1()) * pixels);
                 final int x1 = pixelEdge(Math.max(region.x0(), region.x1()) * pixels);
                 final int y0 = pixelEdge(Math.min(region.y0(), region.y1()) * pixels);

@@ -56,7 +56,12 @@ final class LocatorBarGeometry {
 
     Geometry geometry(final JsonUiProgram program, final boolean spectator, final int width, final int height,
                       final boolean locator, final boolean creative) {
-        final var inputs = new Inputs(program, spectator, width, height, locator, creative);
+        return this.geometry(program, spectator, width, height, locator, creative, 0);
+    }
+
+    Geometry geometry(final JsonUiProgram program, final boolean spectator, final int width, final int height,
+                      final boolean locator, final boolean creative, final float progress) {
+        final var inputs = new Inputs(program, spectator, width, height, locator, creative, progress);
         if (!inputs.equals(this.previous)) {
             this.geometry = resolve(inputs);
             this.previous = inputs;
@@ -78,8 +83,9 @@ final class LocatorBarGeometry {
         final var defaultBar = new Bar(locatorBounds, null, 1F);
         final var ride = new Bar(fallback, null, 1F);
         final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
-                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, CLASSIC_HOTBAR_Y);
-        if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true, 0, CLASSIC_HOTBAR_Y, List.of());
+        final boolean custom = inputs.program() != null && inputs.program().customizes("ui/hud_screen.json");
+        if (!custom && (inputs.locator() || inputs.creative() || inputs.spectator())) {
             return defaults;
         }
         final var bindings = new HudFactoryUi("", "", Map.of(
@@ -90,11 +96,13 @@ final class LocatorBarGeometry {
                 "#hotbar_with_locator_bar", new JsonPrimitive(inputs.locator()),
                 "#hotbar_with_xp_bar", new JsonPrimitive(!inputs.locator() && !inputs.creative()),
                 "#hotbar_no_xp_bar", new JsonPrimitive(!inputs.locator() && inputs.creative()),
+                "#exp_progress", new JsonPrimitive(1F - Math.clamp(inputs.progress(), 0F, 1F)),
                 "#hotbar_visible", new JsonPrimitive(true),
                 "#hotbar_grid_dimensions", pair(9, 1))) {
         };
         try {
-            final var resolution = inputs.program().resolve("hud.exp_progress_bar_and_hotbar", bindings);
+            final var program = inputs.program() == null ? Builtin.PROGRAM : inputs.program();
+            final var resolution = program.resolve("hud.exp_progress_bar_and_hotbar", bindings);
             final var root = resolution.root();
             if (root == null || !resolution.missingTemplates().isEmpty()) {
                 return defaults;
@@ -110,11 +118,15 @@ final class LocatorBarGeometry {
             final var locators = new ArrayList<Bar>();
             final var hotbar = new HotbarControls();
             collectControls(box, 1F, riding, locators, hotbar);
+            final var experience = List.copyOf(hotbar.experience);
+            if (!custom) {
+                return new Geometry(defaults.locators(), borders, defaults.riding(), false, true, true, 0, CLASSIC_HOTBAR_Y, experience);
+            }
             // Classic 1.26.70.3 centers a 182x22 chooser with offset [4,16] inside the 31-high panel at [0,-13].
             // Java places its hotbar 22 units above the bottom of the viewport.
             final float x = hotbar.bounds == null ? 0 : hotbar.bounds.x() - ((inputs.width() - 182) / 2F + 4);
             final float y = hotbar.bounds == null ? CLASSIC_HOTBAR_Y : hotbar.bounds.y() - (inputs.height() - 22);
-            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, hotbar.experience, hotbar.level, x, y);
+            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, !experience.isEmpty(), hotbar.level, x, y, experience);
         } catch (final RuntimeException _) {
             return defaults;
         }
@@ -237,8 +249,10 @@ final class LocatorBarGeometry {
             }
         }
         if (node.type().equals("image")) {
-            hotbar.experience |= EXPERIENCE_TEXTURES.contains(node.string("texture", ""))
-                    || node.name().equals("empty_progress_bar") || node.name().equals("full_progress_bar");
+            if (EXPERIENCE_TEXTURES.contains(node.string("texture", "")) || node.name().equals("empty_progress_bar")
+                    || node.name().equals("full_progress_bar") || node.name().equals("progress_bar_nub")) {
+                hotbar.experience.add(new ExperienceLayer(box, alpha));
+            }
         } else if (node.type().equals("label")) {
             hotbar.level |= node.name().equals("progress_text_label") || node.string("text", "").equals("#level_number");
         }
@@ -258,8 +272,15 @@ final class LocatorBarGeometry {
     private static final class HotbarControls {
         private NativeUiLayout.Rect bounds;
         private boolean slots;
-        private boolean experience;
+        private final List<ExperienceLayer> experience = new ArrayList<>();
         private boolean level;
+    }
+
+    private static final class Builtin {
+        private static final JsonUiProgram PROGRAM = new JsonUiProgram(List.of(), _ -> false, key -> key);
+    }
+
+    record ExperienceLayer(NativeUiLayout.Box box, float alpha) {
     }
 
     record Riding(Bar bar, boolean dash, boolean replaced) {
@@ -280,7 +301,7 @@ final class LocatorBarGeometry {
     }
 
     record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer, boolean experience, boolean level,
-                    float hotbarX, float hotbarY) {
+                    float hotbarX, float hotbarY, List<ExperienceLayer> layers) {
         boolean visible() {
             return !this.locators.isEmpty();
         }
@@ -290,7 +311,7 @@ final class LocatorBarGeometry {
         private static final Borders DEFAULT = new Borders(5, 1, 5, 1, 0, 0);
     }
 
-    private record Inputs(JsonUiProgram program, boolean spectator, int width, int height, boolean locator, boolean creative) {
+    private record Inputs(JsonUiProgram program, boolean spectator, int width, int height, boolean locator, boolean creative, float progress) {
     }
 
 }
