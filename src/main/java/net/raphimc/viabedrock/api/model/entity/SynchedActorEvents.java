@@ -92,8 +92,8 @@ final class SynchedActorEvents {
     private void tick(final List<Pending> queue, final int steps, final Position3f target) {
         for (final var iterator = queue.iterator(); iterator.hasNext(); ) {
             final Pending entry = iterator.next();
-            if (steps > entry.remaining && entry.remaining != 0 && steps > 0
-                    && entry.position.distanceTo(target) <= RADIUS && entry.position.distanceTo(this.current) > RADIUS) {
+            if (this.movement != null && steps > entry.remaining && entry.remaining != 0
+                    && distance(entry.position, target) <= RADIUS && distance(entry.position, this.current) > RADIUS) {
                 entry.remaining = steps + 1;
             }
             if (entry.remaining > 0) {
@@ -103,6 +103,14 @@ final class SynchedActorEvents {
                 entry.fire.run();
             }
         }
+    }
+
+    // Bedrock rounds each product and sum to float before testing the half-block boundary.
+    private static float distance(final Position3f from, final Position3f to) {
+        final float x = from.x() - to.x();
+        final float y = from.y() - to.y();
+        final float z = from.z() - to.z();
+        return (float) Math.sqrt(x * x + y * y + z * z);
     }
 
     private static final class Pending {

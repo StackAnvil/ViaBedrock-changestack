@@ -107,6 +107,43 @@ final class SynchedActorEventsTest {
     }
 
     @Test
+    void positionedEffectsFollowTheFloatBoundaryAtTheDestination() {
+        this.move(Position3f.ZERO, 3, 1);
+        final var inside = TARGET.add(0, .5F, .0002F);
+        this.enqueue(1, inside);
+        this.enqueue(2, TARGET.add(0, .5F, .0003F));
+        this.events.enqueueSound(inside, () -> this.delivered.add(3));
+        this.tick();
+        assertEquals(List.of(2), this.delivered);
+        for (int tick = 0; tick < 3; tick++) {
+            this.tick();
+        }
+        assertEquals(List.of(2), this.delivered);
+        assertTrue(this.tick());
+        assertEquals(List.of(2, 1, 3), this.delivered);
+    }
+
+    @Test
+    void positionedEffectsAlreadyWithinHalfBlockRangeDoNotWaitForMovement() {
+        this.move(TARGET.add(0, .5F, .0002F), 3, 1);
+        this.enqueue(1, TARGET);
+        this.tick();
+        assertEquals(List.of(1), this.delivered);
+    }
+
+    @Test
+    void positionedEffectsDistinguishZeroRemainingStepsFromNoInterpolator() {
+        this.enqueue(1, Position3f.ZERO);
+        assertTrue(this.tick());
+        this.move(Position3f.ZERO, 1L << 32, 1);
+        this.enqueue(2, TARGET);
+        assertFalse(this.tick());
+        assertEquals(List.of(1), this.delivered);
+        assertTrue(this.tick());
+        assertEquals(List.of(1, 2), this.delivered);
+    }
+
+    @Test
     void delaysOnlyMatchingDestinationsAndLetsOtherEventsPass() {
         this.move(Position3f.ZERO, 3, 1);
         this.enqueue(1, TARGET.add(0, 0.5F, 0));
@@ -195,7 +232,7 @@ final class SynchedActorEventsTest {
         return this.events.tick();
     }
 
-    private void move(final Position3f position, final int steps, final long revision) {
+    private void move(final Position3f position, final long steps, final long revision) {
         this.events.move(new ActorSpatialCommand(ActorSpatialCommand.Action.MOVE, 1, new UUID(0, 1), new UUID(0, 2),
                 false, revision, TARGET, (short) 0, steps, false, true, false, 0), position);
     }
