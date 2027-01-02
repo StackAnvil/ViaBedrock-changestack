@@ -106,9 +106,7 @@ public final class JoinPackets {
         } finally {
             payload.release();
         }
-        if (registry != null) {
-            user.get(GameSessionStorage.class).setServerBiomes(registry);
-        }
+        user.get(GameSessionStorage.class).setServerBiomes(registry);
         final PendingBiomeJoin pending = user.get(PendingBiomeJoin.class);
         if (pending != null) {
             pending.finish(user);

@@ -128,10 +128,61 @@ final class ServerBiomeRegistryTest {
         }
     }
 
+    @Test
+    void keepsCustomBiomesAndTagsAcrossGenerationRules() {
+        final ByteBuf bytes = Unpooled.buffer();
+        try {
+            bytes.writeByte(2);
+            entry(bytes, 1, 30011, true);
+            bytes.writeBoolean(true).writeZero(4 * Float.BYTES); // climate
+            bytes.writeBoolean(true).writeByte(1); // one feature
+            bytes.writeByte(1); // one scatter coordinate
+            BedrockTypes.VAR_INT.writePrimitive(bytes, -100);
+            bytes.writeShortLE(0).writeByte(0).writeShortLE(1).writeIntLE(0).writeIntLE(1).writeByte(0);
+            bytes.writeByte(0).writeByte(0).writeShortLE(1).writeIntLE(1).writeIntLE(2);
+            bytes.writeByte(0).writeShortLE(0).writeShortLE(1).writeShortLE(2).writeShortLE(3).writeBoolean(false);
+            bytes.writeZero(5); // no mountain, surface adjustment or generation rules
+            bytes.writeBoolean(true).writeByte(1); // one replacement with two targets
+            bytes.writeShortLE(1).writeShortLE(2).writeByte(2).writeShortLE(1).writeShortLE(2);
+            bytes.writeFloatLE(1).writeFloatLE(0.5F).writeIntLE(0);
+            bytes.writeBoolean(false); // no village
+            bytes.writeBoolean(false); // no surface builder
+            bytes.writeBoolean(true).writeBoolean(true).writeZero(6 * Integer.BYTES).writeZero(7); // subsurface material
+            entry(bytes, 2, 30012);
+            strings(bytes);
+
+            final ServerBiomeRegistry registry = ServerBiomeRegistry.read(bytes, new CompoundTag());
+            assertEquals(Map.of(30011, "test:snow", 30012, "test:ice"), registry.customBiomes());
+            assertEquals(0x87, registry.definitions().getCompoundTag("test:snow").getCompoundTag("mapWaterColor").getInt("green", -1));
+            assertEquals("cold", registry.definitions().getCompoundTag("test:ice").getListTag("tags").get(0).getValue());
+        } finally {
+            bytes.release();
+        }
+    }
+
+    @Test
+    void rejectsImpossibleFeatureCountsBeforeReadingTheStringTable() {
+        final ByteBuf bytes = Unpooled.buffer();
+        try {
+            bytes.writeByte(1);
+            entry(bytes, 1, 30011, true);
+            bytes.writeBoolean(false).writeBoolean(true);
+            BedrockTypes.UNSIGNED_VAR_INT.writePrimitive(bytes, 65535);
+            strings(bytes);
+            assertThrows(IllegalArgumentException.class, () -> ServerBiomeRegistry.read(bytes, new CompoundTag()));
+        } finally {
+            bytes.release();
+        }
+    }
+
     private static void entry(final ByteBuf bytes, final int name, final int id) {
+        entry(bytes, name, id, false);
+    }
+
+    private static void entry(final ByteBuf bytes, final int name, final int id, final boolean generation) {
         bytes.writeShortLE(name).writeShortLE(id).writeFloatLE(0.25F).writeFloatLE(0.75F).writeFloatLE(0F)
                 .writeFloatLE(-1F).writeFloatLE(0.1F).writeIntLE(0xA51787D4).writeBoolean(true);
-        bytes.writeBoolean(true).writeByte(1).writeShortLE(3).writeBoolean(false);
+        bytes.writeBoolean(true).writeByte(1).writeShortLE(3).writeBoolean(generation);
     }
 
     private static void strings(final ByteBuf bytes) {

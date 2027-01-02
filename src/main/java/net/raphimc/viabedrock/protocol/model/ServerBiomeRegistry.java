@@ -35,7 +35,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
-/** Level-specific biome definitions for the negotiated server-side generation path. */
+/** Level-specific biome definitions for the current connection. */
 public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> customBiomes) {
 
     private static final int FIRST_CUSTOM_ID = BiomeIds.FIRST_CUSTOM_ID;
@@ -62,9 +62,7 @@ public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> 
                 }
             }
             if (input.readBoolean()) {
-                // A server can still send generation rules despite CompatibleWithClientSideChunkGen=false.
-                // Keep the installed registry rather than interpreting those rules as the next entry.
-                return null;
+                skipGeneration(input);
             }
             if (records.put(name, new Entry(id, temperature, downfall, snow, depth, scale, water, rain, tags)) != null) {
                 throw new IllegalArgumentException("Duplicate biome name index");
@@ -132,10 +130,138 @@ public record ServerBiomeRegistry(CompoundTag definitions, Map<Integer, String> 
         return value;
     }
 
-    private static int length(final ByteBuf input, final int minimumBytes) {
+    // Protocol 2259 interleaves optional generation rules with the biome records.
+    // Java needs the climate, map colors and tags after them, but does not generate terrain here.
+    private static void skipGeneration(final ByteBuf input) {
+        if (input.readBoolean()) {
+            input.skipBytes(4 * Float.BYTES); // climate
+        }
+        if (input.readBoolean()) {
+            skipFeatures(input);
+        }
+        if (input.readBoolean()) {
+            input.skipBytes(Integer.BYTES + 5); // mountain block and five flags
+        }
+        if (input.readBoolean()) {
+            for (int i = length(input, 42); i > 0; i--) {
+                input.skipBytes(3 * Float.BYTES);
+                skipCoordinateRange(input);
+                skipSurfaceMaterial(input);
+            }
+        }
+        if (input.readBoolean()) {
+            for (int i = 0; i < 4; i++) {
+                skipWeightedBiomes(input);
+            }
+            skipTransformations(input);
+            skipTransformations(input);
+            for (int i = length(input, 5); i > 0; i--) {
+                readUnsignedInt(input); // temperature category
+                input.skipBytes(Integer.BYTES);
+            }
+        }
+        if (input.readBoolean()) {
+            input.skipBytes(5 * Float.BYTES); // multinoise
+        }
+        if (input.readBoolean()) {
+            skipTransformations(input); // legacy generation
+        }
+        if (input.readBoolean()) {
+            for (int i = length(input, 17); i > 0; i--) {
+                input.skipBytes(2 * Short.BYTES);
+                input.skipBytes(length(input, Short.BYTES) * Short.BYTES);
+                input.skipBytes(2 * Float.BYTES + Integer.BYTES);
+            }
+        }
+        if (input.readBoolean()) {
+            input.skipBytes(1); // village type
+        }
+        skipSurfaceBuilder(input);
+        skipSurfaceBuilder(input); // subsurface
+    }
+
+    private static void skipFeatures(final ByteBuf input) {
+        for (int i = length(input, 23); i > 0; i--) {
+            for (int j = length(input, 15); j > 0; j--) {
+                skipCoordinateRange(input);
+                input.skipBytes(2 * Integer.BYTES); // grid offset and step
+                readUnsignedInt(input); // distribution
+            }
+            readUnsignedInt(input); // evaluation order
+            readUnsignedInt(input); // chance percent type
+            input.skipBytes(Short.BYTES + 2 * Integer.BYTES);
+            readUnsignedInt(input); // iterations type
+            input.skipBytes(4 * Short.BYTES + 1); // iterations, feature references and placement flag
+        }
+    }
+
+    private static void skipCoordinateRange(final ByteBuf input) {
+        readUnsignedInt(input);
+        input.skipBytes(Short.BYTES);
+        readUnsignedInt(input);
+        input.skipBytes(Short.BYTES);
+    }
+
+    private static void skipWeightedBiomes(final ByteBuf input) {
+        final int size = Short.BYTES + Integer.BYTES;
+        input.skipBytes(length(input, size) * size);
+    }
+
+    private static void skipTransformations(final ByteBuf input) {
+        for (int i = length(input, 7); i > 0; i--) {
+            skipWeightedBiomes(input);
+            input.skipBytes(Short.BYTES + Integer.BYTES);
+        }
+    }
+
+    private static void skipSurfaceMaterial(final ByteBuf input) {
+        input.skipBytes(6 * Integer.BYTES);
+    }
+
+    private static void skipSurfaceBuilder(final ByteBuf input) {
+        if (!input.readBoolean()) {
+            return;
+        }
+        if (input.readBoolean()) {
+            skipSurfaceMaterial(input);
+        }
+        input.skipBytes(4); // surface flags
+        if (input.readBoolean()) {
+            input.skipBytes(2 * Integer.BYTES + 2); // mesa
+        }
+        if (input.readBoolean()) {
+            input.skipBytes(length(input, Integer.BYTES) * Integer.BYTES);
+            input.skipBytes(length(input, Integer.BYTES) * Integer.BYTES);
+            for (int i = 0; i < 3; i++) {
+                if (input.readBoolean()) {
+                    input.skipBytes(Integer.BYTES);
+                }
+            }
+        }
+        if (input.readBoolean()) {
+            input.skipBytes(length(input, Integer.BYTES) * Integer.BYTES);
+            for (int i = length(input, 17); i > 0; i--) {
+                input.skipBytes(length(input, 1)); // noise name
+                input.skipBytes(3 * Float.BYTES + Integer.BYTES); // threshold, range and block
+            }
+            input.skipBytes(length(input, 1)); // noise descriptor name
+            input.skipBytes(Integer.BYTES); // first octave
+            input.skipBytes(length(input, Float.BYTES) * Float.BYTES);
+        }
+    }
+
+    private static long readUnsignedInt(final ByteBuf input) {
         final int start = input.readerIndex();
-        final long length = BedrockTypes.UNSIGNED_VAR_LONG.readPrimitive(input);
-        if (input.readerIndex() - start > 5 || length > input.readableBytes() / minimumBytes || length > NO_ID + 1) {
+        final long value = BedrockTypes.UNSIGNED_VAR_LONG.readPrimitive(input);
+        if (input.readerIndex() - start > 5 || value > 0xFFFFFFFFL) {
+            throw new IllegalArgumentException("Invalid biome integer");
+        }
+        return value;
+    }
+
+    private static int length(final ByteBuf input, final int minimumBytes) {
+        final long length = readUnsignedInt(input);
+        if (length > input.readableBytes() / minimumBytes || length > NO_ID + 1) {
             throw new IllegalArgumentException("Invalid biome list length");
         }
         return (int) length;
