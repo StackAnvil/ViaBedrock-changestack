@@ -56,7 +56,20 @@ public class MapTracker extends StoredObject {
                               final BlockPosition origin, final Byte scale, final List<Long> creationMapIds) {
         if (creationMapIds != null) {
             this.createdMaps.addAll(creationMapIds);
+            // Bedrock restarts at zoom zero if the last member would exceed zoom four.
+            final int base = scale != null && scale + creationMapIds.size() <= 5 ? scale : 0;
+            for (int i = creationMapIds.size() - 1; i >= 0; i--) {
+                final long member = creationMapIds.get(i);
+                if (member != bedrockId) {
+                    this.storeData(member, dimension, locked, origin, (byte) (base + i), null);
+                }
+            }
         }
+        return this.storeData(bedrockId, dimension, locked, origin, scale, creationMapIds);
+    }
+
+    private MapData storeData(final long bedrockId, final byte dimension, final boolean locked,
+                              final BlockPosition origin, final Byte scale, final List<Long> creationMapIds) {
         final MapData previous = this.maps.get(bedrockId);
         // A false lock bit on a later update does not unlock that map ID.
         final boolean keepLocked = locked || previous != null && previous.locked();

@@ -97,7 +97,23 @@ final class MapTrackerTest {
     }
 
     @Test
-    void mapFamilyCanBeResolvedFromAnotherMemberWithoutInventingMetadata() {
+    void siblingUpdatesRetainTheFamilyLockAndRestartZoomForAnOversizedRange() {
+        final MapTracker tracker = new MapTracker(null);
+        final var origin = new BlockPosition(0, 0, 0);
+        final List<Long> family = List.of(9L, 10L, 11L);
+        tracker.updateData(9L, (byte) 2, true, origin, (byte) 2, family);
+        final var sibling = tracker.updateData(11L, (byte) 2, false, origin, null, null);
+        assertEquals((byte) 4, sibling.javaScale());
+        assertTrue(sibling.locked());
+
+        tracker.updateData(9L, (byte) 0, false, origin, (byte) 3, family);
+        assertEquals((byte) 2, tracker.mapData(11L).javaScale());
+        assertEquals((byte) 0, tracker.mapData(11L).dimension());
+        assertTrue(tracker.mapData(11L).locked());
+    }
+
+    @Test
+    void mapFamilyResolvesZoomBeforeEachMemberReceivesItsOwnUpdate() {
         final MapTracker tracker = new MapTracker(null);
         final BlockPosition origin = new BlockPosition(0, 0, 0);
         final List<Long> family = List.of(300L, 17L, -44L, 8L, 700L);
@@ -106,7 +122,7 @@ final class MapTrackerTest {
         assertEquals(family, tracker.creationMapIds(-44L));
         assertEquals(family, tracker.creationMapIds(8L));
         assertTrue(tracker.creationMapIds(999L).isEmpty());
-        assertNull(tracker.mapData(8L));
+        assertEquals((byte) 3, tracker.mapData(8L).scale());
         assertThrows(UnsupportedOperationException.class, () -> tracker.creationMapIds(8L).clear());
         tracker.updateData(300L, (byte) 0, false, origin, null, List.of());
         assertTrue(tracker.creationMapIds(-44L).isEmpty());
