@@ -72,13 +72,13 @@ public final class CameraMovement {
             this.previous = Float.NaN;
         }
 
-        public float advance(final int scheme, final Position2f keys, final float yaw) {
+        public float advance(final int scheme, final Position2f keys, final float yaw, final float projectedYaw) {
             final float last = this.previous;
             this.previous = yaw;
             return switch (Control_Scheme.getByValue(scheme, Control_Scheme.locked_player_relative_strafe)) {
                 case camera_relative -> Float.isFinite(last) && (keys.x() != 0F || keys.y() != 0F) ? last : yaw;
                 case player_relative -> Float.isFinite(last) && keys.x() != 0F ? last : yaw;
-                case camera_relative_strafe, player_relative_strafe -> yaw + 360F;
+                case camera_relative_strafe, player_relative_strafe -> wrap(projectedYaw) == yaw ? projectedYaw + 360F : yaw;
                 default -> yaw;
             };
         }

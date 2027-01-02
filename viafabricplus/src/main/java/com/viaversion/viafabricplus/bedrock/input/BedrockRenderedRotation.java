@@ -20,6 +20,7 @@
 package com.viaversion.viafabricplus.bedrock.input;
 
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraAimAssist;
+import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraControls;
 import com.viaversion.viafabricplus.bedrock.camera.BedrockCameraPosition;
 import com.viaversion.viaversion.api.connection.UserConnection;
 
@@ -67,6 +68,11 @@ public final class BedrockRenderedRotation extends CameraRotationProvider {
         lastFrame = new Position2f(
                 Mth.lerp(partialTick, tickPitch, player.getXRot()),
                 Mth.lerp(partialTick, tickYaw, player.getYRot()));
+    }
+
+    @Override
+    public float pointerYaw(final UserConnection user) {
+        return BedrockCameraControls.projectedYaw();
     }
 
     @Override

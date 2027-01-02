@@ -35,6 +35,11 @@ import net.raphimc.viabedrock.protocol.model.Position3f;
  */
 public class CameraRotationProvider implements Provider {
 
+    /** Return the last heading set by a pointer hit, or NaN without an active projection. */
+    public float pointerYaw(final UserConnection user) {
+        return Float.NaN;
+    }
+
     /** Returns the viewing pitch and yaw, which can differ from the player's interaction rotation. */
     public Position2f cameraRotation(final UserConnection user, final Position3f rotation) {
         return new Position2f(rotation.x(), rotation.y());

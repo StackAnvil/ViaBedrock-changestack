@@ -27,17 +27,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class CameraMovementTest {
 
     @Test
+    void strafeAddsOneTurnOnlyToTheProjectedHeading() {
+        final var heading = new CameraMovement.Heading();
+        final var idle = new Position2f(0, 0);
+        assertEquals(0F, heading.advance(2, idle, 0, Float.NaN));
+        assertEquals(15F, heading.advance(4, idle, 15, Float.NaN));
+        assertEquals(270F, heading.advance(2, idle, -90, -90));
+        assertEquals(15F, heading.advance(2, idle, 15, -90));
+        assertEquals(385F, heading.advance(4, idle, 25, 25));
+    }
+
+    @Test
     void keyboardTurnsLeadBodyRotationUntilReleaseOrReset() {
         final var heading = new CameraMovement.Heading();
         final Position2f right = new Position2f(-1, 0);
         final Position2f idle = new Position2f(0, 0);
-        heading.advance(3, idle, 0);
-        assertEquals(0F, heading.advance(3, right, 10));
-        assertEquals(10F, heading.advance(3, right, 20));
-        assertEquals(20F, heading.advance(3, idle, 20));
+        heading.advance(3, idle, 0, Float.NaN);
+        assertEquals(0F, heading.advance(3, right, 10, Float.NaN));
+        assertEquals(10F, heading.advance(3, right, 20, Float.NaN));
+        assertEquals(20F, heading.advance(3, idle, 20, Float.NaN));
         heading.reset();
-        assertEquals(90F, heading.advance(1, right, 90));
-        assertEquals(270F, heading.advance(2, right, -90));
+        assertEquals(90F, heading.advance(1, right, 90, Float.NaN));
     }
 
     @Test

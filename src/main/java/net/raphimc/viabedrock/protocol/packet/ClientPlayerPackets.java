@@ -1364,7 +1364,7 @@ public final class ClientPlayerPackets {
             final Position2f directions = MathUtil.calculateMovementDirections(clientPlayer.authInputData(), inputScale);
             final Position2f movement = CameraMovement.movement(scheme, directions, clientPlayer.rotation().y(), view.y());
             wrapper.write(BedrockTypes.FLOAT_LE, clientPlayer.rotation().x()); // pitch
-            final float bodyYaw = scheme == null || scheme == 0 ? clientPlayer.rotation().y() : effects.heading().advance(scheme, directions, clientPlayer.rotation().y());
+            final float bodyYaw = scheme == null || scheme == 0 ? clientPlayer.rotation().y() : effects.heading().advance(scheme, directions, clientPlayer.rotation().y(), camera.pointerYaw(wrapper.user()));
             final Position2f interactRotation = camera.interactionRotation(wrapper.user(), clientPlayer.rotation(), clientPlayer.position());
             final var inputYaw = clientPlayer.advanceInputYaw(vehicle, bodyYaw, interactRotation.y());
             wrapper.write(BedrockTypes.FLOAT_LE, inputYaw.body()); // yaw

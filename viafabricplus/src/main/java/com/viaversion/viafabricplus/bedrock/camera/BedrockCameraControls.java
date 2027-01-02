@@ -60,6 +60,10 @@ public final class BedrockCameraControls {
                 client.mouseHandler.getScaledYPos(window) / window.getGuiScaledHeight());
     }
 
+    public static float projectedYaw() {
+        return POINTER.projectedYaw;
+    }
+
     static void resetPointer() {
         POINTER.reset();
     }
@@ -116,6 +120,7 @@ public final class BedrockCameraControls {
             if (Float.isFinite(yaw) && (pointer || yaw != player.getYRot())) {
                 PhysicalReplayContext.applyInputRotation(() -> {
                     if (pointer) {
+                        POINTER.projectedYaw = yaw;
                         player.setXRot(0);
                     }
                     player.setYRot(yaw);
@@ -168,6 +173,7 @@ public final class BedrockCameraControls {
         private double previousX;
         private double previousY;
         private boolean active;
+        private volatile float projectedYaw = Float.NaN;
 
         void reset() {
             this.x = .5;
@@ -178,6 +184,7 @@ public final class BedrockCameraControls {
         // Rebase the grabbed mouse on return without moving the visible pointer.
         void suspend() {
             this.active = false;
+            this.projectedYaw = Float.NaN;
         }
 
         void update(final double mouseX, final double mouseY) {
