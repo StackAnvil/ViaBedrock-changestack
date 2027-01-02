@@ -51,6 +51,7 @@ final class MapTerrain {
     private static final int BED_HEAD = -6;
     private static final int BED_FOOT = -7;
     private static final int HEIGHT_ONLY = -8;
+    private static final int VINE = -9;
     private static final int[] BED_COLORS = {
         0xFEFFF9, 0x337FD8, 0xD84CB2, 0xD89966, 0x33E5E5, 0x19CC7F, 0xA57FF2, 0x4C4C4C,
         0x999999, 0x997F4C, 0xCD5A99, 0xB24C33, 0x334C66, 0x337F66, 0x333399, 0x191919
@@ -134,9 +135,9 @@ final class MapTerrain {
                 if (id == this.air) {
                     continue;
                 }
-                final int surface = section * 16 + y;
+                int surface = section * 16 + y;
                 final int base = this.colors.computeIfAbsent(id, this::color);
-                final int color = base == BED_HEAD || base == BED_FOOT ? this.bedColor(x, surface, z, base == BED_HEAD) : base;
+                int color = base == BED_HEAD || base == BED_FOOT ? this.bedColor(x, surface, z, base == BED_HEAD) : base;
                 if (color == TRANSPARENT) {
                     continue;
                 }
@@ -152,17 +153,18 @@ final class MapTerrain {
                     continue;
                 }
                 if (coverHeight == surface + 1 && upperCoverColor != UNKNOWN) {
-                    samples.solid(index, upperCoverColor);
-                    return surface + 2;
-                }
-                if (coverHeight > surface && coverHeight <= surface + 2) {
-                    samples.solid(index, coverColor);
-                    return coverHeight;
+                    color = upperCoverColor;
+                    surface += 2;
+                } else if (coverHeight > surface && coverHeight <= surface + 2) {
+                    color = coverColor;
+                    surface = coverHeight;
                 }
                 if (color == HEIGHT_ONLY) {
                     samples.heightOnly();
                 } else if (color == WATER) {
                     this.sampleWater(sections, x, surface, z, index, samples);
+                } else if (color == VINE) {
+                    this.sampleVegetation(x, surface, z, index, samples, MapPixels.Vegetation.VINE);
                 } else if (color == GRASS || color == FOLIAGE) {
                     this.sampleVegetation(x, surface, z, index, samples, color == GRASS ? MapPixels.Vegetation.GRASS : MapPixels.Vegetation.FOLIAGE);
                 } else {
@@ -314,9 +316,13 @@ final class MapTerrain {
             case "water", "flowing_water" -> WATER;
             // The unknown element has no uploaded color but still casts a slope onto the next row.
             case "element_0" -> HEIGHT_ONLY;
+            case "vine" -> {
+                this.cover.add(id);
+                yield VINE;
+            }
             case "acacia_sapling", "allium", "azalea", "azure_bluet", "beetroot", "big_dripleaf", "birch_sapling",
                     "brown_mushroom", "bush", "cactus_flower", "carrots", "closed_eyeblossom", "crimson_fungus",
-                    "crimson_roots", "firefly_bush", "hanging_roots", "spore_blossom",
+                    "crimson_roots", "firefly_bush", "glow_lichen", "hanging_roots", "spore_blossom",
                     "black_carpet", "blue_carpet", "brown_carpet", "cyan_carpet", "gray_carpet", "green_carpet",
                     "light_blue_carpet", "light_gray_carpet", "lime_carpet", "magenta_carpet", "orange_carpet",
                     "pink_carpet", "purple_carpet", "red_carpet", "white_carpet", "yellow_carpet" -> {

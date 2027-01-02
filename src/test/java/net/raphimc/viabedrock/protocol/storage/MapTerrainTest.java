@@ -53,6 +53,48 @@ import static org.mockito.Mockito.*;
 final class MapTerrainTest {
 
     @Test
+    void vinesTintTheMapOnlyWithinTwoBlocksOfTheFloor() throws Exception {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var session = mock(GameSessionStorage.class);
+        when(user.get(GameSessionStorage.class)).thenReturn(session);
+        final CompoundTag definitions = new CompoundTag();
+        final CompoundTag taiga = new CompoundTag();
+        taiga.putDouble("temperature", 0.25);
+        taiga.putDouble("downfall", 0.8);
+        definitions.put("minecraft:taiga", taiga);
+        when(session.getBedrockBiomeDefinitions()).thenReturn(definitions);
+        final var states = user.get(BlockStateRewriter.class);
+        when(states.blockState(3)).thenReturn(new BlockState("vine", Map.of()));
+        when(states.blockState(4)).thenReturn(new BlockState("gold_block", Map.of()));
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        final var biomes = new BedrockDataPalette();
+        blocks.addId(0);
+        biomes.addId(5);
+        for (int z = 6; z <= 10; z++) {
+            blocks.setIdAt(8, 4, z, 4);
+        }
+        blocks.setIdAt(8, 6, 7, 3);
+        blocks.setIdAt(8, 6, 8, 3);
+        blocks.setIdAt(8, 7, 9, 3);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        section.addPalette(PaletteType.BIOMES, biomes);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final var map = new MapTracker.MapData((byte) 0, false, new BlockPosition(0, 0, 0), (byte) 0, List.of());
+        final int[] pixels = new int[16384];
+        try (MappingOverrides mappings = new MappingOverrides()) {
+            mappings.set("bedrockBiomes", ImmutableBiMap.of("taiga", 5));
+            MapTerrain.paint(user, map, pixels, new BitSet());
+            assertEquals(0xFF426D45, pixels[71 * 128 + 72]);
+            assertEquals(0xFF385E3B, pixels[72 * 128 + 72]);
+            assertEquals(0xFF36A8B0, pixels[73 * 128 + 72]);
+            assertEquals(0xFF42CDD7, pixels[74 * 128 + 72]);
+        }
+    }
+
+    @Test
     void blendsGrassAndLeavesUsingDifferentBiomeFootprints() throws Exception {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);
