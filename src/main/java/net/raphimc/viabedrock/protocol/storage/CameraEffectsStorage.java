@@ -155,6 +155,12 @@ public final class CameraEffectsStorage extends StoredObject {
         final Control_Scheme control = Control_Scheme.getByValue(scheme);
         if ((control == Control_Scheme.camera_relative_strafe || control == Control_Scheme.player_relative_strafe)
                 && this.canSend(CameraAimAssistMessage.CHANNEL)) {
+            // A repeated command can enable steering without changing the aim-assist snapshot.
+            if (this.canSend(CameraMovement.STRAFE_CHANNEL)) {
+                final PacketWrapper pointer = PacketWrapper.create(ClientboundPackets26_4.CUSTOM_PAYLOAD, this.user());
+                pointer.write(Types.STRING, CameraMovement.STRAFE_CHANNEL);
+                pointer.send(BedrockProtocol.class);
+            }
             // Level pitch on each strafe command, even when the pointer ray misses the player plane.
             final PacketWrapper rotation = PacketWrapper.create(ClientboundPackets26_4.PLAYER_ROTATION, this.user());
             rotation.write(Types.FLOAT, 0F);

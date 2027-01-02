@@ -60,6 +60,13 @@ public final class BedrockCameraControls {
                 client.mouseHandler.getScaledYPos(window) / window.getGuiScaledHeight());
     }
 
+    static void selectStrafe() {
+        POINTER.steering = BedrockCameraPosition.detachedView() != null;
+        if (!POINTER.steering) {
+            POINTER.projectedYaw = Float.NaN;
+        }
+    }
+
     public static float projectedYaw() {
         return POINTER.projectedYaw;
     }
@@ -113,7 +120,7 @@ public final class BedrockCameraControls {
                 samplePointer();
                 final var window = Minecraft.getInstance().getWindow();
                 final double x = (2 * POINTER.x() - 1) * window.getGuiScaledWidth() / window.getGuiScaledHeight();
-                yaw = pointerYaw(pose, player.getEyePosition(), x, 1 - 2 * POINTER.y());
+                yaw = POINTER.steering ? pointerYaw(pose, player.getEyePosition(), x, 1 - 2 * POINTER.y()) : Float.NaN;
             } else {
                 yaw = CameraMovement.yaw(view.controlScheme(), input, player.getYRot(), cameraYaw);
             }
@@ -173,9 +180,12 @@ public final class BedrockCameraControls {
         private double previousX;
         private double previousY;
         private boolean active;
+        // Older proxies send the scheme without a separate selection event.
+        private boolean steering = true;
         private volatile float projectedYaw = Float.NaN;
 
         void reset() {
+            this.steering = true;
             this.x = .5;
             this.y = .5;
             this.suspend();

@@ -54,6 +54,9 @@ public final class BedrockCameraAimAssist {
     }
 
     public static void register() {
+        PayloadTypeRegistry.clientboundPlay().register(StrafePointerPayload.TYPE, StrafePointerPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(StrafePointerPayload.TYPE,
+                (_, _) -> BedrockCameraControls.selectStrafe());
         PayloadTypeRegistry.serverboundPlay().register(CameraAimAssistControlPayload.TYPE, CameraAimAssistControlPayload.CODEC);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             AIM.update(STATE, client.player, client.level);

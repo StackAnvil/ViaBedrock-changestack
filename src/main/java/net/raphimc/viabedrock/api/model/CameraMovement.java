@@ -25,6 +25,8 @@ import net.raphimc.viabedrock.protocol.model.Position2f;
 /** Transforms a normalized keyboard vector without changing the physical direction flags. */
 public final class CameraMovement {
 
+    public static final String STRAFE_CHANNEL = "viabedrock:strafe_pointer";
+
     private CameraMovement() {
     }
 

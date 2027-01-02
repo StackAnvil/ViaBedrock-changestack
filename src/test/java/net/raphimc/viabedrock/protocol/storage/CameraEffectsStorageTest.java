@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.platform.ViaBedrockConfig.Presentation;
 import net.raphimc.viabedrock.protocol.rewriter.ResourcePackRewriter;
 import net.raphimc.viabedrock.api.model.CameraAimAssistActivation;
 import net.raphimc.viabedrock.api.model.CameraAimAssistMessage;
+import net.raphimc.viabedrock.api.model.CameraMovement;
 import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.model.CameraAimAssistData;
 import java.util.Map;
@@ -164,8 +165,10 @@ class CameraEffectsStorageTest {
     void strafePacketsLevelPitchWithoutChangingYawEvenWhenTheSchemeRepeats() {
         final var user = mock(UserConnection.class);
         final var storage = aimStorage(user);
+        user.get(ChannelStorage.class).addChannels(List.of(CameraMovement.STRAFE_CHANNEL));
+        final var payload = mock(PacketWrapper.class);
         final var rotation = mock(PacketWrapper.class);
-        try (var wrappers = PacketFixtures.customPayload(user, mock(PacketWrapper.class))) {
+        try (var wrappers = PacketFixtures.customPayload(user, payload)) {
             wrappers.when(() -> PacketWrapper.create(ClientboundPackets26_4.PLAYER_ROTATION, user)).thenReturn(rotation);
             storage.setControlScheme(2);
             storage.markJoined();
@@ -173,6 +176,7 @@ class CameraEffectsStorageTest {
                 storage.setControlScheme(scheme);
             }
             verifyNoInteractions(rotation);
+            verify(payload, never()).write(Types.STRING, CameraMovement.STRAFE_CHANNEL);
 
             final var order = inOrder(rotation);
             for (final int scheme : new int[]{2, 4, 4}) {
@@ -183,6 +187,7 @@ class CameraEffectsStorageTest {
                 order.verify(rotation).write(Types.BOOLEAN, false);
                 order.verify(rotation).send(any());
             }
+            verify(payload, times(3)).write(Types.STRING, CameraMovement.STRAFE_CHANNEL);
         }
     }
 
