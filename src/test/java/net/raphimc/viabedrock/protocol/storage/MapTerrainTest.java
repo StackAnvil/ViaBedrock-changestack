@@ -376,6 +376,19 @@ final class MapTerrainTest {
         try (var packets = mockStatic(PacketWrapper.class)) {
             packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
             maps.paintMissingPixels(9L, map, pixels);
+            maps.sendPendingPixels();
+            verifyNoInteractions(request);
+            assertEquals(0, pixels[8256]);
+            assertEquals(0xFF112233, pixels[8257]);
+
+            maps.setClientSideGeneration(true);
+            maps.paintMissingPixels(9L, map, pixels.clone());
+            maps.setClientSideGeneration(false);
+            maps.sendPendingPixels();
+            verifyNoInteractions(request);
+
+            maps.setClientSideGeneration(true);
+            maps.paintMissingPixels(9L, map, pixels);
             verifyNoInteractions(request);
             assertEquals(0xFF606060, pixels[8256]);
             assertEquals(0xFF112233, pixels[8257]);
@@ -411,6 +424,7 @@ final class MapTerrainTest {
         when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
 
         final MapTracker maps = new MapTracker(user);
+        maps.setClientSideGeneration(true);
         final var origin = new BlockPosition(0, 0, 0);
         final var map = maps.updateData(9L, (byte) 0, false, origin, (byte) 0, null);
         final var request = mock(PacketWrapper.class);

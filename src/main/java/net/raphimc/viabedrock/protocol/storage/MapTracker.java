@@ -44,6 +44,7 @@ public class MapTracker extends StoredObject {
     private final LongSet requestedMaps = new LongOpenHashSet();
     private final Map<Long, ClientPixels> clientPixels = new HashMap<>();
     private final Set<Long> pendingUploads = new LinkedHashSet<>();
+    private boolean clientSideGeneration;
     private int nextJavaId;
 
     public MapTracker(final UserConnection user) {
@@ -70,8 +71,16 @@ public class MapTracker extends StoredObject {
         return data;
     }
 
+    public void setClientSideGeneration(final boolean clientSideGeneration) {
+        this.clientSideGeneration = clientSideGeneration;
+        if (!clientSideGeneration) {
+            this.pendingUploads.clear();
+            this.clientPixels.clear();
+        }
+    }
+
     public void paintMissingPixels(final long bedrockId, final MapData map, final int[] pixels) {
-        if (map.locked()) {
+        if (!this.clientSideGeneration || map.locked()) {
             return;
         }
         final ClientPixels client = this.clientPixels.computeIfAbsent(bedrockId, id -> new ClientPixels());

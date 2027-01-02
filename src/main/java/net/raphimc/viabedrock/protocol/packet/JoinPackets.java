@@ -336,7 +336,7 @@ public final class JoinPackets {
                 wrapper.user().get(EntityPropertyTracker.class).addFromTag(wrapper.read(BedrockTypes.NETWORK_TAG), "minecraft:player"); // player property data
                 wrapper.read(BedrockTypes.LONG_LE); // block registry checksum
                 wrapper.read(BedrockTypes.UUID); // world template id
-                wrapper.read(Types.BOOLEAN); // client side generation
+                wrapper.user().get(MapTracker.class).setClientSideGeneration(wrapper.read(Types.BOOLEAN));
                 final boolean hashedRuntimeBlockIds = wrapper.read(Types.BOOLEAN); // use hashed block runtime ids
                 final boolean soundServerAuthoritative = wrapper.read(Types.BOOLEAN); // server authoritative sounds
                 readServerConfiguration(wrapper, gameSession);
