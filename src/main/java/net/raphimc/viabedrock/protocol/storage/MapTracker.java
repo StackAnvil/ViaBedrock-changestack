@@ -64,9 +64,12 @@ public class MapTracker extends StoredObject {
                 scale != null ? scale : previous != null ? previous.scale() : null,
                 creationMapIds != null ? creationMapIds : previous != null ? previous.creationMapIds() : List.of());
         if (previous != null && (previous.dimension() != dimension || !previous.origin().equals(origin)
-                || previous.javaScale() != data.javaScale() || data.locked())) {
+                || previous.javaScale() != data.javaScale())) {
             this.clientPixels.remove(bedrockId);
             this.pendingUploads.remove(bedrockId);
+        } else if (data.locked() && !this.pendingUploads.contains(bedrockId)) {
+            // Locking stops new painting but preserves an upload queued before this tick.
+            this.clientPixels.remove(bedrockId);
         }
         this.maps.put(bedrockId, data);
         return data;
@@ -144,6 +147,9 @@ public class MapTracker extends StoredObject {
             request.sendToServer(BedrockProtocol.class);
             client.unsent.clear();
             client.colors = null;
+            if (this.maps.get(id).locked()) {
+                this.clientPixels.remove(id);
+            }
         }
         this.pendingUploads.clear();
     }

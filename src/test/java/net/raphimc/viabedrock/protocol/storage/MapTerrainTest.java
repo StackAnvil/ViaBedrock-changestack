@@ -498,6 +498,41 @@ final class MapTerrainTest {
     }
 
     @Test
+    void lockingBeforeTheTickSendsOnlyPreviouslyPaintedTerrain() {
+        final var chunks = mock(ChunkTracker.class);
+        final var user = playerAtOrigin(chunks);
+        final var section = new BedrockChunkSectionImpl(true);
+        final var blocks = new BedrockDataPalette();
+        blocks.addId(0);
+        blocks.setIdAt(1, 4, 0, 1);
+        section.addPalette(PaletteType.BLOCKS, blocks);
+        when(chunks.getChunk(0, 0)).thenReturn(new BedrockChunk(0, 0, new BedrockChunkSection[]{section}));
+
+        final MapTracker maps = new MapTracker(user);
+        maps.setClientSideGeneration(true);
+        final var origin = new BlockPosition(0, 0, 0);
+        final var map = maps.updateData(9L, (byte) 0, false, origin, (byte) 0, null);
+        final var request = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.MAP_INFO_REQUEST, user)).thenReturn(request);
+            final int[] painted = maps.applyPixels(9L, map, 0, 0, 128, new int[16384]);
+            final var locked = maps.updateData(9L, (byte) 0, true, origin, (byte) 0, null);
+            blocks.setIdAt(0, 4, 0, 1);
+            final int[] display = maps.applyPixels(9L, locked, 65, 64, 1, new int[]{0xFF112233});
+            assertEquals(0xFF112233, display[0]);
+            maps.sendPendingPixels();
+            maps.applyPixels(9L, locked, 0, 0, 128, new int[16384]);
+            maps.sendPendingPixels();
+
+            final var order = inOrder(request);
+            order.verify(request).write(BedrockTypes.UNSIGNED_INT_LE, 1L);
+            order.verify(request).write(BedrockTypes.INT_LE, painted[8257]);
+            order.verify(request).write(BedrockTypes.UNSIGNED_SHORT_LE, 8257);
+            verify(request).sendToServer(BedrockProtocol.class);
+        }
+    }
+
+    @Test
     void repeatedBlankBeforeTheTickDefersUnsentPixelsUntilMoreTerrainArrives() {
         final var chunks = mock(ChunkTracker.class);
         final var user = playerAtOrigin(chunks);
