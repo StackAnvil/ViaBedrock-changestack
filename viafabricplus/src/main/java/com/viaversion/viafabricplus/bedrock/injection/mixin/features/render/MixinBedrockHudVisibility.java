@@ -47,6 +47,7 @@ import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.PlayerRideableJumping;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HudElement;
 import org.spongepowered.asm.mixin.Final;
@@ -124,6 +125,18 @@ public abstract class MixinBedrockHudVisibility {
         if (!BedrockInputPermissions.isBedrockConnection() || !FeelFeature.NATIVE_HOTBAR.enabled()
                 || !BedrockHotbar.draw(graphics, sprite, x, y)) {
             original.call(graphics, pipeline, sprite, x, y, width, height);
+        }
+    }
+
+    @WrapOperation(method = "extractSlot", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/client/gui/GuiGraphicsExtractor;itemDecorations(Lnet/minecraft/client/gui/Font;Lnet/minecraft/world/item/ItemStack;II)V"))
+    private void drawHotbarDecorations(final GuiGraphicsExtractor graphics, final Font font, final ItemStack stack,
+                                       final int x, final int y, final Operation<Void> original) {
+        if (stack.getCount() > 1 && this.nativeHotbarControls() && this.minecraft.gameMode.getPlayerMode() == GameType.CREATIVE) {
+            // An empty count override keeps the original stack for cooldowns and durability.
+            graphics.itemDecorations(font, stack, x, y, "");
+        } else {
+            original.call(graphics, font, stack, x, y);
         }
     }
 
