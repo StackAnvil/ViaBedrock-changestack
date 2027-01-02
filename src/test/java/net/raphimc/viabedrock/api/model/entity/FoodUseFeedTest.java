@@ -31,6 +31,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class FoodUseFeedTest {
 
     @Test
+    void potionCompletionAtTheRestartBoundaryDoesNotFinishTheNextDrink() {
+        for (final int delay : List.of(0, 1)) {
+            final FoodUseFeed feed = new FoodUseFeed();
+            final int potion = 430 << 16;
+            feed.startDrink(potion, 32, false);
+            for (int tick = 1; tick <= 32; tick++) {
+                feed.tick();
+            }
+            feed.startDrink(potion, 32, false);
+            if (delay == 1) {
+                assertNull(feed.tick());
+            }
+            assertFalse(feed.complete(430));
+            for (int tick = 33 + delay; tick < 41; tick++) {
+                assertNull(feed.tick());
+            }
+            assertEquals(potion, feed.tick());
+            assertTrue(feed.complete(430));
+            assertFalse(feed.active());
+        }
+    }
+
+    @Test
     void heldMilkFinishesTheFirstDrinkWithoutCarryingDelayAcrossSubsequentUses() {
         for (final int restartAfter : List.of(31, 32)) {
             final FoodUseFeed feed = new FoodUseFeed();

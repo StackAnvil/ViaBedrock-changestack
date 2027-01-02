@@ -127,6 +127,11 @@ public final class FoodUseFeed {
         if (this.queuedRestart != null || this.active() && (this.data >> 16) != itemId) {
             return false;
         }
+        // A completion at the boundary belongs to the drink that just ended.
+        // The next input still checks for a replacement bottle in the active hand.
+        if (this.drinkPhase == DrinkPhase.RESTART_PENDING || this.drinkPhase == DrinkPhase.REPEATED && this.ticks <= 0) {
+            return false;
+        }
         final Runnable held = this.restart;
         this.stop();
         this.queuedRestart = held;
