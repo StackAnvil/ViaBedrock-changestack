@@ -32,6 +32,7 @@ import net.raphimc.viabedrock.api.model.entity.ClientPlayerEntity;
 import net.raphimc.viabedrock.api.util.PacketFactory;
 import net.raphimc.viabedrock.protocol.BedrockProtocol;
 import net.raphimc.viabedrock.protocol.ClientboundBedrockPackets;
+import net.raphimc.viabedrock.protocol.ServerboundBedrockPackets;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.ComplexInventoryTransaction_Type;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.ContainerEnumName;
 import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.HandSlot;
@@ -69,6 +70,37 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ServerItemUseTransactionTest {
+
+    @Test
+    void repeatedDebitSkipsTheBatchAndConflictingCountsRequestFreshContents() throws Exception {
+        final var fixture = new Fixture();
+        final var inventory = fixture.inventory.getInventoryContainer();
+        final var source = new InventorySource(InventorySourceType.Container_Inventory, 0, InventorySourceFlags.No_Flag);
+        final var remaining = new BedrockItem(261, (short) 0, (byte) 7);
+        final var debit = new InventoryActionData(source, 0, fixture.before, remaining);
+        final var next = new InventoryActionData(source, 1, fixture.before, remaining);
+        final var batch = new BedrockInventoryTransaction(0, List.of(), List.of(debit, next),
+                ComplexInventoryTransaction_Type.NormalTransaction, new InventoryTransactionData.NormalTransactionData());
+        inventory.setItem(0, remaining.copy());
+        inventory.setItem(1, fixture.before.copy());
+        final var refresh = mock(PacketWrapper.class);
+        try (var packets = mockStatic(PacketWrapper.class)) {
+            packets.when(() -> PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, fixture.user)).thenReturn(refresh);
+            fixture.receive(batch);
+            assertEquals(8, inventory.getItem(1).amount());
+            verifyNoInteractions(refresh);
+
+            inventory.setItem(0, new BedrockItem(261, (short) 0, (byte) 4));
+            fixture.receive(batch);
+            assertEquals(4, inventory.getItem(0).amount());
+            assertEquals(8, inventory.getItem(1).amount());
+            verify(refresh).sendToServer(BedrockProtocol.class);
+        }
+        inventory.setItem(0, fixture.before.copy());
+        fixture.receive(batch);
+        assertEquals(7, inventory.getItem(0).amount());
+        assertEquals(7, inventory.getItem(1).amount());
+    }
 
     @Test
     void stopsNegotiatedUseAfterApplyingAuthorityWithoutRepeatingConsumption() throws Exception {
@@ -158,6 +190,10 @@ class ServerItemUseTransactionTest {
                     InventorySourceFlags.No_Flag), 0, this.before, new BedrockItem(261, (short) 0, (byte) 7));
             final var transaction = new BedrockInventoryTransaction(requestId, requestId == 0 ? List.of()
                     : List.of(new LegacySetItemSlotData(ContainerEnumName.InventoryContainer, new byte[]{0})), List.of(update), type, data);
+            return this.receive(transaction);
+        }
+
+        private int receive(final BedrockInventoryTransaction transaction) throws Exception {
             final var input = Unpooled.buffer();
             try (var contents = mockStatic(PacketFactory.class)) {
                 this.transactions.getInventoryTransactionType().write(input, transaction);

@@ -81,6 +81,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
 
@@ -323,11 +324,7 @@ public final class InteractionPackets {
         }
         sendBlockUseStop(user, blockUse.complete());
         if (prediction.refreshInventory()) {
-            final PacketWrapper refresh = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
-            refresh.write(inventoryTransactionRewriter.getInventoryTransactionType(), new BedrockInventoryTransaction(
-                    0, List.of(), List.of(), ComplexInventoryTransaction_Type.InventoryMismatch,
-                    new InventoryTransactionData.MismatchTransactionData()));
-            refresh.sendToServer(BedrockProtocol.class);
+            requestInventoryRefresh(user, inventoryTransactionRewriter);
         }
     }
 
@@ -437,11 +434,53 @@ public final class InteractionPackets {
         }
     }
 
+    private static void requestInventoryRefresh(final UserConnection user, final InventoryTransactionRewriter inventoryTransactionRewriter) {
+        final PacketWrapper refresh = PacketWrapper.create(ServerboundBedrockPackets.INVENTORY_TRANSACTION, user);
+        refresh.write(inventoryTransactionRewriter.getInventoryTransactionType(), new BedrockInventoryTransaction(
+                0, List.of(), List.of(), ComplexInventoryTransaction_Type.InventoryMismatch,
+                new InventoryTransactionData.MismatchTransactionData()));
+        refresh.sendToServer(BedrockProtocol.class);
+    }
+
+    private static boolean acceptsInventoryChange(final UserConnection user, final BedrockInventoryTransaction transaction) {
+        if (transaction.actions().isEmpty()) {
+            return true;
+        }
+        // A full content update can arrive before a batch whose first debit it already includes.
+        final InventoryActionData first = transaction.actions().getFirst();
+        if (first.source().type() != InventorySourceType.Container_Inventory || first.fromItem().isEmpty()) {
+            return true;
+        }
+        final InventoryContainer inventory = user.get(InventoryTracker.class).getInventoryContainer();
+        if (first.source().containerId() != inventory.containerId() || first.slot() < 0 || first.slot() >= inventory.size()) {
+            return true;
+        }
+        final BedrockItem current = inventory.getItem(first.slot());
+        final boolean sameSource = !current.isDifferent(first.fromItem());
+        if (sameSource && current.amount() == first.fromItem().amount()) {
+            return true;
+        }
+        if (current.isEmpty() && first.toItem().isEmpty()
+                || !current.isDifferent(first.toItem()) && current.amount() == first.toItem().amount()) {
+            // A standalone correction can still settle a pending click or supply a new stack ID.
+            return !Objects.equals(current.netId(), first.toItem().netId()) || transaction.actions().stream().skip(1)
+                    .noneMatch(action -> action.source().type() == InventorySourceType.Container_Inventory);
+        }
+        if (sameSource && !current.isDifferent(first.toItem())) {
+            requestInventoryRefresh(user, user.get(InventoryTransactionRewriter.class));
+            return false;
+        }
+        return true;
+    }
+
     private static boolean acceptsServerTransaction(final UserConnection user, final BedrockInventoryTransaction transaction) {
         // Legacy slot lists describe client requests. Only actions contain authoritative items.
         final int requestId = transaction.legacyRequestId();
         if (requestId > 0 || (requestId & 1) != 0) {
             return false;
+        }
+        if (transaction.transactionType() == ComplexInventoryTransaction_Type.NormalTransaction) {
+            return acceptsInventoryChange(user, transaction);
         }
         final HandSlot hand;
         if (transaction.transactionData() instanceof InventoryTransactionData.UseItemTransactionData use) {
