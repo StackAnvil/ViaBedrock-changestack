@@ -170,9 +170,11 @@ public final class BedrockHudOverlays {
         if (text.isEmpty() || text.length() > 32768) {
             return false;
         }
-        final var scene = new HudPopupUi(text, false, client.gameMode.getPlayerMode().isSurvival()).resolve(program);
+        final var popupUi = new HudPopupUi(text, false, client.gameMode.getPlayerMode().isSurvival());
+        final var result = popupUi.resolveFactoryScene(program);
+        final var scene = result.scene();
         if (scene == null) {
-            return false;
+            return result.omitted();
         }
         try {
             if (!popup.accept(new NativeHudMessage(scene.toString(), true, NativeHudMessage.ANIMATION_LIFETIME))) {

@@ -62,26 +62,34 @@ public abstract class HudFactoryUi implements UiBindings {
     }
 
     public JsonObject resolve(final JsonUiProgram program) {
+        return this.resolveFactoryScene(program).scene();
+    }
+
+    /** Distinguish a hidden or omitted HUD factory from a scene the frontend cannot resolve. */
+    public FactoryScene resolveFactoryScene(final JsonUiProgram program) {
         try {
             return this.resolveScene(program);
         } catch (final RuntimeException unsupported) {
-            return null;
+            return new FactoryScene(null, false);
         }
     }
 
-    private JsonObject resolveScene(final JsonUiProgram program) {
+    private FactoryScene resolveScene(final JsonUiProgram program) {
         final JsonUiProgram.Resolution resolution = this.resolution(program, this.factoryName);
         final JsonObject root = this.factoryBranches(resolution.root());
-        if (root == null || !resolution.missingTemplates().isEmpty()) {
-            return null;
+        if (!resolution.missingTemplates().isEmpty()) {
+            return new FactoryScene(null, false);
+        }
+        if (root == null) {
+            return new FactoryScene(null, resolution.root() != null && program.customizes("ui/hud_screen.json"));
         }
         final JsonObject scene = new JsonObject();
         scene.addProperty("format", 1);
         scene.add("root", root);
         if (scene.toString().getBytes(StandardCharsets.UTF_8).length > JsonUiProgram.MAX_PAYLOAD_BYTES) {
-            return null;
+            return new FactoryScene(null, false);
         }
-        return scene;
+        return new FactoryScene(scene, false);
     }
 
     /** HUD factories live in the HUD screen. Other overlay screens override where their factory is hosted. */
@@ -171,6 +179,9 @@ public abstract class HudFactoryUi implements UiBindings {
 
     @Override
     public void decorate(final JsonObject node, final JsonObject control, final Map<String, JsonElement> resolved, final Scope scope) {
+    }
+
+    public record FactoryScene(JsonObject scene, boolean omitted) {
     }
 
 }

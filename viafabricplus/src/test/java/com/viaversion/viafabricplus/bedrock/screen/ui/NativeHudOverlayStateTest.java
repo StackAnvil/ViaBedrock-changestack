@@ -32,6 +32,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.nio.charset.StandardCharsets;
+import net.raphimc.viabedrock.api.resourcepack.ResourcePack;
+import net.raphimc.viabedrock.api.resourcepack.content.InMemoryContent;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudChatUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.HudPopupUi;
 import net.raphimc.viabedrock.api.resourcepack.ui.ScoreboardUi;
@@ -42,6 +44,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class NativeHudOverlayStateTest {
+
+    @Test
+    void removingTheItemFactorySuppressesTheFallbackLabelUntilTheStockHudReturns() {
+        final var popup = new HudPopupUi("Apple", false, true);
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"Picked","uuid":"00000000-0000-0000-0000-000000000001",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","controls":[{"hotbar@hud.hotbar_chooser":{}}]}}
+                """);
+        final var removed = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        assertTrue(popup.resolveFactoryScene(removed).omitted());
+        assertNull(popup.resolve(removed));
+        assertNotNull(popup.resolve(new JsonUiProgram(List.of(), _ -> false, key -> key)));
+    }
 
     @Test
     void pickedItemAnchorsToTheHostAndReadsItsOffsetOnlyWhenBound() {
