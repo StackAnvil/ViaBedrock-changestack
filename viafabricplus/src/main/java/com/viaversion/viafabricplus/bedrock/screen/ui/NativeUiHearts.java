@@ -136,7 +136,7 @@ final class NativeUiHearts {
         final var random = !frame.mounted() && frame.health() <= 4 ? new XoroshiroRandomSource((long) (int) tick * 0x4C627L) : null;
         graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(box.bounds().x(), box.bounds().y() + offset);
+            graphics.pose().translate(box.bounds().x() - (frame.mounted() ? 0.5F : 0F), box.bounds().y() + offset);
             // Bedrock consumes the seeded shake offsets from the last slot back to the first.
             for (int i = frame.slots() - 1; i >= 0; i--) {
                 final int x = frame.x(i);

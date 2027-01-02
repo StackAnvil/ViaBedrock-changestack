@@ -204,10 +204,21 @@ public abstract class MixinBedrockHudVisibility {
         }
     }
 
-    @Inject(method = "extractVehicleHealth", at = @At("HEAD"), cancellable = true)
-    private void hideVehicleHealth(final CallbackInfo ci) {
+    @WrapMethod(method = "extractVehicleHealth")
+    private void placeVehicleHealth(final GuiGraphicsExtractor graphics, final Operation<Void> original) {
         if (BedrockHudVisibility.hiddenDefault(HudElement.HorseHealth)) {
-            ci.cancel();
+            return;
+        }
+        if (!this.nativeHotbarControls() || this.minecraft.player == null || !this.minecraft.player.isPassenger()) {
+            original.call(graphics);
+            return;
+        }
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(-0.5F, 0);
+            original.call(graphics);
+        } finally {
+            graphics.pose().popMatrix();
         }
     }
 
