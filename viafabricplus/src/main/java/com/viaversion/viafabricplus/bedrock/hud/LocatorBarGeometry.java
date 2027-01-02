@@ -40,6 +40,10 @@ import net.raphimc.viabedrock.api.resourcepack.ui.JsonUiProgram;
 final class LocatorBarGeometry {
 
     private static final float LOCATOR_OFFSET_X = 0.5F;
+    private static final Set<String> EXPERIENCE_TEXTURES = Set.of(
+            JsonUiProgram.textureId("textures/ui/experiencebarempty.png"), JsonUiProgram.textureId("textures/ui/experiencebarempty.jpg"),
+            JsonUiProgram.textureId("textures/ui/experiencebarfull.png"), JsonUiProgram.textureId("textures/ui/experiencebarfull.jpg"),
+            JsonUiProgram.textureId("textures/ui/experiencenub.png"), JsonUiProgram.textureId("textures/ui/experiencenub.jpg"));
     private static final Set<String> RENDERERS = Set.of(
             "locator_bar", "horse_jump_renderer", "dash_renderer", "hotbar_slots_renderer");
     private Inputs previous;
@@ -73,7 +77,7 @@ final class LocatorBarGeometry {
         final var defaultBar = new Bar(locatorBounds, null, 1F);
         final var ride = new Bar(fallback, null, 1F);
         final var defaults = new Geometry(inputs.locator() ? List.of(defaultBar) : List.of(), borders, List.of(
-                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false);
+                new Riding(ride, false, inputs.locator()), new Riding(ride, true, inputs.locator())), false, true, true);
         if (inputs.program() == null || !inputs.program().customizes("ui/hud_screen.json")) {
             return defaults;
         }
@@ -103,10 +107,9 @@ final class LocatorBarGeometry {
                     .layout(scene.root(), inputs.width(), inputs.height(), Map.of());
             final var riding = new ArrayList<Riding>();
             final var locators = new ArrayList<Bar>();
-            final var hotbars = new ArrayList<NativeUiScene.Node>();
-            collectControls(box, 1F, riding, locators, hotbars);
-            final boolean spacer = hotbars.stream().allMatch(LocatorBarGeometry::spacer);
-            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), spacer);
+            final var hotbar = new HotbarControls();
+            collectControls(box, 1F, riding, locators, hotbar);
+            return new Geometry(List.copyOf(locators), borders, List.copyOf(riding), !hotbar.slots, hotbar.experience, hotbar.level);
         } catch (final RuntimeException _) {
             return defaults;
         }
@@ -210,7 +213,7 @@ final class LocatorBarGeometry {
     }
 
     private static void collectControls(final NativeUiLayout.Box box, final float inherited, final List<Riding> bars, final List<Bar> locators,
-                                        final List<NativeUiScene.Node> hotbars) {
+                                        final HotbarControls hotbar) {
         final var node = box.node();
         if (!node.flag("visible", true) || node.flag("ignored", false)) {
             return;
@@ -221,7 +224,13 @@ final class LocatorBarGeometry {
         }
         final String renderer = node.string("renderer", "");
         if (node.name().equals("hotbar") || renderer.equals("hotbar_slots_renderer")) {
-            hotbars.add(node);
+            hotbar.slots |= !spacer(node);
+        }
+        if (node.type().equals("image")) {
+            hotbar.experience |= EXPERIENCE_TEXTURES.contains(node.string("texture", ""))
+                    || node.name().equals("empty_progress_bar") || node.name().equals("full_progress_bar");
+        } else if (node.type().equals("label")) {
+            hotbar.level |= node.name().equals("progress_text_label") || node.string("text", "").equals("#level_number");
         }
         final var rect = box.bounds();
         if (renderer.equals("locator_bar") && rect.width() > 0 && rect.height() > 0) {
@@ -232,8 +241,14 @@ final class LocatorBarGeometry {
             bars.add(new Riding(new Bar(bounds, box.clip(), alpha), renderer.equals("dash_renderer"), node.flag("replaced_while_inactive", false)));
         }
         for (final var child : box.children()) {
-            collectControls(child, alpha, bars, locators, hotbars);
+            collectControls(child, alpha, bars, locators, hotbar);
         }
+    }
+
+    private static final class HotbarControls {
+        private boolean slots;
+        private boolean experience;
+        private boolean level;
     }
 
     record Riding(Bar bar, boolean dash, boolean replaced) {
@@ -253,7 +268,7 @@ final class LocatorBarGeometry {
         }
     }
 
-    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer) {
+    record Geometry(List<Bar> locators, Borders borders, List<Riding> riding, boolean hotbarSpacer, boolean experience, boolean level) {
         boolean visible() {
             return !this.locators.isEmpty();
         }

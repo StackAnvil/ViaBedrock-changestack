@@ -158,6 +158,34 @@ final class LocatorBarGeometryTest {
     }
 
     @Test
+    void aPackCanKeepTheExperienceBarOrItsLevelIndependently() {
+        final var pack = new InMemoryContent();
+        pack.putString("manifest.json", """
+                {"format_version":2,"header":{"name":"experience","uuid":"00000000-0000-0000-0000-000000000008",
+                "version":[1,0,0]}}
+                """);
+        pack.putString("ui/hud_screen.json", """
+                {"namespace":"hud","exp_progress_bar_and_hotbar":{"type":"panel","controls":[
+                  {"meter":{"type":"image","texture":"textures/ui/experiencebarempty","size":[182,5],
+                    "bindings":[{"binding_name":"#hotbar_with_xp_bar","binding_name_override":"#visible"}]}},
+                  {"progress_text_label":{"type":"label","text":"#level_number",
+                    "bindings":[{"binding_name":"#hotbar_no_xp_bar","binding_name_override":"#visible"}]}}
+                ]}}
+                """);
+        final var program = new JsonUiProgram(List.of(new ResourcePack(pack)), _ -> true, key -> key);
+        final var geometry = new LocatorBarGeometry();
+        final var survival = geometry.geometry(program, false, 640, 360, false, false);
+        assertTrue(survival.experience());
+        assertFalse(survival.level());
+        final var creative = geometry.geometry(program, false, 640, 360, false, true);
+        assertFalse(creative.experience());
+        assertTrue(creative.level());
+        final var locator = geometry.geometry(program, false, 640, 360, true, false);
+        assertFalse(locator.experience());
+        assertFalse(locator.level());
+    }
+
+    @Test
     void emptyHotbarKeepsItsSpaceButCreativeSlotsStillDraw() {
         final var pack = new InMemoryContent();
         pack.putString("manifest.json", """

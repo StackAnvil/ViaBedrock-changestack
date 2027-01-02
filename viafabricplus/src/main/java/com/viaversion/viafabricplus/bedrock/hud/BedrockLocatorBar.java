@@ -153,6 +153,14 @@ public final class BedrockLocatorBar {
         return BedrockUiContext.currentProgram() != null && geometry(graphics, locator).hotbarSpacer();
     }
 
+    public static boolean showsExperience(final GuiGraphicsExtractor graphics, final boolean locator) {
+        return BedrockUiContext.currentProgram() == null || geometry(graphics, locator).experience();
+    }
+
+    public static boolean showsLevel(final GuiGraphicsExtractor graphics, final boolean locator) {
+        return BedrockUiContext.currentProgram() == null || geometry(graphics, locator).level();
+    }
+
     private static LocatorBarGeometry.Geometry geometry(final GuiGraphicsExtractor graphics, final boolean locator) {
         final var client = Minecraft.getInstance();
         final boolean creative = !locator && client.gameMode != null && client.gameMode.getPlayerMode().isCreative();

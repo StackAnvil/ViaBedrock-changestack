@@ -41,6 +41,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
+import net.minecraft.client.gui.contextualbar.ExperienceBar;
 import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.FluidTags;
@@ -223,6 +224,17 @@ public abstract class MixinBedrockHudVisibility {
     }
 
     @Unique
+    private boolean nativeHotbarControls() {
+        return BedrockInputPermissions.isBedrockConnection() && FeelFeature.NATIVE_HOTBAR.enabled();
+    }
+
+    @Unique
+    private boolean showContextualBar(final ContextualBar bar, final GuiGraphicsExtractor graphics) {
+        return !this.independentLocator(graphics) && (!(bar instanceof ExperienceBar) || !this.nativeHotbarControls()
+                || BedrockLocatorBar.showsExperience(graphics, this.locatorSelected()));
+    }
+
+    @Unique
     private boolean independentLocator(final GuiGraphicsExtractor graphics) {
         return BedrockInputPermissions.isBedrockConnection() && !this.locatorSelected()
                 && BedrockLocatorBar.independentLocator(graphics);
@@ -276,7 +288,7 @@ public abstract class MixinBedrockHudVisibility {
             BedrockLocatorBar.background(graphics, true);
             return false;
         }
-        return !this.independentLocator(graphics);
+        return this.showContextualBar(bar, graphics);
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
@@ -289,13 +301,13 @@ public abstract class MixinBedrockHudVisibility {
             BedrockLocatorBar.icons(graphics, true);
             return false;
         }
-        return !this.independentLocator(graphics);
+        return this.showContextualBar(bar, graphics);
     }
 
     @WrapWithCondition(method = "extractHotbarAndDecorations", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;I)V"))
     private boolean showLevel(final GuiGraphicsExtractor graphics, final Font font, final int level) {
-        return !BedrockHudVisibility.hiddenLevel();
+        return !BedrockHudVisibility.hiddenLevel() && (!this.nativeHotbarControls() || BedrockLocatorBar.showsLevel(graphics, this.locatorSelected()));
     }
 
 }
