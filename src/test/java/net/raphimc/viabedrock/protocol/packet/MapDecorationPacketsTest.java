@@ -23,6 +23,7 @@ import com.viaversion.viaversion.api.connection.ProtocolInfo;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -137,12 +139,58 @@ final class MapDecorationPacketsTest {
         }
     }
 
-    private static void assertRejectedUpdate(final ByteBuf fields) throws Exception {
+    @Test
+    void laterDecorationUpdatesCannotUnlockAnExistingMap() throws Exception {
+        final UserConnection user = mapUser();
+        final MapTracker maps = user.get(MapTracker.class);
+        assertFalse(updateDecorations(user, 7L, false));
+        assertTrue(updateDecorations(user, 7L, true));
+        assertTrue(updateDecorations(user, 7L, false));
+        assertTrue(maps.mapData(7L).locked());
+        assertFalse(updateDecorations(user, 8L, false));
+    }
+
+    private static boolean updateDecorations(final UserConnection user, final long id, final boolean locked) throws Exception {
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, id);
+            input.writeByte(0).writeBoolean(locked);
+            BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(0, 0, 0));
+            input.writeBoolean(false).writeBoolean(true).writeByte(2); // no creation list, scale 2
+            input.writeBoolean(false).writeBoolean(true).writeByte(0); // clear decorations
+            input.writeZero(5); // no texture
+            return applyUpdate(user, input).get(Types.BOOLEAN, 0);
+        } finally {
+            input.release();
+        }
+    }
+
+    private static UserConnection mapUser() {
         final UserConnection user = mock(UserConnection.class);
         when(user.getProtocolInfo()).thenReturn(mock(ProtocolInfo.class, RETURNS_DEEP_STUBS));
         final MapTracker maps = new MapTracker(user);
         when(user.get(MapTracker.class)).thenReturn(maps);
         when(user.get(InventoryTracker.class)).thenReturn(mock(InventoryTracker.class));
+        return user;
+    }
+
+    private static PacketWrapperImpl applyUpdate(final UserConnection user, final ByteBuf input) throws Exception {
+        final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.MAP_ITEM_DATA, input, user);
+        final var protocol = new BedrockProtocol() {
+            void handle() throws Exception {
+                final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
+                mapping.applyType(packet);
+                mapping.handler().handle(packet);
+            }
+        };
+        MapPackets.register(protocol);
+        protocol.handle();
+        return packet;
+    }
+
+    private static void assertRejectedUpdate(final ByteBuf fields) throws Exception {
+        final UserConnection user = mapUser();
+        final MapTracker maps = user.get(MapTracker.class);
         final var previous = maps.updateData(7L, (byte) 0, true, new BlockPosition(0, 0, 0), (byte) 2, List.of(7L));
         final ByteBuf input = Unpooled.buffer();
         try {
@@ -150,16 +198,7 @@ final class MapDecorationPacketsTest {
             input.writeByte(1).writeBoolean(false);
             BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(128, 0, 0));
             input.writeBytes(fields);
-            final var packet = new PacketWrapperImpl(ClientboundBedrockPackets.MAP_ITEM_DATA, input, user);
-            final var protocol = new BedrockProtocol() {
-                void handle() throws Exception {
-                    final var mapping = this.clientboundMappings.mappedPacket(State.PLAY, packet.getId());
-                    mapping.applyType(packet);
-                    mapping.handler().handle(packet);
-                }
-            };
-            MapPackets.register(protocol);
-            protocol.handle();
+            final var packet = applyUpdate(user, input);
             assertSame(previous, maps.mapData(7L));
             assertTrue(packet.isCancelled());
         } finally {

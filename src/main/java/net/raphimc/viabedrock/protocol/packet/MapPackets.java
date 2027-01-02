@@ -211,7 +211,7 @@ public final class MapPackets {
             }
             wrapper.write(Types.VAR_INT, maps.javaId(this.bedrockId));
             wrapper.write(Types.BYTE, mapData.javaScale());
-            wrapper.write(Types.BOOLEAN, this.locked);
+            wrapper.write(Types.BOOLEAN, mapData.locked());
             wrapper.write(Types.BOOLEAN, this.hasDecorations);
             if (this.hasDecorations) {
                 wrapper.write(Types.VAR_INT, this.decorations.size());

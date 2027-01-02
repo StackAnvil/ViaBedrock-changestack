@@ -49,11 +49,13 @@ public class MapTracker extends StoredObject {
     public MapData updateData(final long bedrockId, final byte dimension, final boolean locked,
                               final BlockPosition origin, final Byte scale, final List<Long> creationMapIds) {
         final MapData previous = this.maps.get(bedrockId);
-        final MapData data = new MapData(dimension, locked, origin,
+        // A false lock bit on a later update does not unlock that map ID.
+        final boolean keepLocked = locked || previous != null && previous.locked();
+        final MapData data = new MapData(dimension, keepLocked, origin,
                 scale != null ? scale : previous != null ? previous.scale() : null,
                 creationMapIds != null ? creationMapIds : previous != null ? previous.creationMapIds() : List.of());
         if (previous != null && (previous.dimension() != dimension || !previous.origin().equals(origin)
-                || previous.javaScale() != data.javaScale() || locked)) {
+                || previous.javaScale() != data.javaScale() || data.locked())) {
             this.sentPixels.remove(bedrockId);
         }
         this.maps.put(bedrockId, data);
