@@ -126,6 +126,41 @@ final class MapDecorationPacketsTest {
     }
 
     @Test
+    void creationUpdatesUseThePacketIdByDefaultAndRejectFamiliesLargerThanFive() throws Exception {
+        final UserConnection user = mapUser();
+        final MapTracker maps = user.get(MapTracker.class);
+        assertTrue(createMap(user, List.of()));
+        assertEquals(List.of(7L), maps.creationMapIds(7L));
+
+        final List<Long> family = List.of(7L, 8L, 9L, 10L, 11L);
+        assertTrue(createMap(user, family));
+        assertEquals(family, maps.creationMapIds(9L));
+        final var previous = maps.mapData(7L);
+        assertFalse(createMap(user, List.of(7L, 8L, 9L, 10L, 11L, 12L)));
+        assertSame(previous, maps.mapData(7L));
+        assertTrue(maps.creationMapIds(12L).isEmpty());
+    }
+
+    private static boolean createMap(final UserConnection user, final List<Long> family) throws Exception {
+        final ByteBuf input = Unpooled.buffer();
+        try {
+            BedrockTypes.VAR_LONG.write(input, 7L);
+            input.writeByte(0).writeBoolean(false);
+            BedrockTypes.BLOCK_POSITION.write(input, new BlockPosition(0, 0, 0));
+            input.writeBoolean(true);
+            BedrockTypes.UNSIGNED_VAR_INT.write(input, family.size());
+            for (final long id : family) {
+                BedrockTypes.VAR_LONG.write(input, id);
+            }
+            input.writeBoolean(true).writeByte(0); // scale
+            input.writeZero(7); // no tracked actors, decorations or texture
+            return !applyUpdate(user, input).isCancelled();
+        } finally {
+            input.release();
+        }
+    }
+
+    @Test
     void oversizedMapListsAreRejectedBeforeReadingEntries() throws Exception {
         final ByteBuf input = Unpooled.buffer();
         try {

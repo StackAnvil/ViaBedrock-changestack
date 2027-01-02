@@ -41,6 +41,8 @@ import java.util.List;
 public final class MapPackets {
 
     private static final int MAX_LIST_SIZE = 65535;
+    // The creation handler accepts one entry per zoom level, even though the wire list can be longer.
+    private static final int MAX_CREATION_MAP_IDS = 5;
     private static final int MAP_SIZE = 128;
 
     private MapPackets() {
@@ -105,10 +107,13 @@ public final class MapPackets {
             final List<Long> creationMapIds;
             if (wrapper.read(Types.BOOLEAN)) { // creation map ids present
                 final int count = wrapper.read(BedrockTypes.UNSIGNED_VAR_INT);
-                if (count < 0 || count > MAX_LIST_SIZE) {
+                if (count < 0 || count > MAX_CREATION_MAP_IDS) {
                     return null;
                 }
                 creationMapIds = new ArrayList<>(count);
+                if (count == 0) {
+                    creationMapIds.add(bedrockId);
+                }
                 for (int i = 0; i < count; i++) {
                     creationMapIds.add(wrapper.read(BedrockTypes.VAR_LONG));
                 }
